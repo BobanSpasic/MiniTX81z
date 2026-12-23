@@ -26,6 +26,12 @@ MiniDexed repository is not modified by this work.
 - A shared 32-note allocator across all eight performance parts, with per-part
   note limits, global oldest-note stealing, sustain, pitch bend, program/bank
   selection, channel aftertouch and supported MIDI controllers.
+
+The 32-note capacity is a MiniTX81z software extension: the eight parts share
+four virtual eight-channel OPZ cores. The native PMEM field stores a per-part
+limit of 0–15 notes, while MiniTX81z enforces a 32-note aggregate budget. A
+performance whose aggregate allocation exceeds the original TX81Z's eight-voice
+budget is not expected to reproduce on physical TX81Z hardware.
 - Native four-operator voice editing. Operator pages expose envelope rates and
   levels, output level, scaling/sensitivity, frequency, detune, fixed-frequency
   mode and waveform.
