@@ -5,6 +5,7 @@
 CIRCLE_STDLIB_DIR = ../circle-stdlib
 YMFM_DIR = ../ymfm/src
 YM2414_LLE_DIR = ../YM2414-LLE
+CMSIS_DIR = ../CMSIS_5/CMSIS
 
 OBJS = main.o kernel.o minidexed.o config.o userinterface.o uimenu.o \
        mididevice.o midikeyboard.o serialmididevice.o pckeyboard.o \
@@ -18,6 +19,6 @@ EXTRACLEAN = $(OBJS) $(OBJS:.o=.d)
 OPTIMIZE = -O3
 
 OBJS += $(YMFM_DIR)/ymfm_opz.o tx81zopz.o tx81zlle.o $(YM2414_LLE_DIR)/opz_lle.o
-INCLUDE += -I $(YMFM_DIR) -I $(YM2414_LLE_DIR)
+INCLUDE += -I $(YMFM_DIR) -I $(YM2414_LLE_DIR) -I $(CMSIS_DIR)/DSP/Include -I $(CMSIS_DIR)/Core/Include
 
 include ./Rules.mk

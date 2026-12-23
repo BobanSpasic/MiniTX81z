@@ -9,3 +9,7 @@
 [submodule "YM2414-LLE"]
 	path = YM2414-LLE
 	url = https://github.com/nukeykt/YM2414-LLE.git
+
+[submodule "CMSIS_5"]
+	path = CMSIS_5
+	url = https://github.com/ARM-software/CMSIS_5
