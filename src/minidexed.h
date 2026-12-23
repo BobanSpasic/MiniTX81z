@@ -280,7 +280,6 @@ private:
 	int m_nParameter[ParameterUnknown];			// global (non-TG) parameters
 	
 	unsigned m_nToneGenerators;
-	unsigned m_nPolyphony;
 
 	CTX81ZLLEChip *m_pTX81ZChip[CConfig::AllToneGenerators];
 	CTX81ZEngine *m_pTX81Z[CConfig::AllToneGenerators];
