@@ -81,8 +81,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	assert (m_pConfig);
 		
 	m_nToneGenerators = m_pConfig->GetToneGenerators();
-	m_nPolyphony = m_pConfig->GetPolyphony();
-	LOGNOTE("Tone Generators=%d, Polyphony=%d", m_nToneGenerators, m_nPolyphony);
+	LOGNOTE("Tone Generators=%d", m_nToneGenerators);
 
 	for (unsigned i = 0; i < CConfig::AllToneGenerators; ++i) m_nTX81ZBankSlot[i] = 0;
 	for (unsigned i = 0; i < CConfig::AllToneGenerators; i++)
