@@ -811,7 +811,8 @@ void CMIDIDevice::HandleSystemExclusive(const uint8_t* pMessage, const size_t nL
   if (sysex_return < 0)
   {
     LOGERR("Invalid or unsupported TX81Z SysEx message (%d).", sysex_return);
-  }}
+  }
+}
 
 void CMIDIDevice::SendSystemExclusiveVoice(uint8_t nVoice, const std::string& deviceName, unsigned nCable, uint8_t nTG)
 {
