@@ -767,7 +767,7 @@ void CUIMenu::EditTXPerformanceName(CUIMenu *u, TMenuEvent e)
     if (e == MenuEventStepDown || e == MenuEventStepUp)
     {
         globals.Name[index] = static_cast<char>(ch);
-        globals.Name[10] = '\\0';
+        globals.Name[10] = '\0';
         if (!u->m_pMiniDexed->SetTX81ZGlobals(tg, &globals))
             u->m_pMiniDexed->GetTX81ZGlobals(tg, &globals);
     }
