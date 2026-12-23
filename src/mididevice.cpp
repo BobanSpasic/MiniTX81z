@@ -842,37 +842,14 @@ void CMIDIDevice::HandleSystemExclusive(const uint8_t* pMessage, const size_t nL
     case -11:
       LOGERR("Unknown SysEx message.");
       break;
-    case 100:
-      // load sysex-data into voice memory
-      LOGDBG("One Voice bulk upload");
-      m_pSynthesizer->loadVoiceParameters(pMessage,nTG);
-      break;
-    case 200:
-      LOGDBG("Bank bulk upload.");
-      //TODO: add code for storing a bank bulk upload
-      LOGNOTE("Currently code  for storing a bulk bank upload is missing!");
-      break;
-    case 455:
-      // Parameter 155 + 300 added by Synth_Dexed = 455
-      LOGDBG("Operators enabled: %d%d%d%d%d%d", (pMessage[5] & 0x20) ? 1 : 0, (pMessage[5] & 0x10) ? 1 : 0, (pMessage[5] & 0x08) ? 1 : 0, (pMessage[5] & 0x04) ? 1 : 0, (pMessage[5] & 0x02) ? 1 : 0, (pMessage[5] & 0x01) ? 1 : 0);
-      m_pSynthesizer->setOPMask(pMessage[5], nTG);
-      break;
     default:
-      if(sysex_return >= 300 && sysex_return < 500)
+      // TX81Z voice-dump requests are returned as 500 + part number.
+      // The old 100/200/300/455 cases belonged to the removed DX7 engine.
+      if (sysex_return >= 500 && sysex_return < 508)
       {
-        LOGDBG("SysEx voice parameter change: Parameter %d value: %d",pMessage[4] + ((pMessage[3] & 0x03) * 128), pMessage[5]);
-        m_pSynthesizer->setVoiceDataElement(pMessage[4] + ((pMessage[3] & 0x03) * 128), pMessage[5],nTG);
-        switch(pMessage[4] + ((pMessage[3] & 0x03) * 128))
-        {
-          case 134:
-            m_pSynthesizer->notesOff(0,nTG);
-            break;
-        }
-      }
-      else if(sysex_return >= 500 && sysex_return < 600)
-      {
-        LOGDBG("SysEx send voice %u request",sysex_return-500);
-        SendSystemExclusiveVoice(sysex_return-500, m_DeviceName, nCable, nTG);
+        const unsigned part = static_cast<unsigned>(sysex_return - 500);
+        LOGDBG("TX81Z SysEx voice request for part %u", part + 1);
+        SendSystemExclusiveVoice(part, m_DeviceName, nCable, nTG);
       }
       break;
   }
