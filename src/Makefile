@@ -19,6 +19,12 @@ EXTRACLEAN = $(OBJS) $(OBJS:.o=.d)
 OPTIMIZE = -O3
 
 OBJS += $(YMFM_DIR)/ymfm_opz.o tx81zopz.o tx81zlle.o $(YM2414_LLE_DIR)/opz_lle.o
+CMSIS_DSP_OBJS = $(CMSIS_DIR)/DSP/Source/BasicMathFunctions/arm_add_f32.o \
+                 $(CMSIS_DIR)/DSP/Source/BasicMathFunctions/arm_scale_f32.o \
+                 $(CMSIS_DIR)/DSP/Source/SupportFunctions/arm_fill_f32.o
+OBJS += $(CMSIS_DSP_OBJS)
+EXTRACLEAN += $(CMSIS_DSP_OBJS) $(CMSIS_DSP_OBJS:.o=.d)
+
 INCLUDE += -I $(YMFM_DIR) -I $(YM2414_LLE_DIR) -I $(CMSIS_DIR)/DSP/Include -I $(CMSIS_DIR)/Core/Include
 
 include ./Rules.mk
