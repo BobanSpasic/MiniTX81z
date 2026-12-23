@@ -105,8 +105,6 @@ private:
 	static std::string ToMIDIChannel (int nValue);
 
 	static std::string ToOnOff (int nValue);
-	static std::string ToLFOWaveform (int nValue);
-	static std::string ToTransposeNote (int nValue);
 	static std::string ToPortaMode (int nValue);  
 	static std::string ToPortaGlissando (int nValue);   
 	static std::string ToPolyMono (int nValue);
