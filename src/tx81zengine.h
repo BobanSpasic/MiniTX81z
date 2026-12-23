@@ -23,10 +23,13 @@ public:
     static const unsigned PartCount = 8;
     static const unsigned VoiceBankCount = 5;
     static const unsigned VoicesPerBank = 32;
-    static const unsigned SlotCount = 8;
+    static const unsigned ChipCount = 4;
+    static const unsigned ChannelsPerChip = 8;
+    static const unsigned SlotCount = ChipCount * ChannelsPerChip;
     static const unsigned PerformanceCount = 32;
 
     explicit CTX81ZEngine(CTX81ZRegisterSink *sink);
+    explicit CTX81ZEngine(CTX81ZRegisterSink *const sinks[ChipCount]);
     bool LoadVoiceBank(unsigned bankNumber, const CTX81ZSysEx::TVoiceBank &bank);
     bool LoadPerformanceBank(const CTX81ZSysEx::TPerformanceBank &bank);
     bool SetPerformance(unsigned performanceNumber);
@@ -62,6 +65,7 @@ public:
     bool AllNotesOff(unsigned partNumber);
     bool SetController(unsigned partNumber, uint8_t controller, uint8_t value);
     unsigned GetActiveVoiceCount() const;
+    unsigned GetActiveChipCount() const;
     // Advance software PEG state from the audio-generation path.
     void AdvancePitchEnvelope(uint32_t frames, uint32_t sampleRate);
 private:
@@ -76,8 +80,7 @@ private:
     void ReleaseSlotUnlocked(unsigned slotNumber);
     bool GetVoiceUnlocked(unsigned voiceNumber, CTX81ZVoice *voice) const;
     void ProgramGlobalLFOUnlocked();
-    CTX81ZRegisterSink *m_pSink;
-    CTX81ZOPZDriver m_Driver;
+    CTX81ZOPZDriver m_Driver[ChipCount];
     CSpinLock m_Lock;
     CTX81ZVoice m_Voices[VoiceBankCount][VoicesPerBank];
     bool m_VoiceValid[VoiceBankCount][VoicesPerBank];
