@@ -15,6 +15,7 @@
 #include "tx81zregister.h"
 #include "tx81zopzdriver.h"
 #include "tx81zsysex.h"
+#include "tx81zperformance.h"
 
 class CTX81ZEngine
 {
