@@ -2,6 +2,8 @@
 #ifndef _common_h
 #define _common_h
 
+#include <arm_math.h>
+
 inline long maplong(long x, long in_min, long in_max, long out_min, long out_max) {
   return (x - in_min) * (out_max - out_min) / (in_max - in_min) + out_min;
 }
