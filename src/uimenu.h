@@ -33,7 +33,7 @@ class CUserInterface;
 class CUIMenu
 {
 private:
-	static const unsigned MaxMenuDepth = 5;
+	static const unsigned MaxMenuDepth = 6;
 
 public:
 	enum TMenuEvent
