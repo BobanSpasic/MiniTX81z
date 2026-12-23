@@ -245,6 +245,8 @@ public:
 	std::string GetVoiceName (unsigned nTG);
 	bool GetTX81ZPart (unsigned nTG, unsigned nPart, CTX81ZPerformance::TPart *pPart) const;
 	bool SetTX81ZPart (unsigned nTG, unsigned nPart, const CTX81ZPerformance::TPart *pPart);
+	bool GetTX81ZGlobals (unsigned nTG, CTX81ZPerformance::TGlobals *pGlobals) const;
+	bool SetTX81ZGlobals (unsigned nTG, const CTX81ZPerformance::TGlobals *pGlobals);
 
 	bool SavePerformance (void);
 	bool DoSavePerformance (void);
