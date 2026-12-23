@@ -74,6 +74,7 @@ public:
     bool ExportACED(uint8_t *data) const;
     void Clear();
     void GetName(char name[NameLength + 1]) const;
+    void SetName(const char *name);
     bool GetOperatorData(unsigned operatorNumber, uint8_t data[OperatorDataSize]) const;
     bool GetOperatorExtension(unsigned operatorNumber, TOperatorExtension *extension) const;
     bool GetOperator(unsigned operatorNumber, TOperator *result) const;
