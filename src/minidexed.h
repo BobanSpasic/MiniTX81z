@@ -239,6 +239,10 @@ public:
 	bool SetTX81ZPart (unsigned nTG, unsigned nPart, const CTX81ZPerformance::TPart *pPart);
 	bool GetTX81ZGlobals (unsigned nTG, CTX81ZPerformance::TGlobals *pGlobals) const;
 	bool SetTX81ZGlobals (unsigned nTG, const CTX81ZPerformance::TGlobals *pGlobals);
+	bool GetTX81ZVoiceOperatorParameter(unsigned,unsigned,unsigned,unsigned,uint8_t*) const;
+	bool SetTX81ZVoiceOperatorParameter(unsigned,unsigned,unsigned,unsigned,uint8_t);
+	bool GetTX81ZVoiceGlobalParameter(unsigned,unsigned,unsigned,uint8_t*) const;
+	bool SetTX81ZVoiceGlobalParameter(unsigned,unsigned,unsigned,uint8_t);
 
 	bool SavePerformance (void);
 	bool DoSavePerformance (void);
