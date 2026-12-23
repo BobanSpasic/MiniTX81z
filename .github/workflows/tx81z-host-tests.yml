@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/tx81z-opz-emulation
+      - DX11
   pull_request:
 
 jobs:
