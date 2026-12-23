@@ -99,9 +99,8 @@ public:
 
 	void Load (void);
 	
-	// TGs and Polyphony
+	// Tone generators
 	unsigned GetToneGenerators (void) const;
-	unsigned GetPolyphony (void) const;
 	unsigned GetTGsCore1 (void) const;
 	unsigned GetTGsCore23 (void) const;
 	
@@ -129,8 +128,6 @@ public:
 	bool GetMIDIThruIgnoreActiveSensing (void) const;		// false if not specified
 	bool GetMIDIRXProgramChange (void) const;	// true if not specified
 	bool GetIgnoreAllNotesOff (void) const;
-	bool GetMIDIAutoVoiceDumpOnPC (void) const; // false if not specified
-	bool GetHeaderlessSysExVoices (void) const; // false if not specified
 	bool GetExpandPCAcrossBanks (void) const; // true if not specified
 	unsigned GetMIDISystemCCVol (void) const;
 	unsigned GetMIDISystemCCPan (void) const;
@@ -265,7 +262,6 @@ private:
 	CPropertiesFatFsFile m_Properties;
 	
 	unsigned m_nToneGenerators;
-	unsigned m_nPolyphony;
 	
 	bool m_bUSBGadget;
 	unsigned m_nUSBGadgetPin;
@@ -287,8 +283,6 @@ private:
 	bool m_bMIDIThruIgnoreActiveSensing;
 	bool m_bMIDIRXProgramChange;
 	bool m_bIgnoreAllNotesOff;
-	bool m_bMIDIAutoVoiceDumpOnPC;
-	bool m_bHeaderlessSysExVoices;
 	bool m_bExpandPCAcrossBanks;
 	unsigned m_nMIDISystemCCVol;
 	unsigned m_nMIDISystemCCPan;
