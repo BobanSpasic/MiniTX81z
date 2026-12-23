@@ -156,5 +156,47 @@ int main()
     char name[11];
     assert(engine.GetVoiceName(1, name));
     assert(strcmp(name, "EDITVOICE ") == 0);
+    // Four-chip shared allocator: all eight parts can use the common 32-note pool.
+    CTestSink chipSinks[CTX81ZEngine::ChipCount];
+    CTX81ZRegisterSink *chipSinkPtrs[CTX81ZEngine::ChipCount];
+    for (unsigned chip = 0; chip < CTX81ZEngine::ChipCount; ++chip)
+        chipSinkPtrs[chip] = &chipSinks[chip];
+    CTX81ZEngine polyEngine(chipSinkPtrs);
+    assert(polyEngine.LoadVoiceBank(0, voiceBank));
+    CTX81ZPerformance polyPerformance;
+    for (unsigned p = 0; p < CTX81ZPerformance::PartCount; ++p)
+    {
+        assert(polyPerformance.GetPart(p, &part));
+        part.MaxNotes = 4;
+        part.VoiceNumberMSB = 0; part.VoiceNumber = 0;
+        part.ReceiveChannel = static_cast<uint8_t>(p);
+        part.LowNote = 0; part.HighNote = 127;
+        part.Detune = 7; part.NoteShift = 24; part.Volume = 99;
+        part.OutputAssign = 3; part.LFOSelect = 0; part.MicroTuneEnable = 0;
+        assert(polyPerformance.SetPart(p, &part));
+    }
+    assert(polyPerformance.HasValidVoiceBudget());
+    assert(polyPerformance.ExportPCED(pced));
+    assert(polyEngine.LoadPerformanceEdit(pced));
+    for (unsigned p = 0; p < CTX81ZPerformance::PartCount; ++p)
+        for (unsigned n = 0; n < 4; ++n)
+            assert(polyEngine.NoteOn(p, static_cast<uint8_t>(24 + p * 12 + n), 100));
+    assert(polyEngine.GetActiveVoiceCount() == 32);
+    assert(polyEngine.GetActiveChipCount() == CTX81ZEngine::ChipCount);
+    for (unsigned chip = 0; chip < CTX81ZEngine::ChipCount; ++chip)
+    {
+        bool sawKeyOn = false;
+        for (size_t i = 0; i < chipSinks[chip].Writes.size(); ++i)
+            if (chipSinks[chip].Writes[i].Address == 0x08
+                && chipSinks[chip].Writes[i].Data >= 0x78
+                && chipSinks[chip].Writes[i].Data <= 0x7f)
+                sawKeyOn = true;
+        assert(sawKeyOn);
+    }
+    assert(polyEngine.NoteOn(0, 100, 100)); // 33rd note steals oldest globally.
+    assert(polyEngine.GetActiveVoiceCount() == 32);
+    for (unsigned p = 0; p < CTX81ZPerformance::PartCount; ++p)
+        assert(polyEngine.AllNotesOff(p));
+    assert(polyEngine.GetActiveVoiceCount() == 0);
     return 0;
 }
