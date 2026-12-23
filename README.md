@@ -54,4 +54,33 @@ sh tests/run_tx81z_tests.sh
 
 This project contains code derived from MiniDexed and retains the applicable upstream copyright notices and license. See [LICENSE](LICENSE) and the upstream MiniDexed project for the original platform and runtime foundations.
 
+- TX81Z SysEx bulk parsing and voice dump serialization.
+- Host-side unit tests and Raspberry Pi 4 build workflow.
+
+See [TX81Z emulation notes](docs/TX81Z-EMULATION.md) for implementation details and known limitations.
+
+## Target hardware
+
+- Raspberry Pi 4 (64-bit build target)
+- Original MiniDexed user interface and hardware configuration
+
+## Build
+
+The project uses the Circle bare-metal environment and pinned Git submodules. On a prepared build environment, run:
+
+```sh
+bash -ex ./submod.sh
+RPI=4 bash -ex ./build.sh
+```
+
+Host-side TX81Z tests can be run with:
+
+```sh
+sh tests/run_tx81z_tests.sh
+```
+
+## Upstream and licensing
+
+This project contains code derived from MiniDexed and retains the applicable upstream copyright notices and license. See [LICENSE](LICENSE) and the upstream MiniDexed project for the original platform and runtime foundations.
+
 The TX81Z-specific implementation is developed in this repository.
