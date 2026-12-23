@@ -487,7 +487,8 @@ void CTX81ZEngine::AdvancePitchEnvelope(uint32_t frames, uint32_t sampleRate)
         {
             state.PitchEGElapsedFrames = 0;
             state.PitchEGOffset = static_cast<int16_t>(
-                (static_cast<int>(target) - 50) * 3072 / 50);
+                (target >= 50 ? (static_cast<int>(target) - 50) * 3072 / 49
+                 : (static_cast<int>(target) - 50) * 3072 / 50));
             ++state.PitchEGStage;
         }
         else
@@ -496,7 +497,7 @@ void CTX81ZEngine::AdvancePitchEnvelope(uint32_t frames, uint32_t sampleRate)
                 + (static_cast<int>(target) - static_cast<int>(start))
                   * static_cast<int>(state.PitchEGElapsedFrames)
                   / static_cast<int>(duration);
-            state.PitchEGOffset = static_cast<int16_t>((level - 50) * 3072 / 50);
+            state.PitchEGOffset = static_cast<int16_t>((level >= 50 ? (level - 50) * 3072 / 49 : (level - 50) * 3072 / 50));
         }
 
         if (!m_Driver.SetPitch(slot, voice, part, state.Note,
