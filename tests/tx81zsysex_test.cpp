@@ -23,6 +23,10 @@ int main()
     std::vector<uint8_t> vmem = MakeMessage(0x04, 4096, 0, 0x10, 0x00);
     assert(vmem[4] == 0x10 && vmem[5] == 0x00);
     assert(CTX81ZSysEx::ParseVoiceBank(vmem.data(), vmem.size(), &voices) == CTX81ZSysEx::ResultOK);
+    std::vector<uint8_t> invalidPegBank = vmem;
+    invalidPegBank[6 + 67] = 100;
+    invalidPegBank[6 + 4096] = CTX81ZSysEx::CalculateChecksum(&invalidPegBank[6], 4096);
+    assert(CTX81ZSysEx::ParseVoiceBank(invalidPegBank.data(), invalidPegBank.size(), &voices) == CTX81ZSysEx::ResultDataByte);
     std::vector<uint8_t> wrongVmemHeader = vmem;
     wrongVmemHeader[4] = 0x20;
     assert(CTX81ZSysEx::ParseVoiceBank(wrongVmemHeader.data(), wrongVmemHeader.size(), &voices) == CTX81ZSysEx::ResultHeader);
