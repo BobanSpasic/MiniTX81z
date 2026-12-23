@@ -86,7 +86,8 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	for (unsigned i = 0; i < CConfig::AllToneGenerators; ++i) m_nTX81ZBankSlot[i] = 0;
 	for (unsigned i = 0; i < CConfig::AllToneGenerators; i++)
 	{
-		m_pTX81ZChip[i] = nullptr;
+		for (unsigned chip = 0; chip < CTX81ZEngine::ChipCount; ++chip)
+			m_pTX81ZChip[i][chip] = nullptr;
 		m_pTX81Z[i] = nullptr;
 		m_nVoiceBankID[i] = 0;
 		m_nVoiceBankIDMSB[i] = 0;
@@ -121,10 +122,16 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 
 		if (i < m_nToneGenerators)
 		{
-			m_pTX81ZChip[i] = new CTX81ZLLEChip(pConfig->GetSampleRate());
-			m_pTX81Z[i] = new CTX81ZEngine(m_pTX81ZChip[i]);
-			assert(m_pTX81ZChip[i] && m_pTX81Z[i]);
-			LOGNOTE("Tone Generator %u: native TX81Z/OPZ engine", i);
+			CTX81ZRegisterSink *chipSinks[CTX81ZEngine::ChipCount];
+			for (unsigned chip = 0; chip < CTX81ZEngine::ChipCount; ++chip)
+			{
+				m_pTX81ZChip[i][chip] = new CTX81ZLLEChip(pConfig->GetSampleRate());
+				assert(m_pTX81ZChip[i][chip]);
+				chipSinks[chip] = m_pTX81ZChip[i][chip];
+			}
+			m_pTX81Z[i] = new CTX81ZEngine(chipSinks);
+			assert(m_pTX81Z[i]);
+			LOGNOTE("Tone Generator %u: native TX81Z/OPZ engine (%u x 8-channel OPZ)", i, CTX81ZEngine::ChipCount);
 		}
 	}
 
@@ -265,7 +272,8 @@ CMiniDexed::~CMiniDexed (void)
 	for (unsigned i = 0; i < CConfig::AllToneGenerators; ++i)
 	{
 		delete m_pTX81Z[i];
-		delete m_pTX81ZChip[i];
+		for (unsigned chip = 0; chip < CTX81ZEngine::ChipCount; ++chip)
+			delete m_pTX81ZChip[i][chip];
 	}
 	delete m_WLAN;
 	delete m_WPASupplicant;
@@ -1015,9 +1023,29 @@ std::string CMiniDexed::GetVoiceName(unsigned t){char n[11]="          ";if(t<m_
 
 void CMiniDexed::GenerateTX81ZMono(unsigned nTG, float32_t *buffer, unsigned frames)
 {
-    if (nTG >= m_nToneGenerators || !m_pTX81ZChip[nTG] || buffer == nullptr) return;
-    if (m_pTX81Z[nTG]) m_pTX81Z[nTG]->AdvancePitchEnvelope(frames, m_pConfig->GetSampleRate());
-    m_pTX81ZChip[nTG]->GenerateMono(buffer, frames);
+    if (nTG >= m_nToneGenerators || buffer == nullptr) return;
+    if (m_pTX81Z[nTG])
+        m_pTX81Z[nTG]->AdvancePitchEnvelope(frames, m_pConfig->GetSampleRate());
+
+    const unsigned activeChips = m_pTX81Z[nTG]
+        ? m_pTX81Z[nTG]->GetActiveChipCount() : 0;
+    const float chipMixGain = 1.0f / sqrtf(static_cast<float>(activeChips == 0 ? 1 : activeChips));
+    float chipBuffer[128];
+    unsigned offset = 0;
+    while (offset < frames)
+    {
+        const unsigned count = frames - offset > 128 ? 128 : frames - offset;
+        for (unsigned i = 0; i < count; ++i) buffer[offset + i] = 0.0f;
+        for (unsigned chip = 0; chip < CTX81ZEngine::ChipCount; ++chip)
+        {
+            if (m_pTX81ZChip[nTG][chip] == nullptr) continue;
+            m_pTX81ZChip[nTG][chip]->GenerateMono(chipBuffer, count);
+            for (unsigned i = 0; i < count; ++i)
+                buffer[offset + i] += chipBuffer[i] * chipMixGain;
+        }
+        offset += count;
+    }
+
     const float gain = static_cast<float>(m_nVolume[nTG] * m_nExpression[nTG]) / (127.0f * 127.0f);
     for (unsigned i = 0; i < frames; ++i) buffer[i] *= gain;
 }
@@ -1037,7 +1065,7 @@ void CMiniDexed::ProcessSound (void)
 		}
 
 		float32_t SampleBuffer[nFrames];
-		if (m_pTX81ZChip[0]) GenerateTX81ZMono(0, SampleBuffer, nFrames);
+		if (m_pTX81ZChip[0][0]) GenerateTX81ZMono(0, SampleBuffer, nFrames);
 
 		float32_t fMasterVolume = nMasterVolume.load (std::memory_order_relaxed);
 		for (unsigned i = 0; i < nFrames; i++)
@@ -1099,7 +1127,7 @@ void CMiniDexed::ProcessSound (void)
 		assert (nFrames <= CConfig::MaxChunkSize);
 		for (unsigned i = 0; i < m_pConfig->GetTGsCore1(); i++)
 		{
-			if (m_pTX81ZChip[i]) GenerateTX81ZMono(i, m_OutputLevel[i], nFrames);
+			if (m_pTX81ZChip[i][0]) GenerateTX81ZMono(i, m_OutputLevel[i], nFrames);
 		}
 
 		// wait for cores 2 and 3 to complete their work
