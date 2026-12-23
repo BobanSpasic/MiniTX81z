@@ -84,6 +84,7 @@ const CUIMenu::TMenuItem CUIMenu::s_TGMenu[] =
 	{"Mono Mode",	EditTGParameter,	0,	CMiniDexed::TGParameterMonoMode},
 	{"MIDI Controllers",	MenuHandler,		s_ModulationMenu},
 	{"MIDI Channel",	EditTGParameter,	0,	CMiniDexed::TGParameterMIDIChannel},
+	{"Performance Parts", MenuHandler, s_TXPartSelectMenu},
 	{0}
 };
 
@@ -145,63 +146,34 @@ const CUIMenu::TMenuItem CUIMenu::s_ReverbMenu[] =
 
 #endif
 
-// inserting menu items before "OP1" affect OPShortcutHandler()
-const CUIMenu::TMenuItem CUIMenu::s_EditVoiceMenu[] =
+const CUIMenu::TMenuItem CUIMenu::s_TXPartSelectMenu[] =
 {
-	{"OP1",		MenuHandler,		s_OperatorMenu, 0},
-	{"OP2",		MenuHandler,		s_OperatorMenu, 1},
-	{"OP3",		MenuHandler,		s_OperatorMenu, 2},
-	{"OP4",		MenuHandler,		s_OperatorMenu, 3},
-	{"OP5",		MenuHandler,		s_OperatorMenu, 4},
-	{"OP6",		MenuHandler,		s_OperatorMenu, 5},
-	{"Algorithm",	EditVoiceParameter,	0,		DEXED_ALGORITHM},
-	{"Feedback",	EditVoiceParameter,	0,		DEXED_FEEDBACK},
-	{"P EG Rate 1",	EditVoiceParameter,	0,		DEXED_PITCH_EG_R1},
-	{"P EG Rate 2",	EditVoiceParameter,	0,		DEXED_PITCH_EG_R2},
-	{"P EG Rate 3",	EditVoiceParameter,	0,		DEXED_PITCH_EG_R3},
-	{"P EG Rate 4",	EditVoiceParameter,	0,		DEXED_PITCH_EG_R4},
-	{"P EG Level 1",EditVoiceParameter,	0,		DEXED_PITCH_EG_L1},
-	{"P EG Level 2",EditVoiceParameter,	0,		DEXED_PITCH_EG_L2},
-	{"P EG Level 3",EditVoiceParameter,	0,		DEXED_PITCH_EG_L3},
-	{"P EG Level 4",EditVoiceParameter,	0,		DEXED_PITCH_EG_L4},
-	{"Osc Key Sync",EditVoiceParameter,	0,		DEXED_OSC_KEY_SYNC},
-	{"LFO Speed",	EditVoiceParameter,	0,		DEXED_LFO_SPEED},
-	{"LFO Delay",	EditVoiceParameter,	0,		DEXED_LFO_DELAY},
-	{"LFO PMD",	EditVoiceParameter,	0,		DEXED_LFO_PITCH_MOD_DEP},
-	{"LFO AMD",	EditVoiceParameter,	0,		DEXED_LFO_AMP_MOD_DEP},
-	{"LFO Sync",	EditVoiceParameter,	0,		DEXED_LFO_SYNC},
-	{"LFO Wave",	EditVoiceParameter,	0,		DEXED_LFO_WAVE},
-	{"P Mod Sens.",	EditVoiceParameter,	0,		DEXED_LFO_PITCH_MOD_SENS},
-	{"Transpose",	EditVoiceParameter,	0,		DEXED_TRANSPOSE},
-	{"Name",	InputTxt,0 , 3}, 
-	{0}
+    {"Part 1", MenuHandler, s_TXPartMenu, 0},
+    {"Part 2", MenuHandler, s_TXPartMenu, 1},
+    {"Part 3", MenuHandler, s_TXPartMenu, 2},
+    {"Part 4", MenuHandler, s_TXPartMenu, 3},
+    {"Part 5", MenuHandler, s_TXPartMenu, 4},
+    {"Part 6", MenuHandler, s_TXPartMenu, 5},
+    {"Part 7", MenuHandler, s_TXPartMenu, 6},
+    {"Part 8", MenuHandler, s_TXPartMenu, 7},
+    {0}
 };
 
-const CUIMenu::TMenuItem CUIMenu::s_OperatorMenu[] =
+const CUIMenu::TMenuItem CUIMenu::s_TXPartMenu[] =
 {
-	{"Output Level",EditOPParameter,	0,	DEXED_OP_OUTPUT_LEV},
-	{"Freq Coarse",	EditOPParameter,	0,	DEXED_OP_FREQ_COARSE},
-	{"Freq Fine",	EditOPParameter,	0,	DEXED_OP_FREQ_FINE},
-	{"Osc Detune",	EditOPParameter,	0,	DEXED_OP_OSC_DETUNE},
-	{"Osc Mode",	EditOPParameter,	0,	DEXED_OP_OSC_MODE},
-	{"EG Rate 1",	EditOPParameter,	0,	DEXED_OP_EG_R1},
-	{"EG Rate 2",	EditOPParameter,	0,	DEXED_OP_EG_R2},
-	{"EG Rate 3",	EditOPParameter,	0,	DEXED_OP_EG_R3},
-	{"EG Rate 4",	EditOPParameter,	0,	DEXED_OP_EG_R4},
-	{"EG Level 1",	EditOPParameter,	0,	DEXED_OP_EG_L1},
-	{"EG Level 2",	EditOPParameter,	0,	DEXED_OP_EG_L2},
-	{"EG Level 3",	EditOPParameter,	0,	DEXED_OP_EG_L3},
-	{"EG Level 4",	EditOPParameter,	0,	DEXED_OP_EG_L4},
-	{"Break Point",	EditOPParameter,	0,	DEXED_OP_LEV_SCL_BRK_PT},
-	{"L Key Depth",	EditOPParameter,	0,	DEXED_OP_SCL_LEFT_DEPTH},
-	{"R Key Depth",	EditOPParameter,	0,	DEXED_OP_SCL_RGHT_DEPTH},
-	{"L Key Scale",	EditOPParameter,	0,	DEXED_OP_SCL_LEFT_CURVE},
-	{"R Key Scale",	EditOPParameter,	0,	DEXED_OP_SCL_RGHT_CURVE},
-	{"Rate Scaling",EditOPParameter,	0,	DEXED_OP_OSC_RATE_SCALE},
-	{"A Mod Sens.",	EditOPParameter,	0,	DEXED_OP_AMP_MOD_SENS},
-	{"K Vel. Sens.",EditOPParameter,	0,	DEXED_OP_KEY_VEL_SENS},
-	{"Enable", EditOPParameter, 0, DEXED_OP_ENABLE},
-	{0}
+    {"Max Notes", EditTXPartParameter, 0, 0},
+    {"Voice Bank", EditTXPartParameter, 0, 1},
+    {"Voice Number", EditTXPartParameter, 0, 2},
+    {"Receive Channel", EditTXPartParameter, 0, 3},
+    {"Low Note", EditTXPartParameter, 0, 4},
+    {"High Note", EditTXPartParameter, 0, 5},
+    {"Detune", EditTXPartParameter, 0, 6},
+    {"Note Shift", EditTXPartParameter, 0, 7},
+    {"Volume", EditTXPartParameter, 0, 8},
+    {"Output Assign", EditTXPartParameter, 0, 9},
+    {"LFO Select", EditTXPartParameter, 0, 10},
+    {"Micro Tune", EditTXPartParameter, 0, 11},
+    {0}
 };
 
 const CUIMenu::TMenuItem CUIMenu::s_SaveMenu[] =
@@ -263,58 +235,6 @@ const CUIMenu::TParameter CUIMenu::s_TGParameter[CMiniDexed::TGParameterUnknown]
 	{0, 1, 1, ToOnOff}, //AT Pitch
 	{0, 1, 1, ToOnOff}, //AT Amp
 	{0, 1, 1, ToOnOff} //AT EGBias	
-};
-
-// must match DexedVoiceParameters in Synth_Dexed
-const CUIMenu::TParameter CUIMenu::s_VoiceParameter[] =
-{
-	{0,	99,	1},				// DEXED_PITCH_EG_R1
-	{0,	99,	1},				// DEXED_PITCH_EG_R2
-	{0,	99,	1},				// DEXED_PITCH_EG_R3
-	{0,	99,	1},				// DEXED_PITCH_EG_R4
-	{0,	99,	1},				// DEXED_PITCH_EG_L1
-	{0,	99,	1},				// DEXED_PITCH_EG_L2
-	{0,	99,	1},				// DEXED_PITCH_EG_L3
-	{0,	99,	1},				// DEXED_PITCH_EG_L4
-	{0,	31,	1,	ToAlgorithm},		// DEXED_ALGORITHM
-	{0,	7,	1},				// DEXED_FEEDBACK
-	{0,	1,	1,	ToOnOff},		// DEXED_OSC_KEY_SYNC
-	{0,	99,	1},				// DEXED_LFO_SPEED
-	{0,	99,	1},				// DEXED_LFO_DELAY
-	{0,	99,	1},				// DEXED_LFO_PITCH_MOD_DEP
-	{0,	99,	1},				// DEXED_LFO_AMP_MOD_DEP
-	{0,	1,	1,	ToOnOff},		// DEXED_LFO_SYNC
-	{0,	5,	1,	ToLFOWaveform},		// DEXED_LFO_WAVE
-	{0,	7,	1},				// DEXED_LFO_PITCH_MOD_SENS
-	{0,	48,	1,	ToTransposeNote},	// DEXED_TRANSPOSE
-	{0,	1,	1}				// Voice Name - Dummy parameters for in case new item would be added in future 
-};
-
-// must match DexedVoiceOPParameters in Synth_Dexed
-const CUIMenu::TParameter CUIMenu::s_OPParameter[] =
-{
-	{0,	99,	1},				// DEXED_OP_EG_R1
-	{0,	99,	1},				// DEXED_OP_EG_R2
-	{0,	99,	1},				// DEXED_OP_EG_R3
-	{0,	99,	1},				// DEXED_OP_EG_R4
-	{0,	99,	1},				// DEXED_OP_EG_L1
-	{0,	99,	1},				// DEXED_OP_EG_L2
-	{0,	99,	1},				// DEXED_OP_EG_L3
-	{0,	99,	1},				// DEXED_OP_EG_L4
-	{0,	99,	1,	ToBreakpointNote},	// DEXED_OP_LEV_SCL_BRK_PT
-	{0,	99,	1},				// DEXED_OP_SCL_LEFT_DEPTH
-	{0,	99,	1},				// DEXED_OP_SCL_RGHT_DEPTH
-	{0,	3,	1,	ToKeyboardCurve},	// DEXED_OP_SCL_LEFT_CURVE
-	{0,	3,	1,	ToKeyboardCurve},	// DEXED_OP_SCL_RGHT_CURVE
-	{0,	7,	1},				// DEXED_OP_OSC_RATE_SCALE
-	{0,	3,	1},				// DEXED_OP_AMP_MOD_SENS
-	{0,	7,	1},				// DEXED_OP_KEY_VEL_SENS
-	{0,	99,	1},				// DEXED_OP_OUTPUT_LEV
-	{0,	1,	1,	ToOscillatorMode},	// DEXED_OP_OSC_MODE
-	{0,	31,	1},				// DEXED_OP_FREQ_COARSE
-	{0,	99,	1},				// DEXED_OP_FREQ_FINE
-	{0,	14,	1,	ToOscillatorDetune},	// DEXED_OP_OSC_DETUNE
-	{0, 1, 1, ToOnOff}		// DEXED_OP_ENABLE
 };
 
 const char CUIMenu::s_NoteName[100][5] =
@@ -839,161 +759,53 @@ void CUIMenu::EditTGParameter2 (CUIMenu *pUIMenu, TMenuEvent Event) // second me
 				   
 }
 
-void CUIMenu::EditVoiceParameter (CUIMenu *pUIMenu, TMenuEvent Event)
+void CUIMenu::EditTXPartParameter (CUIMenu *pUIMenu, TMenuEvent Event)
 {
-	unsigned nTG = pUIMenu->m_nMenuStackParameter[pUIMenu->m_nCurrentMenuDepth-2];
-
-	unsigned nParam = pUIMenu->m_nCurrentParameter;
-	const TParameter &rParam = s_VoiceParameter[nParam];
-
-	int nValue = pUIMenu->m_pMiniDexed->GetVoiceParameter (nParam, CMiniDexed::NoOP, nTG);
-
-	switch (Event)
-	{
-	case MenuEventUpdate:
-	case MenuEventUpdateParameter:
-		break;
-
-	case MenuEventStepDown:
-		nValue -= rParam.Increment;
-		if (nValue < rParam.Minimum)
-		{
-			nValue = rParam.Minimum;
-		}
-		pUIMenu->m_pMiniDexed->SetVoiceParameter (nParam, nValue, CMiniDexed::NoOP, nTG);
-		break;
-
-	case MenuEventStepUp:
-		nValue += rParam.Increment;
-		if (nValue > rParam.Maximum)
-		{
-			nValue = rParam.Maximum;
-		}
-		pUIMenu->m_pMiniDexed->SetVoiceParameter (nParam, nValue, CMiniDexed::NoOP, nTG);
-		break;
-
-	case MenuEventPressAndStepDown:
-	case MenuEventPressAndStepUp:
-		pUIMenu->TGShortcutHandler (Event);
-		return;
-
-	default:
-		return;
-	}
-
-	string TG ("TG");
-	TG += to_string (nTG+1);
-
-	string Value = GetVoiceValueString (nParam, nValue);
-
-	pUIMenu->m_pUI->DisplayWrite (TG.c_str (),
-				      pUIMenu->m_pParentMenu[pUIMenu->m_nCurrentMenuItem].Name,
-				      Value.c_str (),
-				      nValue > rParam.Minimum, nValue < rParam.Maximum);
-}
-
-void CUIMenu::EditOPParameter (CUIMenu *pUIMenu, TMenuEvent Event)
-{
-	unsigned nTG = pUIMenu->m_nMenuStackParameter[pUIMenu->m_nCurrentMenuDepth-3];
-	unsigned nOP = pUIMenu->m_nMenuStackParameter[pUIMenu->m_nCurrentMenuDepth-1];
-
-	unsigned nParam = pUIMenu->m_nCurrentParameter;
-	const TParameter &rParam = s_OPParameter[nParam];
-
-	int nValue = pUIMenu->m_pMiniDexed->GetVoiceParameter (nParam, nOP, nTG);
-
-	switch (Event)
-	{
-	case MenuEventUpdate:
-	case MenuEventUpdateParameter:
-		break;
-
-	case MenuEventStepDown:
-		nValue -= rParam.Increment;
-		if (nValue < rParam.Minimum)
-		{
-			nValue = rParam.Minimum;
-		}
-		pUIMenu->m_pMiniDexed->SetVoiceParameter (nParam, nValue, nOP, nTG);
-		break;
-
-	case MenuEventStepUp:
-		nValue += rParam.Increment;
-		if (nValue > rParam.Maximum)
-		{
-			nValue = rParam.Maximum;
-		}
-		pUIMenu->m_pMiniDexed->SetVoiceParameter (nParam, nValue, nOP, nTG);
-		break;
-
-	case MenuEventPressAndStepDown:
-	case MenuEventPressAndStepUp:
-		pUIMenu->OPShortcutHandler (Event);
-		return;
-
-	default:
-		return;
-	}
-
-	string OP ("OP");
-	OP += to_string (nOP+1);
-
-	string Value;
-
-	static const int FixedMultiplier[4] = {1, 10, 100, 1000};
-	if (nParam == DEXED_OP_FREQ_COARSE)
-	{
-		if (!pUIMenu->m_pMiniDexed->GetVoiceParameter (DEXED_OP_OSC_MODE, nOP, nTG))
-		{
-			// Ratio
-			if (!nValue)
-			{
-				Value = "0.50";
-			}
-			else
-			{
-				Value = to_string (nValue);
-				Value += ".00";
-			}
-		}
-		else
-		{
-			// Fixed
-			Value = to_string (FixedMultiplier[nValue % 4]);
-		}
-	}
-	else if (nParam == DEXED_OP_FREQ_FINE)
-	{
-		int nCoarse = pUIMenu->m_pMiniDexed->GetVoiceParameter (
-							DEXED_OP_FREQ_COARSE, nOP, nTG);
-
-		char Buffer[20];
-		if (!pUIMenu->m_pMiniDexed->GetVoiceParameter (DEXED_OP_OSC_MODE, nOP, nTG))
-		{
-			// Ratio
-			float fValue = 1.0f + nValue / 100.0f;
-			fValue *= !nCoarse ? 0.5f : (float) nCoarse;
-			sprintf (Buffer, "%.2f", (double) fValue);
-		}
-		else
-		{
-			// Fixed
-			float fValue = powf (1.023293f, (float) nValue);
-			fValue *= (float) FixedMultiplier[nCoarse % 4];
-			sprintf (Buffer, "%.3fHz", (double) fValue);
-		}
-
-		Value = Buffer;
-	}
-	else
-	{
-		Value = GetOPValueString (nParam, nValue);
-	}
-
-	pUIMenu->m_pUI->DisplayWrite (OP.c_str (),
-				      pUIMenu->m_pParentMenu[pUIMenu->m_nCurrentMenuItem].Name,
-				      Value.c_str (),
-				      nValue > rParam.Minimum, nValue < rParam.Maximum);
+    if (Event != MenuEventUpdate && Event != MenuEventUpdateParameter
+        && Event != MenuEventStepDown && Event != MenuEventStepUp) return;
+    const unsigned nTG = pUIMenu->m_nMenuStackParameter[pUIMenu->m_nCurrentMenuDepth-3];
+    const unsigned nPart = pUIMenu->m_nMenuStackParameter[pUIMenu->m_nCurrentMenuDepth-1];
+    const unsigned nParameter = pUIMenu->m_nCurrentParameter;
+    if (nParameter >= 12) return;
+    CTX81ZPerformance::TPart part;
+    if (!pUIMenu->m_pMiniDexed->GetTX81ZPart(nTG, nPart, &part))
+    {
+        pUIMenu->m_pUI->DisplayWrite("TX81Z", "Part unavailable", "", false, false);
+        return;
+    }
+    static const int maximum[12] = {8, 1, 127, 16, 127, 127, 14, 48, 99, 3, 3, 1};
+    uint8_t current[12] = {part.MaxNotes, part.VoiceNumberMSB, part.VoiceNumber,
+        part.ReceiveChannel, part.LowNote, part.HighNote, part.Detune, part.NoteShift,
+        part.Volume, part.OutputAssign, part.LFOSelect, part.MicroTuneEnable};
+    int value = current[nParameter];
+    if (Event == MenuEventStepDown && value > 0) --value;
+    if (Event == MenuEventStepUp && value < maximum[nParameter]) ++value;
+    if (Event == MenuEventStepDown || Event == MenuEventStepUp)
+    {
+        switch (nParameter)
+        {
+        case 0: part.MaxNotes = value; break;
+        case 1: part.VoiceNumberMSB = value; break;
+        case 2: part.VoiceNumber = value; break;
+        case 3: part.ReceiveChannel = value; break;
+        case 4: part.LowNote = value; break;
+        case 5: part.HighNote = value; break;
+        case 6: part.Detune = value; break;
+        case 7: part.NoteShift = value; break;
+        case 8: part.Volume = value; break;
+        case 9: part.OutputAssign = value; break;
+        case 10: part.LFOSelect = value; break;
+        case 11: part.MicroTuneEnable = value; break;
+        }
+        if (!pUIMenu->m_pMiniDexed->SetTX81ZPart(nTG, nPart, &part))
+            value = current[nParameter];
+    }
+    char label[12], display[12];
+    snprintf(label, sizeof(label), "Part %u", nPart + 1);
+    if (nParameter == 3 && value == 16) strcpy(display, "Omni");
+    else snprintf(display, sizeof(display), "%d", value);
+    const char *name = pUIMenu->m_pParentMenu[pUIMenu->m_nCurrentMenuItem].Name;
+    pUIMenu->m_pUI->DisplayWrite(label, name, display, value > 0, value < maximum[nParameter]);
 }
 
 void CUIMenu::SavePerformance (CUIMenu *pUIMenu, TMenuEvent Event)
@@ -1043,44 +855,6 @@ string CUIMenu::GetTGValueString (unsigned nTGParameter, int nValue)
 	assert (nTGParameter < sizeof CUIMenu::s_TGParameter / sizeof CUIMenu::s_TGParameter[0]);
 
 	CUIMenu::TToString *pToString = CUIMenu::s_TGParameter[nTGParameter].ToString;
-	if (pToString)
-	{
-		Result = (*pToString) (nValue);
-	}
-	else
-	{
-		Result = to_string (nValue);
-	}
-
-	return Result;
-}
-
-string CUIMenu::GetVoiceValueString (unsigned nVoiceParameter, int nValue)
-{
-	string Result;
-
-	assert (nVoiceParameter < sizeof CUIMenu::s_VoiceParameter / sizeof CUIMenu::s_VoiceParameter[0]);
-
-	CUIMenu::TToString *pToString = CUIMenu::s_VoiceParameter[nVoiceParameter].ToString;
-	if (pToString)
-	{
-		Result = (*pToString) (nValue);
-	}
-	else
-	{
-		Result = to_string (nValue);
-	}
-
-	return Result;
-}
-
-string CUIMenu::GetOPValueString (unsigned nOPParameter, int nValue)
-{
-	string Result;
-
-	assert (nOPParameter < sizeof CUIMenu::s_OPParameter / sizeof CUIMenu::s_OPParameter[0]);
-
-	CUIMenu::TToString *pToString = CUIMenu::s_OPParameter[nOPParameter].ToString;
 	if (pToString)
 	{
 		Result = (*pToString) (nValue);
@@ -1261,36 +1035,6 @@ void CUIMenu::TGShortcutHandler (TMenuEvent Event)
 		m_nMenuStackSelection[0] = nTG;
 		m_nMenuStackItem[1] = nTG;
 		m_nMenuStackParameter[1] = nTG;
-
-		EventHandler (MenuEventUpdate);
-	}
-}
-
-void CUIMenu::OPShortcutHandler (TMenuEvent Event)
-{
-	assert (m_nCurrentMenuDepth >= 3);
-	assert (m_MenuStackMenu[m_nCurrentMenuDepth-2] = s_EditVoiceMenu);
-	unsigned nOP = m_nMenuStackSelection[m_nCurrentMenuDepth-2];
-	assert (nOP < 6);
-	assert (m_nMenuStackItem[m_nCurrentMenuDepth-1] == nOP);
-	assert (m_nMenuStackParameter[m_nCurrentMenuDepth-1] == nOP);
-
-	assert (   Event == MenuEventPressAndStepDown
-		|| Event == MenuEventPressAndStepUp);
-	if (Event == MenuEventPressAndStepDown)
-	{
-		nOP--;
-	}
-	else
-	{
-		nOP++;
-	}
-
-	if (nOP < 6)
-	{
-		m_nMenuStackSelection[m_nCurrentMenuDepth-2] = nOP;
-		m_nMenuStackItem[m_nCurrentMenuDepth-1] = nOP;
-		m_nMenuStackParameter[m_nCurrentMenuDepth-1] = nOP;
 
 		EventHandler (MenuEventUpdate);
 	}
