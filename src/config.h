@@ -66,21 +66,6 @@ public:
 #endif
 #endif
 	
-// Set maximum polyphony, depending on PI version.  This can be changed via config settings
-#if RASPPI == 1
-	static const unsigned MaxNotes = 8;
-	static const unsigned DefaultNotes = 8;
-#elif RASPPI == 4
-	static const unsigned MaxNotes = 32;
-	static const unsigned DefaultNotes = 24;
-#elif RASPPI == 5
-	static const unsigned MaxNotes = 32;
-	static const unsigned DefaultNotes = 32;
-#else
-	static const unsigned MaxNotes = 16;
-	static const unsigned DefaultNotes = 16;
-#endif
-
 	static const unsigned MaxChunkSize = 4096;
 
 #if RASPPI <= 3
