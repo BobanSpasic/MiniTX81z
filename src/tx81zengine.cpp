@@ -191,6 +191,26 @@ bool CTX81ZEngine::SetPart(unsigned partNumber, const CTX81ZPerformance::TPart *
     return result;
 }
 
+bool CTX81ZEngine::GetGlobals(CTX81ZPerformance::TGlobals *globals) const
+{
+    if (globals == 0) return false;
+    CTX81ZEngine *self = const_cast<CTX81ZEngine *>(this);
+    self->m_Lock.Acquire();
+    const bool result = m_CurrentPerformance.GetGlobals(globals);
+    self->m_Lock.Release();
+    return result;
+}
+
+bool CTX81ZEngine::SetGlobals(const CTX81ZPerformance::TGlobals *globals)
+{
+    if (globals == 0) return false;
+    m_Lock.Acquire();
+    const bool result = m_CurrentPerformance.SetGlobals(globals);
+    if (result) m_CurrentPerformanceNumber = -1;
+    m_Lock.Release();
+    return result;
+}
+
 bool CTX81ZEngine::GetVoiceUnlocked(unsigned voiceNumber, CTX81ZVoice *voice) const
 {
     if (voice == 0 || voiceNumber >= VoiceBankCount * VoicesPerBank) return false;
