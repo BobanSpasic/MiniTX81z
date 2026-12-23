@@ -103,7 +103,7 @@ bool CTX81ZOPZDriver::ProgramVoice(unsigned channel, const CTX81ZVoice &voice,
 
 bool CTX81ZOPZDriver::SetPitch(unsigned channel, const CTX81ZVoice &voice,
                                const CTX81ZPerformance::TPart &part,
-                               uint8_t note, int16_t pitchBend)
+                               uint8_t note, int16_t pitchBend, int16_t pitchEGOffset)
 {
     if (channel >= 8 || part.NoteShift > 48 || part.Detune > 14 || part.OutputAssign > 3)
         return false;
@@ -115,6 +115,7 @@ bool CTX81ZOPZDriver::SetPitch(unsigned channel, const CTX81ZVoice &voice,
     if (pitchBend < -8192) pitchBend = -8192;
     if (pitchBend > 8191) pitchBend = 8191;
     frequency += (static_cast<int>(pitchBend) * global.PitchBendRange * 128) / 8192;
+    frequency += pitchEGOffset;
     frequency += (static_cast<int>(part.Detune) - 7) * 8;
     if (frequency < 0) frequency = 0;
     if (frequency > (95 * 128 + 127)) frequency = 95 * 128 + 127;
