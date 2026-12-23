@@ -23,7 +23,8 @@ MiniDexed repository is not modified by this work.
 - Eight performance parts with MIDI receive-channel routing.
 - Per-part note range, note shift, detune, volume, output assignment, voice
   bank/program selection and microtuning-related settings.
-- Note allocation and voice stealing, sustain, pitch bend, program/bank
+- A shared 32-note allocator across all eight performance parts, with per-part
+  note limits, global oldest-note stealing, sustain, pitch bend, program/bank
   selection, channel aftertouch and supported MIDI controllers.
 - Native four-operator voice editing. Operator pages expose envelope rates and
   levels, output level, scaling/sensitivity, frequency, detune, fixed-frequency
@@ -85,8 +86,11 @@ bulk-transfer sequence is supported.
 
 ### Audio and OPZ cores
 
-- The YM2414-LLE gate-level core is wrapped by `CTX81ZLLEChip` and is the
-  current reference backend in the tone-generator audio path.
+- Four independent YM2414-LLE gate-level cores are wrapped by `CTX81ZLLEChip`
+  per tone generator. Each core supplies eight hardware channels; the shared
+  allocator routes its 32 note slots across the four cores. Their mono outputs
+  are mixed with active-core loudness compensation before the existing
+  MiniDexed mixer.
 - The YMFM OPZ wrapper remains available as an experimental fast backend.
 - CMSIS DSP remains part of the build for audio-mixer support.
 - OPZ output is currently folded to mono per tone generator before the existing
@@ -97,8 +101,9 @@ bulk-transfer sequence is supported.
 ## Known limitations and validation still needed
 
 The merged TX81Z baseline previously passed host-side tests and a Raspberry Pi 4
-cross-build. The DX11 PEG changes add new tests, but this branch's latest changes
-have not yet been confirmed by a fresh CI run. This is not a claim of complete
+cross-build. The DX11 PEG and 32-note changes add host regression coverage, but
+the current branch changes still require a fresh CI run and Raspberry Pi 4
+real-time audio benchmark. This is not a claim of complete
 DX11/TX81Z hardware equivalence.
 
 - Total-level calculation is still an approximation. OUT, part volume,
@@ -112,9 +117,11 @@ DX11/TX81Z hardware equivalence.
   remain incomplete.
 - Real-chip comparison is still needed for register mapping, envelopes,
   loudness, velocity response, controller response and edge cases.
-- Raspberry Pi 4 timing/audio stability and operation with the original
-  hardware interface still need physical-device testing. A successful
-  cross-build does not replace this test.
+- 32-note operation uses four gate-level YM2414-LLE instances per tone
+  generator. Raspberry Pi 4 CPU headroom, audio underruns and worst-case
+  register-queue behavior must be benchmarked with all 32 notes active.
+- Operation with the original hardware interface still needs physical-device
+  testing. A successful cross-build does not replace this test.
 
 ## Build
 
@@ -149,7 +156,7 @@ real-chip equivalence or real-time audio performance on the Pi.
 - `src/tx81zsysex.*` — native TX81Z SysEx parsing and validation.
 - `src/tx81zvoice.*` — voice data and edit-buffer conversion.
 - `src/tx81zperformance.*` — performance data conversion and part settings.
-- `src/tx81zengine.*` — eight-part voice/performance engine.
+- `src/tx81zengine.*` — eight-part performance engine and shared 32-note allocator.
 - `src/tx81zopzdriver.*` — voice-to-OPZ register programming.
 - `src/tx81zengine.*` — per-note software PEG state and timing.
 - `src/tx81zlle.*` — gate-level YM2414-LLE wrapper.
