@@ -73,8 +73,6 @@ const CUIMenu::TMenuItem CUIMenu::s_MainMenu[] =
 
 const CUIMenu::TMenuItem CUIMenu::s_TGMenu[] =
 {
-	{"Part 1 Voice",	EditProgramNumber},
-	{"Voice Bank",	EditVoiceBankNumber},
 	{"Volume",	EditTGParameter,	0,	CMiniDexed::TGParameterVolume},
 #ifdef ARM_ALLOW_MULTI_CORE
 	{"Pan",		EditTGParameter,	0,	CMiniDexed::TGParameterPan},
@@ -93,7 +91,6 @@ const CUIMenu::TMenuItem CUIMenu::s_TGMenu[] =
 
 const CUIMenu::TMenuItem CUIMenu::s_EffectsMenu[] =
 {
-	{"Compress",	EditGlobalParameter,	0,	CMiniDexed::ParameterCompressorEnable},
 #ifdef ARM_ALLOW_MULTI_CORE
 	{"Reverb",	MenuHandler,		s_ReverbMenu},
 #endif
@@ -218,10 +215,10 @@ const CUIMenu::TParameter CUIMenu::s_GlobalParameter[CMiniDexed::ParameterUnknow
 // must match CMiniDexed::TTGParameter
 const CUIMenu::TParameter CUIMenu::s_TGParameter[CMiniDexed::TGParameterUnknown] =
 {
-	{0,	CSysExFileLoader::MaxVoiceBankID,	1},			// TGParameterVoiceBank
+	{0,	(CTX81ZEngine::VoiceBankCount-1),	1},			// TGParameterVoiceBank
 	{0, 0, 0},											// TGParameterVoiceBankMSB (not used in menus)
 	{0, 0, 0},											// TGParameterVoiceBankLSB (not used in menus)
-	{0,	CSysExFileLoader::VoicesPerBank-1,	1},			// TGParameterProgram
+	{0,	CTX81ZEngine::VoicesPerBank-1,	1},			// TGParameterProgram
 	{0,	127,					8, ToVolume},		// TGParameterVolume
 	{0,	127,					8, ToPan},		// TGParameterPan
 	{-99,	99,					1},			// TGParameterMasterTune
@@ -535,137 +532,9 @@ void CUIMenu::EditGlobalParameter (CUIMenu *pUIMenu, TMenuEvent Event)
 				      nValue > rParam.Minimum, nValue < rParam.Maximum);
 }
 
-void CUIMenu::EditVoiceBankNumber (CUIMenu *pUIMenu, TMenuEvent Event)
-{
-	unsigned nTG = pUIMenu->m_nMenuStackParameter[pUIMenu->m_nCurrentMenuDepth-1];
 
-	int nValue = pUIMenu->m_pMiniDexed->GetTGParameter (CMiniDexed::TGParameterVoiceBank, nTG);
 
-	switch (Event)
-	{
-	case MenuEventUpdate:
-	case MenuEventUpdateParameter:
-		break;
 
-	case MenuEventStepDown:
-		nValue = pUIMenu->m_pMiniDexed->GetSysExFileLoader ()->GetNextBankDown(nValue);
-		pUIMenu->m_pMiniDexed->SetTGParameter (
-			CMiniDexed::TGParameterVoiceBank, nValue, nTG);
-		break;
-
-	case MenuEventStepUp:
-		nValue = pUIMenu->m_pMiniDexed->GetSysExFileLoader ()->GetNextBankUp(nValue);
-		pUIMenu->m_pMiniDexed->SetTGParameter (
-			CMiniDexed::TGParameterVoiceBank, nValue, nTG);
-		break;
-
-	case MenuEventPressAndStepDown:
-	case MenuEventPressAndStepUp:
-		pUIMenu->TGShortcutHandler (Event);
-		return;
-
-	default:
-		return;
-	}
-
-	string TG ("TG");
-	TG += to_string (nTG+1);
-
-	string Value =   to_string (nValue+1) + "="
-		       + pUIMenu->m_pMiniDexed->GetSysExFileLoader ()->GetBankName (nValue);
-
-	pUIMenu->m_pUI->DisplayWrite (TG.c_str (),
-				      pUIMenu->m_pParentMenu[pUIMenu->m_nCurrentMenuItem].Name,
-				      Value.c_str (),
-				      nValue > 0, nValue < (int) CSysExFileLoader::MaxVoiceBankID);
-}
-
-void CUIMenu::EditProgramNumber (CUIMenu *pUIMenu, TMenuEvent Event)
-{
-	unsigned nTG = pUIMenu->m_nMenuStackParameter[pUIMenu->m_nCurrentMenuDepth-1];
-
-	int nValue = pUIMenu->m_pMiniDexed->GetTGParameter (CMiniDexed::TGParameterProgram, nTG);
-
-	switch (Event)
-	{
-	case MenuEventUpdate:
-	case MenuEventUpdateParameter:
-		break;
-
-	case MenuEventStepDown:
-		if (--nValue < 0)
-		{
-			// Switch down a voice bank and set to the last voice
-			nValue = CSysExFileLoader::VoicesPerBank-1;
-			int nVB = pUIMenu->m_pMiniDexed->GetTGParameter(CMiniDexed::TGParameterVoiceBank, nTG);
-			nVB = pUIMenu->m_pMiniDexed->GetSysExFileLoader ()->GetNextBankDown(nVB);
-			pUIMenu->m_pMiniDexed->SetTGParameter (CMiniDexed::TGParameterVoiceBank, nVB, nTG);
-		}
-		pUIMenu->m_pMiniDexed->SetTGParameter (CMiniDexed::TGParameterProgram, nValue, nTG);
-		break;
-
-	case MenuEventStepUp:
-		if (++nValue > (int) CSysExFileLoader::VoicesPerBank-1)
-		{
-			// Switch up a voice bank and reset to voice 0
-			nValue = 0;
-			int nVB = pUIMenu->m_pMiniDexed->GetTGParameter(CMiniDexed::TGParameterVoiceBank, nTG);
-			nVB = pUIMenu->m_pMiniDexed->GetSysExFileLoader ()->GetNextBankUp(nVB);
-			pUIMenu->m_pMiniDexed->SetTGParameter (CMiniDexed::TGParameterVoiceBank, nVB, nTG);
-		}
-		pUIMenu->m_pMiniDexed->SetTGParameter (CMiniDexed::TGParameterProgram, nValue, nTG);
-		break;
-
-	case MenuEventPressAndStepDown:
-	case MenuEventPressAndStepUp:
-		pUIMenu->TGShortcutHandler (Event);
-		return;
-
-	default:
-		return;
-	}
-
-	// Skip empty voices.
-	// Use same criteria in PgmUpDownHandler() too.
-	string voiceName = pUIMenu->m_pMiniDexed->GetVoiceName (nTG);
-	if (voiceName == "EMPTY     "
-	    || voiceName == "          "
-	    || voiceName == "----------"
-	    || voiceName == "~~~~~~~~~~" )
-	{
-		if (Event == MenuEventStepUp) {
-			CUIMenu::EditProgramNumber (pUIMenu, MenuEventStepUp);
-		}
-		if (Event == MenuEventStepDown) {
-			CUIMenu::EditProgramNumber (pUIMenu, MenuEventStepDown);
-		}
-	} else {
-		// Format: 000:000      TG1 (bank:voice padded, TGx right-aligned)
-		int nBank = pUIMenu->m_pMiniDexed->GetTGParameter(CMiniDexed::TGParameterVoiceBank, nTG);
-		std::string left = "000";
-		left += std::to_string(nBank+1);
-		left = left.substr(left.length()-3,3);
-		left += ":";
-		std::string voiceNum = "000";
-		voiceNum += std::to_string(nValue+1);
-		voiceNum = voiceNum.substr(voiceNum.length()-3,3);
-		left += voiceNum;
-
-		std::string tgLabel = "TG" + std::to_string(nTG+1);
-		unsigned lcdCols = pUIMenu->m_pConfig->GetLCDColumns();
-		unsigned pad = 0;
-		if (lcdCols > left.length() + tgLabel.length())
-			pad = lcdCols - (unsigned)(left.length() + tgLabel.length());
-		std::string topLine = left + std::string(pad, ' ') + tgLabel;
-
-		std::string Value = pUIMenu->m_pMiniDexed->GetVoiceName (nTG);
-
-		pUIMenu->m_pUI->DisplayWrite (topLine.c_str(),
-					  "",
-					  Value.c_str(),
-					  nValue > 0, nValue < (int) CSysExFileLoader::VoicesPerBank);
-	}
-}
 
 void CUIMenu::EditTGParameter (CUIMenu *pUIMenu, TMenuEvent Event)
 {
@@ -1033,194 +902,9 @@ void CUIMenu::TGShortcutHandler (TMenuEvent Event)
 	}
 }
 
-void CUIMenu::PgmUpDownHandler (TMenuEvent Event)
-{
-	if (m_pMiniDexed->GetParameter (CMiniDexed::ParameterPerformanceSelectChannel) != CMIDIDevice::Disabled)
-	{
-		// Program Up/Down acts on performances
-		unsigned nLastPerformance = m_pMiniDexed->GetLastPerformance();
-		unsigned nPerformance = m_pMiniDexed->GetActualPerformanceID();
-		unsigned nStart = nPerformance;
-		//LOGNOTE("Performance actual=%d, last=%d", nPerformance, nLastPerformance);
-		if (Event == MenuEventPgmDown)
-		{
-			do
-			{
-				if (nPerformance == 0)
-				{
-					// Wrap around
-					nPerformance = nLastPerformance;
-				}
-				else if (nPerformance > 0)
-				{
-					--nPerformance;
-				}
-			} while ((m_pMiniDexed->IsValidPerformance(nPerformance) != true) && (nPerformance != nStart));
-			m_nSelectedPerformanceID = nPerformance;
-			m_pMiniDexed->SetNewPerformance(m_nSelectedPerformanceID);
-			//LOGNOTE("Performance new=%d, last=%d", m_nSelectedPerformanceID, nLastPerformance);
-		}
-		else // MenuEventPgmUp
-		{
-			do
-			{
-				if (nPerformance == nLastPerformance)
-				{
-					// Wrap around
-					nPerformance = 0;
-				}
-				else if (nPerformance < nLastPerformance)
-				{
-					++nPerformance;
-				}
-			} while ((m_pMiniDexed->IsValidPerformance(nPerformance) != true) && (nPerformance != nStart));
-			m_nSelectedPerformanceID = nPerformance;
-			m_pMiniDexed->SetNewPerformance(m_nSelectedPerformanceID);
-			//LOGNOTE("Performance new=%d, last=%d", m_nSelectedPerformanceID, nLastPerformance);
-		}
-	}
-	else
-	{
-		// Program Up/Down acts on voices within a TG.
-	
-		// If we're not in the root menu, then see if we are already in a TG menu,
-		// then find the current TG number. Otherwise assume TG1 (nTG=0).
-		unsigned nTG = 0;
-		if (m_MenuStackMenu[0] == s_MainMenu && (m_pCurrentMenu == s_TGMenu) || (m_MenuStackMenu[1] == s_TGMenu)) {
-			nTG = m_nMenuStackSelection[0];
-		}
-		assert (nTG < CConfig::AllToneGenerators);
-		if (nTG < m_nToneGenerators)
-		{
-			int nPgm = m_pMiniDexed->GetTGParameter (CMiniDexed::TGParameterProgram, nTG);
+void CUIMenu::PgmUpDownHandler(TMenuEvent e){if(m_pMiniDexed->GetParameter(CMiniDexed::ParameterPerformanceSelectChannel)!=CMIDIDevice::Disabled){unsigned last=m_pMiniDexed->GetLastPerformance(),cur=m_pMiniDexed->GetActualPerformanceID(),start=cur;if(e==MenuEventPgmDown){do{cur=cur?cur-1:last;}while(!m_pMiniDexed->IsValidPerformance(cur)&&cur!=start);}else if(e==MenuEventPgmUp){do{cur=cur==last?0:cur+1;}while(!m_pMiniDexed->IsValidPerformance(cur)&&cur!=start);}else return;m_nSelectedPerformanceID=cur;m_pMiniDexed->SetNewPerformance(cur);return;}unsigned t=0;if(m_MenuStackMenu[0]==s_MainMenu&&m_nCurrentMenuDepth>0)t=m_nMenuStackSelection[0];if(t>=m_nToneGenerators)return;CTX81ZPerformance::TPart p;if(!m_pMiniDexed->GetTX81ZPart(t,0,&p))return;unsigned n=p.VoiceNumberMSB*128u+p.VoiceNumber,c=CTX81ZEngine::VoiceBankCount*CTX81ZEngine::VoicesPerBank;if(e==MenuEventPgmDown)n=(n+c-1)%c;else if(e==MenuEventPgmUp)n=(n+1)%c;else return;p.VoiceNumberMSB=n/128;p.VoiceNumber=n%128;m_pMiniDexed->SetTX81ZPart(t,0,&p);m_pUI->DisplayChanged();}
 
-			assert (Event == MenuEventPgmDown || Event == MenuEventPgmUp);
-			if (Event == MenuEventPgmDown)
-			{
-				//LOGNOTE("PgmDown");
-				if (--nPgm < 0)
-				{
-					// Switch down a voice bank and set to the last voice
-					nPgm = CSysExFileLoader::VoicesPerBank-1;
-					int nVB = m_pMiniDexed->GetTGParameter(CMiniDexed::TGParameterVoiceBank, nTG);
-					nVB = m_pMiniDexed->GetSysExFileLoader ()->GetNextBankDown(nVB);
-					m_pMiniDexed->SetTGParameter (CMiniDexed::TGParameterVoiceBank, nVB, nTG);
-				}
-				m_pMiniDexed->SetTGParameter (CMiniDexed::TGParameterProgram, nPgm, nTG);
-			}
-			else
-			{
-				//LOGNOTE("PgmUp");
-				if (++nPgm > (int) CSysExFileLoader::VoicesPerBank-1)
-				{
-					// Switch up a voice bank and reset to voice 0
-					nPgm = 0;
-					int nVB = m_pMiniDexed->GetTGParameter(CMiniDexed::TGParameterVoiceBank, nTG);
-					nVB = m_pMiniDexed->GetSysExFileLoader ()->GetNextBankUp(nVB);
-					m_pMiniDexed->SetTGParameter (CMiniDexed::TGParameterVoiceBank, nVB, nTG);
-				}
-				m_pMiniDexed->SetTGParameter (CMiniDexed::TGParameterProgram, nPgm, nTG);
-			}
-
-			// Skip empty voices.
-			// Use same criteria in EditProgramNumber () too.
-			string voiceName = m_pMiniDexed->GetVoiceName (nTG);
-			if (voiceName == "EMPTY     "
-				|| voiceName == "          "
-				|| voiceName == "----------"
-				|| voiceName == "~~~~~~~~~~" )
-			{
-				if (Event == MenuEventStepUp) {
-					PgmUpDownHandler (MenuEventStepUp);
-				}
-				if (Event == MenuEventStepDown) {
-					PgmUpDownHandler (MenuEventStepDown);
-				}
-			}
-		}
-	}
-}
-
-void CUIMenu::BankUpDownHandler (TMenuEvent Event)
-{
-	if (m_pMiniDexed->GetParameter (CMiniDexed::ParameterPerformanceSelectChannel) != CMIDIDevice::Disabled)
-	{
-		// Bank Up/Down acts on performances
-		unsigned nLastPerformanceBank = m_pMiniDexed->GetLastPerformanceBank();
-		unsigned nPerformanceBank = m_nSelectedPerformanceBankID;
-		unsigned nStartBank = nPerformanceBank;
-		//LOGNOTE("Performance Bank actual=%d, last=%d", nPerformanceBank, nLastPerformanceBank);
-		if (Event == MenuEventBankDown)
-		{
-			do
-			{
-				if (nPerformanceBank == 0)
-				{
-					// Wrap around
-					nPerformanceBank = nLastPerformanceBank;
-				}
-				else if (nPerformanceBank > 0)
-				{
-					--nPerformanceBank;
-				}
-			} while ((m_pMiniDexed->IsValidPerformanceBank(nPerformanceBank) != true) && (nPerformanceBank != nStartBank));
-			m_nSelectedPerformanceBankID = nPerformanceBank;
-			// Switch to the new bank and select the first performance voice
-			m_pMiniDexed->SetParameter (CMiniDexed::ParameterPerformanceBank, nPerformanceBank);
-			m_pMiniDexed->SetFirstPerformance();
-			//LOGNOTE("Performance Bank new=%d, last=%d", m_nSelectedPerformanceBankID, nLastPerformanceBank);
-		}
-		else // MenuEventBankUp
-		{
-			do
-			{
-				if (nPerformanceBank == nLastPerformanceBank)
-				{
-					// Wrap around
-					nPerformanceBank = 0;
-				}
-				else if (nPerformanceBank < nLastPerformanceBank)
-				{
-					++nPerformanceBank;
-				}
-			} while ((m_pMiniDexed->IsValidPerformanceBank(nPerformanceBank) != true) && (nPerformanceBank != nStartBank));
-			m_nSelectedPerformanceBankID = nPerformanceBank;
-			m_pMiniDexed->SetParameter (CMiniDexed::ParameterPerformanceBank, nPerformanceBank);
-			m_pMiniDexed->SetFirstPerformance();
-			//LOGNOTE("Performance Bank new=%d, last=%d", m_nSelectedPerformanceBankID, nLastPerformanceBank);
-		}
-	}
-	else
-	{
-		// Bank Up/Down acts on voices within a TG.
-	
-		// If we're not in the root menu, then see if we are already in a TG menu,
-		// then find the current TG number. Otherwise assume TG1 (nTG=0).
-		unsigned nTG = 0;
-		if (m_MenuStackMenu[0] == s_MainMenu && (m_pCurrentMenu == s_TGMenu) || (m_MenuStackMenu[1] == s_TGMenu)) {
-			nTG = m_nMenuStackSelection[0];
-		}
-		assert (nTG < CConfig::AllToneGenerators);
-		if (nTG < m_nToneGenerators)
-		{
-			int nBank = m_pMiniDexed->GetTGParameter (CMiniDexed::TGParameterVoiceBank, nTG);
-
-			assert (Event == MenuEventBankDown || Event == MenuEventBankUp);
-			if (Event == MenuEventBankDown)
-			{
-				//LOGNOTE("BankDown");
-				nBank = m_pMiniDexed->GetSysExFileLoader ()->GetNextBankDown(nBank);
-				m_pMiniDexed->SetTGParameter (CMiniDexed::TGParameterVoiceBank, nBank, nTG);
-			}
-			else
-			{
-				//LOGNOTE("BankUp");
-				nBank = m_pMiniDexed->GetSysExFileLoader ()->GetNextBankUp(nBank);
-				m_pMiniDexed->SetTGParameter (CMiniDexed::TGParameterVoiceBank, nBank, nTG);
-			}
-		}
-	}
-}
+void CUIMenu::BankUpDownHandler(TMenuEvent e){if(m_pMiniDexed->GetParameter(CMiniDexed::ParameterPerformanceSelectChannel)!=CMIDIDevice::Disabled){unsigned last=m_pMiniDexed->GetLastPerformanceBank(),cur=m_pMiniDexed->GetPerformanceBank(),start=cur;if(e==MenuEventBankDown){do{cur=cur?cur-1:last;}while(!m_pMiniDexed->IsValidPerformanceBank(cur)&&cur!=start);}else if(e==MenuEventBankUp){do{cur=cur==last?0:cur+1;}while(!m_pMiniDexed->IsValidPerformanceBank(cur)&&cur!=start);}else return;m_nSelectedPerformanceBankID=cur;m_pMiniDexed->SetParameter(CMiniDexed::ParameterPerformanceBank,cur);m_pMiniDexed->SetFirstPerformance();return;}unsigned t=0;if(m_MenuStackMenu[0]==s_MainMenu&&m_nCurrentMenuDepth>0)t=m_nMenuStackSelection[0];if(t>=m_nToneGenerators)return;CTX81ZPerformance::TPart p;if(!m_pMiniDexed->GetTX81ZPart(t,0,&p))return;unsigned n=p.VoiceNumberMSB*128u+p.VoiceNumber,b=n/CTX81ZEngine::VoicesPerBank,i=n%CTX81ZEngine::VoicesPerBank;if(e==MenuEventBankDown)b=(b+CTX81ZEngine::VoiceBankCount-1)%CTX81ZEngine::VoiceBankCount;else if(e==MenuEventBankUp)b=(b+1)%CTX81ZEngine::VoiceBankCount;else return;n=b*CTX81ZEngine::VoicesPerBank+i;p.VoiceNumberMSB=n/128;p.VoiceNumber=n%128;m_pMiniDexed->SetTX81ZPart(t,0,&p);m_pUI->DisplayChanged();}
 	
 void CUIMenu::TGUpDownHandler (TMenuEvent Event)
 {
