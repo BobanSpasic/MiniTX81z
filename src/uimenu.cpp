@@ -24,7 +24,6 @@
 #include "minidexed.h"
 #include "mididevice.h"
 #include "userinterface.h"
-#include "sysexfileloader.h"
 #include "config.h"
 #include <math.h>
 #include <stdio.h>
