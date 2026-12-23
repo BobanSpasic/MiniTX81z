@@ -56,7 +56,7 @@ public:
     bool GetGlobals(TGlobals *result) const;
     bool SetGlobals(const TGlobals *value);
     unsigned GetTotalMaxNotes() const;
-    bool HasValidVoiceBudget() const { return GetTotalMaxNotes() <= 8; }
+    bool HasValidVoiceBudget() const { return GetTotalMaxNotes() <= 32; }
     const uint8_t *GetRawData() const { return m_Data; }
 
 private:
