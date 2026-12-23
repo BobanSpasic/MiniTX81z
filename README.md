@@ -11,11 +11,24 @@ The initial implementation is based on the MiniDexed bare-metal Raspberry Pi cod
 - YM2414/OPZ synthesis driver and LLE audio integration.
 - Eight performance parts with MIDI channel routing.
 - MIDI note, program, pitch bend, sustain and selected controller handling.
-- TX81Z SysEx bulk parsing and active-part voice dump serialization.
+- TX81Z SysEx parsing/validation and active-part voice dump serialization (full hardware bulk-transfer interoperability remains in progress).
 - On-device editing for all eight performance parts, four-operator voice parameters, global voice parameters, and 10-character voice/performance names.
-- Host-side unit tests and Raspberry Pi 4 build workflow.
+- Host-side tests and a successful Raspberry Pi 4 64-bit cross-build workflow.
 
 See [TX81Z emulation notes](docs/TX81Z-EMULATION.md) for implementation details and known limitations.
+
+
+## Current status and limitations
+
+The host test suite passes and the Raspberry Pi 4 cross-build succeeds. Physical
+testing on a Raspberry Pi 4 with the original hardware interface is still
+required. This is an actively developed TX81Z/OPZ implementation, not yet a
+claim of complete real-instrument equivalence.
+
+Known gaps include calibrated TX81Z loudness/velocity and level-scaling
+behavior, some LFO/controller details, native stereo output routing, and
+complete TX81Z bulk SysEx request/reply interoperability. See
+[TX81Z implementation notes](docs/TX81Z-EMULATION.md) for details.
 
 ## Target hardware
 
