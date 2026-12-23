@@ -657,7 +657,8 @@ void CUIMenu::EditTXPartParameter(CUIMenu *u,TMenuEvent e)
 {
     if(e!=MenuEventUpdate&&e!=MenuEventUpdateParameter&&e!=MenuEventStepDown&&e!=MenuEventStepUp)return;
     unsigned tg=u->m_nMenuStackParameter[u->m_nCurrentMenuDepth-3],partNo=u->m_nMenuStackParameter[u->m_nCurrentMenuDepth-1],p=u->m_nCurrentParameter;
-    if(p>=12)return;CTX81ZPerformance::TPart part;
+    if (p >= 12) return;
+    CTX81ZPerformance::TPart part;
     if(!u->m_pMiniDexed->GetTX81ZPart(tg,partNo,&part)){u->m_pUI->DisplayWrite("TX81Z","Part unavailable","",false,false);return;}
     unsigned voice=part.VoiceNumberMSB*128u+part.VoiceNumber;
     uint8_t bank=voice/32,program=voice%32;
