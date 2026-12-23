@@ -24,7 +24,6 @@
 #include "tx81zlle.h"
 #include "config.h"
 #include "userinterface.h"
-#include "sysexfileloader.h"
 #include "performanceconfig.h"
 #include "midikeyboard.h"
 #include "pckeyboard.h"
@@ -71,7 +70,6 @@ public:
 	void Run (unsigned nCore);
 #endif
 
-	CSysExFileLoader *GetSysExFileLoader (void);
 	CPerformanceConfig *GetPerformanceConfig (void);
 
 	void BankSelect    (unsigned nBank, unsigned nTG);
@@ -321,7 +319,6 @@ private:
 	std::atomic<float32_t> nMasterVolume;
 
 	CUserInterface m_UI;
-	CSysExFileLoader m_SysExFileLoader;
 	CPerformanceConfig m_PerformanceConfig;
 
 	CMIDIKeyboard *m_pMIDIKeyboard[CConfig::MaxUSBMIDIDevices];
