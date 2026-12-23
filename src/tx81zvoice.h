@@ -75,6 +75,10 @@ public:
     void Clear();
     void GetName(char name[NameLength + 1]) const;
     void SetName(const char *name);
+    bool GetOperatorParameter(unsigned operatorNumber,unsigned parameter,uint8_t *value) const;
+    bool SetOperatorParameter(unsigned operatorNumber,unsigned parameter,uint8_t value);
+    bool GetGlobalParameter(unsigned parameter,uint8_t *value) const;
+    bool SetGlobalParameter(unsigned parameter,uint8_t value);
     bool GetOperatorData(unsigned operatorNumber, uint8_t data[OperatorDataSize]) const;
     bool GetOperatorExtension(unsigned operatorNumber, TOperatorExtension *extension) const;
     bool GetOperator(unsigned operatorNumber, TOperator *result) const;
