@@ -21,9 +21,10 @@ See [TX81Z emulation notes](docs/TX81Z-EMULATION.md) for implementation details 
 
 ## Current status and limitations
 
-The host test suite passes and the Raspberry Pi 4 cross-build succeeds. Physical
-testing on a Raspberry Pi 4 with the original hardware interface is still
-required. This is an actively developed TX81Z/OPZ implementation, not yet a
+The merged TX81Z baseline passed host tests and a Raspberry Pi 4 cross-build.
+The DX11 PEG additions include new host tests, but a fresh CI run for this branch
+has not yet been confirmed. Physical testing on a Raspberry Pi 4 with the
+original hardware interface is still required. This is an actively developed TX81Z/OPZ implementation, not yet a
 claim of complete real-instrument equivalence.
 
 Known gaps include calibrated TX81Z loudness/velocity and level-scaling
