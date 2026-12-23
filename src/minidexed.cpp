@@ -286,8 +286,6 @@ bool CMiniDexed::Initialize (void)
 		return false;
 	}
 
-	m_SysExFileLoader.Load (m_pConfig->GetHeaderlessSysExVoices ());
-
 	if (m_SerialMIDI.Initialize ())
 	{
 		LOGNOTE ("Serial MIDI interface enabled");
@@ -526,31 +524,14 @@ void CMiniDexed::Run (unsigned nCore)
 
 #endif
 
-CSysExFileLoader *CMiniDexed::GetSysExFileLoader (void)
-{
-	return &m_SysExFileLoader;
-}
+
 
 CPerformanceConfig *CMiniDexed::GetPerformanceConfig (void)
 {
 	return &m_PerformanceConfig;
 }
 
-void CMiniDexed::BankSelect (unsigned nBank, unsigned nTG)
-{
-	nBank=constrain((int)nBank,0,16383);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-	
-	if (GetSysExFileLoader ()->IsValidBank(nBank))
-	{
-		// Only change if we have the bank loaded
-		m_nVoiceBankID[nTG] = nBank;
-
-		m_UI.ParameterChanged ();
-	}
-}
+void CMiniDexed::BankSelect(unsigned n,unsigned t){if(t<m_nToneGenerators){m_nVoiceBankID[t]=n%CTX81ZEngine::VoiceBankCount;m_UI.ParameterChanged();}}
 
 void CMiniDexed::BankSelectPerformance (unsigned nBank)
 {
@@ -623,7 +604,7 @@ void CMiniDexed::ProgramChange (unsigned nProgram, unsigned nTG)
     ProgramChangeMIDI(nProgram, nTG, channel);
 }
 
-void CMiniDexed::ProgramChangeMIDI(unsigned n,unsigned t,uint8_t ch){if(t>=m_nToneGenerators||!m_pTX81Z[t])return;bool across=m_pConfig->GetExpandPCAcrossBanks();n=constrain((int)n,0,across?127:31);unsigned offset=across?n>>5:0;n&=31;m_nProgram[t]=n;m_pTX81Z[t]->ProgramChangeChannel(ch,(uint8_t)n,offset);m_UI.ParameterChanged();}
+void CMiniDexed::ProgramChangeMIDI(unsigned n,unsigned t,uint8_t ch){if(t>=m_nToneGenerators||!m_pTX81Z[t])return;bool a=m_pConfig->GetExpandPCAcrossBanks();n=constrain((int)n,0,a?127:31);unsigned b=m_nVoiceBankID[t]%CTX81ZEngine::VoiceBankCount;if(a)b=(b+(n>>5))%CTX81ZEngine::VoiceBankCount;n&=31;m_nProgram[t]=n;m_pTX81Z[t]->ProgramChangeChannel(ch,(uint8_t)n,b);m_UI.ParameterChanged();}
 
 void CMiniDexed::ProgramChangePerformance (unsigned nProgram)
 {
