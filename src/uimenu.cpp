@@ -176,7 +176,7 @@ const CUIMenu::TMenuItem CUIMenu::s_TXPartMenu[] =
     {0}
 };
 
-const CUIMenu::TMenuItem CUIMenu::s_TXVoiceMenu[]={{"Operator 1",MenuHandler,s_TXOperatorMenu,0},{"Operator 2",MenuHandler,s_TXOperatorMenu,1},{"Operator 3",MenuHandler,s_TXOperatorMenu,2},{"Operator 4",MenuHandler,s_TXOperatorMenu,3},{"Global Parameters",MenuHandler,s_TXVoiceGlobalMenu},{0}};
+const CUIMenu::TMenuItem CUIMenu::s_TXVoiceMenu[]={{"Operator 1",MenuHandler,s_TXOperatorMenu,0},{"Operator 2",MenuHandler,s_TXOperatorMenu,1},{"Operator 3",MenuHandler,s_TXOperatorMenu,2},{"Operator 4",MenuHandler,s_TXOperatorMenu,3},{"Global Parameters",MenuHandler,s_TXVoiceGlobalMenu},{"Name 1",EditTXVoiceName,0,0},{"Name 2",EditTXVoiceName,0,1},{"Name 3",EditTXVoiceName,0,2},{"Name 4",EditTXVoiceName,0,3},{"Name 5",EditTXVoiceName,0,4},{"Name 6",EditTXVoiceName,0,5},{"Name 7",EditTXVoiceName,0,6},{"Name 8",EditTXVoiceName,0,7},{"Name 9",EditTXVoiceName,0,8},{"Name 10",EditTXVoiceName,0,9},{0}};
 const CUIMenu::TMenuItem CUIMenu::s_TXOperatorMenu[]={{"Attack Rate",EditTXVoiceOperatorParameter,0,0},{"Decay 1 Rate",EditTXVoiceOperatorParameter,0,1},{"Decay 2 Rate",EditTXVoiceOperatorParameter,0,2},{"Release Rate",EditTXVoiceOperatorParameter,0,3},{"Decay 1 Level",EditTXVoiceOperatorParameter,0,4},{"Level Scaling",EditTXVoiceOperatorParameter,0,5},{"AM Enable",EditTXVoiceOperatorParameter,0,6},{"EG Bias Sens",EditTXVoiceOperatorParameter,0,7},{"Velocity Sens",EditTXVoiceOperatorParameter,0,8},{"Output Level",EditTXVoiceOperatorParameter,0,9},{"Multiple",EditTXVoiceOperatorParameter,0,10},{"Detune 2",EditTXVoiceOperatorParameter,0,11},{"Rate Scaling",EditTXVoiceOperatorParameter,0,12},{"Detune",EditTXVoiceOperatorParameter,0,13},{"EG Shift",EditTXVoiceOperatorParameter,0,14},{"Fixed Freq",EditTXVoiceOperatorParameter,0,15},{"Freq Range",EditTXVoiceOperatorParameter,0,16},{"Waveform",EditTXVoiceOperatorParameter,0,17},{"Fine Freq",EditTXVoiceOperatorParameter,0,18},{0}};
 const CUIMenu::TMenuItem CUIMenu::s_TXVoiceGlobalMenu[]={{"Sync",EditTXVoiceGlobalParameter,0,0},{"Feedback",EditTXVoiceGlobalParameter,0,1},{"Algorithm",EditTXVoiceGlobalParameter,0,2},{"LFO Speed",EditTXVoiceGlobalParameter,0,3},{"LFO Delay",EditTXVoiceGlobalParameter,0,4},{"Pitch Mod Depth",EditTXVoiceGlobalParameter,0,5},{"Amp Mod Depth",EditTXVoiceGlobalParameter,0,6},{"Pitch Mod Sens",EditTXVoiceGlobalParameter,0,7},{"Amp Mod Sens",EditTXVoiceGlobalParameter,0,8},{"LFO Waveform",EditTXVoiceGlobalParameter,0,9},{"Transpose",EditTXVoiceGlobalParameter,0,10},{"Pitch Bend Range",EditTXVoiceGlobalParameter,0,11},{"Chorus",EditTXVoiceGlobalParameter,0,12},{"Mono Mode",EditTXVoiceGlobalParameter,0,13},{"Sustain",EditTXVoiceGlobalParameter,0,14},{"Porta Enable",EditTXVoiceGlobalParameter,0,15},{"Porta Mode",EditTXVoiceGlobalParameter,0,16},{"Porta Time",EditTXVoiceGlobalParameter,0,17},{"Foot Volume",EditTXVoiceGlobalParameter,0,18},{"MW Pitch",EditTXVoiceGlobalParameter,0,19},{"MW Amplitude",EditTXVoiceGlobalParameter,0,20},{"Breath Pitch",EditTXVoiceGlobalParameter,0,21},{"Breath Amp",EditTXVoiceGlobalParameter,0,22},{"Breath Pitch Bias",EditTXVoiceGlobalParameter,0,23},{"Breath EG Bias",EditTXVoiceGlobalParameter,0,24},{"Pitch EG Rate 1",EditTXVoiceGlobalParameter,0,25},{"Pitch EG Rate 2",EditTXVoiceGlobalParameter,0,26},{"Pitch EG Rate 3",EditTXVoiceGlobalParameter,0,27},{"Pitch EG Rate 4",EditTXVoiceGlobalParameter,0,28},{"Pitch EG Rate 5",EditTXVoiceGlobalParameter,0,29},{"Pitch EG Rate 6",EditTXVoiceGlobalParameter,0,30},{"Reverb Rate",EditTXVoiceGlobalParameter,0,31},{"Foot Pitch",EditTXVoiceGlobalParameter,0,32},{"Foot Amplitude",EditTXVoiceGlobalParameter,0,33},{0}};
 const CUIMenu::TMenuItem CUIMenu::s_TXGlobalMenu[] =
@@ -185,6 +185,16 @@ const CUIMenu::TMenuItem CUIMenu::s_TXGlobalMenu[] =
     {"Assign Mode", EditTXGlobalParameter, 0, 1},
     {"Effect Select", EditTXGlobalParameter, 0, 2},
     {"Key", EditTXGlobalParameter, 0, 3},
+    {"Name 1", EditTXPerformanceName, 0, 0},
+    {"Name 2", EditTXPerformanceName, 0, 1},
+    {"Name 3", EditTXPerformanceName, 0, 2},
+    {"Name 4", EditTXPerformanceName, 0, 3},
+    {"Name 5", EditTXPerformanceName, 0, 4},
+    {"Name 6", EditTXPerformanceName, 0, 5},
+    {"Name 7", EditTXPerformanceName, 0, 6},
+    {"Name 8", EditTXPerformanceName, 0, 7},
+    {"Name 9", EditTXPerformanceName, 0, 8},
+    {"Name 10", EditTXPerformanceName, 0, 9},
     {0}
 };
 
@@ -705,6 +715,69 @@ void CUIMenu::EditTXGlobalParameter (CUIMenu *pUIMenu, TMenuEvent Event)
 }
 
 void CUIMenu::EditTXVoiceOperatorParameter(CUIMenu*u,TMenuEvent e){unsigned tg=u->m_nMenuStackParameter[1],part=u->m_nMenuStackParameter[3],op=u->m_nMenuStackItem[5],p=u->m_nCurrentParameter;static const uint8_t mx[19]={31,31,31,15,15,99,1,7,7,99,15,3,3,6,3,1,7,7,15};if(p>=19||op>=4)return;uint8_t v=0;if(!u->m_pMiniDexed->GetTX81ZVoiceOperatorParameter(tg,part,op,p,&v))return;if(e==MenuEventStepDown&&v)--v;else if(e==MenuEventStepUp&&v<mx[p])++v;else if(e!=MenuEventUpdate&&e!=MenuEventUpdateParameter)return;if(e==MenuEventStepDown||e==MenuEventStepUp)if(!u->m_pMiniDexed->SetTX81ZVoiceOperatorParameter(tg,part,op,p,v))u->m_pMiniDexed->GetTX81ZVoiceOperatorParameter(tg,part,op,p,&v);char a[16],b[8];snprintf(a,sizeof(a),"Part %u OP%u",part+1,op+1);snprintf(b,sizeof(b),"%u",v);u->m_pUI->DisplayWrite(a,u->m_pParentMenu[u->m_nCurrentMenuItem].Name,b,v>0,v<mx[p]);}
+
+void CUIMenu::EditTXVoiceName(CUIMenu *u, TMenuEvent e)
+{
+    if (e != MenuEventUpdate && e != MenuEventUpdateParameter
+        && e != MenuEventStepDown && e != MenuEventStepUp) return;
+    const unsigned tg = u->m_nMenuStackParameter[1];
+    const unsigned part = u->m_nMenuStackParameter[3];
+    const unsigned index = u->m_nCurrentParameter;
+    if (index >= 10) return;
+    char name[11] = {};
+    if (!u->m_pMiniDexed->GetTX81ZVoiceName(tg, part, name))
+    {
+        u->m_pUI->DisplayWrite("TX81Z Voice", "Voice unavailable", "", false, false);
+        return;
+    }
+    unsigned ch = static_cast<unsigned char>(name[index]);
+    if (ch < 32 || ch > 126) ch = 32;
+    if (e == MenuEventStepDown) ch = ch == 32 ? 126 : ch - 1;
+    if (e == MenuEventStepUp) ch = ch == 126 ? 32 : ch + 1;
+    if (e == MenuEventStepDown || e == MenuEventStepUp)
+    {
+        name[index] = static_cast<char>(ch);
+        if (!u->m_pMiniDexed->SetTX81ZVoiceName(tg, part, name))
+            u->m_pMiniDexed->GetTX81ZVoiceName(tg, part, name);
+    }
+    char label[16], display[8];
+    snprintf(label, sizeof(label), "Part %u Voice", part + 1);
+    if (ch == 32) strcpy(display, "_"); else snprintf(display, sizeof(display), "%c", static_cast<char>(ch));
+    u->m_pUI->DisplayWrite(label, u->m_pParentMenu[u->m_nCurrentMenuItem].Name,
+                           display, ch > 32, ch < 126);
+}
+
+void CUIMenu::EditTXPerformanceName(CUIMenu *u, TMenuEvent e)
+{
+    if (e != MenuEventUpdate && e != MenuEventUpdateParameter
+        && e != MenuEventStepDown && e != MenuEventStepUp) return;
+    const unsigned tg = u->m_nMenuStackParameter[1];
+    const unsigned index = u->m_nCurrentParameter;
+    if (index >= 10) return;
+    CTX81ZPerformance::TGlobals globals;
+    if (!u->m_pMiniDexed->GetTX81ZGlobals(tg, &globals))
+    {
+        u->m_pUI->DisplayWrite("TX81Z", "Performance unavailable", "", false, false);
+        return;
+    }
+    unsigned ch = static_cast<unsigned char>(globals.Name[index]);
+    if (ch < 32 || ch > 126) ch = 32;
+    if (e == MenuEventStepDown) ch = ch == 32 ? 126 : ch - 1;
+    if (e == MenuEventStepUp) ch = ch == 126 ? 32 : ch + 1;
+    if (e == MenuEventStepDown || e == MenuEventStepUp)
+    {
+        globals.Name[index] = static_cast<char>(ch);
+        globals.Name[10] = '\\0';
+        if (!u->m_pMiniDexed->SetTX81ZGlobals(tg, &globals))
+            u->m_pMiniDexed->GetTX81ZGlobals(tg, &globals);
+    }
+    char label[16], display[8];
+    snprintf(label, sizeof(label), "TX81Z %u", tg + 1);
+    if (ch == 32) strcpy(display, "_"); else snprintf(display, sizeof(display), "%c", static_cast<char>(ch));
+    u->m_pUI->DisplayWrite(label, u->m_pParentMenu[u->m_nCurrentMenuItem].Name,
+                           display, ch > 32, ch < 126);
+}
+
 void CUIMenu::EditTXVoiceGlobalParameter(CUIMenu*u,TMenuEvent e){unsigned tg=u->m_nMenuStackParameter[1],part=u->m_nMenuStackParameter[3],p=u->m_nCurrentParameter;static const uint8_t mx[34]={1,7,7,99,99,99,99,7,3,3,48,12,1,1,1,1,1,99,99,99,99,99,99,99,99,99,99,99,99,99,99,7,99,99};if(p>=34)return;uint8_t v=0;if(!u->m_pMiniDexed->GetTX81ZVoiceGlobalParameter(tg,part,p,&v))return;if(e==MenuEventStepDown&&v)--v;else if(e==MenuEventStepUp&&v<mx[p])++v;else if(e!=MenuEventUpdate&&e!=MenuEventUpdateParameter)return;if(e==MenuEventStepDown||e==MenuEventStepUp)if(!u->m_pMiniDexed->SetTX81ZVoiceGlobalParameter(tg,part,p,v))u->m_pMiniDexed->GetTX81ZVoiceGlobalParameter(tg,part,p,&v);char a[16],b[8];snprintf(a,sizeof(a),"Part %u Voice",part+1);snprintf(b,sizeof(b),"%u",v);u->m_pUI->DisplayWrite(a,u->m_pParentMenu[u->m_nCurrentMenuItem].Name,b,v>0,v<mx[p]);}
 void CUIMenu::SavePerformance (CUIMenu *pUIMenu, TMenuEvent Event)
 {
