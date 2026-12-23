@@ -174,6 +174,23 @@ bool CTX81ZEngine::GetPart(unsigned partNumber, CTX81ZPerformance::TPart *part) 
     self->m_Lock.Release(); return result;
 }
 
+bool CTX81ZEngine::SetPart(unsigned partNumber, const CTX81ZPerformance::TPart *part)
+{
+    if (partNumber >= PartCount || part == 0) return false;
+    m_Lock.Acquire();
+    CTX81ZPerformance updated = m_CurrentPerformance;
+    const bool result = updated.SetPart(partNumber, part) && updated.HasValidVoiceBudget();
+    if (result)
+    {
+        m_CurrentPerformance = updated;
+        m_CurrentPerformanceNumber = -1;
+        m_bGlobalLFOProgrammed = false;
+        ProgramGlobalLFOUnlocked();
+    }
+    m_Lock.Release();
+    return result;
+}
+
 bool CTX81ZEngine::GetVoiceUnlocked(unsigned voiceNumber, CTX81ZVoice *voice) const
 {
     if (voice == 0 || voiceNumber >= VoiceBankCount * VoicesPerBank) return false;
