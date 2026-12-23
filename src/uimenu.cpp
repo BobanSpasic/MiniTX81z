@@ -763,7 +763,7 @@ void CUIMenu::EditTXPartParameter (CUIMenu *pUIMenu, TMenuEvent Event)
 {
     if (Event != MenuEventUpdate && Event != MenuEventUpdateParameter
         && Event != MenuEventStepDown && Event != MenuEventStepUp) return;
-    const unsigned nTG = pUIMenu->m_nMenuStackParameter[pUIMenu->m_nCurrentMenuDepth-3];
+    const unsigned nTG = pUIMenu->m_nMenuStackParameter[pUIMenu->m_nCurrentMenuDepth-2];
     const unsigned nPart = pUIMenu->m_nMenuStackParameter[pUIMenu->m_nCurrentMenuDepth-1];
     const unsigned nParameter = pUIMenu->m_nCurrentParameter;
     if (nParameter >= 12) return;
@@ -773,7 +773,7 @@ void CUIMenu::EditTXPartParameter (CUIMenu *pUIMenu, TMenuEvent Event)
         pUIMenu->m_pUI->DisplayWrite("TX81Z", "Part unavailable", "", false, false);
         return;
     }
-    static const int maximum[12] = {8, 1, 127, 16, 127, 127, 14, 48, 99, 3, 3, 1};
+    int maximum[12] = {8, 1, part.VoiceNumberMSB ? 31 : 127, 16, 127, 127, 14, 48, 99, 3, 3, 1};
     uint8_t current[12] = {part.MaxNotes, part.VoiceNumberMSB, part.VoiceNumber,
         part.ReceiveChannel, part.LowNote, part.HighNote, part.Detune, part.NoteShift,
         part.Volume, part.OutputAssign, part.LFOSelect, part.MicroTuneEnable};
@@ -785,7 +785,7 @@ void CUIMenu::EditTXPartParameter (CUIMenu *pUIMenu, TMenuEvent Event)
         switch (nParameter)
         {
         case 0: part.MaxNotes = value; break;
-        case 1: part.VoiceNumberMSB = value; break;
+        case 1: part.VoiceNumberMSB = value; if (value && part.VoiceNumber > 31) part.VoiceNumber = 31; break;
         case 2: part.VoiceNumber = value; break;
         case 3: part.ReceiveChannel = value; break;
         case 4: part.LowNote = value; break;
@@ -904,11 +904,6 @@ string CUIMenu::ToMIDIChannel (int nValue)
 	}
 }
 
-string CUIMenu::ToAlgorithm (int nValue)
-{
-	return to_string (nValue + 1);
-}
-
 string CUIMenu::ToOnOff (int nValue)
 {
 	static const char *OnOff[] = {"Off", "On"};
@@ -916,68 +911,6 @@ string CUIMenu::ToOnOff (int nValue)
 	assert ((unsigned) nValue < sizeof OnOff / sizeof OnOff[0]);
 
 	return OnOff[nValue];
-}
-
-string CUIMenu::ToLFOWaveform (int nValue)
-{
-	static const char *Waveform[] = {"Triangle", "Saw down", "Saw up",
-					 "Square", "Sine", "Sample/Hold"};
-
-	assert ((unsigned) nValue < sizeof Waveform / sizeof Waveform[0]);
-
-	return Waveform[nValue];
-}
-
-string CUIMenu::ToTransposeNote (int nValue)
-{
-	nValue += NoteC3 - 24;
-
-	assert ((unsigned) nValue < sizeof s_NoteName / sizeof s_NoteName[0]);
-
-	return s_NoteName[nValue];
-}
-
-string CUIMenu::ToBreakpointNote (int nValue)
-{
-	assert ((unsigned) nValue < sizeof s_NoteName / sizeof s_NoteName[0]);
-
-	return s_NoteName[nValue];
-}
-
-string CUIMenu::ToKeyboardCurve (int nValue)
-{
-	static const char *Curve[] = {"-Lin", "-Exp", "+Exp", "+Lin"};
-
-	assert ((unsigned) nValue < sizeof Curve / sizeof Curve[0]);
-
-	return Curve[nValue];
-}
-
-string CUIMenu::ToOscillatorMode (int nValue)
-{
-	static const char *Mode[] = {"Ratio", "Fixed"};
-
-	assert ((unsigned) nValue < sizeof Mode / sizeof Mode[0]);
-
-	return Mode[nValue];
-}
-
-string CUIMenu::ToOscillatorDetune (int nValue)
-{
-	string Result;
-
-	nValue -= 7;
-
-	if (nValue > 0)
-	{
-		Result = "+" + to_string (nValue);
-	}
-	else
-	{
-		Result = to_string (nValue);
-	}
-
-	return Result;
 }
 
 string CUIMenu::ToPortaMode (int nValue)
