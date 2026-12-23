@@ -55,6 +55,10 @@ CTX81ZSysEx::TResult CTX81ZSysEx::ParseVoiceBank(
     const uint8_t *payload = 0;
     TResult result = ValidateBulk(message, length, 0x04, 4096, 0x10, 0x00, 0, 0, &payload);
     if (result != ResultOK) return result;
+    // DX11 VMEM stores PEG PR1..PR3 and PL1..PL3 at offsets 67..72.
+    for (unsigned voice = 0; voice < 32; ++voice)
+        for (unsigned parameter = 67; parameter <= 72; ++parameter)
+            if (payload[voice * 128u + parameter] > 99) return ResultDataByte;
     memcpy(bank->Voice, payload, sizeof(bank->Voice));
     return ResultOK;
 }
