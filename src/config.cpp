@@ -35,18 +35,13 @@ void CConfig::Load (void)
 {
 	m_Properties.Load ();
 	
-	// Number of Tone Generators and Polyphony
+	// Number of Tone Generators
 	m_nToneGenerators = m_Properties.GetNumber ("ToneGenerators", DefToneGenerators);
-	m_nPolyphony = m_Properties.GetNumber ("Polyphony", DefaultNotes);
 	// At present there are only two options for tone generators: min or max
 	// and for the Pi 1,2,3 these are the same anyway.
 	if ((m_nToneGenerators != MinToneGenerators) && (m_nToneGenerators != AllToneGenerators))
 	{
 		m_nToneGenerators = DefToneGenerators;
-	}
-	if (m_nPolyphony > MaxNotes)
-	{
-		m_nPolyphony = DefaultNotes;
 	}
 	
 	m_bUSBGadget = m_Properties.GetNumber ("USBGadget", 0) != 0;
