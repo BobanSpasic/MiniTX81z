@@ -85,8 +85,6 @@ private:
 private:
 	static void MenuHandler (CUIMenu *pUIMenu, TMenuEvent Event);
 	static void EditGlobalParameter (CUIMenu *pUIMenu, TMenuEvent Event);
-	static void EditVoiceBankNumber (CUIMenu *pUIMenu, TMenuEvent Event);
-	static void EditProgramNumber (CUIMenu *pUIMenu, TMenuEvent Event);
 	static void EditTGParameter (CUIMenu *pUIMenu, TMenuEvent Event);
 	static void EditTXPartParameter (CUIMenu *pUIMenu, TMenuEvent Event);
 	static void EditTXGlobalParameter (CUIMenu *pUIMenu, TMenuEvent Event);
