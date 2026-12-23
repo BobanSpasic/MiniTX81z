@@ -96,8 +96,10 @@ bulk-transfer sequence is supported.
 
 ## Known limitations and validation still needed
 
-The project builds and its host-side automated tests pass, but this is not yet
-a claim of complete TX81Z hardware equivalence.
+The merged TX81Z baseline previously passed host-side tests and a Raspberry Pi 4
+cross-build. The DX11 PEG changes add new tests, but this branch's latest changes
+have not yet been confirmed by a fresh CI run. This is not a claim of complete
+DX11/TX81Z hardware equivalence.
 
 - Total-level calculation is still an approximation. OUT, part volume,
   velocity sensitivity and note-level scaling need calibration against a real
