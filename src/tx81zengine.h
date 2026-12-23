@@ -41,6 +41,10 @@ public:
     bool GetVoiceName(unsigned voiceNumber, char name[11]) const;
     bool GetVoiceNameForPart(unsigned partNumber, char name[11]) const;
     bool SetVoiceNameForPart(unsigned partNumber, const char *name);
+    bool GetVoiceOperatorParameter(unsigned partNumber,unsigned op,unsigned parameter,uint8_t *value) const;
+    bool SetVoiceOperatorParameter(unsigned partNumber,unsigned op,unsigned parameter,uint8_t value);
+    bool GetVoiceGlobalParameter(unsigned partNumber,unsigned parameter,uint8_t *value) const;
+    bool SetVoiceGlobalParameter(unsigned partNumber,unsigned parameter,uint8_t value);
     bool GetPerformanceName(char name[11]) const;
     bool GetPart(unsigned partNumber, CTX81ZPerformance::TPart *part) const;
     bool SetPart(unsigned partNumber, const CTX81ZPerformance::TPart *part);
