@@ -157,6 +157,8 @@ void CTX81ZVoice::GetName(char name[NameLength + 1]) const
     name[NameLength] = '\0';
 }
 
+void CTX81ZVoice::SetName(const char *name){if(!name)return;for(unsigned i=0;i<NameLength;++i){unsigned char c=(unsigned char)name[i];m_Data[57+i]=(c>=32&&c<=126)?c:' ';}}
+
 int CTX81ZVoice::OperatorOffset(unsigned operatorNumber)
 {
     // TX81Z VMEM order is OP4, OP2, OP3, OP1.
