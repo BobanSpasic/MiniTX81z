@@ -43,24 +43,24 @@ const CUIMenu::TMenuItem CUIMenu::s_MenuRoot[] =
 // Part menu ordering is used by the part shortcut handler.
 const CUIMenu::TMenuItem CUIMenu::s_MainMenu[] =
 {
-	{"Part 1",		MenuHandler,	s_TGMenu, 0},
+	{"TX81Z 1",	MenuHandler,	s_TGMenu, 0},
 #ifdef ARM_ALLOW_MULTI_CORE
-	{"Part 2",		MenuHandler,	s_TGMenu, 1},
-	{"Part 3",		MenuHandler,	s_TGMenu, 2},
-	{"Part 4",		MenuHandler,	s_TGMenu, 3},
-	{"Part 5",		MenuHandler,	s_TGMenu, 4},
-	{"Part 6",		MenuHandler,	s_TGMenu, 5},
-	{"Part 7",		MenuHandler,	s_TGMenu, 6},
-	{"Part 8",		MenuHandler,	s_TGMenu, 7},
+	{"TX81Z 2",		MenuHandler,	s_TGMenu, 1},
+	{"TX81Z 3",		MenuHandler,	s_TGMenu, 2},
+	{"TX81Z 4",		MenuHandler,	s_TGMenu, 3},
+	{"TX81Z 5",		MenuHandler,	s_TGMenu, 4},
+	{"TX81Z 6",		MenuHandler,	s_TGMenu, 5},
+	{"TX81Z 7",		MenuHandler,	s_TGMenu, 6},
+	{"TX81Z 8",		MenuHandler,	s_TGMenu, 7},
 #if (RASPPI==4 || RASPPI==5)
-	{"Part 9",		MenuHandler,	s_TGMenu, 8},
-	{"Part 10",	MenuHandler,	s_TGMenu, 9},
-	{"Part 11",	MenuHandler,	s_TGMenu, 10},
-	{"Part 12",	MenuHandler,	s_TGMenu, 11},
-	{"Part 13",	MenuHandler,	s_TGMenu, 12},
-	{"Part 14",	MenuHandler,	s_TGMenu, 13},
-	{"Part 15",	MenuHandler,	s_TGMenu, 14},
-	{"Part 16",	MenuHandler,	s_TGMenu, 15},
+	{"TX81Z 9",		MenuHandler,	s_TGMenu, 8},
+	{"TX81Z 10",	MenuHandler,	s_TGMenu, 9},
+	{"TX81Z 11",	MenuHandler,	s_TGMenu, 10},
+	{"TX81Z 12",	MenuHandler,	s_TGMenu, 11},
+	{"TX81Z 13",	MenuHandler,	s_TGMenu, 12},
+	{"TX81Z 14",	MenuHandler,	s_TGMenu, 13},
+	{"TX81Z 15",	MenuHandler,	s_TGMenu, 14},
+	{"TX81Z 16",	MenuHandler,	s_TGMenu, 15},
 #endif
 #endif
 	{"Audio Effects",	MenuHandler,	s_EffectsMenu},
@@ -71,7 +71,7 @@ const CUIMenu::TMenuItem CUIMenu::s_MainMenu[] =
 
 const CUIMenu::TMenuItem CUIMenu::s_TGMenu[] =
 {
-	{"Voice",	EditProgramNumber},
+	{"Part 1 Voice",	EditProgramNumber},
 	{"Voice Bank",	EditVoiceBankNumber},
 	{"Volume",	EditTGParameter,	0,	CMiniDexed::TGParameterVolume},
 #ifdef ARM_ALLOW_MULTI_CORE
