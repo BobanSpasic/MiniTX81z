@@ -12,7 +12,7 @@
 CTX81ZEngine::CTX81ZEngine(CTX81ZRegisterSink *sink)
 : m_Driver{CTX81ZOPZDriver(sink), CTX81ZOPZDriver(0),
            CTX81ZOPZDriver(0), CTX81ZOPZDriver(0)},
-  m_AgeCounter(0), m_CurrentPerformanceNumber(-1),
+  m_nChipCount(1), m_AgeCounter(0), m_CurrentPerformanceNumber(-1),
   m_bGlobalLFOProgrammed(false), m_bEditBufferVoiceValid(false)
 {
     memset(m_VoiceValid, 0, sizeof(m_VoiceValid));
@@ -25,7 +25,7 @@ CTX81ZEngine::CTX81ZEngine(CTX81ZRegisterSink *sink)
 CTX81ZEngine::CTX81ZEngine(CTX81ZRegisterSink *const sinks[ChipCount])
 : m_Driver{CTX81ZOPZDriver(sinks[0]), CTX81ZOPZDriver(sinks[1]),
            CTX81ZOPZDriver(sinks[2]), CTX81ZOPZDriver(sinks[3])},
-  m_AgeCounter(0), m_CurrentPerformanceNumber(-1),
+  m_nChipCount(ChipCount), m_AgeCounter(0), m_CurrentPerformanceNumber(-1),
   m_bGlobalLFOProgrammed(false), m_bEditBufferVoiceValid(false)
 {
     memset(m_VoiceValid, 0, sizeof(m_VoiceValid));
@@ -241,7 +241,7 @@ bool CTX81ZEngine::SetVoiceNameForPart(unsigned partNumber, const char *name)
     {
         voice.SetName(name);
         m_Voices[number / VoicesPerBank][number % VoicesPerBank] = voice;
-        for (unsigned slot = 0; slot < SlotCount; ++slot)
+        for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
             if (m_Slots[slot].Active && m_Slots[slot].Part == partNumber)
                 ReleaseSlotUnlocked(slot);
     }
@@ -279,7 +279,7 @@ bool CTX81ZEngine::SetVoiceOperatorParameter(unsigned partNumber, unsigned op, u
     if (result)
     {
         m_Voices[number / VoicesPerBank][number % VoicesPerBank] = voice;
-        for (unsigned slot = 0; slot < SlotCount; ++slot)
+        for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
             if (m_Slots[slot].Active && m_Slots[slot].Part == partNumber)
                 ReleaseSlotUnlocked(slot);
     }
@@ -316,7 +316,7 @@ bool CTX81ZEngine::SetVoiceGlobalParameter(unsigned partNumber, unsigned paramet
     if (result)
     {
         m_Voices[number / VoicesPerBank][number % VoicesPerBank] = voice;
-        for (unsigned slot = 0; slot < SlotCount; ++slot)
+        for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
             if (m_Slots[slot].Active && m_Slots[slot].Part == partNumber)
                 ReleaseSlotUnlocked(slot);
         m_bGlobalLFOProgrammed = false;
@@ -345,7 +345,7 @@ void CTX81ZEngine::ProgramGlobalLFOUnlocked()
         CTX81ZVoice voice;
         if (!GetVoiceUnlocked(number, &voice)) continue;
         bool programmed = true;
-        for (unsigned chip = 0; chip < ChipCount; ++chip)
+        for (unsigned chip = 0; chip < m_nChipCount; ++chip)
             programmed = m_Driver[chip].ProgramGlobalLFO(voice) && programmed;
         m_bGlobalLFOProgrammed = programmed;
         return;
@@ -354,11 +354,11 @@ void CTX81ZEngine::ProgramGlobalLFOUnlocked()
 
 void CTX81ZEngine::ReleaseSlotUnlocked(unsigned slot)
 {
-    if (slot >= SlotCount || !m_Slots[slot].Active) return;
+    if (slot >= m_nChipCount * ChannelsPerChip || !m_Slots[slot].Active) return;
     m_Driver[slot / ChannelsPerChip].KeyOff(slot % ChannelsPerChip); memset(&m_Slots[slot], 0, sizeof(m_Slots[slot]));
 }
 void CTX81ZEngine::ClearSlotsUnlocked()
-{ for (unsigned i = 0; i < SlotCount; ++i) ReleaseSlotUnlocked(i); }
+{ for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i) ReleaseSlotUnlocked(i); }
 
 bool CTX81ZEngine::NoteOn(unsigned part, uint8_t note, uint8_t velocity)
 { if (part >= PartCount) return false; m_Lock.Acquire(); bool r = NoteOnUnlocked(part,note,velocity); m_Lock.Release(); return r; }
@@ -374,7 +374,7 @@ bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t vel
 
     unsigned activeForPart = 0; int oldestPart = -1, freeSlot = -1, oldestGlobal = -1;
     uint32_t oldestPartAge = 0xffffffff, oldestGlobalAge = 0xffffffff;
-    for (unsigned i = 0; i < SlotCount; ++i)
+    for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
     {
         if (!m_Slots[i].Active) { if (freeSlot < 0) freeSlot = static_cast<int>(i); continue; }
         if (m_Slots[i].Age < oldestGlobalAge) { oldestGlobalAge = m_Slots[i].Age; oldestGlobal = static_cast<int>(i); }
@@ -409,7 +409,7 @@ bool CTX81ZEngine::NoteOff(unsigned part, uint8_t note)
 bool CTX81ZEngine::NoteOffUnlocked(unsigned partNumber, uint8_t note)
 {
     int slot = -1; uint32_t oldest = 0xffffffff;
-    for (unsigned i = 0; i < SlotCount; ++i)
+    for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
         if (m_Slots[i].Active && m_Slots[i].KeyDown && m_Slots[i].Part == partNumber
             && m_Slots[i].Note == note && m_Slots[i].Age < oldest)
         { oldest = m_Slots[i].Age; slot = static_cast<int>(i); }
@@ -428,7 +428,7 @@ bool CTX81ZEngine::SetSustain(unsigned part, bool enabled)
 bool CTX81ZEngine::SetSustainUnlocked(unsigned part, bool enabled)
 {
     m_PartState[part].Sustain = enabled;
-    if (!enabled) for (unsigned i = 0; i < SlotCount; ++i)
+    if (!enabled) for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
         if (m_Slots[i].Active && m_Slots[i].Part == part && m_Slots[i].Sustained) ReleaseSlotUnlocked(i);
     return true;
 }
@@ -443,7 +443,7 @@ bool CTX81ZEngine::PitchBendUnlocked(unsigned partNumber, int16_t value)
         value = 8191;
     m_PartState[partNumber].PitchBend = value;
     CTX81ZPerformance::TPart part; if (!m_CurrentPerformance.GetPart(partNumber, &part)) return false;
-    for (unsigned i = 0; i < SlotCount; ++i) if (m_Slots[i].Active && m_Slots[i].Part == partNumber)
+    for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i) if (m_Slots[i].Active && m_Slots[i].Part == partNumber)
     {
         CTX81ZVoice voice;
         if (!GetVoiceUnlocked(m_Slots[i].VoiceNumber, &voice)
@@ -455,7 +455,7 @@ bool CTX81ZEngine::PitchBendUnlocked(unsigned partNumber, int16_t value)
 bool CTX81ZEngine::AllNotesOff(unsigned part)
 { if (part >= PartCount) return false; m_Lock.Acquire(); bool r = AllNotesOffUnlocked(part); m_Lock.Release(); return r; }
 bool CTX81ZEngine::AllNotesOffUnlocked(unsigned part)
-{ for (unsigned i = 0; i < SlotCount; ++i) if (m_Slots[i].Active && m_Slots[i].Part == part) ReleaseSlotUnlocked(i); return true; }
+{ for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i) if (m_Slots[i].Active && m_Slots[i].Part == part) ReleaseSlotUnlocked(i); return true; }
 
 bool CTX81ZEngine::SetController(unsigned part, uint8_t controller, uint8_t value)
 {
@@ -478,7 +478,7 @@ void CTX81ZEngine::AdvancePitchEnvelope(uint32_t frames, uint32_t sampleRate)
 {
     if (frames == 0 || sampleRate == 0) return;
     m_Lock.Acquire();
-    for (unsigned slot = 0; slot < SlotCount; ++slot)
+    for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
     {
         TSlot &state = m_Slots[slot];
         if (!state.Active || state.PitchEGStage >= 3) continue;
@@ -532,7 +532,7 @@ void CTX81ZEngine::AdvancePitchEnvelope(uint32_t frames, uint32_t sampleRate)
 unsigned CTX81ZEngine::GetActiveVoiceCount() const
 {
     CTX81ZEngine *self = const_cast<CTX81ZEngine *>(this); self->m_Lock.Acquire();
-    unsigned count = 0; for (unsigned i = 0; i < SlotCount; ++i) if (m_Slots[i].Active) ++count;
+    unsigned count = 0; for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i) if (m_Slots[i].Active) ++count;
     self->m_Lock.Release(); return count;
 }
 
@@ -541,7 +541,7 @@ unsigned CTX81ZEngine::GetActiveChipCount() const
     CTX81ZEngine *self = const_cast<CTX81ZEngine *>(this);
     self->m_Lock.Acquire();
     bool active[ChipCount] = {};
-    for (unsigned i = 0; i < SlotCount; ++i)
+    for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
         if (m_Slots[i].Active) active[i / ChannelsPerChip] = true;
     unsigned count = 0;
     for (unsigned i = 0; i < ChipCount; ++i) if (active[i]) ++count;
@@ -618,7 +618,7 @@ bool CTX81ZEngine::ControllerChannel(uint8_t channel, uint8_t controller, uint8_
             case 120: case 123: result = AllNotesOffUnlocked(p) && result; break;
             default: break;
             }
-            for (unsigned slot = 0; slot < SlotCount; ++slot)
+            for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
             {
                 if (!m_Slots[slot].Active || m_Slots[slot].Part != p) continue;
                 CTX81ZVoice voice;
@@ -656,7 +656,7 @@ bool CTX81ZEngine::ProgramChangeChannel(uint8_t channel, uint8_t program, unsign
             part.VoiceNumberMSB = static_cast<uint8_t>(voice / 128);
             part.VoiceNumber = static_cast<uint8_t>(voice % 128);
             result = m_CurrentPerformance.SetPart(p, &part) && result;
-            for (unsigned slot = 0; slot < SlotCount; ++slot)
+            for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
                 if (m_Slots[slot].Active && m_Slots[slot].Part == p) ReleaseSlotUnlocked(slot);
         }
     }
