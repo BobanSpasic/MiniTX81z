@@ -40,6 +40,7 @@ public:
     bool StoreEditBufferVoice(unsigned bankNumber, unsigned voiceNumber);
     bool GetVoiceName(unsigned voiceNumber, char name[11]) const;
     bool GetVoiceNameForPart(unsigned partNumber, char name[11]) const;
+    bool SetVoiceNameForPart(unsigned partNumber, const char *name);
     bool GetPerformanceName(char name[11]) const;
     bool GetPart(unsigned partNumber, CTX81ZPerformance::TPart *part) const;
     bool SetPart(unsigned partNumber, const CTX81ZPerformance::TPart *part);
