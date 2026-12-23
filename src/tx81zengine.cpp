@@ -380,6 +380,7 @@ bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t vel
     TSlot &state = m_Slots[slot]; state.Active = true; state.KeyDown = true; state.Sustained = false;
     state.Part = static_cast<uint8_t>(partNumber); state.Note = note; state.Velocity = velocity;
     state.VoiceNumber = static_cast<uint8_t>(voiceNumber); state.Age = ++m_AgeCounter;
+    state.PitchEGElapsedFrames = 0; state.PitchEGStage = 0; state.PitchEGOffset = 0;
     return true;
 }
 
@@ -427,7 +428,7 @@ bool CTX81ZEngine::PitchBendUnlocked(unsigned partNumber, int16_t value)
     {
         CTX81ZVoice voice;
         if (!GetVoiceUnlocked(m_Slots[i].VoiceNumber, &voice)
-            || !m_Driver.SetPitch(i, voice, part, m_Slots[i].Note, value)) return false;
+            || !m_Driver.SetPitch(i, voice, part, m_Slots[i].Note, value, m_Slots[i].PitchEGOffset)) return false;
     }
     return true;
 }
@@ -452,6 +453,63 @@ bool CTX81ZEngine::SetController(unsigned part, uint8_t controller, uint8_t valu
     default: break;
     }
     m_Lock.Release(); return result;
+}
+
+void CTX81ZEngine::AdvancePitchEnvelope(uint32_t frames, uint32_t sampleRate)
+{
+    if (frames == 0 || sampleRate == 0) return;
+    m_Lock.Acquire();
+    for (unsigned slot = 0; slot < SlotCount; ++slot)
+    {
+        TSlot &state = m_Slots[slot];
+        if (!state.Active || state.PitchEGStage >= 3) continue;
+        CTX81ZVoice voice;
+        CTX81ZPerformance::TPart part;
+        if (!GetVoiceUnlocked(state.VoiceNumber, &voice)
+            || !m_CurrentPerformance.GetPart(state.Part, &part)) continue;
+
+        uint8_t rate = 0, target = 50;
+        if (!voice.GetGlobalParameter(25 + state.PitchEGStage, &rate)
+            || !voice.GetGlobalParameter(28 + state.PitchEGStage, &target)) continue;
+        // DX11 rates are logarithmic. This bounded curve gives a usable
+        // software approximation: PR=0 takes about 3.05s, PR=99 about 50ms.
+        const uint32_t durationMs = 50u
+            + ((99u - rate) * (99u - rate) * 3000u) / 9801u;
+        uint32_t duration = (durationMs * sampleRate) / 1000u;
+        if (duration == 0) duration = 1;
+        const uint8_t start = state.PitchEGStage == 0 ? 50
+            : (state.PitchEGStage == 1 ? 0 : 0);
+        uint8_t actualStart = start;
+        if (state.PitchEGStage == 1)
+            voice.GetGlobalParameter(28, &actualStart);
+        else if (state.PitchEGStage == 2)
+            voice.GetGlobalParameter(29, &actualStart);
+
+        state.PitchEGElapsedFrames += frames;
+        if (state.PitchEGElapsedFrames >= duration)
+        {
+            state.PitchEGElapsedFrames -= duration;
+            ++state.PitchEGStage;
+            if (state.PitchEGStage >= 3)
+                state.PitchEGOffset = static_cast<int16_t>(
+                    (static_cast<int>(target) - 50) * 6144 / 50);
+        }
+        if (state.PitchEGStage < 3)
+        {
+            const uint32_t elapsed = state.PitchEGElapsedFrames;
+            const int level = static_cast<int>(actualStart)
+                + (static_cast<int>(target) - static_cast<int>(actualStart))
+                  * static_cast<int>(elapsed) / static_cast<int>(duration);
+            state.PitchEGOffset = static_cast<int16_t>((level - 50) * 6144 / 50);
+        }
+        if (!m_Driver.SetPitch(slot, voice, part, state.Note,
+                               m_PartState[state.Part].PitchBend,
+                               state.PitchEGOffset))
+        {
+            // Keep the last valid frequency if the register queue is full.
+        }
+    }
+    m_Lock.Release();
 }
 
 unsigned CTX81ZEngine::GetActiveVoiceCount() const
