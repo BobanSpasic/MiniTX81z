@@ -89,6 +89,7 @@ private:
 	static void EditProgramNumber (CUIMenu *pUIMenu, TMenuEvent Event);
 	static void EditTGParameter (CUIMenu *pUIMenu, TMenuEvent Event);
 	static void EditTXPartParameter (CUIMenu *pUIMenu, TMenuEvent Event);
+	static void EditTXGlobalParameter (CUIMenu *pUIMenu, TMenuEvent Event);
 	static void SavePerformance (CUIMenu *pUIMenu, TMenuEvent Event);
 	static void EditTGParameter2 (CUIMenu *pUIMenu, TMenuEvent Event);
 	static void EditTGParameterModulation (CUIMenu *pUIMenu, TMenuEvent Event); 	
@@ -145,6 +146,7 @@ private:
 	static const TMenuItem s_TGMenu[];
 	static const TMenuItem s_TXPartSelectMenu[];
 	static const TMenuItem s_TXPartMenu[];
+	static const TMenuItem s_TXGlobalMenu[];
 	static const TMenuItem s_EffectsMenu[];
 	static const TMenuItem s_ReverbMenu[];
 	static const TMenuItem s_SaveMenu[];
