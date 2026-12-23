@@ -28,6 +28,12 @@ int main()
     CTX81ZEngine engine(&sink);
     CTX81ZSysEx::TVoiceBank voiceBank = {};
     MakeVoice(voiceBank.Voice[0]);
+    voiceBank.Voice[0][67] = 99; // PR1: fastest segment
+    voiceBank.Voice[0][68] = 99;
+    voiceBank.Voice[0][69] = 99;
+    voiceBank.Voice[0][70] = 99; // PL1: maximum positive excursion
+    voiceBank.Voice[0][71] = 50;
+    voiceBank.Voice[0][72] = 50;
     assert(engine.LoadVoiceBank(0, voiceBank));
 
     CTX81ZPerformance performance;
@@ -50,6 +56,11 @@ int main()
 
     assert(engine.NoteOn(0, 60, 100));
     assert(engine.GetActiveVoiceCount() == 1);
+    const size_t writesBeforePEG = sink.Writes.size();
+    engine.AdvancePitchEnvelope(4800, 48000); // 100ms: PR1 segment completes
+    assert(sink.Writes.size() >= writesBeforePEG + 2);
+    assert(sink.Writes[sink.Writes.size() - 2].Address == 0x28);
+    assert(sink.Writes[sink.Writes.size() - 2].Data == 0x70); // C6, +24 semitones
     assert(engine.NoteOn(0, 64, 100));
     assert(engine.GetActiveVoiceCount() == 2);
     assert(engine.NoteOn(0, 67, 100));
