@@ -90,6 +90,25 @@ int main()
     assert(engine.ExportVoiceForPart(0, selectedPartVced));
     assert(memcmp(selectedPartVced + 77, "TESTVOICE ", 10) == 0);
 
+    uint8_t parameter = 0;
+    assert(engine.GetVoiceOperatorParameter(0, 0, 9, &parameter));
+    assert(engine.SetVoiceOperatorParameter(0, 0, 9, parameter));
+    assert(!engine.GetVoiceOperatorParameter(0, 4, 9, &parameter));
+    assert(!engine.SetVoiceOperatorParameter(0, 4, 9, parameter));
+    assert(engine.GetVoiceGlobalParameter(0, 1, &parameter));
+    assert(engine.SetVoiceGlobalParameter(0, 1, parameter));
+    assert(!engine.GetVoiceGlobalParameter(0, 255, &parameter));
+    assert(!engine.SetVoiceGlobalParameter(0, 255, parameter));
+
+    char partVoiceName[11];
+    assert(engine.GetVoiceNameForPart(0, partVoiceName));
+    assert(strcmp(partVoiceName, "TESTVOICE ") == 0);
+    assert(engine.SetVoiceNameForPart(0, "RENAMED   "));
+    assert(engine.GetVoiceNameForPart(0, partVoiceName));
+    assert(strcmp(partVoiceName, "RENAMED   ") == 0);
+    assert(engine.ExportVoiceForPart(0, selectedPartVced));
+    assert(memcmp(selectedPartVced + 77, "RENAMED   ", 10) == 0);
+
     uint8_t vced[CTX81ZVoice::VCEDSize] = {0};
     for (unsigned op = 0; op < 4; ++op)
     {
