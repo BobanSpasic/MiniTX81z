@@ -808,52 +808,10 @@ void CMIDIDevice::HandleSystemExclusive(const uint8_t* pMessage, const size_t nL
   sysex_return = m_pSynthesizer->checkSystemExclusive(pMessage, nLength, nTG);
   LOGDBG("SYSEX handler return value: %d", sysex_return);
 
-  switch (sysex_return)
+  if (sysex_return < 0)
   {
-    case -1:
-      LOGERR("SysEx end status byte not detected.");
-      break;
-    case -2:
-      LOGERR("SysEx vendor not Yamaha.");
-      break;
-    case -3:
-      LOGERR("Unknown SysEx parameter change.");
-      break;
-    case -4:
-      LOGERR("Unknown SysEx voice or function.");
-      break;
-    case -5:
-      LOGERR("Not a SysEx voice bulk upload.");
-      break;
-    case -6:
-      LOGERR("Wrong length for SysEx voice bulk upload (not 155).");
-      break;
-    case -7:
-      LOGERR("Checksum error for one voice.");
-      break;
-    case -8:
-      LOGERR("Not a SysEx bank bulk upload.");
-      break;
-    case -9:
-      LOGERR("Wrong length for SysEx bank bulk upload (not 4096).");
-    case -10:
-      LOGERR("Checksum error for bank.");
-      break;
-    case -11:
-      LOGERR("Unknown SysEx message.");
-      break;
-    default:
-      // TX81Z voice-dump requests are returned as 500 + part number.
-      // The old 100/200/300/455 cases belonged to the removed DX7 engine.
-      if (sysex_return >= 500 && sysex_return < 508)
-      {
-        const unsigned part = static_cast<unsigned>(sysex_return - 500);
-        LOGDBG("TX81Z SysEx voice request for part %u", part + 1);
-        SendSystemExclusiveVoice(part, m_DeviceName, nCable, nTG);
-      }
-      break;
-  }
-}
+    LOGERR("Invalid or unsupported TX81Z SysEx message (%d).", sysex_return);
+  }}
 
 void CMIDIDevice::SendSystemExclusiveVoice(uint8_t nVoice, const std::string& deviceName, unsigned nCable, uint8_t nTG)
 {
