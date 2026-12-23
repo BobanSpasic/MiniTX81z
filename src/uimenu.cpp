@@ -36,57 +36,54 @@ LOGMODULE ("uimenu");
 
 const CUIMenu::TMenuItem CUIMenu::s_MenuRoot[] =
 {
-	{"MiniDexed", MenuHandler, s_MainMenu},
+	{"MiniTX81z", MenuHandler, s_MainMenu},
 	{0}
 };
 
-// inserting menu items before "TG1" affect TGShortcutHandler()
+// Part menu ordering is used by the part shortcut handler.
 const CUIMenu::TMenuItem CUIMenu::s_MainMenu[] =
 {
-	{"TG1",		MenuHandler,	s_TGMenu, 0},
+	{"Part 1",		MenuHandler,	s_TGMenu, 0},
 #ifdef ARM_ALLOW_MULTI_CORE
-	{"TG2",		MenuHandler,	s_TGMenu, 1},
-	{"TG3",		MenuHandler,	s_TGMenu, 2},
-	{"TG4",		MenuHandler,	s_TGMenu, 3},
-	{"TG5",		MenuHandler,	s_TGMenu, 4},
-	{"TG6",		MenuHandler,	s_TGMenu, 5},
-	{"TG7",		MenuHandler,	s_TGMenu, 6},
-	{"TG8",		MenuHandler,	s_TGMenu, 7},
+	{"Part 2",		MenuHandler,	s_TGMenu, 1},
+	{"Part 3",		MenuHandler,	s_TGMenu, 2},
+	{"Part 4",		MenuHandler,	s_TGMenu, 3},
+	{"Part 5",		MenuHandler,	s_TGMenu, 4},
+	{"Part 6",		MenuHandler,	s_TGMenu, 5},
+	{"Part 7",		MenuHandler,	s_TGMenu, 6},
+	{"Part 8",		MenuHandler,	s_TGMenu, 7},
 #if (RASPPI==4 || RASPPI==5)
-	{"TG9",		MenuHandler,	s_TGMenu, 8},
-	{"TG10",	MenuHandler,	s_TGMenu, 9},
-	{"TG11",	MenuHandler,	s_TGMenu, 10},
-	{"TG12",	MenuHandler,	s_TGMenu, 11},
-	{"TG13",	MenuHandler,	s_TGMenu, 12},
-	{"TG14",	MenuHandler,	s_TGMenu, 13},
-	{"TG15",	MenuHandler,	s_TGMenu, 14},
-	{"TG16",	MenuHandler,	s_TGMenu, 15},
+	{"Part 9",		MenuHandler,	s_TGMenu, 8},
+	{"Part 10",	MenuHandler,	s_TGMenu, 9},
+	{"Part 11",	MenuHandler,	s_TGMenu, 10},
+	{"Part 12",	MenuHandler,	s_TGMenu, 11},
+	{"Part 13",	MenuHandler,	s_TGMenu, 12},
+	{"Part 14",	MenuHandler,	s_TGMenu, 13},
+	{"Part 15",	MenuHandler,	s_TGMenu, 14},
+	{"Part 16",	MenuHandler,	s_TGMenu, 15},
 #endif
 #endif
-	{"Effects",	MenuHandler,	s_EffectsMenu},
+	{"Audio Effects",	MenuHandler,	s_EffectsMenu},
 	{"Master Volume", EditMasterVolume, 0, 0},
-	{"Performance",	MenuHandler, s_PerformanceMenu}, 
+	{"Performance Setup",	MenuHandler, s_PerformanceMenu}, 
 	{0}
 };
 
 const CUIMenu::TMenuItem CUIMenu::s_TGMenu[] =
 {
 	{"Voice",	EditProgramNumber},
-	{"Bank",	EditVoiceBankNumber},
+	{"Voice Bank",	EditVoiceBankNumber},
 	{"Volume",	EditTGParameter,	0,	CMiniDexed::TGParameterVolume},
 #ifdef ARM_ALLOW_MULTI_CORE
 	{"Pan",		EditTGParameter,	0,	CMiniDexed::TGParameterPan},
-	{"Reverb-Send",	EditTGParameter,	0,	CMiniDexed::TGParameterReverbSend},
+	{"Reverb Send",	EditTGParameter,	0,	CMiniDexed::TGParameterReverbSend},
 #endif
 	{"Detune",	EditTGParameter,	0,	CMiniDexed::TGParameterMasterTune},
-	{"Cutoff",	EditTGParameter,	0,	CMiniDexed::TGParameterCutoff},
-	{"Resonance",	EditTGParameter,	0,	CMiniDexed::TGParameterResonance},
 	{"Pitch Bend",	MenuHandler,		s_EditPitchBendMenu},
-	{"Portamento",		MenuHandler,		s_EditPortamentoMenu},
-	{"Poly/Mono",		EditTGParameter,	0,	CMiniDexed::TGParameterMonoMode}, 
-	{"Modulation",		MenuHandler,		s_ModulationMenu},
-	{"Channel",	EditTGParameter,	0,	CMiniDexed::TGParameterMIDIChannel},
-	{"Edit Voice",	MenuHandler,		s_EditVoiceMenu},
+	{"Portamento",	MenuHandler,		s_EditPortamentoMenu},
+	{"Mono Mode",	EditTGParameter,	0,	CMiniDexed::TGParameterMonoMode},
+	{"MIDI Controllers",	MenuHandler,		s_ModulationMenu},
+	{"MIDI Channel",	EditTGParameter,	0,	CMiniDexed::TGParameterMIDIChannel},
 	{0}
 };
 
@@ -116,7 +113,7 @@ const CUIMenu::TMenuItem CUIMenu::s_EditPortamentoMenu[] =
 
 const CUIMenu::TMenuItem CUIMenu::s_ModulationMenu[] =
 {
-	{"Mod. Wheel",		MenuHandler,	s_ModulationMenuParameters,	CMiniDexed::TGParameterMWRange},
+	{"Mod Wheel",		MenuHandler,	s_ModulationMenuParameters,	CMiniDexed::TGParameterMWRange},
 	{"Foot Control",	MenuHandler,	s_ModulationMenuParameters,	CMiniDexed::TGParameterFCRange},
 	{"Breath Control",	MenuHandler,	s_ModulationMenuParameters,	CMiniDexed::TGParameterBCRange},
 	{"Aftertouch",	MenuHandler,	s_ModulationMenuParameters,	CMiniDexed::TGParameterATRange},
