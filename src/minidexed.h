@@ -20,7 +20,6 @@
 #ifndef _minidexed_h
 #define _minidexed_h
 
-#include "dexedadapter.h"
 #include "tx81zengine.h"
 #include "tx81zlle.h"
 #include "config.h"
@@ -130,10 +129,7 @@ public:
 	void setBreathControllerTarget(uint8_t target, uint8_t nTG);
 	void setAftertouchRange(uint8_t range, uint8_t nTG);
 	void setAftertouchTarget(uint8_t target, uint8_t nTG);
-	void loadVoiceParameters(const uint8_t* data, uint8_t nTG);
-	void setVoiceDataElement(uint8_t data, uint8_t number, uint8_t nTG);
 	unsigned getSysExVoiceDump(uint8_t* dest, uint8_t nTG);
-	void setOPMask(uint8_t uchOPMask, uint8_t nTG);
 
 	void setModController (unsigned controller, unsigned parameter, uint8_t value, uint8_t nTG);
 	unsigned getModController (unsigned controller, unsigned parameter, uint8_t nTG);
@@ -239,8 +235,6 @@ public:
 
 	// access (global or OP-related) parameter of the active voice of a TG
 	static const unsigned NoOP = 6;		// for global parameters
-	void SetVoiceParameter (uint8_t uchOffset, uint8_t uchValue, unsigned nOP, unsigned nTG);
-	uint8_t GetVoiceParameter (uint8_t uchOffset, unsigned nOP, unsigned nTG);
 
 	std::string GetVoiceName (unsigned nTG);
 	bool GetTX81ZPart (unsigned nTG, unsigned nPart, CTX81ZPerformance::TPart *pPart) const;
@@ -260,7 +254,6 @@ public:
 
 private:
 	int16_t ApplyNoteLimits (int16_t pitch, unsigned nTG);	// returns < 0 to ignore note
-	uint8_t m_uchOPMask[CConfig::AllToneGenerators];
 	void LoadPerformanceParameters(void); 
 	void ProcessSound (void);
 	void GenerateTX81ZMono (unsigned nTG, float32_t *buffer, unsigned frames);
@@ -285,7 +278,6 @@ private:
 	unsigned m_nToneGenerators;
 	unsigned m_nPolyphony;
 
-	CDexedAdapter *m_pTG[CConfig::AllToneGenerators];
 	CTX81ZLLEChip *m_pTX81ZChip[CConfig::AllToneGenerators];
 	CTX81ZEngine *m_pTX81Z[CConfig::AllToneGenerators];
 	unsigned m_nTX81ZBankSlot[CConfig::AllToneGenerators];
@@ -324,7 +316,6 @@ private:
 
 	unsigned m_nReverbSend[CConfig::AllToneGenerators];
   
-	uint8_t m_nRawVoiceData[156]; 
 	
 	
 	std::atomic<float32_t> nMasterVolume;
