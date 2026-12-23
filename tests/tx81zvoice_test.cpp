@@ -73,6 +73,8 @@ int main()
     vced[71] = 35; vced[72] = 36; vced[73] = 37; vced[74] = 38;
     vced[75] = 39; vced[76] = 40;
     memcpy(vced + 77, "TESTVOICE ", 10);
+    vced[87] = 91; vced[88] = 82; vced[89] = 73;
+    vced[90] = 61; vced[91] = 52; vced[92] = 43;
     CTX81ZVoice editVoice;
     assert(editVoice.LoadVCED(vced));
     uint8_t exportedVced[CTX81ZVoice::VCEDSize];
@@ -87,6 +89,10 @@ int main()
     assert(editVoice.GetGlobalParameters(&editGlobal));
     assert(editGlobal.Sync == 1 && editGlobal.PortamentoMode == 1);
     assert(editGlobal.ChorusEnable == 1 && editGlobal.MonoMode == 1);
+    assert(editGlobal.PitchEnvelope[0] == 91 && editGlobal.PitchEnvelope[5] == 43);
+    uint8_t invalidPeg[CTX81ZVoice::VCEDSize];
+    memcpy(invalidPeg, vced, sizeof(vced)); invalidPeg[90] = 100;
+    assert(!editVoice.LoadVCED(invalidPeg));
 
     uint8_t aced[CTX81ZVoice::ACEDSize];
     for (unsigned op = 0; op < 4; ++op)
