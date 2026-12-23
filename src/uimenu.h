@@ -88,8 +88,7 @@ private:
 	static void EditVoiceBankNumber (CUIMenu *pUIMenu, TMenuEvent Event);
 	static void EditProgramNumber (CUIMenu *pUIMenu, TMenuEvent Event);
 	static void EditTGParameter (CUIMenu *pUIMenu, TMenuEvent Event);
-	static void EditVoiceParameter (CUIMenu *pUIMenu, TMenuEvent Event);
-	static void EditOPParameter (CUIMenu *pUIMenu, TMenuEvent Event);
+	static void EditTXPartParameter (CUIMenu *pUIMenu, TMenuEvent Event);
 	static void SavePerformance (CUIMenu *pUIMenu, TMenuEvent Event);
 	static void EditTGParameter2 (CUIMenu *pUIMenu, TMenuEvent Event);
 	static void EditTGParameterModulation (CUIMenu *pUIMenu, TMenuEvent Event); 	
@@ -100,27 +99,19 @@ private:
 	
 	static std::string GetGlobalValueString (unsigned nParameter, int nValue);
 	static std::string GetTGValueString (unsigned nTGParameter, int nValue);
-	static std::string GetVoiceValueString (unsigned nVoiceParameter, int nValue);
-	static std::string GetOPValueString (unsigned nOPParameter, int nValue);
 
 	static std::string ToVolume (int nValue);
 	static std::string ToPan (int nValue);
 	static std::string ToMIDIChannel (int nValue);
 
-	static std::string ToAlgorithm (int nValue);
 	static std::string ToOnOff (int nValue);
 	static std::string ToLFOWaveform (int nValue);
 	static std::string ToTransposeNote (int nValue);
-	static std::string ToBreakpointNote (int nValue);
-	static std::string ToKeyboardCurve (int nValue);
-	static std::string ToOscillatorMode (int nValue);
-	static std::string ToOscillatorDetune (int nValue);
 	static std::string ToPortaMode (int nValue);  
 	static std::string ToPortaGlissando (int nValue);   
 	static std::string ToPolyMono (int nValue);
 
 	void TGShortcutHandler (TMenuEvent Event);
-	void OPShortcutHandler (TMenuEvent Event);
 
 	void PgmUpDownHandler (TMenuEvent Event);
 	void BankUpDownHandler (TMenuEvent Event);
@@ -154,10 +145,10 @@ private:
 	static const TMenuItem s_MenuRoot[];
 	static const TMenuItem s_MainMenu[];
 	static const TMenuItem s_TGMenu[];
+	static const TMenuItem s_TXPartSelectMenu[];
+	static const TMenuItem s_TXPartMenu[];
 	static const TMenuItem s_EffectsMenu[];
 	static const TMenuItem s_ReverbMenu[];
-	static const TMenuItem s_EditVoiceMenu[];
-	static const TMenuItem s_OperatorMenu[];
 	static const TMenuItem s_SaveMenu[];
 	static const TMenuItem s_EditPitchBendMenu[];
 	static const TMenuItem s_EditPortamentoMenu[];
@@ -168,8 +159,6 @@ private:
 			
 	static const TParameter s_GlobalParameter[];
 	static const TParameter s_TGParameter[];
-	static const TParameter s_VoiceParameter[];
-	static const TParameter s_OPParameter[];
 
 	static const char s_NoteName[100][5];
 
