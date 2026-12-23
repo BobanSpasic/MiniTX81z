@@ -243,6 +243,8 @@ public:
 	uint8_t GetVoiceParameter (uint8_t uchOffset, unsigned nOP, unsigned nTG);
 
 	std::string GetVoiceName (unsigned nTG);
+	bool GetTX81ZPart (unsigned nTG, unsigned nPart, CTX81ZPerformance::TPart *pPart) const;
+	bool SetTX81ZPart (unsigned nTG, unsigned nPart, const CTX81ZPerformance::TPart *pPart);
 
 	bool SavePerformance (void);
 	bool DoSavePerformance (void);
