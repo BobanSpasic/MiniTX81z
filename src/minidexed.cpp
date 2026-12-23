@@ -307,7 +307,7 @@ bool CMiniDexed::Initialize (void)
 		LOGNOTE("Program Change: Disabled");
 	}
 
-	for (unsigned i = 0; i < m_nToneGenerators; i++)
+	for (unsigned i = 0; i < CConfig::AllToneGenerators && i < m_nToneGenerators; i++)
 	{
 
 		SetVolume (100, i);
