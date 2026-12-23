@@ -85,6 +85,7 @@ const CUIMenu::TMenuItem CUIMenu::s_TGMenu[] =
 	{"MIDI Controllers",	MenuHandler,		s_ModulationMenu},
 	{"MIDI Channel",	EditTGParameter,	0,	CMiniDexed::TGParameterMIDIChannel},
 	{"Performance Parts", MenuHandler, s_TXPartSelectMenu},
+	{"Performance Globals", MenuHandler, s_TXGlobalMenu},
 	{0}
 };
 
@@ -173,6 +174,15 @@ const CUIMenu::TMenuItem CUIMenu::s_TXPartMenu[] =
     {"Output Assign", EditTXPartParameter, 0, 9},
     {"LFO Select", EditTXPartParameter, 0, 10},
     {"Micro Tune", EditTXPartParameter, 0, 11},
+    {0}
+};
+
+const CUIMenu::TMenuItem CUIMenu::s_TXGlobalMenu[] =
+{
+    {"Micro Tune Table", EditTXGlobalParameter, 0, 0},
+    {"Assign Mode", EditTXGlobalParameter, 0, 1},
+    {"Effect Select", EditTXGlobalParameter, 0, 2},
+    {"Key", EditTXGlobalParameter, 0, 3},
     {0}
 };
 
@@ -763,7 +773,7 @@ void CUIMenu::EditTXPartParameter (CUIMenu *pUIMenu, TMenuEvent Event)
 {
     if (Event != MenuEventUpdate && Event != MenuEventUpdateParameter
         && Event != MenuEventStepDown && Event != MenuEventStepUp) return;
-    const unsigned nTG = pUIMenu->m_nMenuStackParameter[pUIMenu->m_nCurrentMenuDepth-2];
+    const unsigned nTG = pUIMenu->m_nMenuStackParameter[pUIMenu->m_nCurrentMenuDepth-3];
     const unsigned nPart = pUIMenu->m_nMenuStackParameter[pUIMenu->m_nCurrentMenuDepth-1];
     const unsigned nParameter = pUIMenu->m_nCurrentParameter;
     if (nParameter >= 12) return;
@@ -804,6 +814,48 @@ void CUIMenu::EditTXPartParameter (CUIMenu *pUIMenu, TMenuEvent Event)
     snprintf(label, sizeof(label), "Part %u", nPart + 1);
     if (nParameter == 3 && value == 16) strcpy(display, "Omni");
     else snprintf(display, sizeof(display), "%d", value);
+    const char *name = pUIMenu->m_pParentMenu[pUIMenu->m_nCurrentMenuItem].Name;
+    pUIMenu->m_pUI->DisplayWrite(label, name, display, value > 0, value < maximum[nParameter]);
+}
+
+void CUIMenu::EditTXGlobalParameter (CUIMenu *pUIMenu, TMenuEvent Event)
+{
+    if (Event != MenuEventUpdate && Event != MenuEventUpdateParameter
+        && Event != MenuEventStepDown && Event != MenuEventStepUp) return;
+    const unsigned nTG = pUIMenu->m_nMenuStackParameter[pUIMenu->m_nCurrentMenuDepth-3];
+    const unsigned nParameter = pUIMenu->m_nCurrentParameter;
+    if (nParameter >= 4) return;
+    CTX81ZPerformance::TGlobals globals;
+    if (!pUIMenu->m_pMiniDexed->GetTX81ZGlobals(nTG, &globals))
+    {
+        pUIMenu->m_pUI->DisplayWrite("TX81Z", "Performance unavailable", "", false, false);
+        return;
+    }
+    static const int maximum[4] = {12, 1, 3, 11};
+    int value = nParameter == 0 ? globals.MicroTuneTable
+        : nParameter == 1 ? globals.AssignMode
+        : nParameter == 2 ? globals.EffectSelect : globals.Key;
+    if (Event == MenuEventStepDown && value > 0) --value;
+    if (Event == MenuEventStepUp && value < maximum[nParameter]) ++value;
+    if (Event == MenuEventStepDown || Event == MenuEventStepUp)
+    {
+        switch (nParameter)
+        {
+        case 0: globals.MicroTuneTable = value; break;
+        case 1: globals.AssignMode = value; break;
+        case 2: globals.EffectSelect = value; break;
+        case 3: globals.Key = value; break;
+        }
+        if (!pUIMenu->m_pMiniDexed->SetTX81ZGlobals(nTG, &globals))
+        {
+            value = nParameter == 0 ? globals.MicroTuneTable
+                : nParameter == 1 ? globals.AssignMode
+                : nParameter == 2 ? globals.EffectSelect : globals.Key;
+        }
+    }
+    char label[12], display[12];
+    snprintf(label, sizeof(label), "TX81Z %u", nTG + 1);
+    snprintf(display, sizeof(display), "%d", value);
     const char *name = pUIMenu->m_pParentMenu[pUIMenu->m_nCurrentMenuItem].Name;
     pUIMenu->m_pUI->DisplayWrite(label, name, display, value > 0, value < maximum[nParameter]);
 }
