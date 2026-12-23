@@ -242,6 +242,8 @@ public:
 	bool GetTX81ZVoiceOperatorParameter(unsigned,unsigned,unsigned,unsigned,uint8_t*) const;
 	bool SetTX81ZVoiceOperatorParameter(unsigned,unsigned,unsigned,unsigned,uint8_t);
 	bool GetTX81ZVoiceGlobalParameter(unsigned,unsigned,unsigned,uint8_t*) const;
+	bool GetTX81ZVoiceName(unsigned nTG, unsigned nPart, char name[11]) const;
+	bool SetTX81ZVoiceName(unsigned nTG, unsigned nPart, const char *name);
 	bool SetTX81ZVoiceGlobalParameter(unsigned,unsigned,unsigned,uint8_t);
 
 	bool SavePerformance (void);
