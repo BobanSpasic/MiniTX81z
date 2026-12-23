@@ -28,7 +28,7 @@ public:
                        uint8_t modWheel, uint8_t breath, uint8_t foot, uint8_t aftertouch);
     bool SetPitch(unsigned channel, const CTX81ZVoice &voice,
                   const CTX81ZPerformance::TPart &part,
-                  uint8_t note, int16_t pitchBend = 0);
+                  uint8_t note, int16_t pitchBend = 0, int16_t pitchEGOffset = 0);
     bool KeyOn(unsigned channel);
     bool KeyOff(unsigned channel);
 private:
