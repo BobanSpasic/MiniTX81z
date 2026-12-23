@@ -81,8 +81,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	assert (m_pConfig);
 		
 	m_nToneGenerators = m_pConfig->GetToneGenerators();
-	m_nPolyphony = m_pConfig->GetPolyphony();
-	LOGNOTE("Tone Generators=%d, Polyphony=%d", m_nToneGenerators, m_nPolyphony);
+	LOGNOTE("Tone Generators=%d", m_nToneGenerators);
 
 	for (unsigned i = 0; i < CConfig::AllToneGenerators; ++i) m_nTX81ZBankSlot[i] = 0;
 	for (unsigned i = 0; i < CConfig::AllToneGenerators; i++)
@@ -120,26 +119,12 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 		
 		m_nReverbSend[i] = 0;
 
-		// Active the required number of active TGs
-		if (i<m_nToneGenerators)
+		if (i < m_nToneGenerators)
 		{
-			m_uchOPMask[i] = 0b111111;	// All operators on
-
-			m_pTG[i] = new CDexedAdapter (m_nPolyphony, pConfig->GetSampleRate ());
-			assert (m_pTG[i]);
-
-			if (pConfig->GetEngineType() == 4)
-			{
-				m_pTX81ZChip[i] = new CTX81ZLLEChip(pConfig->GetSampleRate());
-				m_pTX81Z[i] = new CTX81ZEngine(m_pTX81ZChip[i]);
-				m_pTG[i]->activate(); // Keep the existing UI parameter adapter initialized.
-				LOGNOTE("Tone Generator %u: native TX81Z/OPZ engine", i);
-			}
-			else
-			{
-				m_pTG[i]->setEngineType(pConfig->GetEngineType());
-				m_pTG[i]->activate();
-			}
+			m_pTX81ZChip[i] = new CTX81ZLLEChip(pConfig->GetSampleRate());
+			m_pTX81Z[i] = new CTX81ZEngine(m_pTX81ZChip[i]);
+			assert(m_pTX81ZChip[i] && m_pTX81Z[i]);
+			LOGNOTE("Tone Generator %u: native TX81Z/OPZ engine", i);
 		}
 	}
 
@@ -300,8 +285,6 @@ bool CMiniDexed::Initialize (void)
 		return false;
 	}
 
-	m_SysExFileLoader.Load (m_pConfig->GetHeaderlessSysExVoices ());
-
 	if (m_SerialMIDI.Initialize ())
 	{
 		LOGNOTE ("Serial MIDI interface enabled");
@@ -323,22 +306,12 @@ bool CMiniDexed::Initialize (void)
 		LOGNOTE("Program Change: Disabled");
 	}
 
-	for (unsigned i = 0; i < m_nToneGenerators; i++)
+	for (unsigned i = 0; i < CConfig::AllToneGenerators && i < m_nToneGenerators; i++)
 	{
-		assert (m_pTG[i]);
 
 		SetVolume (100, i);
 		SetExpression (127, i);
-		ProgramChange (0, i);
-
-		m_pTG[i]->setTranspose (24);
-
-		m_pTG[i]->setPBController (2, 0);
-		m_pTG[i]->setMWController (99, 1, 0); 
-
-		m_pTG[i]->setFCController (99, 1, 0); 
-		m_pTG[i]->setBCController (99, 1, 0);
-		m_pTG[i]->setATController (99, 1, 0);
+		ProgramChange (0, i);  
 		
 		tg_mixer->pan(i,mapfloat(m_nPan[i],0,127,0.0f,1.0f));
 		tg_mixer->gain(i,1.0f);
@@ -541,9 +514,7 @@ void CMiniDexed::Run (unsigned nCore)
 				assert (nTG < CConfig::AllToneGenerators);
 				if (nTG < m_pConfig->GetToneGenerators())
 				{
-					assert (m_pTG[nTG]);
-					if (m_pTX81ZChip[nTG]) GenerateTX81ZMono(nTG, m_OutputLevel[nTG],m_nFramesToProcess);
-					else m_pTG[nTG]->getSamples (m_OutputLevel[nTG],m_nFramesToProcess);
+					GenerateTX81ZMono(nTG,m_OutputLevel[nTG],m_nFramesToProcess);
 				}
 			}
 		}
@@ -552,31 +523,14 @@ void CMiniDexed::Run (unsigned nCore)
 
 #endif
 
-CSysExFileLoader *CMiniDexed::GetSysExFileLoader (void)
-{
-	return &m_SysExFileLoader;
-}
+
 
 CPerformanceConfig *CMiniDexed::GetPerformanceConfig (void)
 {
 	return &m_PerformanceConfig;
 }
 
-void CMiniDexed::BankSelect (unsigned nBank, unsigned nTG)
-{
-	nBank=constrain((int)nBank,0,16383);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-	
-	if (GetSysExFileLoader ()->IsValidBank(nBank))
-	{
-		// Only change if we have the bank loaded
-		m_nVoiceBankID[nTG] = nBank;
-
-		m_UI.ParameterChanged ();
-	}
-}
+void CMiniDexed::BankSelect(unsigned n,unsigned t){if(t<m_nToneGenerators){m_nVoiceBankID[t]=n%CTX81ZEngine::VoiceBankCount;m_UI.ParameterChanged();}}
 
 void CMiniDexed::BankSelectPerformance (unsigned nBank)
 {
@@ -649,63 +603,7 @@ void CMiniDexed::ProgramChange (unsigned nProgram, unsigned nTG)
     ProgramChangeMIDI(nProgram, nTG, channel);
 }
 
-void CMiniDexed::ProgramChangeMIDI(unsigned nProgram, unsigned nTG, uint8_t channel)
-{
-	assert (m_pConfig);
-
-	unsigned nBankOffset;
-	bool bPCAcrossBanks = m_pConfig->GetExpandPCAcrossBanks();
-	if (bPCAcrossBanks)
-	{
-		// Note: This doesn't actually change the bank in use
-		//       but will allow PC messages of 0..127
-		//       to select across four consecutive banks of voices.
-		//
-		//   So if the current bank = 5 then:
-		//       PC  0-31  = Bank 5, Program 0-31
-		//       PC 32-63  = Bank 6, Program 0-31
-		//       PC 64-95  = Bank 7, Program 0-31
-		//       PC 96-127 = Bank 8, Program 0-31
-		nProgram=constrain((int)nProgram,0,127);
-		nBankOffset = nProgram >> 5;
-		nProgram = nProgram % 32;
-	}
-	else
-	{
-		nBankOffset = 0;
-		nProgram=constrain((int)nProgram,0,31);
-	}
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	m_nProgram[nTG] = nProgram;
-
-	if (m_pTX81Z[nTG])
-	{
-		m_pTX81Z[nTG]->ProgramChangeChannel(channel, static_cast<uint8_t>(nProgram), nBankOffset);
-		m_UI.ParameterChanged();
-		return;
-	}
-	uint8_t Buffer[156];
-	m_SysExFileLoader.GetVoice (m_nVoiceBankID[nTG]+nBankOffset, nProgram, Buffer);
-
-	assert (m_pTG[nTG]);
-	m_pTG[nTG]->loadVoiceParameters (Buffer);
-	setOPMask(0b111111, nTG);
-
-	if (m_pConfig->GetMIDIAutoVoiceDumpOnPC())
-	{
-		// Only do the voice dump back out over MIDI if we have a specific
-		// MIDI channel configured for this TG
-		if (m_nMIDIChannel[nTG] < CMIDIDevice::Channels)
-		{
-			m_SerialMIDI.SendSystemExclusiveVoice(nProgram, m_SerialMIDI.GetDeviceName(), 0, nTG);
-		}
-	}
-
-	m_UI.ParameterChanged ();
-}
+void CMiniDexed::ProgramChangeMIDI(unsigned n,unsigned t,uint8_t ch){if(t>=m_nToneGenerators||!m_pTX81Z[t])return;bool a=m_pConfig->GetExpandPCAcrossBanks();n=constrain((int)n,0,a?127:31);unsigned b=m_nVoiceBankID[t]%CTX81ZEngine::VoiceBankCount;if(a)b=(b+(n>>5))%CTX81ZEngine::VoiceBankCount;n&=31;m_nProgram[t]=n;m_pTX81Z[t]->ProgramChangeChannel(ch,(uint8_t)n,b);m_UI.ParameterChanged();}
 
 void CMiniDexed::ProgramChangePerformance (unsigned nProgram)
 {
@@ -719,37 +617,9 @@ void CMiniDexed::ProgramChangePerformance (unsigned nProgram)
     }
 }
 
-void CMiniDexed::SetVolume (unsigned nVolume, unsigned nTG)
-{
-	nVolume=constrain((int)nVolume,0,127);
+void CMiniDexed::SetVolume(unsigned v,unsigned t){if(t<m_nToneGenerators){m_nVolume[t]=constrain((int)v,0,127);m_UI.ParameterChanged();}}
 
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	m_nVolume[nTG] = nVolume;
-
-	assert (m_pTG[nTG]);
-	m_pTG[nTG]->setGain ((m_nVolume[nTG] * m_nExpression[nTG]) / (127.0f * 127.0f));
-
-	m_UI.ParameterChanged ();
-}
-
-void CMiniDexed::SetExpression (unsigned nExpression, unsigned nTG)
-{
-	nExpression=constrain((int)nExpression,0,127);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	m_nExpression[nTG] = nExpression;
-
-	assert (m_pTG[nTG]);
-	m_pTG[nTG]->setGain ((m_nVolume[nTG] * m_nExpression[nTG]) / (127.0f * 127.0f));
-
-	// Expression is a "live performance" parameter only set
-	// via MIDI and not via the UI.
-	//m_UI.ParameterChanged ();
-}
+void CMiniDexed::SetExpression(unsigned v,unsigned t){if(t<m_nToneGenerators)m_nExpression[t]=constrain((int)v,0,127);}
 
 void CMiniDexed::SetPan (unsigned nPan, unsigned nTG)
 {
@@ -780,50 +650,11 @@ void CMiniDexed::SetReverbSend (unsigned nReverbSend, unsigned nTG)
 	m_UI.ParameterChanged ();
 }
 
-void CMiniDexed::SetMasterTune (int nMasterTune, unsigned nTG)
-{
-	nMasterTune=constrain((int)nMasterTune,-99,99);
+void CMiniDexed::SetMasterTune(int v,unsigned t){if(t<m_nToneGenerators)m_nMasterTune[t]=constrain(v,-99,99);}
 
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
+void CMiniDexed::SetCutoff(int v,unsigned t){if(t<m_nToneGenerators)m_nCutoff[t]=constrain(v,0,99);}
 
-	m_nMasterTune[nTG] = nMasterTune;
-
-	assert (m_pTG[nTG]);
-	m_pTG[nTG]->setMasterTune ((int8_t) nMasterTune);
-
-	m_UI.ParameterChanged ();
-}
-
-void CMiniDexed::SetCutoff (int nCutoff, unsigned nTG)
-{
-	nCutoff = constrain (nCutoff, 0, 99);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	m_nCutoff[nTG] = nCutoff;
-
-	assert (m_pTG[nTG]);
-	m_pTG[nTG]->setFilterCutoff (mapfloat (nCutoff, 0, 99, 0.0f, 1.0f));
-
-	m_UI.ParameterChanged ();
-}
-
-void CMiniDexed::SetResonance (int nResonance, unsigned nTG)
-{
-	nResonance = constrain (nResonance, 0, 99);
-
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	m_nResonance[nTG] = nResonance;
-
-	assert (m_pTG[nTG]);
-	m_pTG[nTG]->setFilterResonance (mapfloat (nResonance, 0, 99, 0.0f, 1.0f));
-
-	m_UI.ParameterChanged ();
-}
+void CMiniDexed::SetResonance(int v,unsigned t){if(t<m_nToneGenerators)m_nResonance[t]=constrain(v,0,99);}
 
 
 
@@ -878,30 +709,14 @@ void CMiniDexed::keyup (int16_t pitch, unsigned nTG)
     keyupMIDI(pitch, nTG, 0);
 }
 
-void CMiniDexed::keyupMIDI(int16_t pitch, unsigned nTG, uint8_t channel)
-{
-    assert(nTG < CConfig::AllToneGenerators);
-    if (nTG >= m_nToneGenerators) return;
-    pitch = ApplyNoteLimits(pitch, nTG);
-    if (pitch < 0) return;
-    if (m_pTX81Z[nTG]) m_pTX81Z[nTG]->NoteOffChannel(channel, static_cast<uint8_t>(pitch));
-    else m_pTG[nTG]->keyup(pitch);
-}
+void CMiniDexed::keyupMIDI(int16_t p,unsigned t,uint8_t ch){if(t<m_nToneGenerators&&m_pTX81Z[t]){p=ApplyNoteLimits(p,t);if(p>=0)m_pTX81Z[t]->NoteOffChannel(ch,(uint8_t)p);}}
 
 void CMiniDexed::keydown (int16_t pitch, uint8_t velocity, unsigned nTG)
 {
     keydownMIDI(pitch, velocity, nTG, 0);
 }
 
-void CMiniDexed::keydownMIDI(int16_t pitch, uint8_t velocity, unsigned nTG, uint8_t channel)
-{
-    assert(nTG < CConfig::AllToneGenerators);
-    if (nTG >= m_nToneGenerators) return;
-    pitch = ApplyNoteLimits(pitch, nTG);
-    if (pitch < 0) return;
-    if (m_pTX81Z[nTG]) m_pTX81Z[nTG]->NoteOnChannel(channel, static_cast<uint8_t>(pitch), velocity);
-    else m_pTG[nTG]->keydown(pitch, velocity);
-}
+void CMiniDexed::keydownMIDI(int16_t p,uint8_t v,unsigned t,uint8_t ch){if(t<m_nToneGenerators&&m_pTX81Z[t]){p=ApplyNoteLimits(p,t);if(p>=0)m_pTX81Z[t]->NoteOnChannel(ch,(uint8_t)p,v);}}
 
 int16_t CMiniDexed::ApplyNoteLimits (int16_t pitch, unsigned nTG)
 {
@@ -930,103 +745,31 @@ void CMiniDexed::setSustain(bool sustain, unsigned nTG)
     setSustainMIDI(sustain, nTG, 0);
 }
 
-void CMiniDexed::setSustainMIDI(bool sustain, unsigned nTG, uint8_t channel)
-{
-    assert(nTG < CConfig::AllToneGenerators);
-    if (nTG >= m_nToneGenerators) return;
-    if (m_pTX81Z[nTG]) m_pTX81Z[nTG]->ControllerChannel(channel, 64, sustain ? 127 : 0);
-    else m_pTG[nTG]->setSustain(sustain);
-}
+void CMiniDexed::setSustainMIDI(bool s,unsigned t,uint8_t ch){if(t<m_nToneGenerators&&m_pTX81Z[t])m_pTX81Z[t]->ControllerChannel(ch,64,s?127:0);}
 
-void CMiniDexed::setSostenuto(bool sostenuto, unsigned nTG)
-{
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
+void CMiniDexed::setSostenuto(bool s,unsigned t){(void)s;(void)t;}
 
-	assert (m_pTG[nTG]);
-	m_pTG[nTG]->setSostenuto (sostenuto);
-}
+void CMiniDexed::setHoldMode(bool s,unsigned t){if(t<m_nToneGenerators&&m_pTX81Z[t])for(unsigned ch=0;ch<16;++ch)m_pTX81Z[t]->ControllerChannel(ch,64,s?127:0);}
 
-void CMiniDexed::setHoldMode(bool holdmode, unsigned nTG)
-{
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
+void CMiniDexed::panic(uint8_t v,unsigned t){if(v==0&&t<m_nToneGenerators&&m_pTX81Z[t])for(unsigned p=0;p<8;++p)m_pTX81Z[t]->AllNotesOff(p);}
 
-	assert (m_pTG[nTG]);
-	m_pTG[nTG]->setHold (holdmode);
-}
+void CMiniDexed::notesOff(uint8_t v,unsigned t){if(v==0&&t<m_nToneGenerators&&m_pTX81Z[t])for(unsigned p=0;p<8;++p)m_pTX81Z[t]->AllNotesOff(p);}
 
-void CMiniDexed::panic(uint8_t value, unsigned nTG)
-{
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-	if (value == 0) {
-		m_pTG[nTG]->panic ();
-	}
-}
-
-void CMiniDexed::notesOff(uint8_t value, unsigned nTG)
-{
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-	if (value == 0) {
-		m_pTG[nTG]->notesOff ();
-	}
-}
-
-void CMiniDexed::setModWheel (uint8_t value, unsigned nTG)
-{
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-	m_pTG[nTG]->setModWheel (value);
-}
+void CMiniDexed::setModWheel(uint8_t v,unsigned t){if(t<m_nToneGenerators&&m_pTX81Z[t])for(unsigned ch=0;ch<16;++ch)m_pTX81Z[t]->ControllerChannel(ch,1,v);}
 
 
-void CMiniDexed::setFootController (uint8_t value, unsigned nTG)
-{
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
+void CMiniDexed::setFootController(uint8_t v,unsigned t){if(t<m_nToneGenerators&&m_pTX81Z[t])for(unsigned ch=0;ch<16;++ch)m_pTX81Z[t]->ControllerChannel(ch,4,v);}
 
-	assert (m_pTG[nTG]);
-	m_pTG[nTG]->setFootController (value);
-}
+void CMiniDexed::setBreathController(uint8_t v,unsigned t){if(t<m_nToneGenerators&&m_pTX81Z[t])for(unsigned ch=0;ch<16;++ch)m_pTX81Z[t]->ControllerChannel(ch,2,v);}
 
-void CMiniDexed::setBreathController (uint8_t value, unsigned nTG)
-{
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-	m_pTG[nTG]->setBreathController (value);
-}
-
-void CMiniDexed::setAftertouch (uint8_t value, unsigned nTG)
-{
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-	m_pTG[nTG]->setAftertouch (value);
-}
+void CMiniDexed::setAftertouch(uint8_t v,unsigned t){if(t<m_nToneGenerators&&m_pTX81Z[t])for(unsigned ch=0;ch<16;++ch)m_pTX81Z[t]->ControllerChannel(ch,0xd0,v);}
 
 void CMiniDexed::setPitchbend (int16_t value, unsigned nTG)
 {
     setPitchbendMIDI(value, nTG, 0);
 }
 
-void CMiniDexed::setPitchbendMIDI(int16_t value, unsigned nTG, uint8_t channel)
-{
-    assert(nTG < CConfig::AllToneGenerators);
-    if (nTG >= m_nToneGenerators) return;
-    if (m_pTX81Z[nTG]) m_pTX81Z[nTG]->PitchBendChannel(channel, value);
-    else m_pTG[nTG]->setPitchbend(value);
-}
+void CMiniDexed::setPitchbendMIDI(int16_t v,unsigned t,uint8_t ch){if(t<m_nToneGenerators&&m_pTX81Z[t])m_pTX81Z[t]->PitchBendChannel(ch,v);}
 
 bool CMiniDexed::IsTX81Z(unsigned nTG) const
 {
@@ -1039,14 +782,7 @@ void CMiniDexed::setControllerMIDI(uint8_t controller, uint8_t value, unsigned n
     m_pTX81Z[nTG]->ControllerChannel(channel, controller, value);
 }
 
-void CMiniDexed::ControllersRefresh (unsigned nTG)
-{
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-	m_pTG[nTG]->ControllersRefresh ();
-}
+void CMiniDexed::ControllersRefresh(unsigned t){(void)t;}
 
 void CMiniDexed::SetParameter (TParameter Parameter, int nValue)
 {
@@ -1060,8 +796,6 @@ void CMiniDexed::SetParameter (TParameter Parameter, int nValue)
 	case ParameterCompressorEnable:
 		for (unsigned nTG = 0; nTG < m_nToneGenerators; nTG++)
 		{
-			assert (m_pTG[nTG]);
-			m_pTG[nTG]->setCompressor (!!nValue);
 		}
 		break;
 
@@ -1242,84 +976,41 @@ int CMiniDexed::GetTGParameter (TTGParameter Parameter, unsigned nTG)
 	}
 }
 
-void CMiniDexed::SetVoiceParameter (uint8_t uchOffset, uint8_t uchValue, unsigned nOP, unsigned nTG)
+
+
+
+
+bool CMiniDexed::GetTX81ZPart (unsigned nTG, unsigned nPart, CTX81ZPerformance::TPart *pPart) const
 {
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-	assert (nOP <= 6);
-
-	if (nOP < 6)
-	{
-		nOP = 5 - nOP;		// OPs are in reverse order
-
-		if (uchOffset == DEXED_OP_ENABLE)
-		{
-			if (uchValue)
-			{
-				setOPMask(m_uchOPMask[nTG] | 1 << nOP, nTG);
-			}
-			else
-			{
-				setOPMask(m_uchOPMask[nTG] & ~(1 << nOP), nTG);
-			}
-
-
-			return;
-		}		
-	}
-
-	uchOffset += nOP * 21;
-	assert (uchOffset < 156);
-
-	m_pTG[nTG]->setVoiceDataElement (uchOffset, uchValue);
+    return nTG < m_nToneGenerators && m_pTX81Z[nTG]
+        && m_pTX81Z[nTG]->GetPart(nPart, pPart);
 }
 
-uint8_t CMiniDexed::GetVoiceParameter (uint8_t uchOffset, unsigned nOP, unsigned nTG)
+bool CMiniDexed::SetTX81ZPart (unsigned nTG, unsigned nPart, const CTX81ZPerformance::TPart *pPart)
 {
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return 0;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-	assert (nOP <= 6);
-
-	if (nOP < 6)
-	{
-		nOP = 5 - nOP;		// OPs are in reverse order
-
-		if (uchOffset == DEXED_OP_ENABLE)
-		{
-			return !!(m_uchOPMask[nTG] & (1 << nOP));
-		}
-	}
-
-	uchOffset += nOP * 21;
-	assert (uchOffset < 156);
-
-	return m_pTG[nTG]->getVoiceDataElement (uchOffset);
+    return nTG < m_nToneGenerators && m_pTX81Z[nTG]
+        && m_pTX81Z[nTG]->SetPart(nPart, pPart);
 }
 
-std::string CMiniDexed::GetVoiceName (unsigned nTG)
+bool CMiniDexed::GetTX81ZGlobals (unsigned nTG, CTX81ZPerformance::TGlobals *pGlobals) const
 {
-	char VoiceName[11];
-	memset (VoiceName, 0, sizeof VoiceName);
-	VoiceName[0] = 32; // space
-	assert (nTG < CConfig::AllToneGenerators);
-
-	if (nTG < m_nToneGenerators)
-	{
-		if (m_pTX81Z[nTG])
-			m_pTX81Z[nTG]->GetVoiceNameForPart(0, VoiceName);
-		else
-		{
-			assert (m_pTG[nTG]);
-			m_pTG[nTG]->getName (VoiceName);
-		}
-	}
-	std::string Result (VoiceName);
-	return Result;
+    return nTG < m_nToneGenerators && m_pTX81Z[nTG]
+        && m_pTX81Z[nTG]->GetGlobals(pGlobals);
 }
+
+bool CMiniDexed::SetTX81ZGlobals (unsigned nTG, const CTX81ZPerformance::TGlobals *pGlobals)
+{
+    return nTG < m_nToneGenerators && m_pTX81Z[nTG]
+        && m_pTX81Z[nTG]->SetGlobals(pGlobals);
+}
+
+bool CMiniDexed::GetTX81ZVoiceOperatorParameter(unsigned t,unsigned p,unsigned o,unsigned n,uint8_t *v) const{return t<m_nToneGenerators&&m_pTX81Z[t]&&m_pTX81Z[t]->GetVoiceOperatorParameter(p,o,n,v);}
+bool CMiniDexed::SetTX81ZVoiceOperatorParameter(unsigned t,unsigned p,unsigned o,unsigned n,uint8_t v){return t<m_nToneGenerators&&m_pTX81Z[t]&&m_pTX81Z[t]->SetVoiceOperatorParameter(p,o,n,v);}
+bool CMiniDexed::GetTX81ZVoiceGlobalParameter(unsigned t,unsigned p,unsigned n,uint8_t *v) const{return t<m_nToneGenerators&&m_pTX81Z[t]&&m_pTX81Z[t]->GetVoiceGlobalParameter(p,n,v);}
+bool CMiniDexed::SetTX81ZVoiceGlobalParameter(unsigned t,unsigned p,unsigned n,uint8_t v){return t<m_nToneGenerators&&m_pTX81Z[t]&&m_pTX81Z[t]->SetVoiceGlobalParameter(p,n,v);}
+bool CMiniDexed::GetTX81ZVoiceName(unsigned t,unsigned p,char name[11]) const{return t<m_nToneGenerators&&m_pTX81Z[t]&&m_pTX81Z[t]->GetVoiceNameForPart(p,name);}
+bool CMiniDexed::SetTX81ZVoiceName(unsigned t,unsigned p,const char *name){return t<m_nToneGenerators&&m_pTX81Z[t]&&m_pTX81Z[t]->SetVoiceNameForPart(p,name);}
+std::string CMiniDexed::GetVoiceName(unsigned t){char n[11]="          ";if(t<m_nToneGenerators&&m_pTX81Z[t])m_pTX81Z[t]->GetVoiceNameForPart(0,n);return std::string(n);}
 
 
 void CMiniDexed::GenerateTX81ZMono(unsigned nTG, float32_t *buffer, unsigned frames)
@@ -1346,7 +1037,6 @@ void CMiniDexed::ProcessSound (void)
 
 		float32_t SampleBuffer[nFrames];
 		if (m_pTX81ZChip[0]) GenerateTX81ZMono(0, SampleBuffer, nFrames);
-		else m_pTG[0]->getSamples (SampleBuffer, nFrames);
 
 		float32_t fMasterVolume = nMasterVolume.load (std::memory_order_relaxed);
 		for (unsigned i = 0; i < nFrames; i++)
@@ -1408,9 +1098,7 @@ void CMiniDexed::ProcessSound (void)
 		assert (nFrames <= CConfig::MaxChunkSize);
 		for (unsigned i = 0; i < m_pConfig->GetTGsCore1(); i++)
 		{
-			assert (m_pTG[i]);
 			if (m_pTX81ZChip[i]) GenerateTX81ZMono(i, m_OutputLevel[i], nFrames);
-			else m_pTG[i]->getSamples (m_OutputLevel[i], nFrames);
 		}
 
 		// wait for cores 2 and 3 to complete their work
@@ -1609,15 +1297,7 @@ bool CMiniDexed::DoSavePerformance (void)
 
 		m_PerformanceConfig.SetNoteLimitLow (m_nNoteLimitLow[nTG], nTG);
 		m_PerformanceConfig.SetNoteLimitHigh (m_nNoteLimitHigh[nTG], nTG);
-		m_PerformanceConfig.SetNoteShift (m_nNoteShift[nTG], nTG);
-		if (nTG < m_pConfig->GetToneGenerators())
-		{
-			m_pTG[nTG]->getVoiceData(m_nRawVoiceData);
-		} else {
-			// Not an active TG so provide default voice by asking for an invalid voice ID.
-			m_SysExFileLoader.GetVoice(CSysExFileLoader::MaxVoiceBankID, CSysExFileLoader::VoicesPerBank+1, m_nRawVoiceData);
-		}
-		m_PerformanceConfig.SetVoiceDataToTxt (m_nRawVoiceData, nTG); 
+		m_PerformanceConfig.SetNoteShift (m_nNoteShift[nTG], nTG); 
 		m_PerformanceConfig.SetMonoMode (m_bMonoMode[nTG], nTG); 
 				
 		m_PerformanceConfig.SetModulationWheelRange (m_nModulationWheelRange[nTG], nTG);
@@ -1650,314 +1330,43 @@ bool CMiniDexed::DoSavePerformance (void)
 	return m_PerformanceConfig.Save ();
 }
 
-void CMiniDexed::setMonoMode(uint8_t mono, uint8_t nTG)
-{
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
+void CMiniDexed::setMonoMode(uint8_t v,uint8_t t){if(t>=m_nToneGenerators||!m_pTX81Z[t])return;m_bMonoMode[t]=v!=0;CTX81ZPerformance::TGlobals g;if(m_pTX81Z[t]->GetGlobals(&g)){g.AssignMode=m_bMonoMode[t]?1:0;m_pTX81Z[t]->SetGlobals(&g);}m_UI.ParameterChanged();}
 
-	assert (m_pTG[nTG]);
-	m_bMonoMode[nTG]= mono != 0; 
-	m_pTG[nTG]->setMonoMode(constrain(mono, 0, 1));
-	m_pTG[nTG]->doRefreshVoice();
-	m_UI.ParameterChanged ();
-}
+void CMiniDexed::setPitchbendRange(uint8_t v,uint8_t t){if(t>=m_nToneGenerators)return;m_nPitchBendRange[t]=constrain(v,0,12);if(m_pTX81Z[t])m_pTX81Z[t]->SetVoiceGlobalParameter(0,11,m_nPitchBendRange[t]);m_UI.ParameterChanged();}
 
-void CMiniDexed::setPitchbendRange(uint8_t range, uint8_t nTG)
-{
-	range = constrain (range, 0, 12);
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
+void CMiniDexed::setPitchbendStep(uint8_t v,uint8_t t){if(t<m_nToneGenerators){m_nPitchBendStep[t]=constrain(v,0,12);m_UI.ParameterChanged();}}
 
-	assert (m_pTG[nTG]);
-	m_nPitchBendRange[nTG] = range;
-	
-	m_pTG[nTG]->setPitchbendRange(range);
-	m_pTG[nTG]->ControllersRefresh();
-	m_UI.ParameterChanged ();
-}
+void CMiniDexed::setPortamentoMode(uint8_t v,uint8_t t){if(t>=m_nToneGenerators)return;m_nPortamentoMode[t]=constrain(v,0,1);if(m_pTX81Z[t])m_pTX81Z[t]->SetVoiceGlobalParameter(0,16,m_nPortamentoMode[t]);m_UI.ParameterChanged();}
 
-void CMiniDexed::setPitchbendStep(uint8_t step, uint8_t nTG)
-{
-	step= constrain (step, 0, 12);
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
+void CMiniDexed::setPortamentoGlissando(uint8_t v,uint8_t t){if(t<m_nToneGenerators){m_nPortamentoGlissando[t]=constrain(v,0,1);m_UI.ParameterChanged();}}
 
-	assert (m_pTG[nTG]);
-	m_nPitchBendStep[nTG] = step;
-	
-	m_pTG[nTG]->setPitchbendStep(step);
-	m_pTG[nTG]->ControllersRefresh();
-	m_UI.ParameterChanged ();
-}
+void CMiniDexed::setPortamentoTime(uint8_t v,uint8_t t){if(t>=m_nToneGenerators)return;m_nPortamentoTime[t]=constrain(v,0,99);if(m_pTX81Z[t])m_pTX81Z[t]->SetVoiceGlobalParameter(0,17,m_nPortamentoTime[t]);m_UI.ParameterChanged();}
 
-void CMiniDexed::setPortamentoMode(uint8_t mode, uint8_t nTG)
-{
-	mode= constrain (mode, 0, 1);
+void CMiniDexed::setModWheelRange(uint8_t v,uint8_t t){if(t<m_nToneGenerators){m_nModulationWheelRange[t]=constrain(v,0,99);m_UI.ParameterChanged();}}
 
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
+void CMiniDexed::setModWheelTarget(uint8_t v,uint8_t t){if(t<m_nToneGenerators){m_nModulationWheelTarget[t]=constrain(v,0,7);m_UI.ParameterChanged();}}
 
-	assert (m_pTG[nTG]);
-	m_nPortamentoMode[nTG] = mode;
-	
-	m_pTG[nTG]->setPortamentoMode(mode);
-	m_pTG[nTG]->ControllersRefresh();
-	m_UI.ParameterChanged ();
-}
+void CMiniDexed::setFootControllerRange(uint8_t v,uint8_t t){if(t<m_nToneGenerators){m_nFootControlRange[t]=constrain(v,0,99);m_UI.ParameterChanged();}}
 
-void CMiniDexed::setPortamentoGlissando(uint8_t glissando, uint8_t nTG)
-{
-	glissando = constrain (glissando, 0, 1);
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
+void CMiniDexed::setFootControllerTarget(uint8_t v,uint8_t t){if(t<m_nToneGenerators){m_nFootControlTarget[t]=constrain(v,0,7);m_UI.ParameterChanged();}}
 
-	assert (m_pTG[nTG]);
-	m_nPortamentoGlissando[nTG] = glissando;
-	
-	m_pTG[nTG]->setPortamentoGlissando(glissando);
-	m_pTG[nTG]->ControllersRefresh();
-	m_UI.ParameterChanged ();
-}
+void CMiniDexed::setBreathControllerRange(uint8_t v,uint8_t t){if(t<m_nToneGenerators){m_nBreathControlRange[t]=constrain(v,0,99);m_UI.ParameterChanged();}}
 
-void CMiniDexed::setPortamentoTime(uint8_t time, uint8_t nTG)
-{
-	time = constrain (time, 0, 99);
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
+void CMiniDexed::setBreathControllerTarget(uint8_t v,uint8_t t){if(t<m_nToneGenerators){m_nBreathControlTarget[t]=constrain(v,0,7);m_UI.ParameterChanged();}}
 
-	assert (m_pTG[nTG]);
-	m_nPortamentoTime[nTG] = time;
-	
-	m_pTG[nTG]->setPortamentoTime(time);
-	m_pTG[nTG]->ControllersRefresh();
-	m_UI.ParameterChanged ();
-}
+void CMiniDexed::setAftertouchRange(uint8_t v,uint8_t t){if(t<m_nToneGenerators){m_nAftertouchRange[t]=constrain(v,0,99);m_UI.ParameterChanged();}}
 
-void CMiniDexed::setModWheelRange(uint8_t range, uint8_t nTG)
-{
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
+void CMiniDexed::setAftertouchTarget(uint8_t v,uint8_t t){if(t<m_nToneGenerators){m_nAftertouchTarget[t]=constrain(v,0,7);m_UI.ParameterChanged();}}
 
-	assert (m_pTG[nTG]);
 
-	m_nModulationWheelRange[nTG] = range;
-	m_pTG[nTG]->setMWController(range, m_pTG[nTG]->getModWheelTarget(), 0);
-//	m_pTG[nTG]->setModWheelRange(constrain(range, 0, 99));  replaces with the above due to wrong constrain on dexed_synth module. 
 
-	m_pTG[nTG]->ControllersRefresh();
-	m_UI.ParameterChanged ();
-}
 
-void CMiniDexed::setModWheelTarget(uint8_t target, uint8_t nTG)
-{
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
-	assert (m_pTG[nTG]);
+int16_t CMiniDexed::checkSystemExclusive(const uint8_t*p,uint16_t n,uint8_t t){if(t>=m_nToneGenerators||!m_pTX81Z[t])return -4;CTX81ZSysEx::TVoiceBank b;if(CTX81ZSysEx::ParseVoiceBank(p,n,&b)==CTX81ZSysEx::ResultOK){unsigned k=m_nTX81ZBankSlot[t]++%CTX81ZEngine::VoiceBankCount;return m_pTX81Z[t]->LoadVoiceBank(k,b)?0:-4;}CTX81ZSysEx::TPerformanceBank pb;if(CTX81ZSysEx::ParsePerformanceBank(p,n,&pb)==CTX81ZSysEx::ResultOK)return m_pTX81Z[t]->LoadPerformanceBank(pb)?0:-4;uint8_t d[CTX81ZPerformance::DataSize];if(CTX81ZSysEx::ParsePerformanceEdit(p,n,d)==CTX81ZSysEx::ResultOK)return m_pTX81Z[t]->LoadPerformanceEdit(d)?0:-4;uint8_t v[CTX81ZVoice::VCEDSize];if(CTX81ZSysEx::ParseVoiceEdit(p,n,v)==CTX81ZSysEx::ResultOK)return m_pTX81Z[t]->LoadVoiceEdit(v)?0:-4;uint8_t a[CTX81ZVoice::ACEDSize];if(CTX81ZSysEx::ParseAdditionalVoiceEdit(p,n,a)==CTX81ZSysEx::ResultOK)return m_pTX81Z[t]->LoadAdditionalVoiceEdit(a)?0:-4;return -4;}
 
-	m_nModulationWheelTarget[nTG] = target;
+unsigned CMiniDexed::getSysExVoiceDump(uint8_t*d,uint8_t t){if(!d||t>=m_nToneGenerators||!m_pTX81Z[t])return 0;uint8_t v[CTX81ZVoice::VCEDSize];if(!m_pTX81Z[t]->ExportVoiceForPart(0,v)&&!m_pTX81Z[t]->ExportVoiceEdit(v))return 0;memset(d,0,163);d[0]=0xf0;d[1]=0x43;d[2]=(uint8_t)(m_nMIDIChannel[t]<16?m_nMIDIChannel[t]:0);d[3]=3;d[4]=0;d[5]=CTX81ZVoice::VCEDSize;memcpy(d+6,v,sizeof(v));d[99]=CTX81ZSysEx::CalculateChecksum(v,sizeof(v));d[100]=0xf7;return 101;}
 
-	m_pTG[nTG]->setModWheelTarget(constrain(target, 0, 7));
-	m_pTG[nTG]->ControllersRefresh();
-	m_UI.ParameterChanged ();
-}
 
-void CMiniDexed::setFootControllerRange(uint8_t range, uint8_t nTG)
-{
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-
-	m_nFootControlRange[nTG]=range;
-	m_pTG[nTG]->setFCController(range, m_pTG[nTG]->getFootControllerTarget(), 0);
-//	m_pTG[nTG]->setFootControllerRange(constrain(range, 0, 99));  replaces with the above due to wrong constrain on dexed_synth module. 
-
-	m_pTG[nTG]->ControllersRefresh();
-	m_UI.ParameterChanged ();
-}
-
-void CMiniDexed::setFootControllerTarget(uint8_t target, uint8_t nTG)
-{
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-
-	m_nFootControlTarget[nTG] = target;
-
-	m_pTG[nTG]->setFootControllerTarget(constrain(target, 0, 7));
-	m_pTG[nTG]->ControllersRefresh();
-	m_UI.ParameterChanged ();
-}
-
-void CMiniDexed::setBreathControllerRange(uint8_t range, uint8_t nTG)
-{
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-
-	m_nBreathControlRange[nTG]=range;
-	m_pTG[nTG]->setBCController(range, m_pTG[nTG]->getBreathControllerTarget(), 0);
-	//m_pTG[nTG]->setBreathControllerRange(constrain(range, 0, 99));
-
-	m_pTG[nTG]->ControllersRefresh();
-	m_UI.ParameterChanged ();
-}
-
-void CMiniDexed::setBreathControllerTarget(uint8_t target, uint8_t nTG)
-{
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-
-	m_nBreathControlTarget[nTG] = target;
-
-	m_pTG[nTG]->setBreathControllerTarget(constrain(target, 0, 7));
-	m_pTG[nTG]->ControllersRefresh();
-	m_UI.ParameterChanged ();
-}
-
-void CMiniDexed::setAftertouchRange(uint8_t range, uint8_t nTG)
-{
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-
-	m_nAftertouchRange[nTG]=range;
-	m_pTG[nTG]->setATController(range, m_pTG[nTG]->getAftertouchTarget(), 0);
-//	m_pTG[nTG]->setAftertouchRange(constrain(range, 0, 99));
-
-	m_pTG[nTG]->ControllersRefresh();
-	m_UI.ParameterChanged ();
-}
-
-void CMiniDexed::setAftertouchTarget(uint8_t target, uint8_t nTG)
-{
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-
-	m_nAftertouchTarget[nTG] = target;
-
-	m_pTG[nTG]->setAftertouchTarget(constrain(target, 0, 7));
-	m_pTG[nTG]->ControllersRefresh();
-	m_UI.ParameterChanged ();
-}
-
-void CMiniDexed::loadVoiceParameters(const uint8_t* data, uint8_t nTG)
-{
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-
-	uint8_t voice[161];
-
-	memcpy(voice, data, sizeof(uint8_t)*161);
-
-	// fix voice name
-	for (uint8_t i = 0; i < 10; i++)
-	{
-		if (voice[151 + i] > 126) // filter characters
-			voice[151 + i] = 32;
-	}
-
-	m_pTG[nTG]->loadVoiceParameters(&voice[6]);
-	m_pTG[nTG]->doRefreshVoice();
-	setOPMask(0b111111, nTG);
-
-	m_UI.ParameterChanged ();
-}
-
-void CMiniDexed::setVoiceDataElement(uint8_t data, uint8_t number, uint8_t nTG)
-{
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-
-	m_pTG[nTG]->setVoiceDataElement(constrain(data, 0, 155),constrain(number, 0, 99));
-	m_UI.ParameterChanged ();
-}
-
-int16_t CMiniDexed::checkSystemExclusive(const uint8_t* pMessage, const uint16_t nLength, uint8_t nTG)
-{
-    assert(nTG < CConfig::AllToneGenerators);
-    if (nTG >= m_nToneGenerators) return 0;
-    if (!m_pTX81Z[nTG]) return m_pTG[nTG]->checkSystemExclusive(pMessage, nLength);
-
-    CTX81ZSysEx::TVoiceBank voiceBank;
-    if (CTX81ZSysEx::ParseVoiceBank(pMessage, nLength, &voiceBank) == CTX81ZSysEx::ResultOK)
-    {
-        const unsigned bank = m_nTX81ZBankSlot[nTG]++ % CTX81ZEngine::VoiceBankCount;
-        return m_pTX81Z[nTG]->LoadVoiceBank(bank, voiceBank) ? 0 : -4;
-    }
-    CTX81ZSysEx::TPerformanceBank performanceBank;
-    if (CTX81ZSysEx::ParsePerformanceBank(pMessage, nLength, &performanceBank) == CTX81ZSysEx::ResultOK)
-        return m_pTX81Z[nTG]->LoadPerformanceBank(performanceBank) ? 0 : -4;
-
-    uint8_t edit[CTX81ZPerformance::DataSize];
-    if (CTX81ZSysEx::ParsePerformanceEdit(pMessage, nLength, edit) == CTX81ZSysEx::ResultOK)
-        return m_pTX81Z[nTG]->LoadPerformanceEdit(edit) ? 0 : -4;
-    uint8_t vced[CTX81ZVoice::VCEDSize];
-    if (CTX81ZSysEx::ParseVoiceEdit(pMessage, nLength, vced) == CTX81ZSysEx::ResultOK)
-        return m_pTX81Z[nTG]->LoadVoiceEdit(vced) ? 0 : -4;
-    uint8_t aced[CTX81ZVoice::ACEDSize];
-    if (CTX81ZSysEx::ParseAdditionalVoiceEdit(pMessage, nLength, aced) == CTX81ZSysEx::ResultOK)
-        return m_pTX81Z[nTG]->LoadAdditionalVoiceEdit(aced) ? 0 : -4;
-    return -4;
-}
-
-unsigned CMiniDexed::getSysExVoiceDump(uint8_t* dest, uint8_t nTG)
-{
-    if (dest == nullptr || nTG >= CConfig::AllToneGenerators) return 0;
-    if (nTG < m_nToneGenerators && m_pTX81Z[nTG])
-    {
-        uint8_t vced[CTX81ZVoice::VCEDSize];
-        if (!m_pTX81Z[nTG]->ExportVoiceEdit(vced)
-            && !m_pTX81Z[nTG]->ExportVoiceForPart(0, vced))
-            memset(vced, 0, sizeof(vced));
-        memset(dest, 0, 163);
-        dest[0] = 0xf0; dest[1] = 0x43;
-        dest[2] = static_cast<uint8_t>(m_nMIDIChannel[nTG] < 16 ? m_nMIDIChannel[nTG] : 0);
-        dest[3] = 0x03; dest[4] = 0x00; dest[5] = CTX81ZVoice::VCEDSize;
-        memcpy(dest + 6, vced, sizeof(vced));
-        dest[99] = CTX81ZSysEx::CalculateChecksum(vced, sizeof(vced));
-        dest[100] = 0xf7;
-        return 101;
-    }
-
-    uint8_t checksum = 0;
-    uint8_t data[155];
-    if (nTG < m_nToneGenerators)
-    {
-        assert(m_pTG[nTG]);
-        m_pTG[nTG]->getVoiceData(data);
-    }
-    else
-    {
-        m_SysExFileLoader.GetVoice(CSysExFileLoader::MaxVoiceBankID,
-                                   CSysExFileLoader::VoicesPerBank + 1, data);
-    }
-    dest[0] = 0xf0; dest[1] = 0x43;
-    dest[2] = static_cast<uint8_t>(0x00 | m_nMIDIChannel[nTG]);
-    dest[3] = 0x00; dest[4] = 0x01; dest[5] = 0x1b;
-    for (uint8_t n = 0; n < 155; ++n)
-    { checksum -= data[n]; dest[6 + n] = data[n]; }
-    dest[161] = checksum & 0x7f; dest[162] = 0xf7;
-    return 163;
-}
-
-void CMiniDexed::setOPMask(uint8_t uchOPMask, uint8_t nTG)
-{
-	m_uchOPMask[nTG] = uchOPMask;
-	m_pTG[nTG]->setOPAll (m_uchOPMask[nTG]);
-}
 
 void CMiniDexed::setMasterVolume(float32_t vol)
 {
@@ -2146,13 +1555,6 @@ void CMiniDexed::LoadPerformanceParameters(void)
 			m_nNoteLimitLow[nTG] = m_PerformanceConfig.GetNoteLimitLow (nTG);
 			m_nNoteLimitHigh[nTG] = m_PerformanceConfig.GetNoteLimitHigh (nTG);
 			m_nNoteShift[nTG] = m_PerformanceConfig.GetNoteShift (nTG);
-			
-			if(m_PerformanceConfig.VoiceDataFilled(nTG)) 
-			{
-			uint8_t* tVoiceData = m_PerformanceConfig.GetVoiceDataFromTxt(nTG);
-			m_pTG[nTG]->loadVoiceParameters(tVoiceData); 
-			setOPMask(0b111111, nTG);
-			}
 			setMonoMode(m_PerformanceConfig.GetMonoMode(nTG) ? 1 : 0, nTG); 
 			SetReverbSend (m_PerformanceConfig.GetReverbSend (nTG), nTG);
 					
@@ -2201,17 +1603,7 @@ bool CMiniDexed::IsValidPerformanceBank(unsigned nBankID)
 	return m_PerformanceConfig.IsValidPerformanceBank(nBankID);
 }
 
-void CMiniDexed::SetVoiceName (const std::string &VoiceName, unsigned nTG)
-{
-	assert (nTG < CConfig::AllToneGenerators);
-	if (nTG >= m_nToneGenerators) return;  // Not an active TG
-
-	assert (m_pTG[nTG]);
-	char Name[11];
-	strncpy(Name, VoiceName.c_str(),10);
-	Name[10] = '\0';
-	m_pTG[nTG]->setName (Name);
-}
+void CMiniDexed::SetVoiceName(const std::string&s,unsigned t){if(t>=m_nToneGenerators||!m_pTX81Z[t])return;char n[11]={0};strncpy(n,s.c_str(),10);n[10]=0;m_pTX81Z[t]->SetVoiceNameForPart(0,n);}
 
 bool CMiniDexed::DeletePerformance(unsigned nID)
 {

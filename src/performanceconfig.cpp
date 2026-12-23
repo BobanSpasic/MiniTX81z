@@ -177,11 +177,7 @@ bool CPerformanceConfig::Load (void)
 		m_nPortamentoGlissando[nTG] = m_Properties.GetNumber (PropertyName, 0);
 
 		PropertyName.Format ("PortamentoTime%u", nTG+1);
-		m_nPortamentoTime[nTG] = m_Properties.GetNumber (PropertyName, 0);
-		
-		PropertyName.Format ("VoiceData%u", nTG+1); 
-		m_nVoiceDataTxt[nTG] = m_Properties.GetString (PropertyName, "");
-		
+		m_nPortamentoTime[nTG] = m_Properties.GetNumber (PropertyName, 0);		
 		PropertyName.Format ("MonoMode%u", nTG+1);
 		m_bMonoMode[nTG] = m_Properties.GetNumber (PropertyName, 0) != 0;
 				
@@ -294,12 +290,7 @@ bool CPerformanceConfig::Save (void)
 		m_Properties.SetNumber (PropertyName, m_nPortamentoGlissando[nTG]);
 
 		PropertyName.Format ("PortamentoTime%u", nTG+1);
-		m_Properties.SetNumber (PropertyName, m_nPortamentoTime[nTG]);
-		
-		PropertyName.Format ("VoiceData%u", nTG+1);
-		char *cstr = &m_nVoiceDataTxt[nTG][0];
-		m_Properties.SetString (PropertyName, cstr);
-		
+		m_Properties.SetNumber (PropertyName, m_nPortamentoTime[nTG]);		
 		PropertyName.Format ("MonoMode%u", nTG+1);
 		m_Properties.SetNumber (PropertyName, m_bMonoMode[nTG] ? 1 : 0);
 				
@@ -737,40 +728,11 @@ unsigned CPerformanceConfig::GetAftertouchTarget (unsigned nTG) const
 	return m_nAftertouchTarget[nTG];
 }
 
-void CPerformanceConfig::SetVoiceDataToTxt (const uint8_t *pData, unsigned nTG)  
-{
-	assert (nTG < CConfig::AllToneGenerators);
-	m_nVoiceDataTxt[nTG] = "";
-	char nDtoH[]="0123456789ABCDEF";
-	for (int i = 0; i < NUM_VOICE_PARAM; i++)
-	{
-	m_nVoiceDataTxt[nTG]  += nDtoH[(pData[i] & 0xF0)/16];
-	m_nVoiceDataTxt[nTG]  += nDtoH[pData[i] & 0x0F]  ;
-	if ( i < (NUM_VOICE_PARAM-1)  ) 
-    	{
-     	 m_nVoiceDataTxt[nTG] += " ";
-    	}
-	}
-}
 
-uint8_t *CPerformanceConfig::GetVoiceDataFromTxt (unsigned nTG) 
-{
-	assert (nTG < CConfig::AllToneGenerators);
-	static uint8_t pData[NUM_VOICE_PARAM];
-	std::string nHtoD="0123456789ABCDEF";
-	 
- 	for (int i=0; i<NUM_VOICE_PARAM * 3; i=i+3)
-	{
-  	pData[i/3] = ((nHtoD.find(toupper(m_nVoiceDataTxt[nTG][i]),0) * 16 + nHtoD.find(toupper(m_nVoiceDataTxt[nTG][i+1]),0))) & 0xFF ;
-	} 
-  
-	return pData;
-}
 
-bool CPerformanceConfig::VoiceDataFilled(unsigned nTG) 
-{
-	return (strcmp(m_nVoiceDataTxt[nTG].c_str(),"") != 0) ;
-}
+
+
+
 
 std::string CPerformanceConfig::GetPerformanceFileName(unsigned nID)
 {

@@ -174,6 +174,143 @@ bool CTX81ZEngine::GetPart(unsigned partNumber, CTX81ZPerformance::TPart *part) 
     self->m_Lock.Release(); return result;
 }
 
+bool CTX81ZEngine::SetPart(unsigned partNumber, const CTX81ZPerformance::TPart *part)
+{
+    if (partNumber >= PartCount || part == 0) return false;
+    m_Lock.Acquire();
+    CTX81ZPerformance updated = m_CurrentPerformance;
+    const bool result = updated.SetPart(partNumber, part) && updated.HasValidVoiceBudget();
+    if (result)
+    {
+        m_CurrentPerformance = updated;
+        m_CurrentPerformanceNumber = -1;
+        m_bGlobalLFOProgrammed = false;
+        ProgramGlobalLFOUnlocked();
+    }
+    m_Lock.Release();
+    return result;
+}
+
+bool CTX81ZEngine::GetGlobals(CTX81ZPerformance::TGlobals *globals) const
+{
+    if (globals == 0) return false;
+    CTX81ZEngine *self = const_cast<CTX81ZEngine *>(this);
+    self->m_Lock.Acquire();
+    const bool result = m_CurrentPerformance.GetGlobals(globals);
+    self->m_Lock.Release();
+    return result;
+}
+
+bool CTX81ZEngine::SetGlobals(const CTX81ZPerformance::TGlobals *globals)
+{
+    if (globals == 0) return false;
+    m_Lock.Acquire();
+    const bool result = m_CurrentPerformance.SetGlobals(globals);
+    if (result) m_CurrentPerformanceNumber = -1;
+    m_Lock.Release();
+    return result;
+}
+
+bool CTX81ZEngine::SetVoiceNameForPart(unsigned partNumber, const char *name)
+{
+    if (partNumber >= PartCount || name == 0)
+        return false;
+
+    m_Lock.Acquire();
+    CTX81ZPerformance::TPart part;
+    bool result = m_CurrentPerformance.GetPart(partNumber, &part);
+    unsigned number = result ? part.VoiceNumberMSB * 128u + part.VoiceNumber : 0;
+    CTX81ZVoice voice;
+    result = result && GetVoiceUnlocked(number, &voice);
+    if (result)
+    {
+        voice.SetName(name);
+        m_Voices[number / VoicesPerBank][number % VoicesPerBank] = voice;
+        for (unsigned slot = 0; slot < SlotCount; ++slot)
+            if (m_Slots[slot].Active && m_Slots[slot].Part == partNumber)
+                ReleaseSlotUnlocked(slot);
+    }
+    m_Lock.Release();
+    return result;
+}
+
+bool CTX81ZEngine::GetVoiceOperatorParameter(unsigned partNumber, unsigned op, unsigned parameter, uint8_t *value) const
+{
+    if (partNumber >= PartCount || value == 0)
+        return false;
+
+    CTX81ZEngine *self = const_cast<CTX81ZEngine *>(this);
+    self->m_Lock.Acquire();
+    CTX81ZPerformance::TPart part;
+    CTX81ZVoice voice;
+    bool result = m_CurrentPerformance.GetPart(partNumber, &part)
+        && GetVoiceUnlocked(part.VoiceNumberMSB * 128u + part.VoiceNumber, &voice)
+        && voice.GetOperatorParameter(op, parameter, value);
+    self->m_Lock.Release();
+    return result;
+}
+bool CTX81ZEngine::SetVoiceOperatorParameter(unsigned partNumber, unsigned op, unsigned parameter, uint8_t value)
+{
+    if (partNumber >= PartCount)
+        return false;
+
+    m_Lock.Acquire();
+    CTX81ZPerformance::TPart part;
+    CTX81ZVoice voice;
+    bool result = m_CurrentPerformance.GetPart(partNumber, &part);
+    unsigned number = result ? part.VoiceNumberMSB * 128u + part.VoiceNumber : 0;
+    result = result && GetVoiceUnlocked(number, &voice)
+        && voice.SetOperatorParameter(op, parameter, value);
+    if (result)
+    {
+        m_Voices[number / VoicesPerBank][number % VoicesPerBank] = voice;
+        for (unsigned slot = 0; slot < SlotCount; ++slot)
+            if (m_Slots[slot].Active && m_Slots[slot].Part == partNumber)
+                ReleaseSlotUnlocked(slot);
+    }
+    m_Lock.Release();
+    return result;
+}
+bool CTX81ZEngine::GetVoiceGlobalParameter(unsigned partNumber, unsigned parameter, uint8_t *value) const
+{
+    if (partNumber >= PartCount || value == 0)
+        return false;
+
+    CTX81ZEngine *self = const_cast<CTX81ZEngine *>(this);
+    self->m_Lock.Acquire();
+    CTX81ZPerformance::TPart part;
+    CTX81ZVoice voice;
+    bool result = m_CurrentPerformance.GetPart(partNumber, &part)
+        && GetVoiceUnlocked(part.VoiceNumberMSB * 128u + part.VoiceNumber, &voice)
+        && voice.GetGlobalParameter(parameter, value);
+    self->m_Lock.Release();
+    return result;
+}
+bool CTX81ZEngine::SetVoiceGlobalParameter(unsigned partNumber, unsigned parameter, uint8_t value)
+{
+    if (partNumber >= PartCount)
+        return false;
+
+    m_Lock.Acquire();
+    CTX81ZPerformance::TPart part;
+    CTX81ZVoice voice;
+    bool result = m_CurrentPerformance.GetPart(partNumber, &part);
+    unsigned number = result ? part.VoiceNumberMSB * 128u + part.VoiceNumber : 0;
+    result = result && GetVoiceUnlocked(number, &voice)
+        && voice.SetGlobalParameter(parameter, value);
+    if (result)
+    {
+        m_Voices[number / VoicesPerBank][number % VoicesPerBank] = voice;
+        for (unsigned slot = 0; slot < SlotCount; ++slot)
+            if (m_Slots[slot].Active && m_Slots[slot].Part == partNumber)
+                ReleaseSlotUnlocked(slot);
+        m_bGlobalLFOProgrammed = false;
+        ProgramGlobalLFOUnlocked();
+    }
+    m_Lock.Release();
+    return result;
+}
+
 bool CTX81ZEngine::GetVoiceUnlocked(unsigned voiceNumber, CTX81ZVoice *voice) const
 {
     if (voice == 0 || voiceNumber >= VoiceBankCount * VoicesPerBank) return false;

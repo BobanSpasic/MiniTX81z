@@ -26,7 +26,6 @@
 #include "config.h"
 #include <fatfs/ff.h>
 #include <Properties/propertiesfatfsfile.h>
-#define NUM_VOICE_PARAM 156
 #define NUM_PERFORMANCES 128
 #define NUM_PERFORMANCE_BANKS 128
 
@@ -88,8 +87,6 @@ public:
 	void SetPortamentoMode (unsigned nValue, unsigned nTG);
 	void SetPortamentoGlissando (unsigned nValue, unsigned nTG);
 	void SetPortamentoTime (unsigned nValue, unsigned nTG);
-	void SetVoiceDataToTxt (const uint8_t *pData, unsigned nTG); 
-	uint8_t *GetVoiceDataFromTxt (unsigned nTG);
 	void SetMonoMode (bool bOKValue, unsigned nTG); 
 
 	void SetModulationWheelRange (unsigned nValue, unsigned nTG);
@@ -120,7 +117,6 @@ public:
 	void SetReverbDiffusion (unsigned nValue);
 	void SetReverbLevel (unsigned nValue);
 
-	bool VoiceDataFilled(unsigned nTG);
 	bool ListPerformances(); 
 	//std::string m_DirName;
 	void SetNewPerformance (unsigned nID);
@@ -171,7 +167,6 @@ private:
 	unsigned m_nPortamentoMode[CConfig::AllToneGenerators];
 	unsigned m_nPortamentoGlissando[CConfig::AllToneGenerators];
 	unsigned m_nPortamentoTime[CConfig::AllToneGenerators];
-	std::string m_nVoiceDataTxt[CConfig::AllToneGenerators]; 
 	bool m_bMonoMode[CConfig::AllToneGenerators]; 
 
 	unsigned m_nModulationWheelRange[CConfig::AllToneGenerators];

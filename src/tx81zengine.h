@@ -15,6 +15,7 @@
 #include "tx81zregister.h"
 #include "tx81zopzdriver.h"
 #include "tx81zsysex.h"
+#include "tx81zperformance.h"
 
 class CTX81ZEngine
 {
@@ -39,8 +40,16 @@ public:
     bool StoreEditBufferVoice(unsigned bankNumber, unsigned voiceNumber);
     bool GetVoiceName(unsigned voiceNumber, char name[11]) const;
     bool GetVoiceNameForPart(unsigned partNumber, char name[11]) const;
+    bool SetVoiceNameForPart(unsigned partNumber, const char *name);
+    bool GetVoiceOperatorParameter(unsigned partNumber,unsigned op,unsigned parameter,uint8_t *value) const;
+    bool SetVoiceOperatorParameter(unsigned partNumber,unsigned op,unsigned parameter,uint8_t value);
+    bool GetVoiceGlobalParameter(unsigned partNumber,unsigned parameter,uint8_t *value) const;
+    bool SetVoiceGlobalParameter(unsigned partNumber,unsigned parameter,uint8_t value);
     bool GetPerformanceName(char name[11]) const;
     bool GetPart(unsigned partNumber, CTX81ZPerformance::TPart *part) const;
+    bool SetPart(unsigned partNumber, const CTX81ZPerformance::TPart *part);
+    bool GetGlobals(CTX81ZPerformance::TGlobals *globals) const;
+    bool SetGlobals(const CTX81ZPerformance::TGlobals *globals);
     bool NoteOn(unsigned partNumber, uint8_t note, uint8_t velocity);
     bool NoteOnChannel(uint8_t midiChannel, uint8_t note, uint8_t velocity);
     bool NoteOffChannel(uint8_t midiChannel, uint8_t note);

@@ -66,21 +66,6 @@ public:
 #endif
 #endif
 	
-// Set maximum polyphony, depending on PI version.  This can be changed via config settings
-#if RASPPI == 1
-	static const unsigned MaxNotes = 8;
-	static const unsigned DefaultNotes = 8;
-#elif RASPPI == 4
-	static const unsigned MaxNotes = 32;
-	static const unsigned DefaultNotes = 24;
-#elif RASPPI == 5
-	static const unsigned MaxNotes = 32;
-	static const unsigned DefaultNotes = 32;
-#else
-	static const unsigned MaxNotes = 16;
-	static const unsigned DefaultNotes = 16;
-#endif
-
 	static const unsigned MaxChunkSize = 4096;
 
 #if RASPPI <= 3
@@ -99,9 +84,8 @@ public:
 
 	void Load (void);
 	
-	// TGs and Polyphony
+	// Tone generators
 	unsigned GetToneGenerators (void) const;
-	unsigned GetPolyphony (void) const;
 	unsigned GetTGsCore1 (void) const;
 	unsigned GetTGsCore23 (void) const;
 	
@@ -117,7 +101,6 @@ public:
 	unsigned GetChunkSize (void) const;
 	unsigned GetDACI2CAddress (void) const;		// 0 for auto probing
 	bool GetChannelsSwapped (void) const;
-	unsigned GetEngineType (void) const;
 	bool GetQuadDAC8Chan (void) const; // false if not specified
 
 	// MIDI
@@ -130,8 +113,6 @@ public:
 	bool GetMIDIThruIgnoreActiveSensing (void) const;		// false if not specified
 	bool GetMIDIRXProgramChange (void) const;	// true if not specified
 	bool GetIgnoreAllNotesOff (void) const;
-	bool GetMIDIAutoVoiceDumpOnPC (void) const; // false if not specified
-	bool GetHeaderlessSysExVoices (void) const; // false if not specified
 	bool GetExpandPCAcrossBanks (void) const; // true if not specified
 	unsigned GetMIDISystemCCVol (void) const;
 	unsigned GetMIDISystemCCPan (void) const;
@@ -266,7 +247,6 @@ private:
 	CPropertiesFatFsFile m_Properties;
 	
 	unsigned m_nToneGenerators;
-	unsigned m_nPolyphony;
 	
 	bool m_bUSBGadget;
 	unsigned m_nUSBGadgetPin;
@@ -277,7 +257,6 @@ private:
 	unsigned m_nChunkSize;
 	unsigned m_nDACI2CAddress;
 	bool m_bChannelsSwapped;
-	unsigned m_EngineType;
 	bool m_bQuadDAC8Chan;
 
 	unsigned m_nMIDIBaudRate;
@@ -289,8 +268,6 @@ private:
 	bool m_bMIDIThruIgnoreActiveSensing;
 	bool m_bMIDIRXProgramChange;
 	bool m_bIgnoreAllNotesOff;
-	bool m_bMIDIAutoVoiceDumpOnPC;
-	bool m_bHeaderlessSysExVoices;
 	bool m_bExpandPCAcrossBanks;
 	unsigned m_nMIDISystemCCVol;
 	unsigned m_nMIDISystemCCPan;

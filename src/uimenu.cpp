@@ -24,9 +24,10 @@
 #include "minidexed.h"
 #include "mididevice.h"
 #include "userinterface.h"
-#include "sysexfileloader.h"
 #include "config.h"
 #include <math.h>
+#include <stdio.h>
+#include <string.h>
 #include <circle/sysconfig.h>
 #include <assert.h>
 #include <cstddef>
@@ -36,63 +37,59 @@ LOGMODULE ("uimenu");
 
 const CUIMenu::TMenuItem CUIMenu::s_MenuRoot[] =
 {
-	{"MiniDexed", MenuHandler, s_MainMenu},
+	{"MiniTX81z", MenuHandler, s_MainMenu},
 	{0}
 };
 
-// inserting menu items before "TG1" affect TGShortcutHandler()
+// Part menu ordering is used by the part shortcut handler.
 const CUIMenu::TMenuItem CUIMenu::s_MainMenu[] =
 {
-	{"TG1",		MenuHandler,	s_TGMenu, 0},
+	{"TX81Z 1",	MenuHandler,	s_TGMenu, 0},
 #ifdef ARM_ALLOW_MULTI_CORE
-	{"TG2",		MenuHandler,	s_TGMenu, 1},
-	{"TG3",		MenuHandler,	s_TGMenu, 2},
-	{"TG4",		MenuHandler,	s_TGMenu, 3},
-	{"TG5",		MenuHandler,	s_TGMenu, 4},
-	{"TG6",		MenuHandler,	s_TGMenu, 5},
-	{"TG7",		MenuHandler,	s_TGMenu, 6},
-	{"TG8",		MenuHandler,	s_TGMenu, 7},
+	{"TX81Z 2",		MenuHandler,	s_TGMenu, 1},
+	{"TX81Z 3",		MenuHandler,	s_TGMenu, 2},
+	{"TX81Z 4",		MenuHandler,	s_TGMenu, 3},
+	{"TX81Z 5",		MenuHandler,	s_TGMenu, 4},
+	{"TX81Z 6",		MenuHandler,	s_TGMenu, 5},
+	{"TX81Z 7",		MenuHandler,	s_TGMenu, 6},
+	{"TX81Z 8",		MenuHandler,	s_TGMenu, 7},
 #if (RASPPI==4 || RASPPI==5)
-	{"TG9",		MenuHandler,	s_TGMenu, 8},
-	{"TG10",	MenuHandler,	s_TGMenu, 9},
-	{"TG11",	MenuHandler,	s_TGMenu, 10},
-	{"TG12",	MenuHandler,	s_TGMenu, 11},
-	{"TG13",	MenuHandler,	s_TGMenu, 12},
-	{"TG14",	MenuHandler,	s_TGMenu, 13},
-	{"TG15",	MenuHandler,	s_TGMenu, 14},
-	{"TG16",	MenuHandler,	s_TGMenu, 15},
+	{"TX81Z 9",		MenuHandler,	s_TGMenu, 8},
+	{"TX81Z 10",	MenuHandler,	s_TGMenu, 9},
+	{"TX81Z 11",	MenuHandler,	s_TGMenu, 10},
+	{"TX81Z 12",	MenuHandler,	s_TGMenu, 11},
+	{"TX81Z 13",	MenuHandler,	s_TGMenu, 12},
+	{"TX81Z 14",	MenuHandler,	s_TGMenu, 13},
+	{"TX81Z 15",	MenuHandler,	s_TGMenu, 14},
+	{"TX81Z 16",	MenuHandler,	s_TGMenu, 15},
 #endif
 #endif
-	{"Effects",	MenuHandler,	s_EffectsMenu},
+	{"Audio Effects",	MenuHandler,	s_EffectsMenu},
 	{"Master Volume", EditMasterVolume, 0, 0},
-	{"Performance",	MenuHandler, s_PerformanceMenu}, 
+	{"Performance Setup",	MenuHandler, s_PerformanceMenu}, 
 	{0}
 };
 
 const CUIMenu::TMenuItem CUIMenu::s_TGMenu[] =
 {
-	{"Voice",	EditProgramNumber},
-	{"Bank",	EditVoiceBankNumber},
 	{"Volume",	EditTGParameter,	0,	CMiniDexed::TGParameterVolume},
 #ifdef ARM_ALLOW_MULTI_CORE
 	{"Pan",		EditTGParameter,	0,	CMiniDexed::TGParameterPan},
-	{"Reverb-Send",	EditTGParameter,	0,	CMiniDexed::TGParameterReverbSend},
+	{"Reverb Send",	EditTGParameter,	0,	CMiniDexed::TGParameterReverbSend},
 #endif
 	{"Detune",	EditTGParameter,	0,	CMiniDexed::TGParameterMasterTune},
-	{"Cutoff",	EditTGParameter,	0,	CMiniDexed::TGParameterCutoff},
-	{"Resonance",	EditTGParameter,	0,	CMiniDexed::TGParameterResonance},
 	{"Pitch Bend",	MenuHandler,		s_EditPitchBendMenu},
-	{"Portamento",		MenuHandler,		s_EditPortamentoMenu},
-	{"Poly/Mono",		EditTGParameter,	0,	CMiniDexed::TGParameterMonoMode}, 
-	{"Modulation",		MenuHandler,		s_ModulationMenu},
-	{"Channel",	EditTGParameter,	0,	CMiniDexed::TGParameterMIDIChannel},
-	{"Edit Voice",	MenuHandler,		s_EditVoiceMenu},
+	{"Portamento",	MenuHandler,		s_EditPortamentoMenu},
+	{"Mono Mode",	EditTGParameter,	0,	CMiniDexed::TGParameterMonoMode},
+	{"MIDI Controllers",	MenuHandler,		s_ModulationMenu},
+	{"MIDI Channel",	EditTGParameter,	0,	CMiniDexed::TGParameterMIDIChannel},
+	{"Performance Parts", MenuHandler, s_TXPartSelectMenu},
+	{"Performance Globals", MenuHandler, s_TXGlobalMenu},
 	{0}
 };
 
 const CUIMenu::TMenuItem CUIMenu::s_EffectsMenu[] =
 {
-	{"Compress",	EditGlobalParameter,	0,	CMiniDexed::ParameterCompressorEnable},
 #ifdef ARM_ALLOW_MULTI_CORE
 	{"Reverb",	MenuHandler,		s_ReverbMenu},
 #endif
@@ -116,7 +113,7 @@ const CUIMenu::TMenuItem CUIMenu::s_EditPortamentoMenu[] =
 
 const CUIMenu::TMenuItem CUIMenu::s_ModulationMenu[] =
 {
-	{"Mod. Wheel",		MenuHandler,	s_ModulationMenuParameters,	CMiniDexed::TGParameterMWRange},
+	{"Mod Wheel",		MenuHandler,	s_ModulationMenuParameters,	CMiniDexed::TGParameterMWRange},
 	{"Foot Control",	MenuHandler,	s_ModulationMenuParameters,	CMiniDexed::TGParameterFCRange},
 	{"Breath Control",	MenuHandler,	s_ModulationMenuParameters,	CMiniDexed::TGParameterBCRange},
 	{"Aftertouch",	MenuHandler,	s_ModulationMenuParameters,	CMiniDexed::TGParameterATRange},
@@ -148,63 +145,57 @@ const CUIMenu::TMenuItem CUIMenu::s_ReverbMenu[] =
 
 #endif
 
-// inserting menu items before "OP1" affect OPShortcutHandler()
-const CUIMenu::TMenuItem CUIMenu::s_EditVoiceMenu[] =
+const CUIMenu::TMenuItem CUIMenu::s_TXPartSelectMenu[] =
 {
-	{"OP1",		MenuHandler,		s_OperatorMenu, 0},
-	{"OP2",		MenuHandler,		s_OperatorMenu, 1},
-	{"OP3",		MenuHandler,		s_OperatorMenu, 2},
-	{"OP4",		MenuHandler,		s_OperatorMenu, 3},
-	{"OP5",		MenuHandler,		s_OperatorMenu, 4},
-	{"OP6",		MenuHandler,		s_OperatorMenu, 5},
-	{"Algorithm",	EditVoiceParameter,	0,		DEXED_ALGORITHM},
-	{"Feedback",	EditVoiceParameter,	0,		DEXED_FEEDBACK},
-	{"P EG Rate 1",	EditVoiceParameter,	0,		DEXED_PITCH_EG_R1},
-	{"P EG Rate 2",	EditVoiceParameter,	0,		DEXED_PITCH_EG_R2},
-	{"P EG Rate 3",	EditVoiceParameter,	0,		DEXED_PITCH_EG_R3},
-	{"P EG Rate 4",	EditVoiceParameter,	0,		DEXED_PITCH_EG_R4},
-	{"P EG Level 1",EditVoiceParameter,	0,		DEXED_PITCH_EG_L1},
-	{"P EG Level 2",EditVoiceParameter,	0,		DEXED_PITCH_EG_L2},
-	{"P EG Level 3",EditVoiceParameter,	0,		DEXED_PITCH_EG_L3},
-	{"P EG Level 4",EditVoiceParameter,	0,		DEXED_PITCH_EG_L4},
-	{"Osc Key Sync",EditVoiceParameter,	0,		DEXED_OSC_KEY_SYNC},
-	{"LFO Speed",	EditVoiceParameter,	0,		DEXED_LFO_SPEED},
-	{"LFO Delay",	EditVoiceParameter,	0,		DEXED_LFO_DELAY},
-	{"LFO PMD",	EditVoiceParameter,	0,		DEXED_LFO_PITCH_MOD_DEP},
-	{"LFO AMD",	EditVoiceParameter,	0,		DEXED_LFO_AMP_MOD_DEP},
-	{"LFO Sync",	EditVoiceParameter,	0,		DEXED_LFO_SYNC},
-	{"LFO Wave",	EditVoiceParameter,	0,		DEXED_LFO_WAVE},
-	{"P Mod Sens.",	EditVoiceParameter,	0,		DEXED_LFO_PITCH_MOD_SENS},
-	{"Transpose",	EditVoiceParameter,	0,		DEXED_TRANSPOSE},
-	{"Name",	InputTxt,0 , 3}, 
-	{0}
+    {"Part 1", MenuHandler, s_TXPartMenu, 0},
+    {"Part 2", MenuHandler, s_TXPartMenu, 1},
+    {"Part 3", MenuHandler, s_TXPartMenu, 2},
+    {"Part 4", MenuHandler, s_TXPartMenu, 3},
+    {"Part 5", MenuHandler, s_TXPartMenu, 4},
+    {"Part 6", MenuHandler, s_TXPartMenu, 5},
+    {"Part 7", MenuHandler, s_TXPartMenu, 6},
+    {"Part 8", MenuHandler, s_TXPartMenu, 7},
+    {0}
 };
 
-const CUIMenu::TMenuItem CUIMenu::s_OperatorMenu[] =
+const CUIMenu::TMenuItem CUIMenu::s_TXPartMenu[] =
 {
-	{"Output Level",EditOPParameter,	0,	DEXED_OP_OUTPUT_LEV},
-	{"Freq Coarse",	EditOPParameter,	0,	DEXED_OP_FREQ_COARSE},
-	{"Freq Fine",	EditOPParameter,	0,	DEXED_OP_FREQ_FINE},
-	{"Osc Detune",	EditOPParameter,	0,	DEXED_OP_OSC_DETUNE},
-	{"Osc Mode",	EditOPParameter,	0,	DEXED_OP_OSC_MODE},
-	{"EG Rate 1",	EditOPParameter,	0,	DEXED_OP_EG_R1},
-	{"EG Rate 2",	EditOPParameter,	0,	DEXED_OP_EG_R2},
-	{"EG Rate 3",	EditOPParameter,	0,	DEXED_OP_EG_R3},
-	{"EG Rate 4",	EditOPParameter,	0,	DEXED_OP_EG_R4},
-	{"EG Level 1",	EditOPParameter,	0,	DEXED_OP_EG_L1},
-	{"EG Level 2",	EditOPParameter,	0,	DEXED_OP_EG_L2},
-	{"EG Level 3",	EditOPParameter,	0,	DEXED_OP_EG_L3},
-	{"EG Level 4",	EditOPParameter,	0,	DEXED_OP_EG_L4},
-	{"Break Point",	EditOPParameter,	0,	DEXED_OP_LEV_SCL_BRK_PT},
-	{"L Key Depth",	EditOPParameter,	0,	DEXED_OP_SCL_LEFT_DEPTH},
-	{"R Key Depth",	EditOPParameter,	0,	DEXED_OP_SCL_RGHT_DEPTH},
-	{"L Key Scale",	EditOPParameter,	0,	DEXED_OP_SCL_LEFT_CURVE},
-	{"R Key Scale",	EditOPParameter,	0,	DEXED_OP_SCL_RGHT_CURVE},
-	{"Rate Scaling",EditOPParameter,	0,	DEXED_OP_OSC_RATE_SCALE},
-	{"A Mod Sens.",	EditOPParameter,	0,	DEXED_OP_AMP_MOD_SENS},
-	{"K Vel. Sens.",EditOPParameter,	0,	DEXED_OP_KEY_VEL_SENS},
-	{"Enable", EditOPParameter, 0, DEXED_OP_ENABLE},
-	{0}
+    {"Max Notes", EditTXPartParameter, 0, 0},
+    {"Voice Bank", EditTXPartParameter, 0, 1},
+    {"Voice Number", EditTXPartParameter, 0, 2},
+    {"Receive Channel", EditTXPartParameter, 0, 3},
+    {"Low Note", EditTXPartParameter, 0, 4},
+    {"High Note", EditTXPartParameter, 0, 5},
+    {"Detune", EditTXPartParameter, 0, 6},
+    {"Note Shift", EditTXPartParameter, 0, 7},
+    {"Volume", EditTXPartParameter, 0, 8},
+    {"Output Assign", EditTXPartParameter, 0, 9},
+    {"LFO Select", EditTXPartParameter, 0, 10},
+    {"Micro Tune", EditTXPartParameter, 0, 11},
+    {"Voice Edit", MenuHandler, s_TXVoiceMenu},
+    {0}
+};
+
+const CUIMenu::TMenuItem CUIMenu::s_TXVoiceMenu[]={{"Operator 1",MenuHandler,s_TXOperatorMenu,0},{"Operator 2",MenuHandler,s_TXOperatorMenu,1},{"Operator 3",MenuHandler,s_TXOperatorMenu,2},{"Operator 4",MenuHandler,s_TXOperatorMenu,3},{"Global Parameters",MenuHandler,s_TXVoiceGlobalMenu},{"Name 1",EditTXVoiceName,0,0},{"Name 2",EditTXVoiceName,0,1},{"Name 3",EditTXVoiceName,0,2},{"Name 4",EditTXVoiceName,0,3},{"Name 5",EditTXVoiceName,0,4},{"Name 6",EditTXVoiceName,0,5},{"Name 7",EditTXVoiceName,0,6},{"Name 8",EditTXVoiceName,0,7},{"Name 9",EditTXVoiceName,0,8},{"Name 10",EditTXVoiceName,0,9},{0}};
+const CUIMenu::TMenuItem CUIMenu::s_TXOperatorMenu[]={{"Attack Rate",EditTXVoiceOperatorParameter,0,0},{"Decay 1 Rate",EditTXVoiceOperatorParameter,0,1},{"Decay 2 Rate",EditTXVoiceOperatorParameter,0,2},{"Release Rate",EditTXVoiceOperatorParameter,0,3},{"Decay 1 Level",EditTXVoiceOperatorParameter,0,4},{"Level Scaling",EditTXVoiceOperatorParameter,0,5},{"AM Enable",EditTXVoiceOperatorParameter,0,6},{"EG Bias Sens",EditTXVoiceOperatorParameter,0,7},{"Velocity Sens",EditTXVoiceOperatorParameter,0,8},{"Output Level",EditTXVoiceOperatorParameter,0,9},{"Multiple",EditTXVoiceOperatorParameter,0,10},{"Detune 2",EditTXVoiceOperatorParameter,0,11},{"Rate Scaling",EditTXVoiceOperatorParameter,0,12},{"Detune",EditTXVoiceOperatorParameter,0,13},{"EG Shift",EditTXVoiceOperatorParameter,0,14},{"Fixed Freq",EditTXVoiceOperatorParameter,0,15},{"Freq Range",EditTXVoiceOperatorParameter,0,16},{"Waveform",EditTXVoiceOperatorParameter,0,17},{"Fine Freq",EditTXVoiceOperatorParameter,0,18},{0}};
+const CUIMenu::TMenuItem CUIMenu::s_TXVoiceGlobalMenu[]={{"Sync",EditTXVoiceGlobalParameter,0,0},{"Feedback",EditTXVoiceGlobalParameter,0,1},{"Algorithm",EditTXVoiceGlobalParameter,0,2},{"LFO Speed",EditTXVoiceGlobalParameter,0,3},{"LFO Delay",EditTXVoiceGlobalParameter,0,4},{"Pitch Mod Depth",EditTXVoiceGlobalParameter,0,5},{"Amp Mod Depth",EditTXVoiceGlobalParameter,0,6},{"Pitch Mod Sens",EditTXVoiceGlobalParameter,0,7},{"Amp Mod Sens",EditTXVoiceGlobalParameter,0,8},{"LFO Waveform",EditTXVoiceGlobalParameter,0,9},{"Transpose",EditTXVoiceGlobalParameter,0,10},{"Pitch Bend Range",EditTXVoiceGlobalParameter,0,11},{"Chorus",EditTXVoiceGlobalParameter,0,12},{"Mono Mode",EditTXVoiceGlobalParameter,0,13},{"Sustain",EditTXVoiceGlobalParameter,0,14},{"Porta Enable",EditTXVoiceGlobalParameter,0,15},{"Porta Mode",EditTXVoiceGlobalParameter,0,16},{"Porta Time",EditTXVoiceGlobalParameter,0,17},{"Foot Volume",EditTXVoiceGlobalParameter,0,18},{"MW Pitch",EditTXVoiceGlobalParameter,0,19},{"MW Amplitude",EditTXVoiceGlobalParameter,0,20},{"Breath Pitch",EditTXVoiceGlobalParameter,0,21},{"Breath Amp",EditTXVoiceGlobalParameter,0,22},{"Breath Pitch Bias",EditTXVoiceGlobalParameter,0,23},{"Breath EG Bias",EditTXVoiceGlobalParameter,0,24},{"Pitch EG Rate 1",EditTXVoiceGlobalParameter,0,25},{"Pitch EG Rate 2",EditTXVoiceGlobalParameter,0,26},{"Pitch EG Rate 3",EditTXVoiceGlobalParameter,0,27},{"Pitch EG Rate 4",EditTXVoiceGlobalParameter,0,28},{"Pitch EG Rate 5",EditTXVoiceGlobalParameter,0,29},{"Pitch EG Rate 6",EditTXVoiceGlobalParameter,0,30},{"Reverb Rate",EditTXVoiceGlobalParameter,0,31},{"Foot Pitch",EditTXVoiceGlobalParameter,0,32},{"Foot Amplitude",EditTXVoiceGlobalParameter,0,33},{0}};
+const CUIMenu::TMenuItem CUIMenu::s_TXGlobalMenu[] =
+{
+    {"Micro Tune Table", EditTXGlobalParameter, 0, 0},
+    {"Assign Mode", EditTXGlobalParameter, 0, 1},
+    {"Effect Select", EditTXGlobalParameter, 0, 2},
+    {"Key", EditTXGlobalParameter, 0, 3},
+    {"Name 1", EditTXPerformanceName, 0, 0},
+    {"Name 2", EditTXPerformanceName, 0, 1},
+    {"Name 3", EditTXPerformanceName, 0, 2},
+    {"Name 4", EditTXPerformanceName, 0, 3},
+    {"Name 5", EditTXPerformanceName, 0, 4},
+    {"Name 6", EditTXPerformanceName, 0, 5},
+    {"Name 7", EditTXPerformanceName, 0, 6},
+    {"Name 8", EditTXPerformanceName, 0, 7},
+    {"Name 9", EditTXPerformanceName, 0, 8},
+    {"Name 10", EditTXPerformanceName, 0, 9},
+    {0}
 };
 
 const CUIMenu::TMenuItem CUIMenu::s_SaveMenu[] =
@@ -233,10 +224,10 @@ const CUIMenu::TParameter CUIMenu::s_GlobalParameter[CMiniDexed::ParameterUnknow
 // must match CMiniDexed::TTGParameter
 const CUIMenu::TParameter CUIMenu::s_TGParameter[CMiniDexed::TGParameterUnknown] =
 {
-	{0,	CSysExFileLoader::MaxVoiceBankID,	1},			// TGParameterVoiceBank
+	{0,	(CTX81ZEngine::VoiceBankCount-1),	1},			// TGParameterVoiceBank
 	{0, 0, 0},											// TGParameterVoiceBankMSB (not used in menus)
 	{0, 0, 0},											// TGParameterVoiceBankLSB (not used in menus)
-	{0,	CSysExFileLoader::VoicesPerBank-1,	1},			// TGParameterProgram
+	{0,	CTX81ZEngine::VoicesPerBank-1,	1},			// TGParameterProgram
 	{0,	127,					8, ToVolume},		// TGParameterVolume
 	{0,	127,					8, ToPan},		// TGParameterPan
 	{-99,	99,					1},			// TGParameterMasterTune
@@ -266,58 +257,6 @@ const CUIMenu::TParameter CUIMenu::s_TGParameter[CMiniDexed::TGParameterUnknown]
 	{0, 1, 1, ToOnOff}, //AT Pitch
 	{0, 1, 1, ToOnOff}, //AT Amp
 	{0, 1, 1, ToOnOff} //AT EGBias	
-};
-
-// must match DexedVoiceParameters in Synth_Dexed
-const CUIMenu::TParameter CUIMenu::s_VoiceParameter[] =
-{
-	{0,	99,	1},				// DEXED_PITCH_EG_R1
-	{0,	99,	1},				// DEXED_PITCH_EG_R2
-	{0,	99,	1},				// DEXED_PITCH_EG_R3
-	{0,	99,	1},				// DEXED_PITCH_EG_R4
-	{0,	99,	1},				// DEXED_PITCH_EG_L1
-	{0,	99,	1},				// DEXED_PITCH_EG_L2
-	{0,	99,	1},				// DEXED_PITCH_EG_L3
-	{0,	99,	1},				// DEXED_PITCH_EG_L4
-	{0,	31,	1,	ToAlgorithm},		// DEXED_ALGORITHM
-	{0,	7,	1},				// DEXED_FEEDBACK
-	{0,	1,	1,	ToOnOff},		// DEXED_OSC_KEY_SYNC
-	{0,	99,	1},				// DEXED_LFO_SPEED
-	{0,	99,	1},				// DEXED_LFO_DELAY
-	{0,	99,	1},				// DEXED_LFO_PITCH_MOD_DEP
-	{0,	99,	1},				// DEXED_LFO_AMP_MOD_DEP
-	{0,	1,	1,	ToOnOff},		// DEXED_LFO_SYNC
-	{0,	5,	1,	ToLFOWaveform},		// DEXED_LFO_WAVE
-	{0,	7,	1},				// DEXED_LFO_PITCH_MOD_SENS
-	{0,	48,	1,	ToTransposeNote},	// DEXED_TRANSPOSE
-	{0,	1,	1}				// Voice Name - Dummy parameters for in case new item would be added in future 
-};
-
-// must match DexedVoiceOPParameters in Synth_Dexed
-const CUIMenu::TParameter CUIMenu::s_OPParameter[] =
-{
-	{0,	99,	1},				// DEXED_OP_EG_R1
-	{0,	99,	1},				// DEXED_OP_EG_R2
-	{0,	99,	1},				// DEXED_OP_EG_R3
-	{0,	99,	1},				// DEXED_OP_EG_R4
-	{0,	99,	1},				// DEXED_OP_EG_L1
-	{0,	99,	1},				// DEXED_OP_EG_L2
-	{0,	99,	1},				// DEXED_OP_EG_L3
-	{0,	99,	1},				// DEXED_OP_EG_L4
-	{0,	99,	1,	ToBreakpointNote},	// DEXED_OP_LEV_SCL_BRK_PT
-	{0,	99,	1},				// DEXED_OP_SCL_LEFT_DEPTH
-	{0,	99,	1},				// DEXED_OP_SCL_RGHT_DEPTH
-	{0,	3,	1,	ToKeyboardCurve},	// DEXED_OP_SCL_LEFT_CURVE
-	{0,	3,	1,	ToKeyboardCurve},	// DEXED_OP_SCL_RGHT_CURVE
-	{0,	7,	1},				// DEXED_OP_OSC_RATE_SCALE
-	{0,	3,	1},				// DEXED_OP_AMP_MOD_SENS
-	{0,	7,	1},				// DEXED_OP_KEY_VEL_SENS
-	{0,	99,	1},				// DEXED_OP_OUTPUT_LEV
-	{0,	1,	1,	ToOscillatorMode},	// DEXED_OP_OSC_MODE
-	{0,	31,	1},				// DEXED_OP_FREQ_COARSE
-	{0,	99,	1},				// DEXED_OP_FREQ_FINE
-	{0,	14,	1,	ToOscillatorDetune},	// DEXED_OP_OSC_DETUNE
-	{0, 1, 1, ToOnOff}		// DEXED_OP_ENABLE
 };
 
 const char CUIMenu::s_NoteName[100][5] =
@@ -602,137 +541,9 @@ void CUIMenu::EditGlobalParameter (CUIMenu *pUIMenu, TMenuEvent Event)
 				      nValue > rParam.Minimum, nValue < rParam.Maximum);
 }
 
-void CUIMenu::EditVoiceBankNumber (CUIMenu *pUIMenu, TMenuEvent Event)
-{
-	unsigned nTG = pUIMenu->m_nMenuStackParameter[pUIMenu->m_nCurrentMenuDepth-1];
 
-	int nValue = pUIMenu->m_pMiniDexed->GetTGParameter (CMiniDexed::TGParameterVoiceBank, nTG);
 
-	switch (Event)
-	{
-	case MenuEventUpdate:
-	case MenuEventUpdateParameter:
-		break;
 
-	case MenuEventStepDown:
-		nValue = pUIMenu->m_pMiniDexed->GetSysExFileLoader ()->GetNextBankDown(nValue);
-		pUIMenu->m_pMiniDexed->SetTGParameter (
-			CMiniDexed::TGParameterVoiceBank, nValue, nTG);
-		break;
-
-	case MenuEventStepUp:
-		nValue = pUIMenu->m_pMiniDexed->GetSysExFileLoader ()->GetNextBankUp(nValue);
-		pUIMenu->m_pMiniDexed->SetTGParameter (
-			CMiniDexed::TGParameterVoiceBank, nValue, nTG);
-		break;
-
-	case MenuEventPressAndStepDown:
-	case MenuEventPressAndStepUp:
-		pUIMenu->TGShortcutHandler (Event);
-		return;
-
-	default:
-		return;
-	}
-
-	string TG ("TG");
-	TG += to_string (nTG+1);
-
-	string Value =   to_string (nValue+1) + "="
-		       + pUIMenu->m_pMiniDexed->GetSysExFileLoader ()->GetBankName (nValue);
-
-	pUIMenu->m_pUI->DisplayWrite (TG.c_str (),
-				      pUIMenu->m_pParentMenu[pUIMenu->m_nCurrentMenuItem].Name,
-				      Value.c_str (),
-				      nValue > 0, nValue < (int) CSysExFileLoader::MaxVoiceBankID);
-}
-
-void CUIMenu::EditProgramNumber (CUIMenu *pUIMenu, TMenuEvent Event)
-{
-	unsigned nTG = pUIMenu->m_nMenuStackParameter[pUIMenu->m_nCurrentMenuDepth-1];
-
-	int nValue = pUIMenu->m_pMiniDexed->GetTGParameter (CMiniDexed::TGParameterProgram, nTG);
-
-	switch (Event)
-	{
-	case MenuEventUpdate:
-	case MenuEventUpdateParameter:
-		break;
-
-	case MenuEventStepDown:
-		if (--nValue < 0)
-		{
-			// Switch down a voice bank and set to the last voice
-			nValue = CSysExFileLoader::VoicesPerBank-1;
-			int nVB = pUIMenu->m_pMiniDexed->GetTGParameter(CMiniDexed::TGParameterVoiceBank, nTG);
-			nVB = pUIMenu->m_pMiniDexed->GetSysExFileLoader ()->GetNextBankDown(nVB);
-			pUIMenu->m_pMiniDexed->SetTGParameter (CMiniDexed::TGParameterVoiceBank, nVB, nTG);
-		}
-		pUIMenu->m_pMiniDexed->SetTGParameter (CMiniDexed::TGParameterProgram, nValue, nTG);
-		break;
-
-	case MenuEventStepUp:
-		if (++nValue > (int) CSysExFileLoader::VoicesPerBank-1)
-		{
-			// Switch up a voice bank and reset to voice 0
-			nValue = 0;
-			int nVB = pUIMenu->m_pMiniDexed->GetTGParameter(CMiniDexed::TGParameterVoiceBank, nTG);
-			nVB = pUIMenu->m_pMiniDexed->GetSysExFileLoader ()->GetNextBankUp(nVB);
-			pUIMenu->m_pMiniDexed->SetTGParameter (CMiniDexed::TGParameterVoiceBank, nVB, nTG);
-		}
-		pUIMenu->m_pMiniDexed->SetTGParameter (CMiniDexed::TGParameterProgram, nValue, nTG);
-		break;
-
-	case MenuEventPressAndStepDown:
-	case MenuEventPressAndStepUp:
-		pUIMenu->TGShortcutHandler (Event);
-		return;
-
-	default:
-		return;
-	}
-
-	// Skip empty voices.
-	// Use same criteria in PgmUpDownHandler() too.
-	string voiceName = pUIMenu->m_pMiniDexed->GetVoiceName (nTG);
-	if (voiceName == "EMPTY     "
-	    || voiceName == "          "
-	    || voiceName == "----------"
-	    || voiceName == "~~~~~~~~~~" )
-	{
-		if (Event == MenuEventStepUp) {
-			CUIMenu::EditProgramNumber (pUIMenu, MenuEventStepUp);
-		}
-		if (Event == MenuEventStepDown) {
-			CUIMenu::EditProgramNumber (pUIMenu, MenuEventStepDown);
-		}
-	} else {
-		// Format: 000:000      TG1 (bank:voice padded, TGx right-aligned)
-		int nBank = pUIMenu->m_pMiniDexed->GetTGParameter(CMiniDexed::TGParameterVoiceBank, nTG);
-		std::string left = "000";
-		left += std::to_string(nBank+1);
-		left = left.substr(left.length()-3,3);
-		left += ":";
-		std::string voiceNum = "000";
-		voiceNum += std::to_string(nValue+1);
-		voiceNum = voiceNum.substr(voiceNum.length()-3,3);
-		left += voiceNum;
-
-		std::string tgLabel = "TG" + std::to_string(nTG+1);
-		unsigned lcdCols = pUIMenu->m_pConfig->GetLCDColumns();
-		unsigned pad = 0;
-		if (lcdCols > left.length() + tgLabel.length())
-			pad = lcdCols - (unsigned)(left.length() + tgLabel.length());
-		std::string topLine = left + std::string(pad, ' ') + tgLabel;
-
-		std::string Value = pUIMenu->m_pMiniDexed->GetVoiceName (nTG);
-
-		pUIMenu->m_pUI->DisplayWrite (topLine.c_str(),
-					  "",
-					  Value.c_str(),
-					  nValue > 0, nValue < (int) CSysExFileLoader::VoicesPerBank);
-	}
-}
 
 void CUIMenu::EditTGParameter (CUIMenu *pUIMenu, TMenuEvent Event)
 {
@@ -842,163 +653,133 @@ void CUIMenu::EditTGParameter2 (CUIMenu *pUIMenu, TMenuEvent Event) // second me
 				   
 }
 
-void CUIMenu::EditVoiceParameter (CUIMenu *pUIMenu, TMenuEvent Event)
+void CUIMenu::EditTXPartParameter(CUIMenu *u,TMenuEvent e)
 {
-	unsigned nTG = pUIMenu->m_nMenuStackParameter[pUIMenu->m_nCurrentMenuDepth-2];
-
-	unsigned nParam = pUIMenu->m_nCurrentParameter;
-	const TParameter &rParam = s_VoiceParameter[nParam];
-
-	int nValue = pUIMenu->m_pMiniDexed->GetVoiceParameter (nParam, CMiniDexed::NoOP, nTG);
-
-	switch (Event)
-	{
-	case MenuEventUpdate:
-	case MenuEventUpdateParameter:
-		break;
-
-	case MenuEventStepDown:
-		nValue -= rParam.Increment;
-		if (nValue < rParam.Minimum)
-		{
-			nValue = rParam.Minimum;
-		}
-		pUIMenu->m_pMiniDexed->SetVoiceParameter (nParam, nValue, CMiniDexed::NoOP, nTG);
-		break;
-
-	case MenuEventStepUp:
-		nValue += rParam.Increment;
-		if (nValue > rParam.Maximum)
-		{
-			nValue = rParam.Maximum;
-		}
-		pUIMenu->m_pMiniDexed->SetVoiceParameter (nParam, nValue, CMiniDexed::NoOP, nTG);
-		break;
-
-	case MenuEventPressAndStepDown:
-	case MenuEventPressAndStepUp:
-		pUIMenu->TGShortcutHandler (Event);
-		return;
-
-	default:
-		return;
-	}
-
-	string TG ("TG");
-	TG += to_string (nTG+1);
-
-	string Value = GetVoiceValueString (nParam, nValue);
-
-	pUIMenu->m_pUI->DisplayWrite (TG.c_str (),
-				      pUIMenu->m_pParentMenu[pUIMenu->m_nCurrentMenuItem].Name,
-				      Value.c_str (),
-				      nValue > rParam.Minimum, nValue < rParam.Maximum);
+    if(e!=MenuEventUpdate&&e!=MenuEventUpdateParameter&&e!=MenuEventStepDown&&e!=MenuEventStepUp)return;
+    unsigned tg=u->m_nMenuStackParameter[u->m_nCurrentMenuDepth-3],partNo=u->m_nMenuStackParameter[u->m_nCurrentMenuDepth-1],p=u->m_nCurrentParameter;
+    if (p >= 12) return;
+    CTX81ZPerformance::TPart part;
+    if(!u->m_pMiniDexed->GetTX81ZPart(tg,partNo,&part)){u->m_pUI->DisplayWrite("TX81Z","Part unavailable","",false,false);return;}
+    unsigned voice=part.VoiceNumberMSB*128u+part.VoiceNumber;
+    uint8_t bank=voice/32,program=voice%32;
+    static const int mx[12]={8,4,31,16,127,127,14,48,99,3,3,1};
+    uint8_t cur[12]={part.MaxNotes,bank,program,part.ReceiveChannel,part.LowNote,part.HighNote,part.Detune,part.NoteShift,part.Volume,part.OutputAssign,part.LFOSelect,part.MicroTuneEnable};
+    int v=cur[p];if(e==MenuEventStepDown&&v>0)--v;else if(e==MenuEventStepUp&&v<mx[p])++v;
+    if(e==MenuEventStepDown||e==MenuEventStepUp){
+        switch(p){case 0:part.MaxNotes=v;break;case 1:voice=v*32u+program;part.VoiceNumberMSB=voice/128;part.VoiceNumber=voice%128;break;case 2:voice=bank*32u+v;part.VoiceNumberMSB=voice/128;part.VoiceNumber=voice%128;break;case 3:part.ReceiveChannel=v;break;case 4:part.LowNote=v;break;case 5:part.HighNote=v;break;case 6:part.Detune=v;break;case 7:part.NoteShift=v;break;case 8:part.Volume=v;break;case 9:part.OutputAssign=v;break;case 10:part.LFOSelect=v;break;case 11:part.MicroTuneEnable=v;break;}
+        if(!u->m_pMiniDexed->SetTX81ZPart(tg,partNo,&part))v=cur[p];
+    }
+    char label[12],value[12];snprintf(label,sizeof(label),"Part %u",partNo+1);if(p==3&&v==16)strcpy(value,"Omni");else snprintf(value,sizeof(value),"%d",v);
+    u->m_pUI->DisplayWrite(label,u->m_pParentMenu[u->m_nCurrentMenuItem].Name,value,v>0,v<mx[p]);
 }
 
-void CUIMenu::EditOPParameter (CUIMenu *pUIMenu, TMenuEvent Event)
+void CUIMenu::EditTXGlobalParameter (CUIMenu *pUIMenu, TMenuEvent Event)
 {
-	unsigned nTG = pUIMenu->m_nMenuStackParameter[pUIMenu->m_nCurrentMenuDepth-3];
-	unsigned nOP = pUIMenu->m_nMenuStackParameter[pUIMenu->m_nCurrentMenuDepth-1];
-
-	unsigned nParam = pUIMenu->m_nCurrentParameter;
-	const TParameter &rParam = s_OPParameter[nParam];
-
-	int nValue = pUIMenu->m_pMiniDexed->GetVoiceParameter (nParam, nOP, nTG);
-
-	switch (Event)
-	{
-	case MenuEventUpdate:
-	case MenuEventUpdateParameter:
-		break;
-
-	case MenuEventStepDown:
-		nValue -= rParam.Increment;
-		if (nValue < rParam.Minimum)
-		{
-			nValue = rParam.Minimum;
-		}
-		pUIMenu->m_pMiniDexed->SetVoiceParameter (nParam, nValue, nOP, nTG);
-		break;
-
-	case MenuEventStepUp:
-		nValue += rParam.Increment;
-		if (nValue > rParam.Maximum)
-		{
-			nValue = rParam.Maximum;
-		}
-		pUIMenu->m_pMiniDexed->SetVoiceParameter (nParam, nValue, nOP, nTG);
-		break;
-
-	case MenuEventPressAndStepDown:
-	case MenuEventPressAndStepUp:
-		pUIMenu->OPShortcutHandler (Event);
-		return;
-
-	default:
-		return;
-	}
-
-	string OP ("OP");
-	OP += to_string (nOP+1);
-
-	string Value;
-
-	static const int FixedMultiplier[4] = {1, 10, 100, 1000};
-	if (nParam == DEXED_OP_FREQ_COARSE)
-	{
-		if (!pUIMenu->m_pMiniDexed->GetVoiceParameter (DEXED_OP_OSC_MODE, nOP, nTG))
-		{
-			// Ratio
-			if (!nValue)
-			{
-				Value = "0.50";
-			}
-			else
-			{
-				Value = to_string (nValue);
-				Value += ".00";
-			}
-		}
-		else
-		{
-			// Fixed
-			Value = to_string (FixedMultiplier[nValue % 4]);
-		}
-	}
-	else if (nParam == DEXED_OP_FREQ_FINE)
-	{
-		int nCoarse = pUIMenu->m_pMiniDexed->GetVoiceParameter (
-							DEXED_OP_FREQ_COARSE, nOP, nTG);
-
-		char Buffer[20];
-		if (!pUIMenu->m_pMiniDexed->GetVoiceParameter (DEXED_OP_OSC_MODE, nOP, nTG))
-		{
-			// Ratio
-			float fValue = 1.0f + nValue / 100.0f;
-			fValue *= !nCoarse ? 0.5f : (float) nCoarse;
-			sprintf (Buffer, "%.2f", (double) fValue);
-		}
-		else
-		{
-			// Fixed
-			float fValue = powf (1.023293f, (float) nValue);
-			fValue *= (float) FixedMultiplier[nCoarse % 4];
-			sprintf (Buffer, "%.3fHz", (double) fValue);
-		}
-
-		Value = Buffer;
-	}
-	else
-	{
-		Value = GetOPValueString (nParam, nValue);
-	}
-
-	pUIMenu->m_pUI->DisplayWrite (OP.c_str (),
-				      pUIMenu->m_pParentMenu[pUIMenu->m_nCurrentMenuItem].Name,
-				      Value.c_str (),
-				      nValue > rParam.Minimum, nValue < rParam.Maximum);
+    if (Event != MenuEventUpdate && Event != MenuEventUpdateParameter
+        && Event != MenuEventStepDown && Event != MenuEventStepUp) return;
+    const unsigned nTG = pUIMenu->m_nMenuStackParameter[pUIMenu->m_nCurrentMenuDepth-2];
+    const unsigned nParameter = pUIMenu->m_nCurrentParameter;
+    if (nParameter >= 4) return;
+    CTX81ZPerformance::TGlobals globals;
+    if (!pUIMenu->m_pMiniDexed->GetTX81ZGlobals(nTG, &globals))
+    {
+        pUIMenu->m_pUI->DisplayWrite("TX81Z", "Performance unavailable", "", false, false);
+        return;
+    }
+    static const int maximum[4] = {12, 1, 3, 11};
+    int value = nParameter == 0 ? globals.MicroTuneTable
+        : nParameter == 1 ? globals.AssignMode
+        : nParameter == 2 ? globals.EffectSelect : globals.Key;
+    if (Event == MenuEventStepDown && value > 0) --value;
+    if (Event == MenuEventStepUp && value < maximum[nParameter]) ++value;
+    if (Event == MenuEventStepDown || Event == MenuEventStepUp)
+    {
+        switch (nParameter)
+        {
+        case 0: globals.MicroTuneTable = value; break;
+        case 1: globals.AssignMode = value; break;
+        case 2: globals.EffectSelect = value; break;
+        case 3: globals.Key = value; break;
+        }
+        if (!pUIMenu->m_pMiniDexed->SetTX81ZGlobals(nTG, &globals))
+        {
+            value = nParameter == 0 ? globals.MicroTuneTable
+                : nParameter == 1 ? globals.AssignMode
+                : nParameter == 2 ? globals.EffectSelect : globals.Key;
+        }
+    }
+    char label[12], display[12];
+    snprintf(label, sizeof(label), "TX81Z %u", nTG + 1);
+    snprintf(display, sizeof(display), "%d", value);
+    const char *name = pUIMenu->m_pParentMenu[pUIMenu->m_nCurrentMenuItem].Name;
+    pUIMenu->m_pUI->DisplayWrite(label, name, display, value > 0, value < maximum[nParameter]);
 }
 
+void CUIMenu::EditTXVoiceOperatorParameter(CUIMenu*u,TMenuEvent e){unsigned tg=u->m_nMenuStackParameter[1],part=u->m_nMenuStackParameter[3],op=u->m_nMenuStackItem[5],p=u->m_nCurrentParameter;static const uint8_t mx[19]={31,31,31,15,15,99,1,7,7,99,15,3,3,6,3,1,7,7,15};if(p>=19||op>=4)return;uint8_t v=0;if(!u->m_pMiniDexed->GetTX81ZVoiceOperatorParameter(tg,part,op,p,&v))return;if(e==MenuEventStepDown&&v)--v;else if(e==MenuEventStepUp&&v<mx[p])++v;else if(e!=MenuEventUpdate&&e!=MenuEventUpdateParameter)return;if(e==MenuEventStepDown||e==MenuEventStepUp)if(!u->m_pMiniDexed->SetTX81ZVoiceOperatorParameter(tg,part,op,p,v))u->m_pMiniDexed->GetTX81ZVoiceOperatorParameter(tg,part,op,p,&v);char a[16],b[8];snprintf(a,sizeof(a),"Part %u OP%u",part+1,op+1);snprintf(b,sizeof(b),"%u",v);u->m_pUI->DisplayWrite(a,u->m_pParentMenu[u->m_nCurrentMenuItem].Name,b,v>0,v<mx[p]);}
+
+void CUIMenu::EditTXVoiceName(CUIMenu *u, TMenuEvent e)
+{
+    if (e != MenuEventUpdate && e != MenuEventUpdateParameter
+        && e != MenuEventStepDown && e != MenuEventStepUp) return;
+    const unsigned tg = u->m_nMenuStackParameter[1];
+    const unsigned part = u->m_nMenuStackParameter[3];
+    const unsigned index = u->m_nCurrentParameter;
+    if (index >= 10) return;
+    char name[11] = {};
+    if (!u->m_pMiniDexed->GetTX81ZVoiceName(tg, part, name))
+    {
+        u->m_pUI->DisplayWrite("TX81Z Voice", "Voice unavailable", "", false, false);
+        return;
+    }
+    unsigned ch = static_cast<unsigned char>(name[index]);
+    if (ch < 32 || ch > 126) ch = 32;
+    if (e == MenuEventStepDown) ch = ch == 32 ? 126 : ch - 1;
+    if (e == MenuEventStepUp) ch = ch == 126 ? 32 : ch + 1;
+    if (e == MenuEventStepDown || e == MenuEventStepUp)
+    {
+        name[index] = static_cast<char>(ch);
+        if (!u->m_pMiniDexed->SetTX81ZVoiceName(tg, part, name))
+            u->m_pMiniDexed->GetTX81ZVoiceName(tg, part, name);
+    }
+    char label[16], display[8];
+    snprintf(label, sizeof(label), "Part %u Voice", part + 1);
+    if (ch == 32) strcpy(display, "_"); else snprintf(display, sizeof(display), "%c", static_cast<char>(ch));
+    u->m_pUI->DisplayWrite(label, u->m_pParentMenu[u->m_nCurrentMenuItem].Name,
+                           display, ch > 32, ch < 126);
+}
+
+void CUIMenu::EditTXPerformanceName(CUIMenu *u, TMenuEvent e)
+{
+    if (e != MenuEventUpdate && e != MenuEventUpdateParameter
+        && e != MenuEventStepDown && e != MenuEventStepUp) return;
+    const unsigned tg = u->m_nMenuStackParameter[1];
+    const unsigned index = u->m_nCurrentParameter;
+    if (index >= 10) return;
+    CTX81ZPerformance::TGlobals globals;
+    if (!u->m_pMiniDexed->GetTX81ZGlobals(tg, &globals))
+    {
+        u->m_pUI->DisplayWrite("TX81Z", "Performance unavailable", "", false, false);
+        return;
+    }
+    unsigned ch = static_cast<unsigned char>(globals.Name[index]);
+    if (ch < 32 || ch > 126) ch = 32;
+    if (e == MenuEventStepDown) ch = ch == 32 ? 126 : ch - 1;
+    if (e == MenuEventStepUp) ch = ch == 126 ? 32 : ch + 1;
+    if (e == MenuEventStepDown || e == MenuEventStepUp)
+    {
+        globals.Name[index] = static_cast<char>(ch);
+        globals.Name[10] = '\0';
+        if (!u->m_pMiniDexed->SetTX81ZGlobals(tg, &globals))
+            u->m_pMiniDexed->GetTX81ZGlobals(tg, &globals);
+    }
+    char label[16], display[8];
+    snprintf(label, sizeof(label), "TX81Z %u", tg + 1);
+    if (ch == 32) strcpy(display, "_"); else snprintf(display, sizeof(display), "%c", static_cast<char>(ch));
+    u->m_pUI->DisplayWrite(label, u->m_pParentMenu[u->m_nCurrentMenuItem].Name,
+                           display, ch > 32, ch < 126);
+}
+
+void CUIMenu::EditTXVoiceGlobalParameter(CUIMenu*u,TMenuEvent e){unsigned tg=u->m_nMenuStackParameter[1],part=u->m_nMenuStackParameter[3],p=u->m_nCurrentParameter;static const uint8_t mx[34]={1,7,7,99,99,99,99,7,3,3,48,12,1,1,1,1,1,99,99,99,99,99,99,99,99,99,99,99,99,99,99,7,99,99};if(p>=34)return;uint8_t v=0;if(!u->m_pMiniDexed->GetTX81ZVoiceGlobalParameter(tg,part,p,&v))return;if(e==MenuEventStepDown&&v)--v;else if(e==MenuEventStepUp&&v<mx[p])++v;else if(e!=MenuEventUpdate&&e!=MenuEventUpdateParameter)return;if(e==MenuEventStepDown||e==MenuEventStepUp)if(!u->m_pMiniDexed->SetTX81ZVoiceGlobalParameter(tg,part,p,v))u->m_pMiniDexed->GetTX81ZVoiceGlobalParameter(tg,part,p,&v);char a[16],b[8];snprintf(a,sizeof(a),"Part %u Voice",part+1);snprintf(b,sizeof(b),"%u",v);u->m_pUI->DisplayWrite(a,u->m_pParentMenu[u->m_nCurrentMenuItem].Name,b,v>0,v<mx[p]);}
 void CUIMenu::SavePerformance (CUIMenu *pUIMenu, TMenuEvent Event)
 {
 	if (Event != MenuEventUpdate)
@@ -1058,44 +839,6 @@ string CUIMenu::GetTGValueString (unsigned nTGParameter, int nValue)
 	return Result;
 }
 
-string CUIMenu::GetVoiceValueString (unsigned nVoiceParameter, int nValue)
-{
-	string Result;
-
-	assert (nVoiceParameter < sizeof CUIMenu::s_VoiceParameter / sizeof CUIMenu::s_VoiceParameter[0]);
-
-	CUIMenu::TToString *pToString = CUIMenu::s_VoiceParameter[nVoiceParameter].ToString;
-	if (pToString)
-	{
-		Result = (*pToString) (nValue);
-	}
-	else
-	{
-		Result = to_string (nValue);
-	}
-
-	return Result;
-}
-
-string CUIMenu::GetOPValueString (unsigned nOPParameter, int nValue)
-{
-	string Result;
-
-	assert (nOPParameter < sizeof CUIMenu::s_OPParameter / sizeof CUIMenu::s_OPParameter[0]);
-
-	CUIMenu::TToString *pToString = CUIMenu::s_OPParameter[nOPParameter].ToString;
-	if (pToString)
-	{
-		Result = (*pToString) (nValue);
-	}
-	else
-	{
-		Result = to_string (nValue);
-	}
-
-	return Result;
-}
-
 string CUIMenu::ToVolume (int nValue)
 {
     constexpr size_t NumSquares = 14;
@@ -1133,11 +876,6 @@ string CUIMenu::ToMIDIChannel (int nValue)
 	}
 }
 
-string CUIMenu::ToAlgorithm (int nValue)
-{
-	return to_string (nValue + 1);
-}
-
 string CUIMenu::ToOnOff (int nValue)
 {
 	static const char *OnOff[] = {"Off", "On"};
@@ -1145,68 +883,6 @@ string CUIMenu::ToOnOff (int nValue)
 	assert ((unsigned) nValue < sizeof OnOff / sizeof OnOff[0]);
 
 	return OnOff[nValue];
-}
-
-string CUIMenu::ToLFOWaveform (int nValue)
-{
-	static const char *Waveform[] = {"Triangle", "Saw down", "Saw up",
-					 "Square", "Sine", "Sample/Hold"};
-
-	assert ((unsigned) nValue < sizeof Waveform / sizeof Waveform[0]);
-
-	return Waveform[nValue];
-}
-
-string CUIMenu::ToTransposeNote (int nValue)
-{
-	nValue += NoteC3 - 24;
-
-	assert ((unsigned) nValue < sizeof s_NoteName / sizeof s_NoteName[0]);
-
-	return s_NoteName[nValue];
-}
-
-string CUIMenu::ToBreakpointNote (int nValue)
-{
-	assert ((unsigned) nValue < sizeof s_NoteName / sizeof s_NoteName[0]);
-
-	return s_NoteName[nValue];
-}
-
-string CUIMenu::ToKeyboardCurve (int nValue)
-{
-	static const char *Curve[] = {"-Lin", "-Exp", "+Exp", "+Lin"};
-
-	assert ((unsigned) nValue < sizeof Curve / sizeof Curve[0]);
-
-	return Curve[nValue];
-}
-
-string CUIMenu::ToOscillatorMode (int nValue)
-{
-	static const char *Mode[] = {"Ratio", "Fixed"};
-
-	assert ((unsigned) nValue < sizeof Mode / sizeof Mode[0]);
-
-	return Mode[nValue];
-}
-
-string CUIMenu::ToOscillatorDetune (int nValue)
-{
-	string Result;
-
-	nValue -= 7;
-
-	if (nValue > 0)
-	{
-		Result = "+" + to_string (nValue);
-	}
-	else
-	{
-		Result = to_string (nValue);
-	}
-
-	return Result;
 }
 
 string CUIMenu::ToPortaMode (int nValue)
@@ -1269,224 +945,9 @@ void CUIMenu::TGShortcutHandler (TMenuEvent Event)
 	}
 }
 
-void CUIMenu::OPShortcutHandler (TMenuEvent Event)
-{
-	assert (m_nCurrentMenuDepth >= 3);
-	assert (m_MenuStackMenu[m_nCurrentMenuDepth-2] = s_EditVoiceMenu);
-	unsigned nOP = m_nMenuStackSelection[m_nCurrentMenuDepth-2];
-	assert (nOP < 6);
-	assert (m_nMenuStackItem[m_nCurrentMenuDepth-1] == nOP);
-	assert (m_nMenuStackParameter[m_nCurrentMenuDepth-1] == nOP);
+void CUIMenu::PgmUpDownHandler(TMenuEvent e){if(m_pMiniDexed->GetParameter(CMiniDexed::ParameterPerformanceSelectChannel)!=CMIDIDevice::Disabled){unsigned last=m_pMiniDexed->GetLastPerformance(),cur=m_pMiniDexed->GetActualPerformanceID(),start=cur;if(e==MenuEventPgmDown){do{cur=cur?cur-1:last;}while(!m_pMiniDexed->IsValidPerformance(cur)&&cur!=start);}else if(e==MenuEventPgmUp){do{cur=cur==last?0:cur+1;}while(!m_pMiniDexed->IsValidPerformance(cur)&&cur!=start);}else return;m_nSelectedPerformanceID=cur;m_pMiniDexed->SetNewPerformance(cur);return;}unsigned t=0;if(m_MenuStackMenu[0]==s_MainMenu&&m_nCurrentMenuDepth>0)t=m_nMenuStackSelection[0];if(t>=m_nToneGenerators)return;CTX81ZPerformance::TPart p;if(!m_pMiniDexed->GetTX81ZPart(t,0,&p))return;unsigned n=p.VoiceNumberMSB*128u+p.VoiceNumber,c=CTX81ZEngine::VoiceBankCount*CTX81ZEngine::VoicesPerBank;if(e==MenuEventPgmDown)n=(n+c-1)%c;else if(e==MenuEventPgmUp)n=(n+1)%c;else return;p.VoiceNumberMSB=n/128;p.VoiceNumber=n%128;m_pMiniDexed->SetTX81ZPart(t,0,&p);m_pUI->DisplayChanged();}
 
-	assert (   Event == MenuEventPressAndStepDown
-		|| Event == MenuEventPressAndStepUp);
-	if (Event == MenuEventPressAndStepDown)
-	{
-		nOP--;
-	}
-	else
-	{
-		nOP++;
-	}
-
-	if (nOP < 6)
-	{
-		m_nMenuStackSelection[m_nCurrentMenuDepth-2] = nOP;
-		m_nMenuStackItem[m_nCurrentMenuDepth-1] = nOP;
-		m_nMenuStackParameter[m_nCurrentMenuDepth-1] = nOP;
-
-		EventHandler (MenuEventUpdate);
-	}
-}
-
-void CUIMenu::PgmUpDownHandler (TMenuEvent Event)
-{
-	if (m_pMiniDexed->GetParameter (CMiniDexed::ParameterPerformanceSelectChannel) != CMIDIDevice::Disabled)
-	{
-		// Program Up/Down acts on performances
-		unsigned nLastPerformance = m_pMiniDexed->GetLastPerformance();
-		unsigned nPerformance = m_pMiniDexed->GetActualPerformanceID();
-		unsigned nStart = nPerformance;
-		//LOGNOTE("Performance actual=%d, last=%d", nPerformance, nLastPerformance);
-		if (Event == MenuEventPgmDown)
-		{
-			do
-			{
-				if (nPerformance == 0)
-				{
-					// Wrap around
-					nPerformance = nLastPerformance;
-				}
-				else if (nPerformance > 0)
-				{
-					--nPerformance;
-				}
-			} while ((m_pMiniDexed->IsValidPerformance(nPerformance) != true) && (nPerformance != nStart));
-			m_nSelectedPerformanceID = nPerformance;
-			m_pMiniDexed->SetNewPerformance(m_nSelectedPerformanceID);
-			//LOGNOTE("Performance new=%d, last=%d", m_nSelectedPerformanceID, nLastPerformance);
-		}
-		else // MenuEventPgmUp
-		{
-			do
-			{
-				if (nPerformance == nLastPerformance)
-				{
-					// Wrap around
-					nPerformance = 0;
-				}
-				else if (nPerformance < nLastPerformance)
-				{
-					++nPerformance;
-				}
-			} while ((m_pMiniDexed->IsValidPerformance(nPerformance) != true) && (nPerformance != nStart));
-			m_nSelectedPerformanceID = nPerformance;
-			m_pMiniDexed->SetNewPerformance(m_nSelectedPerformanceID);
-			//LOGNOTE("Performance new=%d, last=%d", m_nSelectedPerformanceID, nLastPerformance);
-		}
-	}
-	else
-	{
-		// Program Up/Down acts on voices within a TG.
-	
-		// If we're not in the root menu, then see if we are already in a TG menu,
-		// then find the current TG number. Otherwise assume TG1 (nTG=0).
-		unsigned nTG = 0;
-		if (m_MenuStackMenu[0] == s_MainMenu && (m_pCurrentMenu == s_TGMenu) || (m_MenuStackMenu[1] == s_TGMenu)) {
-			nTG = m_nMenuStackSelection[0];
-		}
-		assert (nTG < CConfig::AllToneGenerators);
-		if (nTG < m_nToneGenerators)
-		{
-			int nPgm = m_pMiniDexed->GetTGParameter (CMiniDexed::TGParameterProgram, nTG);
-
-			assert (Event == MenuEventPgmDown || Event == MenuEventPgmUp);
-			if (Event == MenuEventPgmDown)
-			{
-				//LOGNOTE("PgmDown");
-				if (--nPgm < 0)
-				{
-					// Switch down a voice bank and set to the last voice
-					nPgm = CSysExFileLoader::VoicesPerBank-1;
-					int nVB = m_pMiniDexed->GetTGParameter(CMiniDexed::TGParameterVoiceBank, nTG);
-					nVB = m_pMiniDexed->GetSysExFileLoader ()->GetNextBankDown(nVB);
-					m_pMiniDexed->SetTGParameter (CMiniDexed::TGParameterVoiceBank, nVB, nTG);
-				}
-				m_pMiniDexed->SetTGParameter (CMiniDexed::TGParameterProgram, nPgm, nTG);
-			}
-			else
-			{
-				//LOGNOTE("PgmUp");
-				if (++nPgm > (int) CSysExFileLoader::VoicesPerBank-1)
-				{
-					// Switch up a voice bank and reset to voice 0
-					nPgm = 0;
-					int nVB = m_pMiniDexed->GetTGParameter(CMiniDexed::TGParameterVoiceBank, nTG);
-					nVB = m_pMiniDexed->GetSysExFileLoader ()->GetNextBankUp(nVB);
-					m_pMiniDexed->SetTGParameter (CMiniDexed::TGParameterVoiceBank, nVB, nTG);
-				}
-				m_pMiniDexed->SetTGParameter (CMiniDexed::TGParameterProgram, nPgm, nTG);
-			}
-
-			// Skip empty voices.
-			// Use same criteria in EditProgramNumber () too.
-			string voiceName = m_pMiniDexed->GetVoiceName (nTG);
-			if (voiceName == "EMPTY     "
-				|| voiceName == "          "
-				|| voiceName == "----------"
-				|| voiceName == "~~~~~~~~~~" )
-			{
-				if (Event == MenuEventStepUp) {
-					PgmUpDownHandler (MenuEventStepUp);
-				}
-				if (Event == MenuEventStepDown) {
-					PgmUpDownHandler (MenuEventStepDown);
-				}
-			}
-		}
-	}
-}
-
-void CUIMenu::BankUpDownHandler (TMenuEvent Event)
-{
-	if (m_pMiniDexed->GetParameter (CMiniDexed::ParameterPerformanceSelectChannel) != CMIDIDevice::Disabled)
-	{
-		// Bank Up/Down acts on performances
-		unsigned nLastPerformanceBank = m_pMiniDexed->GetLastPerformanceBank();
-		unsigned nPerformanceBank = m_nSelectedPerformanceBankID;
-		unsigned nStartBank = nPerformanceBank;
-		//LOGNOTE("Performance Bank actual=%d, last=%d", nPerformanceBank, nLastPerformanceBank);
-		if (Event == MenuEventBankDown)
-		{
-			do
-			{
-				if (nPerformanceBank == 0)
-				{
-					// Wrap around
-					nPerformanceBank = nLastPerformanceBank;
-				}
-				else if (nPerformanceBank > 0)
-				{
-					--nPerformanceBank;
-				}
-			} while ((m_pMiniDexed->IsValidPerformanceBank(nPerformanceBank) != true) && (nPerformanceBank != nStartBank));
-			m_nSelectedPerformanceBankID = nPerformanceBank;
-			// Switch to the new bank and select the first performance voice
-			m_pMiniDexed->SetParameter (CMiniDexed::ParameterPerformanceBank, nPerformanceBank);
-			m_pMiniDexed->SetFirstPerformance();
-			//LOGNOTE("Performance Bank new=%d, last=%d", m_nSelectedPerformanceBankID, nLastPerformanceBank);
-		}
-		else // MenuEventBankUp
-		{
-			do
-			{
-				if (nPerformanceBank == nLastPerformanceBank)
-				{
-					// Wrap around
-					nPerformanceBank = 0;
-				}
-				else if (nPerformanceBank < nLastPerformanceBank)
-				{
-					++nPerformanceBank;
-				}
-			} while ((m_pMiniDexed->IsValidPerformanceBank(nPerformanceBank) != true) && (nPerformanceBank != nStartBank));
-			m_nSelectedPerformanceBankID = nPerformanceBank;
-			m_pMiniDexed->SetParameter (CMiniDexed::ParameterPerformanceBank, nPerformanceBank);
-			m_pMiniDexed->SetFirstPerformance();
-			//LOGNOTE("Performance Bank new=%d, last=%d", m_nSelectedPerformanceBankID, nLastPerformanceBank);
-		}
-	}
-	else
-	{
-		// Bank Up/Down acts on voices within a TG.
-	
-		// If we're not in the root menu, then see if we are already in a TG menu,
-		// then find the current TG number. Otherwise assume TG1 (nTG=0).
-		unsigned nTG = 0;
-		if (m_MenuStackMenu[0] == s_MainMenu && (m_pCurrentMenu == s_TGMenu) || (m_MenuStackMenu[1] == s_TGMenu)) {
-			nTG = m_nMenuStackSelection[0];
-		}
-		assert (nTG < CConfig::AllToneGenerators);
-		if (nTG < m_nToneGenerators)
-		{
-			int nBank = m_pMiniDexed->GetTGParameter (CMiniDexed::TGParameterVoiceBank, nTG);
-
-			assert (Event == MenuEventBankDown || Event == MenuEventBankUp);
-			if (Event == MenuEventBankDown)
-			{
-				//LOGNOTE("BankDown");
-				nBank = m_pMiniDexed->GetSysExFileLoader ()->GetNextBankDown(nBank);
-				m_pMiniDexed->SetTGParameter (CMiniDexed::TGParameterVoiceBank, nBank, nTG);
-			}
-			else
-			{
-				//LOGNOTE("BankUp");
-				nBank = m_pMiniDexed->GetSysExFileLoader ()->GetNextBankUp(nBank);
-				m_pMiniDexed->SetTGParameter (CMiniDexed::TGParameterVoiceBank, nBank, nTG);
-			}
-		}
-	}
-}
+void CUIMenu::BankUpDownHandler(TMenuEvent e){if(m_pMiniDexed->GetParameter(CMiniDexed::ParameterPerformanceSelectChannel)!=CMIDIDevice::Disabled){unsigned last=m_pMiniDexed->GetLastPerformanceBank(),cur=m_pMiniDexed->GetPerformanceBank(),start=cur;if(e==MenuEventBankDown){do{cur=cur?cur-1:last;}while(!m_pMiniDexed->IsValidPerformanceBank(cur)&&cur!=start);}else if(e==MenuEventBankUp){do{cur=cur==last?0:cur+1;}while(!m_pMiniDexed->IsValidPerformanceBank(cur)&&cur!=start);}else return;m_nSelectedPerformanceBankID=cur;m_pMiniDexed->SetParameter(CMiniDexed::ParameterPerformanceBank,cur);m_pMiniDexed->SetFirstPerformance();return;}unsigned t=0;if(m_MenuStackMenu[0]==s_MainMenu&&m_nCurrentMenuDepth>0)t=m_nMenuStackSelection[0];if(t>=m_nToneGenerators)return;CTX81ZPerformance::TPart p;if(!m_pMiniDexed->GetTX81ZPart(t,0,&p))return;unsigned n=p.VoiceNumberMSB*128u+p.VoiceNumber,b=n/CTX81ZEngine::VoicesPerBank,i=n%CTX81ZEngine::VoicesPerBank;if(e==MenuEventBankDown)b=(b+CTX81ZEngine::VoiceBankCount-1)%CTX81ZEngine::VoiceBankCount;else if(e==MenuEventBankUp)b=(b+1)%CTX81ZEngine::VoiceBankCount;else return;n=b*CTX81ZEngine::VoicesPerBank+i;p.VoiceNumberMSB=n/128;p.VoiceNumber=n%128;m_pMiniDexed->SetTX81ZPart(t,0,&p);m_pUI->DisplayChanged();}
 	
 void CUIMenu::TGUpDownHandler (TMenuEvent Event)
 {

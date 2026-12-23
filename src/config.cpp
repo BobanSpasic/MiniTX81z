@@ -21,7 +21,6 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "config.h"
-#include "../Synth_Dexed/src/dexed.h"
 
 CConfig::CConfig (FATFS *pFileSystem)
 :	m_Properties ("minidexed.ini", pFileSystem)
@@ -36,18 +35,13 @@ void CConfig::Load (void)
 {
 	m_Properties.Load ();
 	
-	// Number of Tone Generators and Polyphony
+	// Number of Tone Generators
 	m_nToneGenerators = m_Properties.GetNumber ("ToneGenerators", DefToneGenerators);
-	m_nPolyphony = m_Properties.GetNumber ("Polyphony", DefaultNotes);
 	// At present there are only two options for tone generators: min or max
 	// and for the Pi 1,2,3 these are the same anyway.
 	if ((m_nToneGenerators != MinToneGenerators) && (m_nToneGenerators != AllToneGenerators))
 	{
 		m_nToneGenerators = DefToneGenerators;
-	}
-	if (m_nPolyphony > MaxNotes)
-	{
-		m_nPolyphony = DefaultNotes;
 	}
 	
 	m_bUSBGadget = m_Properties.GetNumber ("USBGadget", 0) != 0;
@@ -72,16 +66,6 @@ void CConfig::Load (void)
 	m_nDACI2CAddress = m_Properties.GetNumber ("DACI2CAddress", 0);
 	m_bChannelsSwapped = m_Properties.GetNumber ("ChannelsSwapped", 0) != 0;
 
-	unsigned newEngineType = m_Properties.GetNumber ("EngineType", 1);
-	if (newEngineType == 2) {
-  		m_EngineType = MKI;
-	} else if (newEngineType == 3) {
-  		m_EngineType = OPL;
-	} else if (newEngineType == 4) {
-  		m_EngineType = 4; // Native TX81Z/OPZ engine
-	} else {
-  		m_EngineType = MSFA;
-	}
 
 	m_nMIDIBaudRate = m_Properties.GetNumber ("MIDIBaudRate", 31250);
 
@@ -130,8 +114,6 @@ void CConfig::Load (void)
 
 	m_bMIDIRXProgramChange = m_Properties.GetNumber ("MIDIRXProgramChange", 1) != 0;
 	m_bIgnoreAllNotesOff = m_Properties.GetNumber ("IgnoreAllNotesOff", 0) != 0;
-	m_bMIDIAutoVoiceDumpOnPC = m_Properties.GetNumber ("MIDIAutoVoiceDumpOnPC", 0) != 0;
-	m_bHeaderlessSysExVoices = m_Properties.GetNumber ("HeaderlessSysExVoices", 0) != 0;
 	m_bExpandPCAcrossBanks = m_Properties.GetNumber ("ExpandPCAcrossBanks", 1) != 0;
 	
 	m_nMIDISystemCCVol = m_Properties.GetNumber ("MIDISystemCCVol", 0);
@@ -269,11 +251,6 @@ unsigned CConfig::GetToneGenerators (void) const
 	return m_nToneGenerators;
 }
 
-unsigned CConfig::GetPolyphony (void) const
-{
-	return m_nPolyphony;
-}
-
 unsigned CConfig::GetTGsCore1 (void) const
 {
 #ifndef ARM_ALLOW_MULTI_CORE
@@ -351,10 +328,7 @@ bool CConfig::GetChannelsSwapped (void) const
 	return m_bChannelsSwapped;
 }
 
-unsigned CConfig::GetEngineType (void) const
-{
-	return m_EngineType;
-}
+
 
 bool CConfig::GetQuadDAC8Chan (void) const
 {
@@ -404,16 +378,6 @@ bool CConfig::GetMIDIRXProgramChange (void) const
 bool CConfig::GetIgnoreAllNotesOff (void) const
 {
 	return m_bIgnoreAllNotesOff;
-}
-
-bool CConfig::GetMIDIAutoVoiceDumpOnPC (void) const
-{
-	return m_bMIDIAutoVoiceDumpOnPC;
-}
-
-bool CConfig::GetHeaderlessSysExVoices (void) const
-{
-	return m_bHeaderlessSysExVoices;
 }
 
 bool CConfig::GetExpandPCAcrossBanks (void) const

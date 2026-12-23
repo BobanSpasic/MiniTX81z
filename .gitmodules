@@ -1,12 +1,6 @@
 [submodule "circle-stdlib"]
 	path = circle-stdlib
 	url = https://github.com/smuehlst/circle-stdlib
-[submodule "Synth_Dexed"]
-	path = Synth_Dexed
-	url = https://codeberg.org/dcoredump/Synth_Dexed.git
-[submodule "CMSIS_5"]
-	path = CMSIS_5
-	url = https://github.com/ARM-software/CMSIS_5
 
 [submodule "ymfm"]
 	path = ymfm
@@ -15,3 +9,7 @@
 [submodule "YM2414-LLE"]
 	path = YM2414-LLE
 	url = https://github.com/nukeykt/YM2414-LLE.git
+
+[submodule "CMSIS_5"]
+	path = CMSIS_5
+	url = https://github.com/ARM-software/CMSIS_5

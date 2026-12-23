@@ -1,61 +1,137 @@
-# TX81Z / DX11 engine development
+# MiniTX81z implementation notes
 
-This work is isolated on `feature/tx81z-opz-emulation`. The existing DX7 engine remains the default and is not replaced or converted.
+This document describes the current state of the `feature/tx81z-opz-emulation`
+branch. MiniTX81z is an independent TX81Z / YM2414 (OPZ) synthesizer project
+derived from the MiniDexed bare-metal Raspberry Pi platform code. The original
+MiniDexed repository is not modified by this work.
 
-## Current implementation
+## Target platform
 
-- `src/tx81zsysex.*` validates and extracts native TX81Z VMEM, PMEM, VCED, ACED and PCED bulk messages. VMEM and PMEM are retained in their native 128-byte and 76-byte record layouts.
-- `src/tx81zvoice.*` decodes native VMEM operator/global fields and converts to/from the 93-byte VCED and 23-byte ACED edit buffers.
-- `src/tx81zperformance.*` models the 110-byte PCED edit buffer, converts 76-byte PMEM records to/from PCED and enforces the TX81Z eight-note total budget when loading a performance.
-- `sh tests/run_tx81z_tests.sh` runs the parser, voice, performance and LLE-wrapper tests. The LLE smoke test requires the submodule to be initialized.
-- `src/tx81zopz.*` provides a fast YMFM-based YM2414/OPZ wrapper and native-rate resampling.
-- `src/tx81zlle.*` provides a gate-level YM2414 bus/DAC wrapper, queued register writes and native-rate resampling; MiniDexed currently uses this LLE backend.
-- `src/tx81zopzdriver.*` programs channel/operator registers from decoded TX81Z voices, including key-on, waveform/fine fields, fixed-frequency mode, EG shift, pitch, LFO and live controller depth/level updates.
-- `src/tx81zengine.*` provides an eight-part performance engine, five 32-voice banks, channel-aware note allocation/stealing, program/bank selection, sustain, pitch bend, controller handling and VCED/ACED edit-buffer operations.
-- `ymfm` is pinned as a BSD-3-Clause submodule for the fast experimental backend.
-- `YM2414-LLE` is pinned as a GPL-2.0-or-later gate-level core and is the current reference backend. It is connected to MiniDexed's tone-generator audio path.
+- Raspberry Pi 4, 64-bit build.
+- Original MiniDexed display, buttons and hardware interface.
+- Eight-part TX81Z-style performance engine.
+- YM2414/OPZ synthesis, using the gate-level YM2414-LLE implementation in the
+  current MiniDexed audio path.
 
-## Accuracy and engine design notes
+## Implemented
 
-The TX81Z uses the YM2414 (OPZ), not the six-operator DX7 tone generator. The TX81Z engine must therefore load native TX81Z voice and performance records and program a four-operator/eight-channel OPZ core. No DX7 voice conversion is part of this design.
+### Native TX81Z data and engine
 
-The upstream YMFM OPZ implementation is a useful fast core, but its own source documents several incompletely understood OPZ features. A recent real-chip and gate-level comparison also reports key-on and output-routing differences (see [YMFM issue #80](https://github.com/aaronsgiles/ymfm/issues/80)). The YMFM wrapper is therefore experimental, not a claim of TX81Z compatibility. The gate-level [YM2414-LLE](https://github.com/nukeykt/YM2414-LLE) core is now wrapped by `CTX81ZLLEChip` and is the reference for validating the register driver; its CPU cost still needs profiling on Raspberry Pi 4.
+- Native TX81Z voice and performance data structures and conversion:
+  VMEM, VCED, ACED, PMEM and PCED.
+- Five banks of 32 voices (160 voice slots) and 32 performance slots.
+- Eight performance parts with MIDI receive-channel routing.
+- Per-part note range, note shift, detune, volume, output assignment, voice
+  bank/program selection and microtuning-related settings.
+- Note allocation and voice stealing, sustain, pitch bend, program/bank
+  selection, channel aftertouch and supported MIDI controllers.
+- Native four-operator voice editing. Operator pages expose envelope rates and
+  levels, output level, scaling/sensitivity, frequency, detune, fixed-frequency
+  mode and waveform.
+- Voice-global editing includes algorithm, feedback, oscillator sync, LFO,
+  pitch envelope, pitch-bend and controller-related parameters.
+- Ten-character voice and performance name editing.
 
-## Planned integration sequence
+### User interface
 
-1. Validate VMEM/VCED/ACED conversion against real TX81Z dumps, including operator enable state and edit-buffer edge cases.
-2. Calibrate OPZ output-level, velocity, level-scaling, LFO and controller behavior; implement note allocation and voice stealing.
-3. Validate MIDI routing and controller behavior against a real TX81Z, including multi-part channel assignment and bank/program selection.
-4. Add TX81Z-specific performance/voice pages while retaining the existing MiniDexed UI navigation and DX7 engine.
-5. Preserve native TX81Z stereo output assignment and implement remaining performance controls.
-6. Build and profile on Raspberry Pi 4; compare the fast YMFM backend against the LLE reference before choosing the default backend.
+The existing MiniDexed navigation and display hardware are retained, but the
+DX7 voice editor has been replaced by TX81Z-oriented pages. The menus provide
+access to the eight performance parts, their voice selection and part
+parameters, four operator pages, voice-global parameters, and performance
+settings.
+
+The menu depth has been increased to accommodate the TX81Z hierarchy. The
+original DX7 voice-editing tables, handlers and DX7 SysEx voice loader are
+removed from this branch.
+
+### MIDI and SysEx
+
+- MIDI note-on/note-off, program changes, pitch bend, sustain and selected
+  controllers are routed to the native TX81Z engine.
+- Native TX81Z bulk payload parsing and validation are implemented for voice
+  and performance data, including the supported VMEM/PMEM and edit-buffer
+  formats.
+- Voice dump serialization uses the selected active performance part's voice
+  data, with the edit buffer as a fallback.
+
+**Limitation:** receiving/parsing native bulk data is not the same as full
+hardware SysEx interoperability. TX81Z bulk-bank dump request/reply behavior
+and round-trip validation against physical TX81Z/DX11 hardware are not yet
+complete. Do not assume that every manufacturer-specific message or every
+bulk-transfer sequence is supported.
+
+### Audio and OPZ cores
+
+- The YM2414-LLE gate-level core is wrapped by `CTX81ZLLEChip` and is the
+  current reference backend in the tone-generator audio path.
+- The YMFM OPZ wrapper remains available as an experimental fast backend.
+- CMSIS DSP remains part of the build for audio-mixer support.
+- OPZ output is currently folded to mono per tone generator before the existing
+  MiniDexed pan/reverb mixer. Native TX81Z stereo output assignment is exposed
+  in the performance data/editor but is not yet faithfully preserved in the
+  final audio routing.
+
+## Known limitations and validation still needed
+
+The project builds and its host-side automated tests pass, but this is not yet
+a claim of complete TX81Z hardware equivalence.
+
+- Total-level calculation is still an approximation. OUT, part volume,
+  velocity sensitivity and note-level scaling need calibration against a real
+  instrument.
+- LFO delay and some performance/controller behaviors need further
+  implementation and verification.
+- The OPZ stereo output assignment is not yet preserved through the complete
+  audio path.
+- Bulk-bank SysEx request/reply and full hardware transfer interoperability
+  remain incomplete.
+- Real-chip comparison is still needed for register mapping, envelopes,
+  loudness, velocity response, controller response and edge cases.
+- Raspberry Pi 4 timing/audio stability and operation with the original
+  hardware interface still need physical-device testing. A successful
+  cross-build does not replace this test.
+
+## Build
+
+On a prepared Circle build environment, initialize the pinned submodules and
+build for Raspberry Pi 4:
+
+```sh
+bash -ex ./submod.sh
+RPI=4 bash -ex ./build.sh
+```
+
+The GitHub Actions workflow also performs the Raspberry Pi 4 cross-build.
 
 ## Host tests
 
-From the repository root, run the aggregate suite:
+Run the aggregate TX81Z host test suite from the repository root:
 
 ```sh
-tests/run_tx81z_tests.sh
+sh tests/run_tx81z_tests.sh
 ```
 
-The LLE smoke test requires the `YM2414-LLE` submodule; individual parser, voice, performance and register-driver runners can also be run separately.
+The suite covers SysEx parsing, voice/edit-buffer conversion, performance
+conversion and limits, OPZ register-driver behavior, engine behavior and the
+LLE wrapper. The LLE smoke test requires the `YM2414-LLE` submodule to be
+initialized.
 
-The tests validate message framing, 7-bit data, checksums, EOX, native bulk payload sizes, VMEM/VCED/ACED field mapping and round trips, PCED/PMEM conversion, part limits, the eight-note performance budget and the initial OPZ register write sequence. The LLE smoke test checks wrapper reset, register queueing, output-rate changes and finite bounded samples. They exercise performance note limits, voice stealing, sustain, pitch bend, edit-buffer storage and register-write sequencing. They do not yet test hardware-calibrated level scaling, real-chip register equivalence or Raspberry Pi 4 timing.
+Host tests validate software behavior and data handling; they do not prove
+real-chip equivalence or real-time audio performance on the Pi.
 
+## Important source areas
 
-**Current driver limitation:** the operator register mapping is in place, but total-level calculation currently uses a linear approximation for OUT, part volume, velocity sensitivity and note level scaling. It is not yet a calibrated TX81Z loudness/velocity implementation. LFO delay and several performance/controller behaviors also remain to be implemented.
+- `src/tx81zsysex.*` — native TX81Z SysEx parsing and validation.
+- `src/tx81zvoice.*` — voice data and edit-buffer conversion.
+- `src/tx81zperformance.*` — performance data conversion and part settings.
+- `src/tx81zengine.*` — eight-part voice/performance engine.
+- `src/tx81zopzdriver.*` — voice-to-OPZ register programming.
+- `src/tx81zlle.*` — gate-level YM2414-LLE wrapper.
+- `src/tx81zopz.*` — experimental YMFM OPZ wrapper.
+- `src/uimenu.cpp` — TX81Z-oriented user-interface menus and editing.
 
+## Licensing and upstream code
 
-**Integration status:** `EngineType=4` selects the native engine; MiniDexed's MIDI note, pitch-bend, channel-aftertouch, selected controllers, SysEx path and audio mixer now route to it. The DX7 engine remains the default for existing EngineType values. The current audio path folds OPZ stereo to mono per tone generator before MiniDexed's pan/reverb mixer. The original DX7-oriented editor remains present, but dedicated TX81Z editing pages are not yet implemented.
-
-
-## MiniDexed selection and runtime routing
-
-Set `EngineType=4` in the MiniDexed configuration to select the native TX81Z/OPZ backend. Existing values remain unchanged: 1 (MSFA), 2 (Mk I), and 3 (OPL). The backend is selected per configured tone generator, so each TX81Z tone generator has its own OPZ chip instance and eight-voice performance allocator.
-
-TX81Z voice-bank SysEx uploads populate successive 32-voice slots (up to five slots per tone generator). MIDI channel note, note-off, pitch-bend, program-change, channel-aftertouch and the implemented controllers are routed to performance parts by their receive channel. CC32 selects a loaded 32-voice slot; Program Change selects a voice within that slot. PMEM performance-bank uploads populate the 32 performance slots, and Program Change on the Performance Select Channel recalls a PMEM performance.
-
-The OPZ backend is currently mixed into MiniDexed as mono per tone generator and then uses MiniDexed's existing pan/reverb mixer. Native TX81Z stereo output assignment is not yet preserved. The existing DX7-oriented parameter editor remains visible; TX81Z voice/performance edit buffers are currently exposed through the engine and SysEx path, not yet through dedicated TX81Z UI pages.
-
-
-**Initial startup state:** until a native VMEM bank or PMEM performance bank is uploaded over MIDI SysEx, the TX81Z engine has no loaded patch data. The default edit performance assigns one note to each of the eight parts on MIDI channels 1–8; it does not fabricate or convert DX7 voices.
+MiniTX81z retains applicable copyright notices and licenses for code derived
+from MiniDexed and for its bundled/submodule dependencies. See the repository
+`LICENSE` file and the individual submodule licenses before redistribution.

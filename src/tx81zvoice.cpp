@@ -157,6 +157,8 @@ void CTX81ZVoice::GetName(char name[NameLength + 1]) const
     name[NameLength] = '\0';
 }
 
+void CTX81ZVoice::SetName(const char *name){if(!name)return;for(unsigned i=0;i<NameLength;++i){unsigned char c=(unsigned char)name[i];m_Data[57+i]=(c>=32&&c<=126)?c:' ';}}
+
 int CTX81ZVoice::OperatorOffset(unsigned operatorNumber)
 {
     // TX81Z VMEM order is OP4, OP2, OP3, OP1.
@@ -261,3 +263,76 @@ bool CTX81ZVoice::GetGlobalParameters(TGlobal *result) const
         && result->PortamentoTime <= 99;
 }
 
+
+bool CTX81ZVoice::GetOperatorParameter(unsigned op,unsigned p,uint8_t *v) const
+{
+    if(!v||op>=OperatorCount||p>=19)return false;
+    const int o=OperatorOffset(op),x=ExtensionOffset(op);
+    switch(p){
+    case 0:*v=m_Data[o]&31;break; case 1:*v=m_Data[o+1]&31;break; case 2:*v=m_Data[o+2]&31;break;
+    case 3:*v=m_Data[o+3]&15;break; case 4:*v=m_Data[o+4]&15;break; case 5:*v=m_Data[o+5]&127;break;
+    case 6:*v=(m_Data[o+6]>>6)&1;break; case 7:*v=(m_Data[o+6]>>3)&7;break; case 8:*v=m_Data[o+6]&7;break;
+    case 9:*v=m_Data[o+7]&127;break; case 10:*v=m_Data[o+8]&15;break; case 11:*v=(m_Data[o+8]>>4)&3;break;
+    case 12:*v=(m_Data[o+9]>>3)&3;break; case 13:*v=m_Data[o+9]&7;break;
+    case 14:*v=(m_Data[x]>>4)&3;break; case 15:*v=(m_Data[x]>>3)&1;break; case 16:*v=m_Data[x]&7;break;
+    case 17:*v=(m_Data[x+1]>>4)&7;break; case 18:*v=m_Data[x+1]&15;break;
+    }
+    return true;
+}
+bool CTX81ZVoice::SetOperatorParameter(unsigned op,unsigned p,uint8_t v)
+{
+    static const uint8_t mx[19]={31,31,31,15,15,99,1,7,7,99,15,3,3,6,3,1,7,7,15};
+    if(op>=OperatorCount||p>=19||v>mx[p])return false;
+    const int o=OperatorOffset(op),x=ExtensionOffset(op);
+    switch(p){
+    case 0:m_Data[o]=v;break; case 1:m_Data[o+1]=v;break; case 2:m_Data[o+2]=v;break;
+    case 3:m_Data[o+3]=v;break; case 4:m_Data[o+4]=v;break; case 5:m_Data[o+5]=v;break;
+    case 6:m_Data[o+6]=(m_Data[o+6]&0x3f)|(v<<6);break;
+    case 7:m_Data[o+6]=(m_Data[o+6]&0xc7)|(v<<3);break;
+    case 8:m_Data[o+6]=(m_Data[o+6]&0xf8)|v;break; case 9:m_Data[o+7]=v;break;
+    case 10:m_Data[o+8]=(m_Data[o+8]&0x30)|v;break;
+    case 11:m_Data[o+8]=(m_Data[o+8]&0x0f)|(v<<4);break;
+    case 12:m_Data[o+9]=(m_Data[o+9]&0xe7)|(v<<3);break;
+    case 13:m_Data[o+9]=(m_Data[o+9]&0xf8)|v;break;
+    case 14:m_Data[x]=(m_Data[x]&0xcf)|(v<<4);break;
+    case 15:m_Data[x]=(m_Data[x]&0xf7)|(v<<3);break;
+    case 16:m_Data[x]=(m_Data[x]&0xf8)|v;break;
+    case 17:m_Data[x+1]=(m_Data[x+1]&0x8f)|(v<<4);break;
+    case 18:m_Data[x+1]=(m_Data[x+1]&0xf0)|v;break;
+    }
+    return true;
+}
+
+bool CTX81ZVoice::GetGlobalParameter(unsigned p,uint8_t *v) const
+{
+    if(!v||p>=34)return false;
+    switch(p){
+    case 0:*v=(m_Data[40]>>6)&1;break;case 1:*v=(m_Data[40]>>3)&7;break;case 2:*v=m_Data[40]&7;break;
+    case 3:*v=m_Data[41];break;case 4:*v=m_Data[42];break;case 5:*v=m_Data[43];break;case 6:*v=m_Data[44];break;
+    case 7:*v=(m_Data[45]>>4)&7;break;case 8:*v=(m_Data[45]>>2)&3;break;case 9:*v=m_Data[45]&3;break;
+    case 10:*v=m_Data[46];break;case 11:*v=m_Data[47];break;
+    case 12:*v=(m_Data[48]>>4)&1;break;case 13:*v=(m_Data[48]>>3)&1;break;case 14:*v=(m_Data[48]>>2)&1;break;
+    case 15:*v=(m_Data[48]>>1)&1;break;case 16:*v=m_Data[48]&1;break;
+    case 17:*v=m_Data[49];break;case 18:*v=m_Data[50];break;case 19:*v=m_Data[51];break;case 20:*v=m_Data[52];break;
+    case 21:*v=m_Data[53];break;case 22:*v=m_Data[54];break;case 23:*v=m_Data[55];break;case 24:*v=m_Data[56];break;
+    default:if(p<=30)*v=m_Data[67+p-25];else if(p==31)*v=m_Data[81]&7;else if(p==32)*v=m_Data[82];else *v=m_Data[83];break;
+    }
+    return true;
+}
+bool CTX81ZVoice::SetGlobalParameter(unsigned p,uint8_t v)
+{
+    static const uint8_t mx[34]={1,7,7,99,99,99,99,7,3,3,48,12,1,1,1,1,1,99,99,99,99,99,99,99,99,99,99,99,99,99,99,7,99,99};
+    if(p>=34||v>mx[p])return false;
+    switch(p){
+    case 0:m_Data[40]=(m_Data[40]&0x3f)|(v<<6);break;case 1:m_Data[40]=(m_Data[40]&0xc7)|(v<<3);break;case 2:m_Data[40]=(m_Data[40]&0xf8)|v;break;
+    case 3:m_Data[41]=v;break;case 4:m_Data[42]=v;break;case 5:m_Data[43]=v;break;case 6:m_Data[44]=v;break;
+    case 7:m_Data[45]=(m_Data[45]&0x8f)|(v<<4);break;case 8:m_Data[45]=(m_Data[45]&0xf3)|(v<<2);break;case 9:m_Data[45]=(m_Data[45]&0xfc)|v;break;
+    case 10:m_Data[46]=v;break;case 11:m_Data[47]=v;break;case 12:m_Data[48]=(m_Data[48]&0xef)|(v<<4);break;
+    case 13:m_Data[48]=(m_Data[48]&0xf7)|(v<<3);break;case 14:m_Data[48]=(m_Data[48]&0xfb)|(v<<2);break;
+    case 15:m_Data[48]=(m_Data[48]&0xfd)|(v<<1);break;case 16:m_Data[48]=(m_Data[48]&0xfe)|v;break;
+    case 17:m_Data[49]=v;break;case 18:m_Data[50]=v;break;case 19:m_Data[51]=v;break;case 20:m_Data[52]=v;break;
+    case 21:m_Data[53]=v;break;case 22:m_Data[54]=v;break;case 23:m_Data[55]=v;break;case 24:m_Data[56]=v;break;
+    default:if(p<=30)m_Data[67+p-25]=v;else if(p==31)m_Data[81]=(m_Data[81]&0xf8)|v;else if(p==32)m_Data[82]=v;else m_Data[83]=v;break;
+    }
+    return true;
+}
