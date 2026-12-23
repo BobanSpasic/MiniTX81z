@@ -211,6 +211,8 @@ bool CTX81ZEngine::SetGlobals(const CTX81ZPerformance::TGlobals *globals)
     return result;
 }
 
+bool CTX81ZEngine::SetVoiceNameForPart(unsigned p,const char *n){if(p>=PartCount||!n)return false;m_Lock.Acquire();CTX81ZPerformance::TPart q;bool ok=m_CurrentPerformance.GetPart(p,&q);unsigned x=ok?q.VoiceNumberMSB*128u+q.VoiceNumber:0;CTX81ZVoice v;ok=ok&&GetVoiceUnlocked(x,&v);if(ok){v.SetName(n);m_Voices[x/VoicesPerBank][x%VoicesPerBank]=v;for(unsigned s=0;s<SlotCount;++s)if(m_Slots[s].Active&&m_Slots[s].Part==p)ReleaseSlotUnlocked(s);}m_Lock.Release();return ok;}
+
 bool CTX81ZEngine::GetVoiceUnlocked(unsigned voiceNumber, CTX81ZVoice *voice) const
 {
     if (voice == 0 || voiceNumber >= VoiceBankCount * VoicesPerBank) return false;
