@@ -11,7 +11,7 @@ int main()
     assert(part.MaxNotes == 1 && part.HighNote == 127 && part.Detune == 7);
     part.MaxNotes = 2;
     assert(p.SetPart(0, &part));
-    assert(p.GetTotalMaxNotes() == 9 && !p.HasValidVoiceBudget());
+    assert(p.GetTotalMaxNotes() == 9 && p.HasValidVoiceBudget());
     part.VoiceNumberMSB = 1; part.VoiceNumber = 32;
     assert(!p.SetPart(0, &part));
 
@@ -26,6 +26,9 @@ int main()
     CTX81ZPerformance::TGlobals globals;
     assert(loaded.GetGlobals(&globals));
     assert(strcmp(globals.Name, "TEST PERF ") == 0);
+    raw[0] = 15; raw[12] = 15; raw[24] = 15;
+    assert(!loaded.LoadPCED(raw));
+    raw[0] = 1; raw[12] = 1; raw[24] = 1;
     raw[99] = 12;
     assert(!loaded.LoadPCED(raw));
     assert(loaded.GetGlobals(&globals) && globals.Key == 11);
@@ -42,6 +45,9 @@ int main()
     globals.EffectSelect = 2; globals.Key = 9;
     memcpy(globals.Name, "ROUND TRIP", 10);
     assert(loaded.SetGlobals(&globals));
+    for (unsigned i = 0; i < CTX81ZPerformance::PartCount; ++i)
+    { assert(loaded.GetPart(i, &pmPart)); pmPart.MaxNotes = 4; assert(loaded.SetPart(i, &pmPart)); }
+    assert(loaded.GetTotalMaxNotes() == 32 && loaded.HasValidVoiceBudget());
     uint8_t pmem[CTX81ZPerformance::PerformanceMemorySize];
     assert(loaded.ExportPMEM(pmem));
     CTX81ZPerformance roundTrip;
