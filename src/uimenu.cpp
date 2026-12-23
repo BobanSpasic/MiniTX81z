@@ -662,7 +662,7 @@ void CUIMenu::EditTXPartParameter(CUIMenu *u,TMenuEvent e)
     if(!u->m_pMiniDexed->GetTX81ZPart(tg,partNo,&part)){u->m_pUI->DisplayWrite("TX81Z","Part unavailable","",false,false);return;}
     unsigned voice=part.VoiceNumberMSB*128u+part.VoiceNumber;
     uint8_t bank=voice/32,program=voice%32;
-    static const int mx[12]={8,4,31,16,127,127,14,48,99,3,3,1};
+    static const int mx[12]={15,4,31,16,127,127,14,48,99,3,3,1};
     uint8_t cur[12]={part.MaxNotes,bank,program,part.ReceiveChannel,part.LowNote,part.HighNote,part.Detune,part.NoteShift,part.Volume,part.OutputAssign,part.LFOSelect,part.MicroTuneEnable};
     int v=cur[p];if(e==MenuEventStepDown&&v>0)--v;else if(e==MenuEventStepUp&&v<mx[p])++v;
     if(e==MenuEventStepDown||e==MenuEventStepUp){
