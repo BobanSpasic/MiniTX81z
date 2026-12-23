@@ -9,11 +9,11 @@ The initial implementation is based on the MiniDexed bare-metal Raspberry Pi cod
 - Native TX81Z voice data handling (VMEM, VCED and ACED).
 - Native TX81Z performance data structures (PCED and PMEM).
 - YM2414/OPZ synthesis driver and LLE audio integration.
-- Eight performance parts with MIDI channel routing.
+- Eight performance parts with MIDI channel routing and a shared 32-note polyphony pool (four virtual eight-channel OPZ cores).
 - MIDI note, program, pitch bend, sustain and selected controller handling.
 - TX81Z SysEx parsing/validation and active-part voice dump serialization (full hardware bulk-transfer interoperability remains in progress).
 - On-device editing for all eight performance parts, four-operator voice parameters, global voice parameters, and 10-character voice/performance names.
-- DX11 branch: three-rate/three-level Pitch Envelope Generator, software pitch modulation, PEG-aware VCED/VMEM SysEx validation, and dedicated PEG menu entries.
+- DX11 branch: three-rate/three-level Pitch Envelope Generator, software pitch modulation, PEG-aware VCED/VMEM SysEx validation, dedicated PEG menu entries, and shared 32-note polyphony.
 - Host-side tests and a successful Raspberry Pi 4 64-bit cross-build workflow.
 
 See [TX81Z emulation notes](docs/TX81Z-EMULATION.md) for implementation details and known limitations.
