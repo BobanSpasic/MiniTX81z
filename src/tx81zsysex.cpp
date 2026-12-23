@@ -94,6 +94,9 @@ CTX81ZSysEx::TResult CTX81ZSysEx::ParseVoiceEdit(
     const uint8_t *payload = 0;
     TResult result = ValidateBulk(message, length, 0x03, 93, 0x00, 0x5d, 0, 0, &payload);
     if (result != ResultOK) return result;
+    // DX11 VCED extension: PR1..PR3 and PL1..PL3 occupy bytes 87..92.
+    for (unsigned i = 87; i < 93; ++i)
+        if (payload[i] > 99) return ResultDataByte;
     memcpy(voice93, payload, VoiceEditSize);
     return ResultOK;
 }
