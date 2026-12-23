@@ -28,7 +28,7 @@ CTX81ZPerformance::CTX81ZPerformance()
 bool CTX81ZPerformance::ValidatePart(const TPart &p)
 {
     const unsigned combinedVoice = p.VoiceNumberMSB * 128u + p.VoiceNumber;
-    return p.MaxNotes <= 8 && p.VoiceNumberMSB <= 1 && combinedVoice <= 159
+    return p.MaxNotes <= 15 && p.VoiceNumberMSB <= 1 && combinedVoice <= 159
         && p.ReceiveChannel <= 16 && p.LowNote <= 127 && p.HighNote <= 127
         && p.LowNote <= p.HighNote && p.Detune <= 14 && p.NoteShift <= 48
         && p.Volume <= 99 && p.OutputAssign <= 3 && p.LFOSelect <= 3
@@ -75,7 +75,7 @@ bool CTX81ZPerformance::LoadPCED(const uint8_t data[DataSize])
         if (!ValidatePart(part)) return false;
         totalMaxNotes += part.MaxNotes;
     }
-    if (totalMaxNotes > 8) return false;
+    if (totalMaxNotes > 32) return false;
 
     TGlobals globals;
     globals.MicroTuneTable = data[96]; globals.AssignMode = data[97];
