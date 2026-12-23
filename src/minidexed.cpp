@@ -1300,6 +1300,18 @@ uint8_t CMiniDexed::GetVoiceParameter (uint8_t uchOffset, unsigned nOP, unsigned
 	return m_pTG[nTG]->getVoiceDataElement (uchOffset);
 }
 
+bool CMiniDexed::GetTX81ZPart (unsigned nTG, unsigned nPart, CTX81ZPerformance::TPart *pPart) const
+{
+    return nTG < m_nToneGenerators && m_pTX81Z[nTG]
+        && m_pTX81Z[nTG]->GetPart(nPart, pPart);
+}
+
+bool CMiniDexed::SetTX81ZPart (unsigned nTG, unsigned nPart, const CTX81ZPerformance::TPart *pPart)
+{
+    return nTG < m_nToneGenerators && m_pTX81Z[nTG]
+        && m_pTX81Z[nTG]->SetPart(nPart, pPart);
+}
+
 std::string CMiniDexed::GetVoiceName (unsigned nTG)
 {
 	char VoiceName[11];
