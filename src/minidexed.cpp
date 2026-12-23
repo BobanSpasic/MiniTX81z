@@ -1016,6 +1016,7 @@ std::string CMiniDexed::GetVoiceName(unsigned t){char n[11]="          ";if(t<m_
 void CMiniDexed::GenerateTX81ZMono(unsigned nTG, float32_t *buffer, unsigned frames)
 {
     if (nTG >= m_nToneGenerators || !m_pTX81ZChip[nTG] || buffer == nullptr) return;
+    if (m_pTX81Z[nTG]) m_pTX81Z[nTG]->AdvancePitchEnvelope(frames, m_pConfig->GetSampleRate());
     m_pTX81ZChip[nTG]->GenerateMono(buffer, frames);
     const float gain = static_cast<float>(m_nVolume[nTG] * m_nExpression[nTG]) / (127.0f * 127.0f);
     for (unsigned i = 0; i < frames; ++i) buffer[i] *= gain;
