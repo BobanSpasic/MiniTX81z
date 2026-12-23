@@ -1005,6 +1005,10 @@ bool CMiniDexed::SetTX81ZGlobals (unsigned nTG, const CTX81ZPerformance::TGlobal
         && m_pTX81Z[nTG]->SetGlobals(pGlobals);
 }
 
+bool CMiniDexed::GetTX81ZVoiceOperatorParameter(unsigned t,unsigned p,unsigned o,unsigned n,uint8_t *v) const{return t<m_nToneGenerators&&m_pTX81Z[t]&&m_pTX81Z[t]->GetVoiceOperatorParameter(p,o,n,v);}
+bool CMiniDexed::SetTX81ZVoiceOperatorParameter(unsigned t,unsigned p,unsigned o,unsigned n,uint8_t v){return t<m_nToneGenerators&&m_pTX81Z[t]&&m_pTX81Z[t]->SetVoiceOperatorParameter(p,o,n,v);}
+bool CMiniDexed::GetTX81ZVoiceGlobalParameter(unsigned t,unsigned p,unsigned n,uint8_t *v) const{return t<m_nToneGenerators&&m_pTX81Z[t]&&m_pTX81Z[t]->GetVoiceGlobalParameter(p,n,v);}
+bool CMiniDexed::SetTX81ZVoiceGlobalParameter(unsigned t,unsigned p,unsigned n,uint8_t v){return t<m_nToneGenerators&&m_pTX81Z[t]&&m_pTX81Z[t]->SetVoiceGlobalParameter(p,n,v);}
 std::string CMiniDexed::GetVoiceName(unsigned t){char n[11]="          ";if(t<m_nToneGenerators&&m_pTX81Z[t])m_pTX81Z[t]->GetVoiceNameForPart(0,n);return std::string(n);}
 
 
