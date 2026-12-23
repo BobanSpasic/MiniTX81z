@@ -822,7 +822,7 @@ void CUIMenu::EditTXGlobalParameter (CUIMenu *pUIMenu, TMenuEvent Event)
 {
     if (Event != MenuEventUpdate && Event != MenuEventUpdateParameter
         && Event != MenuEventStepDown && Event != MenuEventStepUp) return;
-    const unsigned nTG = pUIMenu->m_nMenuStackParameter[pUIMenu->m_nCurrentMenuDepth-3];
+    const unsigned nTG = pUIMenu->m_nMenuStackParameter[pUIMenu->m_nCurrentMenuDepth-2];
     const unsigned nParameter = pUIMenu->m_nCurrentParameter;
     if (nParameter >= 4) return;
     CTX81ZPerformance::TGlobals globals;
