@@ -5,6 +5,7 @@
 #define effect_mixer_h_
 
 #include <cstdint>
+#include <math.h>
 #include <assert.h>
 #include "arm_math.h"
 
@@ -113,8 +114,8 @@ public:
 			pan = MIN_PANORAMA;
 
 		// From: https://stackoverflow.com/questions/67062207/how-to-pan-audio-sample-data-naturally
-		panorama[channel][0]=arm_sin_f32(mapfloat(pan, MIN_PANORAMA, MAX_PANORAMA, 0.0, 1.57079632679489661923f));
-		panorama[channel][1]=arm_cos_f32(mapfloat(pan, MIN_PANORAMA, MAX_PANORAMA, 0.0, 1.57079632679489661923f));
+		panorama[channel][0]=sinf(mapfloat(pan, MIN_PANORAMA, MAX_PANORAMA, 0.0, 1.57079632679489661923f));
+		panorama[channel][1]=cosf(mapfloat(pan, MIN_PANORAMA, MAX_PANORAMA, 0.0, 1.57079632679489661923f));
 	}
 
 	void doAddMix(uint8_t channel, float32_t* in)
