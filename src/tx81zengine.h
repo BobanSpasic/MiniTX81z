@@ -81,6 +81,7 @@ private:
     bool GetVoiceUnlocked(unsigned voiceNumber, CTX81ZVoice *voice) const;
     void ProgramGlobalLFOUnlocked();
     CTX81ZOPZDriver m_Driver[ChipCount];
+    unsigned m_nChipCount;
     CSpinLock m_Lock;
     CTX81ZVoice m_Voices[VoiceBankCount][VoicesPerBank];
     bool m_VoiceValid[VoiceBankCount][VoicesPerBank];
