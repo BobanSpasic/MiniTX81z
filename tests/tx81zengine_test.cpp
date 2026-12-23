@@ -1,0 +1,130 @@
+#include "../src/tx81zengine.h"
+#include <assert.h>
+#include <string.h>
+#include <vector>
+
+class CTestSink : public CTX81ZRegisterSink
+{
+public:
+    struct TWrite { uint8_t Address; uint8_t Data; };
+    std::vector<TWrite> Writes;
+    bool WriteRegister(uint8_t address, uint8_t data) override
+    { TWrite w = { address, data }; Writes.push_back(w); return true; }
+};
+
+static void MakeVoice(uint8_t data[CTX81ZVoice::DataSize])
+{
+    memset(data, 0, CTX81ZVoice::DataSize);
+    data[40] = 0x2d; data[41] = 44; data[42] = 55;
+    data[43] = 66; data[44] = 77; data[45] = 0x35;
+    data[46] = 24; data[47] = 2; data[48] = 0x1f;
+    data[49] = 33; data[50] = 34;
+    memcpy(data + 57, "TESTVOICE ", 10);
+}
+
+int main()
+{
+    CTestSink sink;
+    CTX81ZEngine engine(&sink);
+    CTX81ZSysEx::TVoiceBank voiceBank = {};
+    MakeVoice(voiceBank.Voice[0]);
+    assert(engine.LoadVoiceBank(0, voiceBank));
+
+    CTX81ZPerformance performance;
+    CTX81ZPerformance::TPart part;
+    for (unsigned i = 1; i < 8; ++i)
+    {
+        assert(performance.GetPart(i, &part));
+        part.MaxNotes = 0;
+        assert(performance.SetPart(i, &part));
+    }
+    assert(performance.GetPart(0, &part));
+    part.MaxNotes = 2; part.VoiceNumberMSB = 0; part.VoiceNumber = 0;
+    part.ReceiveChannel = 0; part.LowNote = 0; part.HighNote = 127;
+    part.Detune = 7; part.NoteShift = 24; part.Volume = 99;
+    part.OutputAssign = 3; part.LFOSelect = 0; part.MicroTuneEnable = 0;
+    assert(performance.SetPart(0, &part));
+    uint8_t pced[CTX81ZPerformance::DataSize];
+    assert(performance.ExportPCED(pced));
+    assert(engine.LoadPerformanceEdit(pced));
+
+    assert(engine.NoteOn(0, 60, 100));
+    assert(engine.GetActiveVoiceCount() == 1);
+    assert(engine.NoteOn(0, 64, 100));
+    assert(engine.GetActiveVoiceCount() == 2);
+    assert(engine.NoteOn(0, 67, 100));
+    assert(engine.GetActiveVoiceCount() == 2);
+
+    assert(engine.SetSustain(0, true));
+    assert(engine.NoteOff(0, 64));
+    assert(engine.GetActiveVoiceCount() == 2);
+    assert(engine.SetSustain(0, false));
+    assert(engine.GetActiveVoiceCount() == 1);
+    assert(engine.PitchBend(0, 4096));
+    assert(engine.AllNotesOff(0));
+    assert(engine.GetActiveVoiceCount() == 0);
+
+    assert(engine.ControllerChannel(0, 32, 1));
+    assert(engine.ProgramChangeChannel(0, 3));
+    assert(engine.GetPart(0, &part));
+    assert(part.VoiceNumberMSB == 0 && part.VoiceNumber == 35);
+    assert(engine.ControllerChannel(0, 32, 0));
+    assert(engine.ProgramChangeChannel(0, 0));
+    assert(engine.NoteOnChannel(0, 72, 96));
+    assert(engine.GetActiveVoiceCount() == 1);
+    assert(!engine.NoteOnChannel(1, 72, 96));
+    assert(engine.ControllerChannel(0, 7, 64));
+    assert(engine.ControllerChannel(0, 11, 96));
+    assert(engine.PitchBendChannel(0, -2048));
+    assert(engine.NoteOffChannel(0, 72));
+    assert(engine.GetActiveVoiceCount() == 0);
+
+    CTX81ZSysEx::TPerformanceBank performanceBank = {};
+    uint8_t pmem[CTX81ZPerformance::PerformanceMemorySize];
+    assert(performance.ExportPMEM(pmem));
+    for (unsigned i = 0; i < 32; ++i)
+        memcpy(performanceBank.Performance[i], pmem, sizeof(pmem));
+    assert(engine.LoadPerformanceBank(performanceBank));
+    assert(engine.SetPerformance(0));
+    uint8_t selectedPartVced[CTX81ZVoice::VCEDSize];
+    assert(engine.ExportVoiceForPart(0, selectedPartVced));
+    assert(memcmp(selectedPartVced + 77, "TESTVOICE ", 10) == 0);
+
+    uint8_t vced[CTX81ZVoice::VCEDSize] = {0};
+    for (unsigned op = 0; op < 4; ++op)
+    {
+        uint8_t *p = vced + op * 13;
+        p[0] = 10; p[1] = 11; p[2] = 12; p[3] = 13; p[4] = 14;
+        p[5] = 50; p[6] = 2; p[7] = 3; p[8] = 1; p[9] = 4;
+        p[10] = 88; p[11] = 45; p[12] = 4;
+    }
+    vced[52] = 5; vced[53] = 5; vced[54] = 44; vced[55] = 55;
+    vced[56] = 66; vced[57] = 77; vced[58] = 1; vced[59] = 1;
+    vced[60] = 3; vced[61] = 1; vced[62] = 24; vced[63] = 1;
+    vced[64] = 2; vced[65] = 1; vced[66] = 33; vced[67] = 34;
+    vced[68] = 1; vced[69] = 1; vced[70] = 1;
+    vced[71] = 35; vced[72] = 36; vced[73] = 37; vced[74] = 38;
+    vced[75] = 39; vced[76] = 40;
+    memcpy(vced + 77, "EDITVOICE ", 10);
+    assert(engine.LoadVoiceEdit(vced));
+    uint8_t exportedVced[CTX81ZVoice::VCEDSize];
+    assert(engine.ExportVoiceEdit(exportedVced));
+    assert(memcmp(vced, exportedVced, sizeof(vced)) == 0);
+
+    uint8_t aced[CTX81ZVoice::ACEDSize] = {0};
+    for (unsigned op = 0; op < 4; ++op)
+    {
+        aced[op * 5] = 1; aced[op * 5 + 1] = 3; aced[op * 5 + 2] = 4;
+        aced[op * 5 + 3] = 5; aced[op * 5 + 4] = 2;
+    }
+    aced[20] = 7; aced[21] = 88; aced[22] = 44;
+    assert(engine.LoadAdditionalVoiceEdit(aced));
+    uint8_t exportedAced[CTX81ZVoice::ACEDSize];
+    assert(engine.ExportAdditionalVoiceEdit(exportedAced));
+    assert(memcmp(aced, exportedAced, sizeof(aced)) == 0);
+    assert(engine.StoreEditBufferVoice(0, 1));
+    char name[11];
+    assert(engine.GetVoiceName(1, name));
+    assert(strcmp(name, "EDITVOICE ") == 0);
+    return 0;
+}

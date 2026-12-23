@@ -1,0 +1,112 @@
+#include "../src/tx81zvoice.h"
+#include <assert.h>
+#include <string.h>
+
+int main()
+{
+    uint8_t data[CTX81ZVoice::DataSize] = {0};
+    memcpy(data + 57, "TEST VOICE", 10);
+    data[40] = 0x6d;
+    data[41] = 44; data[42] = 55; data[43] = 66; data[44] = 77;
+    data[45] = 0x35; data[46] = 24; data[47] = 2; data[48] = 0x1b;
+    data[49] = 33; data[50] = 34; data[51] = 35; data[52] = 36;
+    data[53] = 37; data[54] = 38; data[55] = 39; data[56] = 40;
+    for (unsigned i = 0; i < 6; ++i) data[67 + i] = i + 1;
+    data[81] = 7; data[82] = 88; data[83] = 44;
+    data[30] = 11; data[10] = 22; data[20] = 33; data[0] = 44;
+    data[35] = 99; data[36] = 0x6e; data[37] = 88; data[38] = 45; data[39] = 0x14;
+    data[79] = 0x2b; data[80] = 0x73;
+    CTX81ZVoice voice(data);
+    char name[CTX81ZVoice::NameLength + 1]; voice.GetName(name);
+    assert(strcmp(name, "TEST VOICE") == 0);
+    assert(voice.GetAlgorithm() == 5 && voice.GetFeedback() == 5);
+    CTX81ZVoice::TGlobal global;
+    assert(voice.GetGlobalParameters(&global));
+    assert(global.Sync == 1 && global.Feedback == 5 && global.Algorithm == 5);
+    assert(global.LFOSpeed == 44 && global.LFODelay == 55);
+    assert(global.PitchModDepth == 66 && global.AmplitudeModDepth == 77);
+    assert(global.PitchModSensitivity == 3 && global.AmplitudeModSensitivity == 1);
+    assert(global.LFOWaveform == 1 && global.Transpose == 24 && global.PitchBendRange == 2);
+    assert(global.ChorusEnable == 1 && global.MonoMode == 1);
+    assert(global.PortamentoEnable == 1 && global.PortamentoMode == 1);
+    assert(global.PortamentoTime == 33 && global.FootControllerVolume == 34);
+    assert(global.PitchEnvelope[0] == 1 && global.PitchEnvelope[5] == 6);
+    assert(global.ReverbRate == 7 && global.FootControllerPitch == 88);
+    assert(voice.GetReverbRate() == 7 && voice.GetFootControllerPitch() == 88);
+    assert(voice.GetFootControllerAmplitude() == 44);
+    uint8_t op[CTX81ZVoice::OperatorDataSize];
+    assert(voice.GetOperatorData(0, op) && op[0] == 11);
+    assert(voice.GetOperatorData(1, op) && op[0] == 22);
+    assert(voice.GetOperatorData(2, op) && op[0] == 33);
+    assert(voice.GetOperatorData(3, op) && op[0] == 44);
+    assert(!voice.GetOperatorData(4, op));
+    CTX81ZVoice::TOperatorExtension ext;
+    assert(voice.GetOperatorExtension(0, &ext));
+    assert(ext.EGShift == 2 && ext.FixedFrequency == 1);
+    assert(ext.FixedFrequencyRange == 3 && ext.Waveform == 7 && ext.FineFrequency == 3);
+    CTX81ZVoice::TOperator decoded;
+    assert(voice.GetOperator(0, &decoded));
+    assert(decoded.AttackRate == 11 && decoded.LevelScaling == 99);
+    assert(decoded.AmplitudeModulationEnable == 1);
+    assert(decoded.EGBiasSensitivity == 5 && decoded.KeyVelocitySensitivity == 6);
+    assert(decoded.OutputLevel == 88 && decoded.CoarseFrequency == 45);
+    assert(decoded.Multiple == 13 && decoded.Detune2 == 2);
+    assert(decoded.RateScaling == 2 && decoded.Detune == 4);
+    data[0] = 0x80;
+    assert(!voice.Load(data));
+    voice.GetName(name);
+    assert(strcmp(name, "TEST VOICE") == 0);
+
+    uint8_t vced[CTX81ZVoice::VCEDSize] = {0};
+    for (unsigned op = 0; op < 4; ++op)
+    {
+        uint8_t *p = vced + op * 13;
+        p[0] = 10; p[1] = 11; p[2] = 12; p[3] = 13; p[4] = 14;
+        p[5] = 50; p[6] = 2; p[7] = 3; p[8] = 1; p[9] = 4;
+        p[10] = 88; p[11] = 45; p[12] = 4;
+    }
+    vced[52] = 5; vced[53] = 5; vced[54] = 44; vced[55] = 55;
+    vced[56] = 66; vced[57] = 77; vced[58] = 1; vced[59] = 1;
+    vced[60] = 3; vced[61] = 1; vced[62] = 24; vced[63] = 1;
+    vced[64] = 2; vced[65] = 1; vced[66] = 33; vced[67] = 34;
+    vced[68] = 1; vced[69] = 1; vced[70] = 1;
+    vced[71] = 35; vced[72] = 36; vced[73] = 37; vced[74] = 38;
+    vced[75] = 39; vced[76] = 40;
+    memcpy(vced + 77, "TESTVOICE ", 10);
+    CTX81ZVoice editVoice;
+    assert(editVoice.LoadVCED(vced));
+    uint8_t exportedVced[CTX81ZVoice::VCEDSize];
+    assert(editVoice.ExportVCED(exportedVced));
+    assert(memcmp(vced, exportedVced, sizeof(vced)) == 0);
+    CTX81ZVoice::TOperator editOp;
+    assert(editVoice.GetOperator(0, &editOp));
+    assert(editOp.AttackRate == 10 && editOp.RateScaling == 2);
+    assert(editOp.EGBiasSensitivity == 3 && editOp.AmplitudeModulationEnable == 1);
+    assert(editOp.KeyVelocitySensitivity == 4 && editOp.CoarseFrequency == 45);
+    CTX81ZVoice::TGlobal editGlobal;
+    assert(editVoice.GetGlobalParameters(&editGlobal));
+    assert(editGlobal.Sync == 1 && editGlobal.PortamentoMode == 1);
+    assert(editGlobal.ChorusEnable == 1 && editGlobal.MonoMode == 1);
+
+    uint8_t aced[CTX81ZVoice::ACEDSize];
+    for (unsigned op = 0; op < 4; ++op)
+    {
+        aced[op * 5] = 1; aced[op * 5 + 1] = 3; aced[op * 5 + 2] = 4;
+        aced[op * 5 + 3] = 5; aced[op * 5 + 4] = 2;
+    }
+    aced[20] = 7; aced[21] = 88; aced[22] = 44;
+    assert(editVoice.LoadACED(aced));
+    uint8_t exportedAced[CTX81ZVoice::ACEDSize];
+    assert(editVoice.ExportACED(exportedAced));
+    assert(memcmp(aced, exportedAced, sizeof(aced)) == 0);
+    assert(editVoice.GetOperator(0, &editOp));
+    assert(editOp.Extension.EGShift == 2 && editOp.Extension.FixedFrequency == 1);
+    assert(editOp.Extension.FixedFrequencyRange == 3);
+    assert(editOp.Extension.Waveform == 5 && editOp.Extension.FineFrequency == 4);
+    assert(editVoice.GetGlobalParameters(&editGlobal));
+    assert(editGlobal.ReverbRate == 7 && editGlobal.FootControllerPitch == 88);
+    uint8_t invalidAced[CTX81ZVoice::ACEDSize];
+    memcpy(invalidAced, aced, sizeof(aced)); invalidAced[0] = 2;
+    assert(!editVoice.LoadACED(invalidAced));
+    return 0;
+}

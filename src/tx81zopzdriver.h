@@ -1,0 +1,44 @@
+//
+// tx81zopzdriver.h
+//
+// TX81Z VMEM-to-YM2414 register programmer.
+//
+// Copyright (C) 2026 MiniDexed TX81Z emulation contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+#ifndef _tx81zopzdriver_h
+#define _tx81zopzdriver_h
+
+#include <stdint.h>
+#include "tx81zregister.h"
+#include "tx81zvoice.h"
+#include "tx81zperformance.h"
+
+class CTX81ZOPZDriver
+{
+public:
+    explicit CTX81ZOPZDriver(CTX81ZRegisterSink *sink);
+    bool ProgramGlobalLFO(const CTX81ZVoice &voice);
+    bool ProgramVoice(unsigned channel, const CTX81ZVoice &voice,
+                      const CTX81ZPerformance::TPart &part,
+                      uint8_t note, uint8_t velocity, int16_t pitchBend = 0);
+    bool SetLevel(unsigned channel, const CTX81ZVoice &voice,
+                  const CTX81ZPerformance::TPart &part, uint8_t note, uint8_t velocity);
+    bool SetController(unsigned channel, const CTX81ZVoice &voice,
+                       uint8_t modWheel, uint8_t breath, uint8_t foot, uint8_t aftertouch);
+    bool SetPitch(unsigned channel, const CTX81ZVoice &voice,
+                  const CTX81ZPerformance::TPart &part,
+                  uint8_t note, int16_t pitchBend = 0);
+    bool KeyOn(unsigned channel);
+    bool KeyOff(unsigned channel);
+private:
+    bool Write(uint8_t address, uint8_t data);
+    static uint8_t Scale(uint8_t value, uint8_t inMax, uint8_t outMax);
+    static uint8_t NoteToKeyCode(unsigned note);
+    static uint8_t CalculateTotalLevel(const CTX81ZVoice::TOperator &op,
+                                       uint8_t note, uint8_t velocity,
+                                       uint8_t partVolume);
+    CTX81ZRegisterSink *m_pSink;
+};
+
+#endif // _tx81zopzdriver_h

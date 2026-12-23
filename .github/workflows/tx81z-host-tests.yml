@@ -1,0 +1,30 @@
+name: TX81Z host tests
+
+on:
+  push:
+    branches:
+      - feature/tx81z-opz-emulation
+  pull_request:
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository and submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install compiler
+        run: sudo apt-get update && sudo apt-get install -y build-essential
+      - name: SysEx parser tests
+        run: sh -x tests/run_tx81zsysex_tests.sh
+      - name: Voice and edit-buffer tests
+        run: sh -x tests/run_tx81zvoice_tests.sh
+      - name: Performance tests
+        run: sh -x tests/run_tx81zperformance_tests.sh
+      - name: OPZ register-driver tests
+        run: sh -x tests/run_tx81zopzdriver_tests.sh
+      - name: Engine tests
+        run: sh -x tests/run_tx81zengine_tests.sh
+      - name: LLE wrapper tests
+        run: sh -x tests/run_tx81zlle_tests.sh

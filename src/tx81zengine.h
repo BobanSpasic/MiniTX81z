@@ -1,0 +1,85 @@
+//
+// tx81zengine.h
+//
+// Eight-part TX81Z performance/voice allocator. Audio generation is supplied
+// by the selected YM2414 register-sink backend.
+//
+// Copyright (C) 2026 MiniDexed TX81Z emulation contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+#ifndef _tx81zengine_h
+#define _tx81zengine_h
+
+#include <stdint.h>
+#include <circle/spinlock.h>
+#include "tx81zregister.h"
+#include "tx81zopzdriver.h"
+#include "tx81zsysex.h"
+
+class CTX81ZEngine
+{
+public:
+    static const unsigned PartCount = 8;
+    static const unsigned VoiceBankCount = 5;
+    static const unsigned VoicesPerBank = 32;
+    static const unsigned SlotCount = 8;
+    static const unsigned PerformanceCount = 32;
+
+    explicit CTX81ZEngine(CTX81ZRegisterSink *sink);
+    bool LoadVoiceBank(unsigned bankNumber, const CTX81ZSysEx::TVoiceBank &bank);
+    bool LoadPerformanceBank(const CTX81ZSysEx::TPerformanceBank &bank);
+    bool SetPerformance(unsigned performanceNumber);
+    bool LoadPerformanceEdit(const uint8_t *pcedData);
+    bool ExportPerformanceEdit(uint8_t *pcedData) const;
+    bool LoadVoiceEdit(const uint8_t *vcedData);
+    bool LoadAdditionalVoiceEdit(const uint8_t *acedData);
+    bool ExportVoiceEdit(uint8_t *vcedData) const;
+    bool ExportVoiceForPart(unsigned partNumber, uint8_t *vcedData) const;
+    bool ExportAdditionalVoiceEdit(uint8_t *acedData) const;
+    bool StoreEditBufferVoice(unsigned bankNumber, unsigned voiceNumber);
+    bool GetVoiceName(unsigned voiceNumber, char name[11]) const;
+    bool GetVoiceNameForPart(unsigned partNumber, char name[11]) const;
+    bool GetPerformanceName(char name[11]) const;
+    bool GetPart(unsigned partNumber, CTX81ZPerformance::TPart *part) const;
+    bool NoteOn(unsigned partNumber, uint8_t note, uint8_t velocity);
+    bool NoteOnChannel(uint8_t midiChannel, uint8_t note, uint8_t velocity);
+    bool NoteOffChannel(uint8_t midiChannel, uint8_t note);
+    bool PitchBendChannel(uint8_t midiChannel, int16_t value);
+    bool ControllerChannel(uint8_t midiChannel, uint8_t controller, uint8_t value);
+    bool ProgramChangeChannel(uint8_t midiChannel, uint8_t program, unsigned bankOffset = 0);
+    bool NoteOff(unsigned partNumber, uint8_t note);
+    bool SetSustain(unsigned partNumber, bool enabled);
+    bool PitchBend(unsigned partNumber, int16_t value);
+    bool AllNotesOff(unsigned partNumber);
+    bool SetController(unsigned partNumber, uint8_t controller, uint8_t value);
+    unsigned GetActiveVoiceCount() const;
+private:
+    struct TPartState { bool Sustain; int16_t PitchBend; uint8_t ModWheel, Breath, Foot, Aftertouch, Expression, Volume, Bank; };
+    struct TSlot { bool Active, KeyDown, Sustained; uint8_t Part, Note, Velocity, VoiceNumber; uint32_t Age; };
+    bool NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t velocity);
+    bool NoteOffUnlocked(unsigned partNumber, uint8_t note);
+    bool SetSustainUnlocked(unsigned partNumber, bool enabled);
+    bool PitchBendUnlocked(unsigned partNumber, int16_t value);
+    bool AllNotesOffUnlocked(unsigned partNumber);
+    void ClearSlotsUnlocked();
+    void ReleaseSlotUnlocked(unsigned slotNumber);
+    bool GetVoiceUnlocked(unsigned voiceNumber, CTX81ZVoice *voice) const;
+    void ProgramGlobalLFOUnlocked();
+    CTX81ZRegisterSink *m_pSink;
+    CTX81ZOPZDriver m_Driver;
+    CSpinLock m_Lock;
+    CTX81ZVoice m_Voices[VoiceBankCount][VoicesPerBank];
+    bool m_VoiceValid[VoiceBankCount][VoicesPerBank];
+    CTX81ZPerformance m_PerformanceBank[PerformanceCount];
+    bool m_PerformanceValid[PerformanceCount];
+    CTX81ZPerformance m_CurrentPerformance;
+    CTX81ZVoice m_EditBufferVoice;
+    TPartState m_PartState[PartCount];
+    TSlot m_Slots[SlotCount];
+    uint32_t m_AgeCounter;
+    int m_CurrentPerformanceNumber;
+    bool m_bGlobalLFOProgrammed;
+    bool m_bEditBufferVoiceValid;
+};
+
+#endif // _tx81zengine_h

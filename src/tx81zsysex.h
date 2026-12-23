@@ -1,0 +1,65 @@
+//
+// tx81zsysex.h
+//
+// TX81Z bulk SysEx format helpers for MiniDexed.
+// The parser preserves native TX81Z data; it does not convert patches to DX7.
+//
+// Copyright (C) 2026 MiniDexed TX81Z emulation contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+#ifndef _tx81zsysex_h
+#define _tx81zsysex_h
+
+#include <stddef.h>
+#include <stdint.h>
+
+class CTX81ZSysEx
+{
+public:
+    static const unsigned VoicesPerBank = 32;
+    static const unsigned VoiceSize = 128;
+    static const unsigned PerformanceSize = 76;
+    static const unsigned PerformanceCount = 32; // 24 user + 8 initial
+    static const unsigned VoiceEditSize = 93;     // VCED
+    static const unsigned AdditionalVoiceEditSize = 23; // ACED
+    static const unsigned PerformanceEditSize = 110; // PCED parameters, excluding the 10-byte bulk header
+    static const unsigned PerformanceEditBulkSize = 120;
+
+    enum TResult
+    {
+        ResultOK = 0,
+        ResultNull,
+        ResultLength,
+        ResultHeader,
+        ResultDataByte,
+        ResultChecksum,
+        ResultEndOfExclusive
+    };
+
+    struct TVoiceBank
+    {
+        uint8_t Voice[VoicesPerBank][VoiceSize];
+    };
+
+    struct TPerformanceBank
+    {
+        uint8_t Performance[PerformanceCount][PerformanceSize];
+    };
+
+    static TResult ParseVoiceBank(const uint8_t *message, size_t length, TVoiceBank *bank);
+    static TResult ParsePerformanceBank(const uint8_t *message, size_t length, TPerformanceBank *bank);
+    static TResult ParsePerformanceEdit(const uint8_t *message, size_t length, uint8_t *performance110);
+    static TResult ParseVoiceEdit(const uint8_t *message, size_t length, uint8_t *voice93);
+    static TResult ParseAdditionalVoiceEdit(const uint8_t *message, size_t length, uint8_t *additional23);
+
+    static uint8_t CalculateChecksum(const uint8_t *data, size_t length);
+    static bool CheckChecksum(const uint8_t *data, size_t length, uint8_t checksum);
+
+private:
+    static TResult ValidateBulk(const uint8_t *message, size_t length, uint8_t format,
+                                uint16_t dataLength, uint8_t sizeHigh, uint8_t sizeLow,
+                                const char *magic10,
+                                size_t magicOffset, const uint8_t **payload);
+};
+
+#endif // _tx81zsysex_h

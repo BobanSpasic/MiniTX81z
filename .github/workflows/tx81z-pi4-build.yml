@@ -1,0 +1,30 @@
+name: TX81Z Raspberry Pi 4 build
+
+on:
+  push:
+    branches:
+      - feature/tx81z-opz-emulation
+
+concurrency:
+  group: tx81z-pi4-build
+  cancel-in-progress: true
+
+jobs:
+  build-pi4:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Pin MiniDexed submodules
+        run: bash -ex ./submod.sh
+      - name: Install ARM 64-bit toolchain
+        run: |
+          wget -q https://developer.arm.com/-/media/Files/downloads/gnu/13.3.rel1/binrel/arm-gnu-toolchain-13.3.rel1-x86_64-aarch64-none-elf.tar.xz
+          tar xf arm-gnu-toolchain-13.3.rel1-x86_64-aarch64-none-elf.tar.xz
+      - name: Build for Raspberry Pi 4
+        run: |
+          export PATH="$(readlink -f ./arm-*/bin):$PATH"
+          mkdir -p ./sdcard
+          RPI=4 bash -ex build.sh

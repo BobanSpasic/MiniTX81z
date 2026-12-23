@@ -1,0 +1,107 @@
+//
+// tx81zsysex.cpp
+//
+// TX81Z native bulk SysEx validation and extraction.
+//
+// Copyright (C) 2026 MiniDexed TX81Z emulation contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+#include "tx81zsysex.h"
+#include <string.h>
+
+uint8_t CTX81ZSysEx::CalculateChecksum(const uint8_t *data, size_t length)
+{
+    unsigned sum = 0;
+    if (data == 0) return 0;
+    for (size_t i = 0; i < length; ++i) sum += data[i];
+    return static_cast<uint8_t>((0u - sum) & 0x7fu);
+}
+
+bool CTX81ZSysEx::CheckChecksum(const uint8_t *data, size_t length, uint8_t checksum)
+{
+    return data != 0 && checksum < 0x80 && CalculateChecksum(data, length) == checksum;
+}
+
+CTX81ZSysEx::TResult CTX81ZSysEx::ValidateBulk(
+    const uint8_t *message, size_t length, uint8_t format, uint16_t dataLength, uint8_t sizeHigh, uint8_t sizeLow,
+    const char *magic10, size_t magicOffset, const uint8_t **payload)
+{
+    if (message == 0 || payload == 0) return ResultNull;
+    if (length != 8u + dataLength) return ResultLength;
+
+    if (message[0] != 0xf0 || message[1] != 0x43
+        || (message[2] & 0xf0) != 0x00 || message[3] != format
+        || message[4] != sizeHigh || message[5] != sizeLow)
+        return ResultHeader;
+
+    const uint8_t *data = message + 6;
+    if (magic10 != 0 && (magicOffset + 10u > dataLength
+        || memcmp(data + magicOffset, magic10, 10) != 0)) return ResultHeader;
+
+    for (size_t i = 0; i < dataLength; ++i)
+        if (data[i] & 0x80) return ResultDataByte;
+    if (message[6u + dataLength] & 0x80) return ResultDataByte;
+    if (message[7u + dataLength] != 0xf7) return ResultEndOfExclusive;
+    if (!CheckChecksum(data, dataLength, message[6u + dataLength])) return ResultChecksum;
+
+    *payload = data;
+    return ResultOK;
+}
+
+CTX81ZSysEx::TResult CTX81ZSysEx::ParseVoiceBank(
+    const uint8_t *message, size_t length, TVoiceBank *bank)
+{
+    if (bank == 0) return ResultNull;
+    const uint8_t *payload = 0;
+    TResult result = ValidateBulk(message, length, 0x04, 4096, 0x10, 0x00, 0, 0, &payload);
+    if (result != ResultOK) return result;
+    memcpy(bank->Voice, payload, sizeof(bank->Voice));
+    return ResultOK;
+}
+
+CTX81ZSysEx::TResult CTX81ZSysEx::ParsePerformanceBank(
+    const uint8_t *message, size_t length, TPerformanceBank *bank)
+{
+    if (bank == 0) return ResultNull;
+    static const char magic[11] = "LM  8976PM";
+    const uint8_t *payload = 0;
+    TResult result = ValidateBulk(message, length, 0x7e, 2442, 0x13, 0x0a, magic, 0, &payload);
+    if (result != ResultOK) return result;
+    memcpy(bank->Performance, payload + 10, sizeof(bank->Performance));
+    return ResultOK;
+}
+
+CTX81ZSysEx::TResult CTX81ZSysEx::ParsePerformanceEdit(
+    const uint8_t *message, size_t length, uint8_t *performance110)
+{
+    if (performance110 == 0) return ResultNull;
+    static const char magic[11] = "LM  8976PE";
+    const uint8_t *payload = 0;
+    TResult result = ValidateBulk(message, length, 0x7e, PerformanceEditBulkSize, 0x00, 0x78, magic, 0, &payload);
+    if (result != ResultOK) return result;
+    memcpy(performance110, payload + 10, PerformanceEditSize);
+    return ResultOK;
+}
+
+CTX81ZSysEx::TResult CTX81ZSysEx::ParseVoiceEdit(
+    const uint8_t *message, size_t length, uint8_t *voice93)
+{
+    if (voice93 == 0) return ResultNull;
+    const uint8_t *payload = 0;
+    TResult result = ValidateBulk(message, length, 0x03, 93, 0x00, 0x5d, 0, 0, &payload);
+    if (result != ResultOK) return result;
+    memcpy(voice93, payload, VoiceEditSize);
+    return ResultOK;
+}
+
+CTX81ZSysEx::TResult CTX81ZSysEx::ParseAdditionalVoiceEdit(
+    const uint8_t *message, size_t length, uint8_t *additional23)
+{
+    if (additional23 == 0) return ResultNull;
+    static const char magic[11] = "LM  8976AE";
+    const uint8_t *payload = 0;
+    TResult result = ValidateBulk(message, length, 0x7e, 33, 0x00, 0x21, magic, 0, &payload);
+    if (result != ResultOK) return result;
+    memcpy(additional23, payload + 10, AdditionalVoiceEditSize);
+    return ResultOK;
+}

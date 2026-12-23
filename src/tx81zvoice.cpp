@@ -1,0 +1,263 @@
+//
+// tx81zvoice.cpp
+//
+// Native TX81Z VMEM voice record accessors.
+//
+// Copyright (C) 2026 MiniDexed TX81Z emulation contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+#include "tx81zvoice.h"
+#include <string.h>
+
+CTX81ZVoice::CTX81ZVoice() { Clear(); }
+
+CTX81ZVoice::CTX81ZVoice(const uint8_t *data)
+{
+    if (!Load(data)) Clear();
+}
+
+bool CTX81ZVoice::Load(const uint8_t *data)
+{
+    if (data == 0) return false;
+    for (unsigned i = 0; i < DataSize; ++i)
+        if (data[i] & 0x80) return false;
+    memcpy(m_Data, data, DataSize);
+    return true;
+}
+
+
+bool CTX81ZVoice::LoadVCED(const uint8_t *data)
+{
+    if (data == 0) return false;
+    for (unsigned i = 0; i < VCEDSize; ++i) if (data[i] & 0x80) return false;
+    uint8_t temp[DataSize] = {0};
+    static const uint8_t operatorOffsets[4] = { 0, 20, 10, 30 }; // OP4, OP3, OP2, OP1
+    for (unsigned op = 0; op < 4; ++op)
+    {
+        const uint8_t *src = data + op * 13;
+        uint8_t *dst = temp + operatorOffsets[op];
+        if (src[0] > 31 || src[1] > 31 || src[2] > 31
+            || src[3] > 15 || src[4] > 15 || src[5] > 99
+            || src[6] > 3 || src[7] > 7 || src[8] > 1
+            || src[9] > 7 || src[10] > 99 || src[11] > 63 || src[12] > 6)
+            return false;
+        dst[0] = src[0]; dst[1] = src[1]; dst[2] = src[2];
+        dst[3] = src[3]; dst[4] = src[4]; dst[5] = src[5];
+        dst[6] = static_cast<uint8_t>((src[8] << 6) | (src[7] << 3) | src[9]);
+        dst[7] = src[10]; dst[8] = src[11];
+        dst[9] = static_cast<uint8_t>((src[6] << 3) | src[12]);
+    }
+    if (data[52] > 7 || data[53] > 7 || data[54] > 99 || data[55] > 99
+        || data[56] > 99 || data[57] > 99 || data[58] > 1 || data[59] > 3
+        || data[60] > 7 || data[61] > 3 || data[62] > 48 || data[63] > 1
+        || data[64] > 12 || data[65] > 1 || data[66] > 99 || data[67] > 99
+        || data[68] > 1 || data[69] > 1 || data[70] > 1
+        || data[71] > 99 || data[72] > 99 || data[73] > 99
+        || data[74] > 99 || data[75] > 99 || data[76] > 99)
+        return false;
+    for (unsigned i = 77; i <= 86; ++i)
+        if (data[i] < 32 || data[i] > 127) return false;
+
+    temp[40] = static_cast<uint8_t>((data[58] << 6) | (data[53] << 3) | data[52]);
+    temp[41] = data[54]; temp[42] = data[55]; temp[43] = data[56]; temp[44] = data[57];
+    temp[45] = static_cast<uint8_t>((data[60] << 4) | (data[61] << 2) | data[59]);
+    temp[46] = data[62]; temp[47] = data[64];
+    temp[48] = static_cast<uint8_t>((data[70] << 4) | (data[63] << 3)
+             | (data[68] << 2) | (data[69] << 1) | data[65]);
+    temp[49] = data[66]; temp[50] = data[67];
+    temp[51] = data[71]; temp[52] = data[72];
+    temp[53] = data[73]; temp[54] = data[74];
+    temp[55] = data[75]; temp[56] = data[76];
+    memcpy(temp + 57, data + 77, 10);
+    memcpy(m_Data, temp, DataSize); // VCED reception resets the ACED edit buffer.
+    return true;
+}
+
+bool CTX81ZVoice::ExportVCED(uint8_t *data) const
+{
+    if (data == 0) return false;
+    memset(data, 0, VCEDSize);
+    static const uint8_t operatorOffsets[4] = { 0, 20, 10, 30 }; // OP4, OP3, OP2, OP1
+    for (unsigned op = 0; op < 4; ++op)
+    {
+        const uint8_t *src = m_Data + operatorOffsets[op];
+        uint8_t *dst = data + op * 13;
+        dst[0] = src[0] & 0x1f; dst[1] = src[1] & 0x1f; dst[2] = src[2] & 0x1f;
+        dst[3] = src[3] & 0x0f; dst[4] = src[4] & 0x0f; dst[5] = src[5];
+        dst[6] = (src[9] >> 3) & 0x03; dst[7] = (src[6] >> 3) & 0x07;
+        dst[8] = (src[6] >> 6) & 0x01; dst[9] = src[6] & 0x07;
+        dst[10] = src[7]; dst[11] = src[8] & 0x3f; dst[12] = src[9] & 0x07;
+    }
+    data[52] = m_Data[40] & 0x07; data[53] = (m_Data[40] >> 3) & 0x07;
+    data[54] = m_Data[41]; data[55] = m_Data[42]; data[56] = m_Data[43]; data[57] = m_Data[44];
+    data[58] = (m_Data[40] >> 6) & 0x01; data[59] = m_Data[45] & 0x03;
+    data[60] = (m_Data[45] >> 4) & 0x07; data[61] = (m_Data[45] >> 2) & 0x03;
+    data[62] = m_Data[46]; data[63] = (m_Data[48] >> 3) & 0x01;
+    data[64] = m_Data[47]; data[65] = m_Data[48] & 0x01;
+    data[66] = m_Data[49]; data[67] = m_Data[50];
+    data[68] = (m_Data[48] >> 2) & 0x01; data[69] = (m_Data[48] >> 1) & 0x01;
+    data[70] = (m_Data[48] >> 4) & 0x01;
+    data[71] = m_Data[51]; data[72] = m_Data[52]; data[73] = m_Data[53];
+    data[74] = m_Data[54]; data[75] = m_Data[55]; data[76] = m_Data[56];
+    memcpy(data + 77, m_Data + 57, 10);
+    return true;
+}
+
+bool CTX81ZVoice::LoadACED(const uint8_t *data)
+{
+    if (data == 0) return false;
+    for (unsigned i = 0; i < ACEDSize; ++i) if (data[i] & 0x80) return false;
+    uint8_t temp[DataSize]; memcpy(temp, m_Data, DataSize);
+    static const uint8_t extensionOffsets[4] = { 73, 77, 75, 79 }; // OP4, OP3, OP2, OP1
+    for (unsigned op = 0; op < 4; ++op)
+    {
+        const uint8_t *src = data + op * 5;
+        if (src[0] > 1 || src[1] > 7 || src[2] > 15 || src[3] > 7 || src[4] > 3)
+            return false;
+        temp[extensionOffsets[op]] = static_cast<uint8_t>((src[4] << 4) | (src[0] << 3) | src[1]);
+        temp[extensionOffsets[op] + 1] = static_cast<uint8_t>((src[3] << 4) | src[2]);
+    }
+    if (data[20] > 7 || data[21] > 99 || data[22] > 99) return false;
+    temp[81] = data[20]; temp[82] = data[21]; temp[83] = data[22];
+    memcpy(m_Data, temp, DataSize);
+    return true;
+}
+
+bool CTX81ZVoice::ExportACED(uint8_t *data) const
+{
+    if (data == 0) return false;
+    static const uint8_t extensionOffsets[4] = { 73, 77, 75, 79 }; // OP4, OP3, OP2, OP1
+    for (unsigned op = 0; op < 4; ++op)
+    {
+        const uint8_t first = m_Data[extensionOffsets[op]];
+        const uint8_t second = m_Data[extensionOffsets[op] + 1];
+        uint8_t *dst = data + op * 5;
+        dst[0] = (first >> 3) & 0x01; dst[1] = first & 0x07;
+        dst[2] = second & 0x0f; dst[3] = (second >> 4) & 0x07;
+        dst[4] = (first >> 4) & 0x03;
+    }
+    data[20] = m_Data[81] & 0x07; data[21] = m_Data[82]; data[22] = m_Data[83];
+    return true;
+}
+
+void CTX81ZVoice::Clear()
+{
+    memset(m_Data, 0, sizeof(m_Data));
+    memset(m_Data + 57, ' ', NameLength);
+}
+
+void CTX81ZVoice::GetName(char name[NameLength + 1]) const
+{
+    if (name == 0) return;
+    for (unsigned i = 0; i < NameLength; ++i)
+    {
+        uint8_t ch = m_Data[57 + i];
+        name[i] = (ch >= 32 && ch <= 126) ? static_cast<char>(ch) : ' ';
+    }
+    name[NameLength] = '\0';
+}
+
+int CTX81ZVoice::OperatorOffset(unsigned operatorNumber)
+{
+    // TX81Z VMEM order is OP4, OP2, OP3, OP1.
+    static const uint8_t offsets[OperatorCount] = { 30, 10, 20, 0 };
+    return operatorNumber < OperatorCount ? offsets[operatorNumber] : -1;
+}
+
+int CTX81ZVoice::ExtensionOffset(unsigned operatorNumber)
+{
+    // Additional operator fields are stored in OP4, OP2, OP3, OP1 order.
+    static const uint8_t offsets[OperatorCount] = { 79, 75, 77, 73 };
+    return operatorNumber < OperatorCount ? offsets[operatorNumber] : -1;
+}
+
+bool CTX81ZVoice::GetOperatorData(unsigned operatorNumber, uint8_t data[OperatorDataSize]) const
+{
+    const int offset = OperatorOffset(operatorNumber);
+    if (offset < 0 || data == 0) return false;
+    memcpy(data, m_Data + offset, OperatorDataSize);
+    return true;
+}
+
+bool CTX81ZVoice::GetOperatorExtension(unsigned operatorNumber, TOperatorExtension *extension) const
+{
+    const int offset = ExtensionOffset(operatorNumber);
+    if (offset < 0 || extension == 0) return false;
+    const uint8_t first = m_Data[offset];
+    const uint8_t second = m_Data[offset + 1];
+    if ((first & 0x40) != 0) return false;
+    extension->EGShift = (first >> 4) & 0x03;
+    extension->FixedFrequency = (first >> 3) & 0x01;
+    extension->FixedFrequencyRange = first & 0x07;
+    extension->Waveform = (second >> 4) & 0x07;
+    extension->FineFrequency = second & 0x0f;
+    return true;
+}
+
+bool CTX81ZVoice::GetOperator(unsigned operatorNumber, TOperator *result) const
+{
+    if (result == 0) return false;
+    uint8_t raw[OperatorDataSize];
+    if (!GetOperatorData(operatorNumber, raw)
+        || !GetOperatorExtension(operatorNumber, &result->Extension))
+        return false;
+    if ((raw[0] & 0x60) || (raw[1] & 0x60) || (raw[2] & 0x60)
+        || (raw[3] & 0x70) || (raw[4] & 0x70)
+        || (raw[8] & 0x40) || (raw[9] & 0x60))
+        return false;
+
+    result->AttackRate = raw[0] & 0x1f;
+    result->Decay1Rate = raw[1] & 0x1f;
+    result->Decay2Rate = raw[2] & 0x1f;
+    result->ReleaseRate = raw[3] & 0x0f;
+    result->Decay1Level = raw[4] & 0x0f;
+    result->LevelScaling = raw[5] & 0x7f;
+    result->AmplitudeModulationEnable = (raw[6] >> 6) & 0x01;
+    result->EGBiasSensitivity = (raw[6] >> 3) & 0x07;
+    result->KeyVelocitySensitivity = raw[6] & 0x07;
+    result->OutputLevel = raw[7] & 0x7f;
+    result->CoarseFrequency = raw[8] & 0x3f;
+    result->RateScaling = (raw[9] >> 3) & 0x03;
+    result->Detune = raw[9] & 0x07;
+    result->Multiple = result->CoarseFrequency & 0x0f;
+    result->Detune2 = (result->CoarseFrequency >> 4) & 0x03;
+
+    return result->LevelScaling <= 99 && result->OutputLevel <= 99
+        && result->Detune <= 6 && result->Extension.FixedFrequencyRange <= 7;
+}
+bool CTX81ZVoice::GetGlobalParameters(TGlobal *result) const
+{
+    if (result == 0 || (m_Data[48] & 0x60) || (m_Data[81] & 0x78))
+        return false;
+    const unsigned parameterOffsets[] = { 41, 42, 43, 44, 49, 50, 51, 52,
+        53, 54, 55, 56, 67, 68, 69, 70, 71, 72, 82, 83 };
+    for (unsigned i = 0; i < sizeof(parameterOffsets) / sizeof(parameterOffsets[0]); ++i)
+        if (m_Data[parameterOffsets[i]] > 99)
+            return false;
+    result->Sync = (m_Data[40] >> 6) & 0x01;
+    result->Feedback = (m_Data[40] >> 3) & 0x07;
+    result->Algorithm = m_Data[40] & 0x07;
+    result->LFOSpeed = m_Data[41]; result->LFODelay = m_Data[42];
+    result->PitchModDepth = m_Data[43]; result->AmplitudeModDepth = m_Data[44];
+    result->PitchModSensitivity = (m_Data[45] >> 4) & 0x07;
+    result->AmplitudeModSensitivity = (m_Data[45] >> 2) & 0x03;
+    result->LFOWaveform = m_Data[45] & 0x03;
+    result->Transpose = m_Data[46]; result->PitchBendRange = m_Data[47];
+    result->ChorusEnable = (m_Data[48] >> 4) & 0x01;
+    result->MonoMode = (m_Data[48] >> 3) & 0x01;
+    result->SustainEnable = (m_Data[48] >> 2) & 0x01;
+    result->PortamentoEnable = (m_Data[48] >> 1) & 0x01;
+    result->PortamentoMode = m_Data[48] & 0x01;
+    result->PortamentoTime = m_Data[49]; result->FootControllerVolume = m_Data[50];
+    result->ModWheelPitch = m_Data[51]; result->ModWheelAmplitude = m_Data[52];
+    result->BreathControllerPitch = m_Data[53]; result->BreathControllerAmplitude = m_Data[54];
+    result->BreathPitchBias = m_Data[55]; result->BreathEGBias = m_Data[56];
+    memcpy(result->PitchEnvelope, m_Data + 67, sizeof(result->PitchEnvelope));
+    result->ReverbRate = m_Data[81] & 0x07;
+    result->FootControllerPitch = m_Data[82]; result->FootControllerAmplitude = m_Data[83];
+    return result->Transpose <= 48 && result->PitchBendRange <= 12
+        && result->LFOSpeed <= 99 && result->LFODelay <= 99
+        && result->PitchModDepth <= 99 && result->AmplitudeModDepth <= 99
+        && result->PortamentoTime <= 99;
+}
+
