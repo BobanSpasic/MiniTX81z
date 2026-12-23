@@ -27,6 +27,8 @@
 #include "sysexfileloader.h"
 #include "config.h"
 #include <math.h>
+#include <stdio.h>
+#include <string.h>
 #include <circle/sysconfig.h>
 #include <assert.h>
 #include <cstddef>
