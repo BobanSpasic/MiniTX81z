@@ -281,7 +281,7 @@ private:
 	
 	unsigned m_nToneGenerators;
 
-	CTX81ZLLEChip *m_pTX81ZChip[CConfig::AllToneGenerators];
+	CTX81ZLLEChip *m_pTX81ZChip[CConfig::AllToneGenerators][CTX81ZEngine::ChipCount];
 	CTX81ZEngine *m_pTX81Z[CConfig::AllToneGenerators];
 	unsigned m_nTX81ZBankSlot[CConfig::AllToneGenerators];
 
