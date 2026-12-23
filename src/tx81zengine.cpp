@@ -468,40 +468,37 @@ void CTX81ZEngine::AdvancePitchEnvelope(uint32_t frames, uint32_t sampleRate)
         if (!GetVoiceUnlocked(state.VoiceNumber, &voice)
             || !m_CurrentPerformance.GetPart(state.Part, &part)) continue;
 
-        uint8_t rate = 0, target = 50;
-        if (!voice.GetGlobalParameter(25 + state.PitchEGStage, &rate)
-            || !voice.GetGlobalParameter(28 + state.PitchEGStage, &target)) continue;
-        // DX11 rates are logarithmic. This bounded curve gives a usable
-        // software approximation: PR=0 takes about 3.05s, PR=99 about 50ms.
+        const unsigned stage = state.PitchEGStage;
+        uint8_t rate = 0, target = 50, start = 50;
+        if (!voice.GetGlobalParameter(25 + stage, &rate)
+            || !voice.GetGlobalParameter(28 + stage, &target)) continue;
+        if (stage == 1) voice.GetGlobalParameter(28, &start);
+        else if (stage == 2) voice.GetGlobalParameter(29, &start);
+
+        // DX11 rates are logarithmic. This bounded approximation maps PR=0
+        // to about 3.05 seconds and PR=99 to about 50 milliseconds.
         const uint32_t durationMs = 50u
             + ((99u - rate) * (99u - rate) * 3000u) / 9801u;
         uint32_t duration = (durationMs * sampleRate) / 1000u;
         if (duration == 0) duration = 1;
-        const uint8_t start = state.PitchEGStage == 0 ? 50
-            : (state.PitchEGStage == 1 ? 0 : 0);
-        uint8_t actualStart = start;
-        if (state.PitchEGStage == 1)
-            voice.GetGlobalParameter(28, &actualStart);
-        else if (state.PitchEGStage == 2)
-            voice.GetGlobalParameter(29, &actualStart);
 
         state.PitchEGElapsedFrames += frames;
         if (state.PitchEGElapsedFrames >= duration)
         {
-            state.PitchEGElapsedFrames -= duration;
+            state.PitchEGElapsedFrames = 0;
+            state.PitchEGOffset = static_cast<int16_t>(
+                (static_cast<int>(target) - 50) * 6144 / 50);
             ++state.PitchEGStage;
-            if (state.PitchEGStage >= 3)
-                state.PitchEGOffset = static_cast<int16_t>(
-                    (static_cast<int>(target) - 50) * 6144 / 50);
         }
-        if (state.PitchEGStage < 3)
+        else
         {
-            const uint32_t elapsed = state.PitchEGElapsedFrames;
-            const int level = static_cast<int>(actualStart)
-                + (static_cast<int>(target) - static_cast<int>(actualStart))
-                  * static_cast<int>(elapsed) / static_cast<int>(duration);
+            const int level = static_cast<int>(start)
+                + (static_cast<int>(target) - static_cast<int>(start))
+                  * static_cast<int>(state.PitchEGElapsedFrames)
+                  / static_cast<int>(duration);
             state.PitchEGOffset = static_cast<int16_t>((level - 50) * 6144 / 50);
         }
+
         if (!m_Driver.SetPitch(slot, voice, part, state.Note,
                                m_PartState[state.Part].PitchBend,
                                state.PitchEGOffset))
