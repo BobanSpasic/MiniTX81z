@@ -1,7 +1,7 @@
 # MiniTX81z implementation notes
 
-This document describes the current state of the `feature/tx81z-opz-emulation`
-branch. MiniTX81z is an independent TX81Z / YM2414 (OPZ) synthesizer project
+This document describes the DX11 development branch and the shared TX81Z/OPZ
+engine baseline. MiniTX81z is an independent TX81Z / YM2414 (OPZ) synthesizer project
 derived from the MiniDexed bare-metal Raspberry Pi platform code. The original
 MiniDexed repository is not modified by this work.
 
@@ -31,6 +31,29 @@ MiniDexed repository is not modified by this work.
 - Voice-global editing includes algorithm, feedback, oscillator sync, LFO,
   pitch envelope, pitch-bend and controller-related parameters.
 - Ten-character voice and performance name editing.
+
+### DX11 Pitch Envelope Generator
+
+The DX11-only PEG is represented by six voice parameters: PR1, PR2 and PR3
+(rate segments), followed by PL1, PL2 and PL3 (pitch levels). All six values
+use the DX11 0–99 range.
+
+- VMEM offsets 67–72 carry PR1–PR3 and PL1–PL3.
+- VCED parameters 87–92 carry the same six values. VCED import/export maps
+  these extension bytes to the VMEM fields without disturbing the controller
+  parameters or voice name.
+- The voice editor exposes six separate PEG menu entries.
+- The SysEx parser validates PEG values in both 32-voice VMEM banks and
+  single-voice VCED edit-buffer dumps.
+- The audio path advances a per-note three-stage software pitch envelope and
+  updates the OPZ key-frequency registers while the note is held.
+
+**Sound-engine accuracy note:** the YM2414/OPZ has no native DX11 PEG block.
+The current implementation emulates the envelope in software. Rate-to-time
+mapping and pitch-depth scaling are approximations, not measured reproductions
+of Yamaha's internal DX11 firmware. The stage model uses a centered pitch
+level of 50 and a software excursion of up to ±24 semitones. Further
+calibration against a DX11 and reference PEG test patches is required.
 
 ### User interface
 
@@ -126,6 +149,7 @@ real-chip equivalence or real-time audio performance on the Pi.
 - `src/tx81zperformance.*` — performance data conversion and part settings.
 - `src/tx81zengine.*` — eight-part voice/performance engine.
 - `src/tx81zopzdriver.*` — voice-to-OPZ register programming.
+- `src/tx81zengine.*` — per-note software PEG state and timing.
 - `src/tx81zlle.*` — gate-level YM2414-LLE wrapper.
 - `src/tx81zopz.*` — experimental YMFM OPZ wrapper.
 - `src/uimenu.cpp` — TX81Z-oriented user-interface menus and editing.
