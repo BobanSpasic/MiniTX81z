@@ -41,6 +41,7 @@ public:
     bool GetVoiceNameForPart(unsigned partNumber, char name[11]) const;
     bool GetPerformanceName(char name[11]) const;
     bool GetPart(unsigned partNumber, CTX81ZPerformance::TPart *part) const;
+    bool SetPart(unsigned partNumber, const CTX81ZPerformance::TPart *part);
     bool NoteOn(unsigned partNumber, uint8_t note, uint8_t velocity);
     bool NoteOnChannel(uint8_t midiChannel, uint8_t note, uint8_t velocity);
     bool NoteOffChannel(uint8_t midiChannel, uint8_t note);
