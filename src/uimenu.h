@@ -1,7 +1,7 @@
 //
 // uimenu.h
 //
-// MiniDexed - Dexed FM synthesizer for bare metal Raspberry Pi
+// MiniTX81z - Yamaha TX81Z/OPZ synthesizer for Raspberry Pi
 // Copyright (C) 2022  The MiniDexed Team
 //
 // Original author of this class:
