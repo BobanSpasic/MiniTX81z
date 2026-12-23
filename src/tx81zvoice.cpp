@@ -69,6 +69,9 @@ bool CTX81ZVoice::LoadVCED(const uint8_t *data)
     temp[53] = data[73]; temp[54] = data[74];
     temp[55] = data[75]; temp[56] = data[76];
     memcpy(temp + 57, data + 77, 10);
+    // DX11 extends the common VCED payload with its six PEG parameters.
+    for (unsigned i = 87; i < 93; ++i) if (data[i] > 99) return false;
+    memcpy(temp + 67, data + 87, 6);
     memcpy(m_Data, temp, DataSize); // VCED reception resets the ACED edit buffer.
     return true;
 }
@@ -100,6 +103,8 @@ bool CTX81ZVoice::ExportVCED(uint8_t *data) const
     data[71] = m_Data[51]; data[72] = m_Data[52]; data[73] = m_Data[53];
     data[74] = m_Data[54]; data[75] = m_Data[55]; data[76] = m_Data[56];
     memcpy(data + 77, m_Data + 57, 10);
+    // DX11 VCED PEG extension: PR1..PR3, PL1..PL3.
+    memcpy(data + 87, m_Data + 67, 6);
     return true;
 }
 
