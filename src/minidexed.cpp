@@ -1312,6 +1312,18 @@ bool CMiniDexed::SetTX81ZPart (unsigned nTG, unsigned nPart, const CTX81ZPerform
         && m_pTX81Z[nTG]->SetPart(nPart, pPart);
 }
 
+bool CMiniDexed::GetTX81ZGlobals (unsigned nTG, CTX81ZPerformance::TGlobals *pGlobals) const
+{
+    return nTG < m_nToneGenerators && m_pTX81Z[nTG]
+        && m_pTX81Z[nTG]->GetGlobals(pGlobals);
+}
+
+bool CMiniDexed::SetTX81ZGlobals (unsigned nTG, const CTX81ZPerformance::TGlobals *pGlobals)
+{
+    return nTG < m_nToneGenerators && m_pTX81Z[nTG]
+        && m_pTX81Z[nTG]->SetGlobals(pGlobals);
+}
+
 std::string CMiniDexed::GetVoiceName (unsigned nTG)
 {
 	char VoiceName[11];
