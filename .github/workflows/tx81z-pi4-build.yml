@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/tx81z-opz-emulation
+      - DX11
 
 concurrency:
   group: tx81z-pi4-build
