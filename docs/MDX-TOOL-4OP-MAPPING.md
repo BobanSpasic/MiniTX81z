@@ -68,9 +68,10 @@ AMEM extension byte; the remaining bits continue to carry ACED fields.
   pitch bias and EG bias; four fixed-range-mode bits; level-scaling sign nibble.
   This identifier is used by the DX11/YS family in the reference tool.
 - **ACED3** (`LM  8073AE`, 20 parameters): V50 effect selection, balance,
-  output level, stereo mix and three effect parameters, followed by 13 reserved
-  edit-buffer bytes. Those reserved bytes have no compact AMEM3 locations and
-  are emitted as zero on export. It is not assumed to be a TX81Z or DX11 feature.
+  output level, stereo mix and three effect parameters, followed by the WT11 LFO
+  control field (0..2) and 12 reserved edit-buffer bytes. The compact VMEM
+  mapping has no locations for those 13 trailing fields; the Pascal reference
+  emits them as zero on export. It is not assumed to be a TX81Z or DX11 feature.
 - **DELAY** (`LM  8054DL`): two flags are packed into AMEM3 byte 90.
 - **EFEDS** (`LM  8036EF`): preset, time and balance are stored in AMEM3
   bytes 91..93.
