@@ -5,6 +5,7 @@ on:
     branches:
       - feature/tx81z-opz-emulation
       - DX11
+      - DX11
   pull_request:
 
 jobs:
