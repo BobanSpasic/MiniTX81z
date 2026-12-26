@@ -25,7 +25,10 @@ MiniDexed repository is not modified by this work.
   calculating operator attenuation; curve calibration against real hardware
   remains outstanding.
 - Yamaha universal-dump parsers for ACED, ACED2, ACED3, DELAY and EFEDS, with
-  parameter-range checks; bank/voice/universal edit SysEx builders for round trips.
+  parameter-range checks; VMEM/PMEM bank and VCED/PCED/universal edit SysEx
+  builders for round trips.
+- MiniDexed's incoming SysEx dispatcher routes all supported supplementary
+  edit groups into the TX81Z engine's edit buffer.
 - VCED and ACED import/export operator ordering corrected to OP4, OP2, OP3,
   OP1; supplementary edit groups are preserved when a VCED edit buffer is loaded.
 - Five banks of 32 voices (160 voice slots) and 32 performance slots.
