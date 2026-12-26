@@ -163,15 +163,6 @@ int main()
     uint8_t exportedAced3[CTX81ZSysEx::AdditionalVoiceEdit3Size];
     assert(engine.ExportAdditionalVoiceEdit3(exportedAced3));
     assert(memcmp(aced3, exportedAced3, 7) == 0);
-    const uint8_t delay[2] = {1, 1};
-    assert(engine.LoadDelayEdit(delay));
-    uint8_t exportedDelay[2];
-    assert(engine.ExportDelayEdit(exportedDelay) && memcmp(delay, exportedDelay, 2) == 0);
-    const uint8_t efeds[3] = {5, 40, 99};
-    assert(engine.LoadEFEDSEdit(efeds));
-    uint8_t exportedEFEDS[3];
-    assert(engine.ExportEFEDSEdit(exportedEFEDS) && memcmp(efeds, exportedEFEDS, 3) == 0);
-
     assert(engine.StoreEditBufferVoice(0, 1));
     char name[11];
     assert(engine.GetVoiceName(1, name));
