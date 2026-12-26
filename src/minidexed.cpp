@@ -1391,7 +1391,41 @@ void CMiniDexed::setAftertouchTarget(uint8_t v,uint8_t t){if(t<m_nToneGenerators
 
 
 
-int16_t CMiniDexed::checkSystemExclusive(const uint8_t*p,uint16_t n,uint8_t t){if(t>=m_nToneGenerators||!m_pTX81Z[t])return -4;CTX81ZSysEx::TVoiceBank b;if(CTX81ZSysEx::ParseVoiceBank(p,n,&b)==CTX81ZSysEx::ResultOK){unsigned k=m_nTX81ZBankSlot[t]++%CTX81ZEngine::VoiceBankCount;return m_pTX81Z[t]->LoadVoiceBank(k,b)?0:-4;}CTX81ZSysEx::TPerformanceBank pb;if(CTX81ZSysEx::ParsePerformanceBank(p,n,&pb)==CTX81ZSysEx::ResultOK)return m_pTX81Z[t]->LoadPerformanceBank(pb)?0:-4;uint8_t d[CTX81ZPerformance::DataSize];if(CTX81ZSysEx::ParsePerformanceEdit(p,n,d)==CTX81ZSysEx::ResultOK)return m_pTX81Z[t]->LoadPerformanceEdit(d)?0:-4;uint8_t v[CTX81ZVoice::VCEDSize];if(CTX81ZSysEx::ParseVoiceEdit(p,n,v)==CTX81ZSysEx::ResultOK)return m_pTX81Z[t]->LoadVoiceEdit(v)?0:-4;uint8_t a[CTX81ZVoice::ACEDSize];if(CTX81ZSysEx::ParseAdditionalVoiceEdit(p,n,a)==CTX81ZSysEx::ResultOK)return m_pTX81Z[t]->LoadAdditionalVoiceEdit(a)?0:-4;return -4;}
+int16_t CMiniDexed::checkSystemExclusive(const uint8_t *p, uint16_t n, uint8_t t)
+{
+    if (t >= m_nToneGenerators || !m_pTX81Z[t]) return -4;
+    CTX81ZSysEx::TVoiceBank bank;
+    if (CTX81ZSysEx::ParseVoiceBank(p, n, &bank) == CTX81ZSysEx::ResultOK)
+    {
+        const unsigned slot = m_nTX81ZBankSlot[t]++ % CTX81ZEngine::VoiceBankCount;
+        return m_pTX81Z[t]->LoadVoiceBank(slot, bank) ? 0 : -4;
+    }
+    CTX81ZSysEx::TPerformanceBank performanceBank;
+    if (CTX81ZSysEx::ParsePerformanceBank(p, n, &performanceBank) == CTX81ZSysEx::ResultOK)
+        return m_pTX81Z[t]->LoadPerformanceBank(performanceBank) ? 0 : -4;
+    uint8_t performance[CTX81ZPerformance::DataSize];
+    if (CTX81ZSysEx::ParsePerformanceEdit(p, n, performance) == CTX81ZSysEx::ResultOK)
+        return m_pTX81Z[t]->LoadPerformanceEdit(performance) ? 0 : -4;
+    uint8_t voice[CTX81ZVoice::VCEDSize];
+    if (CTX81ZSysEx::ParseVoiceEdit(p, n, voice) == CTX81ZSysEx::ResultOK)
+        return m_pTX81Z[t]->LoadVoiceEdit(voice) ? 0 : -4;
+    uint8_t aced[CTX81ZVoice::ACEDSize];
+    if (CTX81ZSysEx::ParseAdditionalVoiceEdit(p, n, aced) == CTX81ZSysEx::ResultOK)
+        return m_pTX81Z[t]->LoadAdditionalVoiceEdit(aced) ? 0 : -4;
+    uint8_t aced2[CTX81ZSysEx::AdditionalVoiceEdit2Size];
+    if (CTX81ZSysEx::ParseAdditionalVoiceEdit2(p, n, aced2) == CTX81ZSysEx::ResultOK)
+        return m_pTX81Z[t]->LoadAdditionalVoiceEdit2(aced2) ? 0 : -4;
+    uint8_t aced3[CTX81ZSysEx::AdditionalVoiceEdit3Size];
+    if (CTX81ZSysEx::ParseAdditionalVoiceEdit3(p, n, aced3) == CTX81ZSysEx::ResultOK)
+        return m_pTX81Z[t]->LoadAdditionalVoiceEdit3(aced3) ? 0 : -4;
+    uint8_t delay[2];
+    if (CTX81ZSysEx::ParseDelayEdit(p, n, delay) == CTX81ZSysEx::ResultOK)
+        return m_pTX81Z[t]->LoadDelayEdit(delay) ? 0 : -4;
+    uint8_t efeds[3];
+    if (CTX81ZSysEx::ParseEFEDSEdit(p, n, efeds) == CTX81ZSysEx::ResultOK)
+        return m_pTX81Z[t]->LoadEFEDSEdit(efeds) ? 0 : -4;
+    return -4;
+}
 
 unsigned CMiniDexed::getSysExVoiceDump(uint8_t*d,uint8_t t){if(!d||t>=m_nToneGenerators||!m_pTX81Z[t])return 0;uint8_t v[CTX81ZVoice::VCEDSize];if(!m_pTX81Z[t]->ExportVoiceForPart(0,v)&&!m_pTX81Z[t]->ExportVoiceEdit(v))return 0;memset(d,0,163);d[0]=0xf0;d[1]=0x43;d[2]=(uint8_t)(m_nMIDIChannel[t]<16?m_nMIDIChannel[t]:0);d[3]=3;d[4]=0;d[5]=CTX81ZVoice::VCEDSize;memcpy(d+6,v,sizeof(v));d[99]=CTX81ZSysEx::CalculateChecksum(v,sizeof(v));d[100]=0xf7;return 101;}
 
