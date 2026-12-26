@@ -3,6 +3,7 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 sh "$ROOT/run_tx81zsysex_tests.sh"
 sh "$ROOT/run_tx81zvoice_tests.sh"
+sh "$ROOT/run_tx81zvoiceext_tests.sh"
 sh "$ROOT/run_tx81zperformance_tests.sh"
 sh "$ROOT/run_tx81zlle_tests.sh"
 sh "$ROOT/run_tx81zopzdriver_tests.sh"
