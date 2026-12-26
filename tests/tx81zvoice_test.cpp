@@ -140,7 +140,8 @@ int main()
     assert(editOp.Extension.FixedFrequencyRangeMode == 0);
     assert(editOp.LevelScalingNegative == 1);
     uint8_t aced3[CTX81ZVoiceExt::ACED3Size] = {12, 50, 90, 1, 75, 88, 77};
-    aced3[7] = 123;
+    aced3[7] = 2;
+    aced3[8] = 123;
     assert(editVoice.LoadACED3(aced3));
     uint8_t exportedAced3[CTX81ZVoiceExt::ACED3Size];
     assert(editVoice.ExportACED3(exportedAced3));
