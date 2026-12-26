@@ -31,7 +31,7 @@ bool CTX81ZVoice::LoadVCED(const uint8_t *data)
     if (data == 0) return false;
     for (unsigned i = 0; i < VCEDSize; ++i) if (data[i] & 0x80) return false;
     uint8_t temp[DataSize] = {0};
-    static const uint8_t operatorOffsets[4] = { 0, 20, 10, 30 }; // OP4, OP3, OP2, OP1
+    static const uint8_t operatorOffsets[4] = { 0, 10, 20, 30 }; // OP4, OP2, OP3, OP1
     for (unsigned op = 0; op < 4; ++op)
     {
         const uint8_t *src = data + op * 13;
