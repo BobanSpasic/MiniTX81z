@@ -152,6 +152,26 @@ int main()
     uint8_t exportedAced[CTX81ZVoice::ACEDSize];
     assert(engine.ExportAdditionalVoiceEdit(exportedAced));
     assert(memcmp(aced, exportedAced, sizeof(aced)) == 0);
+
+    const uint8_t aced2[CTX81ZSysEx::AdditionalVoiceEdit2Size] = {40, 41, 50, 42, 1, 0, 1, 0, 9, 0};
+    assert(engine.LoadAdditionalVoiceEdit2(aced2));
+    uint8_t exportedAced2[CTX81ZSysEx::AdditionalVoiceEdit2Size];
+    assert(engine.ExportAdditionalVoiceEdit2(exportedAced2));
+    assert(memcmp(aced2, exportedAced2, 9) == 0 && exportedAced2[9] == 0);
+    const uint8_t aced3[CTX81ZSysEx::AdditionalVoiceEdit3Size] = {12, 50, 90, 1, 75, 88, 77};
+    assert(engine.LoadAdditionalVoiceEdit3(aced3));
+    uint8_t exportedAced3[CTX81ZSysEx::AdditionalVoiceEdit3Size];
+    assert(engine.ExportAdditionalVoiceEdit3(exportedAced3));
+    assert(memcmp(aced3, exportedAced3, 7) == 0);
+    const uint8_t delay[2] = {1, 1};
+    assert(engine.LoadDelayEdit(delay));
+    uint8_t exportedDelay[2];
+    assert(engine.ExportDelayEdit(exportedDelay) && memcmp(delay, exportedDelay, 2) == 0);
+    const uint8_t efeds[3] = {5, 40, 99};
+    assert(engine.LoadEFEDSEdit(efeds));
+    uint8_t exportedEFEDS[3];
+    assert(engine.ExportEFEDSEdit(exportedEFEDS) && memcmp(efeds, exportedEFEDS, 3) == 0);
+
     assert(engine.StoreEditBufferVoice(0, 1));
     char name[11];
     assert(engine.GetVoiceName(1, name));
