@@ -79,10 +79,6 @@ public:
     bool ExportACED2(uint8_t *data) const;
     bool LoadACED3(const uint8_t *data);
     bool ExportACED3(uint8_t *data) const;
-    bool LoadDelay(const uint8_t *data);
-    bool ExportDelay(uint8_t *data) const;
-    bool LoadEFEDS(const uint8_t *data);
-    bool ExportEFEDS(uint8_t *data) const;
     void Clear();
     void GetName(char name[NameLength + 1]) const;
     void SetName(const char *name);
