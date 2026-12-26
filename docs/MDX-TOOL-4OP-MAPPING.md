@@ -48,7 +48,10 @@ For the DX11/V50 family, key-velocity sensitivity values 8..14 represent the
 negative range. VMEM stores the magnitude in the low three bits of the
 operator's AME/EBS/KVS byte and the sign in bit 5 of its packed
 LS2/KVS2/RS/DET byte. The C++ VCED conversion and operator accessor now
-preserve this signed representation.
+preserve this signed representation and expose a signed value to the audio
+programmer. The driver applies the signed KVS direction and ACED2
+level-scaling sign when calculating operator attenuation; the exact response
+curve still requires calibration against hardware.
 
 ACED2 carries the four level-scaling sign flags in one nibble. In the compact
 bank, these flags occupy bit 6 of the four operator LS2/KVS2/RS/DET bytes.
