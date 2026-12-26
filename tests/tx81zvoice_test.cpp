@@ -96,9 +96,23 @@ int main()
     assert(editGlobal.Sync == 1 && editGlobal.PortamentoMode == 1);
     assert(editGlobal.ChorusEnable == 1 && editGlobal.MonoMode == 1);
     assert(editGlobal.PitchEnvelope[0] == 91 && editGlobal.PitchEnvelope[5] == 43);
+    // Negative DX11/V50 key-velocity sensitivity uses the packed sign bit.
+    uint8_t negativeKvs[CTX81ZVoice::VCEDSize];
+    memcpy(negativeKvs, vced, sizeof(vced));
+    negativeKvs[9] = 10; // OP4 KVS = -? encoded as 8..14
+    assert(editVoice.LoadVCED(negativeKvs));
+    assert(editVoice.GetOperator(3, &editOp) && editOp.KeyVelocitySensitivity == 10);
+    assert(editVoice.ExportVCED(exportedVced) && exportedVced[9] == 10);
+    // Loading VCED must not erase supplementary edit-buffer data.
+    uint8_t retainedAced[CTX81ZVoice::ACEDSize];
+    assert(editVoice.ExportACED(retainedAced));
+
     uint8_t invalidPeg[CTX81ZVoice::VCEDSize];
     memcpy(invalidPeg, vced, sizeof(vced)); invalidPeg[90] = 100;
     assert(!editVoice.LoadVCED(invalidPeg));
+    uint8_t retainedAcedAfter[CTX81ZVoice::ACEDSize];
+    assert(editVoice.ExportACED(retainedAcedAfter));
+    assert(memcmp(retainedAced, retainedAcedAfter, sizeof(retainedAced)) == 0);
 
     uint8_t aced[CTX81ZVoice::ACEDSize];
     for (unsigned op = 0; op < 4; ++op)
