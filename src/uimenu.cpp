@@ -686,7 +686,7 @@ void CUIMenu::EditTXGlobalParameter (CUIMenu *pUIMenu, TMenuEvent Event)
         pUIMenu->m_pUI->DisplayWrite("TX81Z", "Performance unavailable", "", false, false);
         return;
     }
-    static const int maximum[4] = {12, 1, 3, 11};
+    static const int maximum[4] = {12, 1, 12, 11};
     int value = nParameter == 0 ? globals.MicroTuneTable
         : nParameter == 1 ? globals.AssignMode
         : nParameter == 2 ? globals.EffectSelect : globals.Key;
