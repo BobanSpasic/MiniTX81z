@@ -62,7 +62,9 @@ public:
     static uint8_t CalculateChecksum(const uint8_t *data, size_t length);
     static bool CheckChecksum(const uint8_t *data, size_t length, uint8_t checksum);
     static TResult BuildVoiceBank(const TVoiceBank *bank, uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
+    static TResult BuildPerformanceBank(const TPerformanceBank *bank, uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
     static TResult BuildVoiceEdit(const uint8_t *voice93, uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
+    static TResult BuildPerformanceEdit(const uint8_t *performance110, uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
     static TResult BuildUniversalEdit(const char *magic10, const uint8_t *parameters, size_t parameterLength,
                                       uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
 
