@@ -138,10 +138,12 @@ int main()
     assert(editOp.Extension.FixedFrequencyRangeMode == 0);
     assert(editOp.LevelScalingNegative == 1);
     uint8_t aced3[CTX81ZVoiceExt::ACED3Size] = {12, 50, 90, 1, 75, 88, 77};
+    aced3[7] = 123;
     assert(editVoice.LoadACED3(aced3));
     uint8_t exportedAced3[CTX81ZVoiceExt::ACED3Size];
     assert(editVoice.ExportACED3(exportedAced3));
     assert(memcmp(aced3, exportedAced3, 7) == 0);
+    for (unsigned i = 7; i < 20; ++i) assert(exportedAced3[i] == 0);
     uint8_t delay[2] = {1, 1}, delayOut[2];
     assert(editVoice.LoadDelay(delay) && editVoice.ExportDelay(delayOut));
     assert(memcmp(delay, delayOut, 2) == 0);
