@@ -174,26 +174,6 @@ bool CTX81ZVoice::ExportACED3(uint8_t *data) const
     return CTX81ZVoiceExt::ExportACED3(m_Data, data);
 }
 
-bool CTX81ZVoice::LoadDelay(const uint8_t *data)
-{
-    return CTX81ZVoiceExt::LoadDelay(m_Data, data);
-}
-
-bool CTX81ZVoice::ExportDelay(uint8_t *data) const
-{
-    return CTX81ZVoiceExt::ExportDelay(m_Data, data);
-}
-
-bool CTX81ZVoice::LoadEFEDS(const uint8_t *data)
-{
-    return CTX81ZVoiceExt::LoadEFEDS(m_Data, data);
-}
-
-bool CTX81ZVoice::ExportEFEDS(uint8_t *data) const
-{
-    return CTX81ZVoiceExt::ExportEFEDS(m_Data, data);
-}
-
 void CTX81ZVoice::Clear()
 {
     memset(m_Data, 0, sizeof(m_Data));
