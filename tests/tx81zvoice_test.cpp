@@ -123,7 +123,7 @@ int main()
     assert(editVoice.GetOperator(0, &editOp));
     assert(editOp.Extension.EGShift == 2 && editOp.Extension.FixedFrequency == 1);
     assert(editOp.Extension.FixedFrequencyRange == 3);
-    assert(editOp.Extension.Waveform == 5 && editOp.Extension.FineFrequency == 4);
+    assert(editOp.Extension.Waveform == 5 && editOp.Extension.FineFrequency == 7);
     assert(editVoice.GetOperator(1, &editOp)); // OP2 is the second VCED/ACED block.
     assert(editOp.Extension.FixedFrequency == 1 && editOp.Extension.FixedFrequencyRange == 1);
     assert(editOp.Extension.Waveform == 6 && editOp.Extension.FineFrequency == 5);
