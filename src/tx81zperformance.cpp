@@ -1,7 +1,7 @@
 //
 // tx81zperformance.cpp
 //
-// Native TX81Z PCED performance edit-buffer model.
+// Native TX81Z/DX11 PCED and PMEM performance data model.
 //
 // Copyright (C) 2026 MiniDexed TX81Z emulation contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -37,7 +37,10 @@ bool CTX81ZPerformance::ValidatePart(const TPart &p)
 
 bool CTX81ZPerformance::ValidateGlobals(const TGlobals &g)
 {
-    if (g.MicroTuneTable > 12 || g.AssignMode > 1 || g.EffectSelect > 3 || g.Key > 11)
+    // DX11 has four memories for each of its three effect types:
+    // 0 = off, 1..4 = Delay, 5..8 = Pan, 9..12 = Chord.
+    if (g.MicroTuneTable > 12 || g.AssignMode > 1
+        || g.EffectSelect > 12 || g.Key > 11)
         return false;
     for (unsigned i = 0; i < 10; ++i)
         if (static_cast<unsigned char>(g.Name[i]) < 32 || static_cast<unsigned char>(g.Name[i]) > 127)
@@ -118,7 +121,6 @@ bool CTX81ZPerformance::SetGlobals(const TGlobals *value)
     return true;
 }
 
-
 bool CTX81ZPerformance::ExportPCED(uint8_t data[DataSize]) const
 {
     if (data == 0) return false;
@@ -150,10 +152,17 @@ bool CTX81ZPerformance::LoadPMEM(const uint8_t data[PerformanceMemorySize])
         dst[10] = (src[2] >> 5) & 0x03;
         dst[11] = (src[6] >> 6) & 0x01;
     }
-    if ((data[64] & 0x80) || (data[65] & 0x80)) return false;
-    pced[96] = data[64] & 0x7f;
+
+    // DX11 PMEM packs the microtuning table and EFSEL2 into byte 64.
+    // Byte 65 carries ASSIGN, EFSEL1 and KEY. EFSEL1 is 0 (off) or
+    // 1..3 (Delay/Pan/Chord); EFSEL2 selects one of four memories.
+    if ((data[64] & 0xc0) || (data[65] & 0x80)) return false;
+    const unsigned effect2 = (data[64] >> 4) & 0x03;
+    const unsigned effect1 = (data[65] >> 1) & 0x03;
+    if (effect1 == 0 && effect2 != 0) return false;
+    pced[96] = data[64] & 0x0f;
     pced[97] = data[65] & 0x01;
-    pced[98] = (data[65] >> 1) & 0x03;
+    pced[98] = static_cast<uint8_t>(effect2 * 3u + effect1);
     pced[99] = (data[65] >> 3) & 0x0f;
     for (unsigned i = 0; i < 10; ++i)
     {
@@ -181,10 +190,18 @@ bool CTX81ZPerformance::ExportPMEM(uint8_t data[PerformanceMemorySize]) const
         dst[6] = static_cast<uint8_t>((p.MicroTuneEnable << 6) | p.NoteShift);
         dst[7] = p.Volume;
     }
+
     TGlobals globals;
     if (!GetGlobals(&globals) || !ValidateGlobals(globals)) return false;
-    data[64] = globals.MicroTuneTable;
-    data[65] = static_cast<uint8_t>((globals.Key << 3) | (globals.EffectSelect << 1) | globals.AssignMode);
+    unsigned effect2 = 0;
+    unsigned effect1 = 0;
+    if (globals.EffectSelect != 0)
+    {
+        effect2 = (globals.EffectSelect - 1u) / 3u;
+        effect1 = ((globals.EffectSelect - 1u) % 3u) + 1u;
+    }
+    data[64] = static_cast<uint8_t>((effect2 << 4) | globals.MicroTuneTable);
+    data[65] = static_cast<uint8_t>((globals.Key << 3) | (effect1 << 1) | globals.AssignMode);
     memcpy(data + 66, globals.Name, 10);
     return true;
 }
