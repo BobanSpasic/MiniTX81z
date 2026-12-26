@@ -37,9 +37,17 @@ public:
     bool ExportPerformanceEdit(uint8_t *pcedData) const;
     bool LoadVoiceEdit(const uint8_t *vcedData);
     bool LoadAdditionalVoiceEdit(const uint8_t *acedData);
+    bool LoadAdditionalVoiceEdit2(const uint8_t *aced2Data);
+    bool LoadAdditionalVoiceEdit3(const uint8_t *aced3Data);
+    bool LoadDelayEdit(const uint8_t *delayData);
+    bool LoadEFEDSEdit(const uint8_t *efedsData);
     bool ExportVoiceEdit(uint8_t *vcedData) const;
     bool ExportVoiceForPart(unsigned partNumber, uint8_t *vcedData) const;
     bool ExportAdditionalVoiceEdit(uint8_t *acedData) const;
+    bool ExportAdditionalVoiceEdit2(uint8_t *aced2Data) const;
+    bool ExportAdditionalVoiceEdit3(uint8_t *aced3Data) const;
+    bool ExportDelayEdit(uint8_t *delayData) const;
+    bool ExportEFEDSEdit(uint8_t *efedsData) const;
     bool StoreEditBufferVoice(unsigned bankNumber, unsigned voiceNumber);
     bool GetVoiceName(unsigned voiceNumber, char name[11]) const;
     bool GetVoiceNameForPart(unsigned partNumber, char name[11]) const;
