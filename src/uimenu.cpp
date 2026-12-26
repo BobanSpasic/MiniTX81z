@@ -710,7 +710,22 @@ void CUIMenu::EditTXGlobalParameter (CUIMenu *pUIMenu, TMenuEvent Event)
     }
     char label[12], display[12];
     snprintf(label, sizeof(label), "TX81Z %u", nTG + 1);
-    snprintf(display, sizeof(display), "%d", value);
+    if (nParameter == 2)
+    {
+        // DX11 selector values are interleaved by effect memory:
+        // Delay 1, Pan 1, Chord 1, then the same three types for memories 2-4.
+        static const char *effectNames[13] = {
+            "Off", "Delay 1", "Pan 1", "Chord 1",
+            "Delay 2", "Pan 2", "Chord 2",
+            "Delay 3", "Pan 3", "Chord 3",
+            "Delay 4", "Pan 4", "Chord 4"
+        };
+        snprintf(display, sizeof(display), "%s", effectNames[value]);
+    }
+    else
+    {
+        snprintf(display, sizeof(display), "%d", value);
+    }
     const char *name = pUIMenu->m_pParentMenu[pUIMenu->m_nCurrentMenuItem].Name;
     pUIMenu->m_pUI->DisplayWrite(label, name, display, value > 0, value < maximum[nParameter]);
 }
