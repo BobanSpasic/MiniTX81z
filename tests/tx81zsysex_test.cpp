@@ -51,10 +51,25 @@ int main()
 
     uint8_t aced2[CTX81ZSysEx::AdditionalVoiceEdit2Size];
     std::vector<uint8_t> additionalEdit2 = MakeMessage(0x7e, 20, "LM  8023AE");
+    const uint8_t aced2Fixture[10] = {20, 21, 50, 22, 1, 0, 1, 0, 9, 0};
+    memcpy(&additionalEdit2[16], aced2Fixture, 10);
+    additionalEdit2[26] = CTX81ZSysEx::CalculateChecksum(&additionalEdit2[6], 20);
     assert(CTX81ZSysEx::ParseAdditionalVoiceEdit2(additionalEdit2.data(), additionalEdit2.size(), aced2) == CTX81ZSysEx::ResultOK);
     uint8_t aced3[CTX81ZSysEx::AdditionalVoiceEdit3Size];
     std::vector<uint8_t> additionalEdit3 = MakeMessage(0x7e, 30, "LM  8073AE");
+    const uint8_t aced3Fixture[20] = {10, 50, 90, 1, 75, 88, 77};
+    memcpy(&additionalEdit3[16], aced3Fixture, 20);
+    additionalEdit3[36] = CTX81ZSysEx::CalculateChecksum(&additionalEdit3[6], 30);
     assert(CTX81ZSysEx::ParseAdditionalVoiceEdit3(additionalEdit3.data(), additionalEdit3.size(), aced3) == CTX81ZSysEx::ResultOK);
+    uint8_t efeds[3], delay[2];
+    std::vector<uint8_t> efedsMessage = MakeMessage(0x7e, 13, "LM  8036EF");
+    efedsMessage[16] = 5; efedsMessage[17] = 40; efedsMessage[18] = 99;
+    efedsMessage[19] = CTX81ZSysEx::CalculateChecksum(&efedsMessage[6], 13);
+    assert(CTX81ZSysEx::ParseEFEDSEdit(efedsMessage.data(), efedsMessage.size(), efeds) == CTX81ZSysEx::ResultOK);
+    std::vector<uint8_t> delayMessage = MakeMessage(0x7e, 12, "LM  8054DL");
+    delayMessage[16] = 1; delayMessage[17] = 1;
+    delayMessage[18] = CTX81ZSysEx::CalculateChecksum(&delayMessage[6], 12);
+    assert(CTX81ZSysEx::ParseDelayEdit(delayMessage.data(), delayMessage.size(), delay) == CTX81ZSysEx::ResultOK);
 
     uint8_t aced[CTX81ZSysEx::AdditionalVoiceEditSize];
     std::vector<uint8_t> additionalEdit = MakeMessage(0x7e, 33, "LM  8976AE");
