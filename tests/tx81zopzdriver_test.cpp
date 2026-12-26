@@ -33,7 +33,7 @@ int main()
     for (unsigned i = 0; i < 6; ++i) raw[67 + i] = i + 1;
     raw[81] = 7;
     raw[30] = 10; raw[31] = 11; raw[32] = 12; raw[33] = 13; raw[34] = 14;
-    raw[35] = 0; raw[36] = 0x40; raw[37] = 99; raw[38] = 0x2d; raw[39] = 0x14;
+    raw[35] = 0; raw[36] = 0x40; raw[37] = 99; raw[38] = 0x2d; raw[39] = 0x13; // Detune 3 (centre), rate scaling 2.
     raw[79] = 0x2b; raw[80] = 0x73;
     raw[0] = raw[10] = raw[20] = 10;
     raw[73] = raw[75] = raw[77] = 0x20;
