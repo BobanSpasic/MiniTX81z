@@ -5,7 +5,6 @@ on:
     branches:
       - feature/tx81z-opz-emulation
       - DX11
-      - DX11
   pull_request:
 
 jobs:
@@ -22,6 +21,8 @@ jobs:
         run: sh -x tests/run_tx81zsysex_tests.sh
       - name: Voice and edit-buffer tests
         run: sh -x tests/run_tx81zvoice_tests.sh
+      - name: Extended voice tests
+        run: sh -x tests/run_tx81zvoiceext_tests.sh
       - name: Performance tests
         run: sh -x tests/run_tx81zperformance_tests.sh
       - name: OPZ register-driver tests
