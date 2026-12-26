@@ -91,6 +91,18 @@ int main()
     uint8_t rebuiltAced2[10];
     assert(CTX81ZSysEx::ParseAdditionalVoiceEdit2(builtAced2, builtLength, rebuiltAced2) == CTX81ZSysEx::ResultOK);
     assert(memcmp(aced2Fixture, rebuiltAced2, sizeof(aced2Fixture)) == 0);
+    uint8_t builtPerformanceBank[2450];
+    assert(CTX81ZSysEx::BuildPerformanceBank(&performances, 1, builtPerformanceBank,
+        sizeof(builtPerformanceBank), &builtLength) == CTX81ZSysEx::ResultOK);
+    assert(builtLength == sizeof(builtPerformanceBank) && builtPerformanceBank[2] == 1);
+    CTX81ZSysEx::TPerformanceBank rebuiltPerformances;
+    assert(CTX81ZSysEx::ParsePerformanceBank(builtPerformanceBank, builtLength, &rebuiltPerformances) == CTX81ZSysEx::ResultOK);
+    assert(memcmp(&performances, &rebuiltPerformances, sizeof(performances)) == 0);
+    uint8_t builtPced[128], rebuiltPced[CTX81ZSysEx::PerformanceEditSize];
+    assert(CTX81ZSysEx::BuildPerformanceEdit(pced, 4, builtPced, sizeof(builtPced), &builtLength) == CTX81ZSysEx::ResultOK);
+    assert(builtLength == sizeof(builtPced));
+    assert(CTX81ZSysEx::ParsePerformanceEdit(builtPced, builtLength, rebuiltPced) == CTX81ZSysEx::ResultOK);
+    assert(memcmp(pced, rebuiltPced, sizeof(pced)) == 0);
     assert(CTX81ZSysEx::BuildVoiceBank(&voices, 0, builtBank, 1, &builtLength) == CTX81ZSysEx::ResultCapacity);
 
     uint8_t aced[CTX81ZSysEx::AdditionalVoiceEditSize];
