@@ -49,7 +49,7 @@ bool CTX81ZVoiceExt::ExportACED2(const uint8_t voice[VoiceSize], uint8_t data[AC
     for (unsigned i = 0; i < 4; ++i) data[4 + i] = (voice[extensionOffsets[i]] >> 6) & 1;
     data[8] = 0;
     for (unsigned i = 0; i < 4; ++i) data[8] |= static_cast<uint8_t>(((voice[signOffsets[i]] >> 6) & 1) << i);
-    data[9] = 0; // Reserved in ACED2; EFEDS balance occupies VMEM byte 93.
+    data[9] = 0; // Reserved byte in the DX11 ACED2 edit group.
     return data[0] <= 99 && data[1] <= 99 && data[2] <= 100 && data[3] <= 99;
 }
 
