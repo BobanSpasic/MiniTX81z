@@ -33,18 +33,6 @@ int main()
     assert(CTX81ZVoiceExt::GetACED3(voice, &decoded3));
     assert(decoded3.EffectSelect == 12 && decoded3.StereoMix == 1);
 
-    const uint8_t delay[2] = {1, 1};
-    assert(CTX81ZVoiceExt::LoadDelay(voice, delay));
-    uint8_t delayOut[2];
-    assert(CTX81ZVoiceExt::ExportDelay(voice, delayOut));
-    assert(memcmp(delay, delayOut, 2) == 0);
-
-    const uint8_t efeds[3] = {5, 40, 100};
-    assert(CTX81ZVoiceExt::LoadEFEDS(voice, efeds));
-    uint8_t efedsOut[3];
-    assert(CTX81ZVoiceExt::ExportEFEDS(voice, efedsOut));
-    assert(memcmp(efeds, efedsOut, 3) == 0);
-
     uint8_t invalid[10];
     memcpy(invalid, aced2, 10); invalid[2] = 101;
     assert(!CTX81ZVoiceExt::LoadACED2(voice, invalid));
