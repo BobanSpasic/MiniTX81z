@@ -80,7 +80,7 @@ bool CTX81ZVoice::ExportVCED(uint8_t *data) const
 {
     if (data == 0) return false;
     memset(data, 0, VCEDSize);
-    static const uint8_t operatorOffsets[4] = { 0, 20, 10, 30 }; // OP4, OP3, OP2, OP1
+    static const uint8_t operatorOffsets[4] = { 0, 10, 20, 30 }; // OP4, OP2, OP3, OP1
     for (unsigned op = 0; op < 4; ++op)
     {
         const uint8_t *src = m_Data + operatorOffsets[op];
