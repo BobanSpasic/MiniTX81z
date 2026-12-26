@@ -170,6 +170,80 @@ CTX81ZSysEx::TResult CTX81ZSysEx::ParseEFEDSEdit(
     return ResultOK;
 }
 
+
+/*
+ * DX11 system setup dumps (service manual, Table 2).
+ *
+ * OCT and FULL are separate bulk messages. Effect group numbers 0..3 map
+ * to Yamaha identifiers S2..S5. Keep these payloads opaque here: their
+ * internal parameter packing is model-specific and is decoded by the
+ * effect/tuning model, not by the generic SysEx framing layer.
+ */
+CTX81ZSysEx::TResult CTX81ZSysEx::ParseMicroTuningOctave(
+    const uint8_t *message, size_t length, uint8_t data[MicroTuningOctaveSize])
+{
+    if (!data) return ResultNull;
+    static const char magic[11] = "LM  MCRTE0";
+    const uint8_t *payload = 0;
+    TResult result = ValidateBulk(message, length, 0x7e, 34, 0x00, 0x22, magic, 0, &payload);
+    if (result == ResultOK) memcpy(data, payload + 10, MicroTuningOctaveSize);
+    return result;
+}
+
+CTX81ZSysEx::TResult CTX81ZSysEx::ParseMicroTuningFull(
+    const uint8_t *message, size_t length, uint8_t data[MicroTuningFullSize])
+{
+    if (!data) return ResultNull;
+    static const char magic[11] = "LM  MCRTE1";
+    const uint8_t *payload = 0;
+    TResult result = ValidateBulk(message, length, 0x7e, 266, 0x02, 0x0a, magic, 0, &payload);
+    if (result == ResultOK) memcpy(data, payload + 10, MicroTuningFullSize);
+    return result;
+}
+
+CTX81ZSysEx::TResult CTX81ZSysEx::ParseEffectGroup(
+    unsigned group, const uint8_t *message, size_t length, uint8_t data[EffectGroupSize])
+{
+    if (!data) return ResultNull;
+    if (group > 3) return ResultHeader;
+    char magic[11] = "LM  8976S2";
+    magic[9] = static_cast<char>('2' + group);
+    const uint8_t *payload = 0;
+    TResult result = ValidateBulk(message, length, 0x7e, 65, 0x00, 0x41, magic, 0, &payload);
+    if (result == ResultOK) memcpy(data, payload + 10, EffectGroupSize);
+    return result;
+}
+
+CTX81ZSysEx::TResult CTX81ZSysEx::BuildMicroTuningOctave(
+    const uint8_t data[MicroTuningOctaveSize], uint8_t channel,
+    uint8_t *message, size_t capacity, size_t *written)
+{
+    static const char magic[11] = "LM  MCRTE0";
+    return BuildUniversalEdit(magic, data, MicroTuningOctaveSize,
+        channel, message, capacity, written);
+}
+
+CTX81ZSysEx::TResult CTX81ZSysEx::BuildMicroTuningFull(
+    const uint8_t data[MicroTuningFullSize], uint8_t channel,
+    uint8_t *message, size_t capacity, size_t *written)
+{
+    static const char magic[11] = "LM  MCRTE1";
+    return BuildUniversalEdit(magic, data, MicroTuningFullSize,
+        channel, message, capacity, written);
+}
+
+CTX81ZSysEx::TResult CTX81ZSysEx::BuildEffectGroup(
+    unsigned group, const uint8_t data[EffectGroupSize], uint8_t channel,
+    uint8_t *message, size_t capacity, size_t *written)
+{
+    if (group > 3) return ResultHeader;
+    char magic[11] = "LM  8976S2";
+    magic[9] = static_cast<char>('2' + group);
+    return BuildUniversalEdit(magic, data, EffectGroupSize,
+        channel, message, capacity, written);
+}
+
+
 CTX81ZSysEx::TResult CTX81ZSysEx::ParseDelayEdit(
     const uint8_t *message, size_t length, uint8_t *delay2)
 {
