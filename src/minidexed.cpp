@@ -1427,7 +1427,17 @@ int16_t CMiniDexed::checkSystemExclusive(const uint8_t *p, uint16_t n, uint8_t t
     return -4;
 }
 
-unsigned CMiniDexed::getSysExVoiceDump(uint8_t*d,uint8_t t){if(!d||t>=m_nToneGenerators||!m_pTX81Z[t])return 0;uint8_t v[CTX81ZVoice::VCEDSize];if(!m_pTX81Z[t]->ExportVoiceForPart(0,v)&&!m_pTX81Z[t]->ExportVoiceEdit(v))return 0;memset(d,0,163);d[0]=0xf0;d[1]=0x43;d[2]=(uint8_t)(m_nMIDIChannel[t]<16?m_nMIDIChannel[t]:0);d[3]=3;d[4]=0;d[5]=CTX81ZVoice::VCEDSize;memcpy(d+6,v,sizeof(v));d[99]=CTX81ZSysEx::CalculateChecksum(v,sizeof(v));d[100]=0xf7;return 101;}
+unsigned CMiniDexed::getSysExVoiceDump(uint8_t *data, uint8_t toneGenerator)
+{
+    if (!data || toneGenerator >= m_nToneGenerators || !m_pTX81Z[toneGenerator]) return 0;
+    uint8_t voice[CTX81ZVoice::VCEDSize];
+    if (!m_pTX81Z[toneGenerator]->ExportVoiceForPart(0, voice)
+        && !m_pTX81Z[toneGenerator]->ExportVoiceEdit(voice)) return 0;
+    size_t written = 0;
+    const uint8_t channel = m_nMIDIChannel[toneGenerator] < 16 ? m_nMIDIChannel[toneGenerator] : 0;
+    return CTX81ZSysEx::BuildVoiceEdit(voice, channel, data, 101, &written) == CTX81ZSysEx::ResultOK
+        ? static_cast<unsigned>(written) : 0;
+}
 
 
 
