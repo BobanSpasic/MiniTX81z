@@ -59,9 +59,9 @@ DX11 PMEM stores the microtuning table and effect-memory selector in shared
 packed bytes. Byte 64 uses its low nibble for the microtuning table and bits
 4–5 for EFSEL2. Byte 65 uses bit 0 for assignment mode, bits 1–2 for EFSEL1,
 and bits 3–6 for the key. The decoded effect selector is
-EFSEL2 × 3 + EFSEL1: 0 is off; 1–4 are Delay memories; 5–8 are Pan memories;
-and 9–12 are Chord memories. In particular, Chord memories 1–4 are selectors
-3, 6, 9 and 12. The PMEM codec preserves these fields independently of the
+EFSEL2 × 3 + EFSEL1: 0 is off; within each memory, selector values 1, 2
+and 3 select Delay, Pan and Chord respectively. Thus selectors 3, 6, 9 and
+12 select Chord memories 1–4. The PMEM codec preserves these fields independently of the
 microtuning-table number; this is covered by round-trip regression tests.
 
 ### DX11 Pitch Envelope Generator
