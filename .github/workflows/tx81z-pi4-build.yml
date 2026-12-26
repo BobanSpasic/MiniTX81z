@@ -29,3 +29,10 @@ jobs:
           export PATH="$(readlink -f ./arm-*/bin):$PATH"
           mkdir -p ./sdcard
           RPI=4 bash -ex build.sh
+      - name: Upload Raspberry Pi 4 boot image
+        uses: actions/upload-artifact@v4
+        with:
+          name: MiniTX81z-DX11-Raspberry-Pi-4
+          path: src/*.img
+          if-no-files-found: error
+          retention-days: 14
