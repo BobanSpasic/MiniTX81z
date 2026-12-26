@@ -113,7 +113,7 @@ int main()
     for (unsigned op = 0; op < 4; ++op)
     {
         aced[op * 5] = static_cast<uint8_t>(op & 1); aced[op * 5 + 1] = static_cast<uint8_t>(op);
-        aced[op * 5 + 2] = static_cast<uint8_t>(4 + op); aced[op * 5 + 3] = static_cast<uint8_t>(5 + op); aced[op * 5 + 4] = 2;
+        aced[op * 5 + 2] = static_cast<uint8_t>(4 + op); aced[op * 5 + 3] = static_cast<uint8_t>(5 + (op % 3)); aced[op * 5 + 4] = 2;
     }
     aced[20] = 7; aced[21] = 88; aced[22] = 44;
     assert(editVoice.LoadACED(aced));
