@@ -165,7 +165,7 @@ CTX81ZSysEx::TResult CTX81ZSysEx::ParseEFEDSEdit(
     TResult result = ValidateBulk(message, length, 0x7e, 13, 0x00, 0x0d, magic, 0, &payload);
     if (result != ResultOK) return result;
     const uint8_t *p = payload + 10;
-    if (p[0] > 10 || p[1] > 40 || p[2] > 99) return ResultDataByte;
+    if (p[0] > 10 || p[1] > 40 || p[2] > 100) return ResultDataByte;
     memcpy(efeds3, p, 3);
     return ResultOK;
 }
