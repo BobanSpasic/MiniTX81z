@@ -38,7 +38,7 @@ int main()
     assert(CTX81ZVoiceExt::ExportDelay(voice, delayOut));
     assert(memcmp(delay, delayOut, 2) == 0);
 
-    const uint8_t efeds[3] = {5, 40, 99};
+    const uint8_t efeds[3] = {5, 40, 100};
     assert(CTX81ZVoiceExt::LoadEFEDS(voice, efeds));
     uint8_t efedsOut[3];
     assert(CTX81ZVoiceExt::ExportEFEDS(voice, efedsOut));
