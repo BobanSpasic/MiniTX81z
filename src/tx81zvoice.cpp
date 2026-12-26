@@ -135,7 +135,7 @@ bool CTX81ZVoice::LoadACED(const uint8_t *data)
 bool CTX81ZVoice::ExportACED(uint8_t *data) const
 {
     if (data == 0) return false;
-    static const uint8_t extensionOffsets[4] = { 73, 77, 75, 79 }; // OP4, OP3, OP2, OP1
+    static const uint8_t extensionOffsets[4] = { 73, 75, 77, 79 }; // OP4, OP2, OP3, OP1
     for (unsigned op = 0; op < 4; ++op)
     {
         const uint8_t first = m_Data[extensionOffsets[op]];
