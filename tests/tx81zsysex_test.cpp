@@ -120,5 +120,32 @@ int main()
     bad = vmem; bad.back() = 0;
     assert(CTX81ZSysEx::ParseVoiceBank(bad.data(), bad.size(), &voices) == CTX81ZSysEx::ResultEndOfExclusive);
     assert(CTX81ZSysEx::ParseVoiceBank(vmem.data(), vmem.size() - 1, &voices) == CTX81ZSysEx::ResultLength);
+
+    // DX11 microtuning and effect setup dumps use the universal Yamaha
+    // format, but are distinct from the TX81Z-family DELAY/EFEDS messages.
+    uint8_t octave[CTX81ZSysEx::MicroTuningOctaveSize];
+    uint8_t full[CTX81ZSysEx::MicroTuningFullSize];
+    uint8_t effect[CTX81ZSysEx::EffectGroupSize];
+    std::vector<uint8_t> octaveMessage = MakeMessage(0x7e, 34, "LM  MCRTE0");
+    std::vector<uint8_t> fullMessage = MakeMessage(0x7e, 266, "LM  MCRTE1", 0x02, 0x0a);
+    std::vector<uint8_t> effectMessage = MakeMessage(0x7e, 65, "LM  8976S4");
+    assert(CTX81ZSysEx::ParseMicroTuningOctave(octaveMessage.data(), octaveMessage.size(), octave) == CTX81ZSysEx::ResultOK);
+    assert(CTX81ZSysEx::ParseMicroTuningFull(fullMessage.data(), fullMessage.size(), full) == CTX81ZSysEx::ResultOK);
+    assert(CTX81ZSysEx::ParseEffectGroup(2, effectMessage.data(), effectMessage.size(), effect) == CTX81ZSysEx::ResultOK);
+    assert(CTX81ZSysEx::ParseEffectGroup(4, effectMessage.data(), effectMessage.size(), effect) == CTX81ZSysEx::ResultHeader);
+    uint8_t builtOctave[42], builtFull[274], builtEffect[73], rebuiltOctave[24], rebuiltFull[256], rebuiltEffect[55];
+    assert(CTX81ZSysEx::BuildMicroTuningOctave(octave, 0, builtOctave, sizeof(builtOctave), &builtLength) == CTX81ZSysEx::ResultOK);
+    assert(builtLength == sizeof(builtOctave));
+    assert(CTX81ZSysEx::ParseMicroTuningOctave(builtOctave, builtLength, rebuiltOctave) == CTX81ZSysEx::ResultOK);
+    assert(memcmp(octave, rebuiltOctave, sizeof(octave)) == 0);
+    assert(CTX81ZSysEx::BuildMicroTuningFull(full, 0, builtFull, sizeof(builtFull), &builtLength) == CTX81ZSysEx::ResultOK);
+    assert(builtLength == sizeof(builtFull));
+    assert(CTX81ZSysEx::ParseMicroTuningFull(builtFull, builtLength, rebuiltFull) == CTX81ZSysEx::ResultOK);
+    assert(memcmp(full, rebuiltFull, sizeof(full)) == 0);
+    assert(CTX81ZSysEx::BuildEffectGroup(2, effect, 0, builtEffect, sizeof(builtEffect), &builtLength) == CTX81ZSysEx::ResultOK);
+    assert(builtLength == sizeof(builtEffect));
+    assert(CTX81ZSysEx::ParseEffectGroup(2, builtEffect, builtLength, rebuiltEffect) == CTX81ZSysEx::ResultOK);
+    assert(memcmp(effect, rebuiltEffect, sizeof(effect)) == 0);
+
     return 0;
 }
