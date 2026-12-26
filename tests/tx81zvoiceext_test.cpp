@@ -22,10 +22,12 @@ int main()
     assert(decoded2.LevelScalingSign == 0x0b && decoded2.FixedRangeMode[2] == 1);
 
     uint8_t aced3[CTX81ZVoiceExt::ACED3Size] = {12, 50, 90, 1, 75, 88, 77};
+    aced3[7] = 123; // Reserved ACED3 fields are not stored in AMEM3.
     assert(CTX81ZVoiceExt::LoadACED3(voice, aced3));
     uint8_t out3[CTX81ZVoiceExt::ACED3Size];
     assert(CTX81ZVoiceExt::ExportACED3(voice, out3));
     assert(memcmp(aced3, out3, 7) == 0);
+    for (unsigned i = 7; i < 20; ++i) assert(out3[i] == 0);
     CTX81ZVoiceExt::TACED3 decoded3;
     assert(CTX81ZVoiceExt::GetACED3(voice, &decoded3));
     assert(decoded3.EffectSelect == 12 && decoded3.StereoMix == 1);
