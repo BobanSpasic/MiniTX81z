@@ -156,21 +156,6 @@ CTX81ZSysEx::TResult CTX81ZSysEx::ParseAdditionalVoiceEdit3(
     return ResultOK;
 }
 
-CTX81ZSysEx::TResult CTX81ZSysEx::ParseEFEDSEdit(
-    const uint8_t *message, size_t length, uint8_t *efeds3)
-{
-    if (efeds3 == 0) return ResultNull;
-    static const char magic[11] = "LM  8036EF";
-    const uint8_t *payload = 0;
-    TResult result = ValidateBulk(message, length, 0x7e, 13, 0x00, 0x0d, magic, 0, &payload);
-    if (result != ResultOK) return result;
-    const uint8_t *p = payload + 10;
-    if (p[0] > 10 || p[1] > 40 || p[2] > 100) return ResultDataByte;
-    memcpy(efeds3, p, 3);
-    return ResultOK;
-}
-
-
 /*
  * DX11 system setup dumps (service manual, Table 2).
  *
@@ -243,20 +228,6 @@ CTX81ZSysEx::TResult CTX81ZSysEx::BuildEffectGroup(
         channel, message, capacity, written);
 }
 
-
-CTX81ZSysEx::TResult CTX81ZSysEx::ParseDelayEdit(
-    const uint8_t *message, size_t length, uint8_t *delay2)
-{
-    if (delay2 == 0) return ResultNull;
-    static const char magic[11] = "LM  8054DL";
-    const uint8_t *payload = 0;
-    TResult result = ValidateBulk(message, length, 0x7e, 12, 0x00, 0x0c, magic, 0, &payload);
-    if (result != ResultOK) return result;
-    const uint8_t *p = payload + 10;
-    if (p[0] > 1 || p[1] > 1) return ResultDataByte;
-    memcpy(delay2, p, 2);
-    return ResultOK;
-}
 
 static CTX81ZSysEx::TResult BuildMessage(
     uint8_t channel, uint8_t format, uint8_t sizeHigh, uint8_t sizeLow,
