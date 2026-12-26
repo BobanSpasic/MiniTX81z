@@ -49,6 +49,13 @@ int main()
     invalidPegVced[6 + 93] = CTX81ZSysEx::CalculateChecksum(&invalidPegVced[6], 93);
     assert(CTX81ZSysEx::ParseVoiceEdit(invalidPegVced.data(), invalidPegVced.size(), vced) == CTX81ZSysEx::ResultDataByte);
 
+    uint8_t aced2[CTX81ZSysEx::AdditionalVoiceEdit2Size];
+    std::vector<uint8_t> additionalEdit2 = MakeMessage(0x7e, 20, "LM  8023AE");
+    assert(CTX81ZSysEx::ParseAdditionalVoiceEdit2(additionalEdit2.data(), additionalEdit2.size(), aced2) == CTX81ZSysEx::ResultOK);
+    uint8_t aced3[CTX81ZSysEx::AdditionalVoiceEdit3Size];
+    std::vector<uint8_t> additionalEdit3 = MakeMessage(0x7e, 30, "LM  8073AE");
+    assert(CTX81ZSysEx::ParseAdditionalVoiceEdit3(additionalEdit3.data(), additionalEdit3.size(), aced3) == CTX81ZSysEx::ResultOK);
+
     uint8_t aced[CTX81ZSysEx::AdditionalVoiceEditSize];
     std::vector<uint8_t> additionalEdit = MakeMessage(0x7e, 33, "LM  8976AE");
     assert(CTX81ZSysEx::ParseAdditionalVoiceEdit(additionalEdit.data(), additionalEdit.size(), aced) == CTX81ZSysEx::ResultOK);
