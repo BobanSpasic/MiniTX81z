@@ -20,8 +20,6 @@ public:
     static const unsigned VoiceSize = 128;
     static const unsigned ACED2Size = 10;
     static const unsigned ACED3Size = 20;
-    static const unsigned DELAYSize = 2;
-    static const unsigned EFEDSSize = 3;
 
     struct TACED2
     {
@@ -44,17 +42,11 @@ public:
         uint8_t Reserved[13];
     };
 
-    struct TDelay { uint8_t Switch; uint8_t LongShort; };
-    struct TEFEDS { uint8_t Preset; uint8_t Time; uint8_t Balance; };
 
     static bool LoadACED2(uint8_t voice[VoiceSize], const uint8_t data[ACED2Size]);
     static bool ExportACED2(const uint8_t voice[VoiceSize], uint8_t data[ACED2Size]);
     static bool LoadACED3(uint8_t voice[VoiceSize], const uint8_t data[ACED3Size]);
     static bool ExportACED3(const uint8_t voice[VoiceSize], uint8_t data[ACED3Size]);
-    static bool LoadDelay(uint8_t voice[VoiceSize], const uint8_t data[DELAYSize]);
-    static bool ExportDelay(const uint8_t voice[VoiceSize], uint8_t data[DELAYSize]);
-    static bool LoadEFEDS(uint8_t voice[VoiceSize], const uint8_t data[EFEDSSize]);
-    static bool ExportEFEDS(const uint8_t voice[VoiceSize], uint8_t data[EFEDSSize]);
     static bool GetACED2(const uint8_t voice[VoiceSize], TACED2 *result);
     static bool GetACED3(const uint8_t voice[VoiceSize], TACED3 *result);
 };
