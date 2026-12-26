@@ -47,7 +47,6 @@ bool CTX81ZVoice::LoadVCED(const uint8_t *data)
             return false;
         dst[0] = src[0]; dst[1] = src[1]; dst[2] = src[2];
         dst[3] = src[3]; dst[4] = src[4]; dst[5] = src[5];
-        dst[6] = static_cast<uint8_t>((src[8] << 6) | (src[7] << 3) | src[9]);
         dst[7] = src[10]; dst[8] = src[11];
         dst[9] = static_cast<uint8_t>(((src[9] > 7 ? 1u : 0u) << 5) | (src[6] << 3) | src[12]);
         dst[6] = static_cast<uint8_t>((src[8] << 6) | (src[7] << 3) | (src[9] > 7 ? (15 - src[9]) : src[9]));
