@@ -117,13 +117,13 @@ bool CTX81ZVoice::LoadACED(const uint8_t *data)
     if (data == 0) return false;
     for (unsigned i = 0; i < ACEDSize; ++i) if (data[i] & 0x80) return false;
     uint8_t temp[DataSize]; memcpy(temp, m_Data, DataSize);
-    static const uint8_t extensionOffsets[4] = { 73, 77, 75, 79 }; // OP4, OP3, OP2, OP1
+    static const uint8_t extensionOffsets[4] = { 73, 75, 77, 79 }; // OP4, OP2, OP3, OP1
     for (unsigned op = 0; op < 4; ++op)
     {
         const uint8_t *src = data + op * 5;
         if (src[0] > 1 || src[1] > 7 || src[2] > 15 || src[3] > 7 || src[4] > 3)
             return false;
-        temp[extensionOffsets[op]] = static_cast<uint8_t>((src[4] << 4) | (src[0] << 3) | src[1]);
+        temp[extensionOffsets[op]] = static_cast<uint8_t>((temp[extensionOffsets[op]] & 0x40) | (src[4] << 4) | (src[0] << 3) | src[1]);
         temp[extensionOffsets[op] + 1] = static_cast<uint8_t>((src[3] << 4) | src[2]);
     }
     if (data[20] > 7 || data[21] > 99 || data[22] > 99) return false;
@@ -196,7 +196,7 @@ bool CTX81ZVoice::GetOperatorExtension(unsigned operatorNumber, TOperatorExtensi
     if (offset < 0 || extension == 0) return false;
     const uint8_t first = m_Data[offset];
     const uint8_t second = m_Data[offset + 1];
-    if ((first & 0x40) != 0) return false;
+    extension->FixedFrequencyRangeMode = (first >> 6) & 1;
     extension->EGShift = (first >> 4) & 0x03;
     extension->FixedFrequency = (first >> 3) & 0x01;
     extension->FixedFrequencyRange = first & 0x07;
@@ -223,6 +223,7 @@ bool CTX81ZVoice::GetOperator(unsigned operatorNumber, TOperator *result) const
     result->ReleaseRate = raw[3] & 0x0f;
     result->Decay1Level = raw[4] & 0x0f;
     result->LevelScaling = raw[5] & 0x7f;
+    result->LevelScalingNegative = (raw[9] >> 6) & 1;
     result->AmplitudeModulationEnable = (raw[6] >> 6) & 0x01;
     result->EGBiasSensitivity = (raw[6] >> 3) & 0x07;
     result->KeyVelocitySensitivity = ((raw[9] >> 5) & 1) ? static_cast<uint8_t>(15 - (raw[6] & 0x07)) : static_cast<uint8_t>(raw[6] & 0x07);
