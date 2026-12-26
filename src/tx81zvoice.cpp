@@ -269,6 +269,8 @@ bool CTX81ZVoice::GetOperator(unsigned operatorNumber, TOperator *result) const
     result->AmplitudeModulationEnable = (raw[6] >> 6) & 0x01;
     result->EGBiasSensitivity = (raw[6] >> 3) & 0x07;
     result->KeyVelocitySensitivity = ((raw[9] >> 5) & 1) ? static_cast<uint8_t>(15 - (raw[6] & 0x07)) : static_cast<uint8_t>(raw[6] & 0x07);
+    result->KeyVelocitySensitivitySigned = ((raw[9] >> 5) & 1)
+        ? -static_cast<int8_t>(raw[6] & 0x07) : static_cast<int8_t>(raw[6] & 0x07);
     result->OutputLevel = raw[7] & 0x7f;
     result->CoarseFrequency = raw[8] & 0x3f;
     result->RateScaling = (raw[9] >> 3) & 0x03;
