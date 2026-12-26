@@ -22,7 +22,8 @@ int main()
     assert(decoded2.LevelScalingSign == 0x0b && decoded2.FixedRangeMode[2] == 1);
 
     uint8_t aced3[CTX81ZVoiceExt::ACED3Size] = {12, 50, 90, 1, 75, 88, 77};
-    aced3[7] = 123; // Reserved ACED3 fields are not stored in AMEM3.
+    aced3[7] = 2; // WT11 LFO control is validated but not stored in AMEM3.
+    aced3[8] = 123; // ACED3 reserved bytes are not stored.
     assert(CTX81ZVoiceExt::LoadACED3(voice, aced3));
     uint8_t out3[CTX81ZVoiceExt::ACED3Size];
     assert(CTX81ZVoiceExt::ExportACED3(voice, out3));
@@ -49,6 +50,10 @@ int main()
     assert(!CTX81ZVoiceExt::LoadACED2(voice, invalid));
     memcpy(invalid, aced2, 10); invalid[4] = 2;
     assert(!CTX81ZVoiceExt::LoadACED2(voice, invalid));
+    memcpy(invalid, aced2, 10); invalid[9] = 100;
+    assert(!CTX81ZVoiceExt::LoadACED2(voice, invalid));
+    uint8_t invalidWT11[20] = {0}; invalidWT11[7] = 3;
+    assert(!CTX81ZVoiceExt::LoadACED3(voice, invalidWT11));
     uint8_t invalid3[20] = {33};
     assert(!CTX81ZVoiceExt::LoadACED3(voice, invalid3));
     return 0;
