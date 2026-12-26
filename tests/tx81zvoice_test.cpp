@@ -77,6 +77,12 @@ int main()
     vced[90] = 61; vced[91] = 52; vced[92] = 43;
     CTX81ZVoice editVoice;
     assert(editVoice.LoadVCED(vced));
+    // The edit-buffer block order is OP4, OP2, OP3, OP1; keep it aligned
+    // with the VMEM record and the user-facing OP1..OP4 accessors.
+    assert(editVoice.GetOperator(3, &editOp) && editOp.AttackRate == 10);
+    assert(editVoice.GetOperator(1, &editOp) && editOp.AttackRate == 10);
+    assert(editVoice.GetOperator(2, &editOp) && editOp.AttackRate == 10);
+    assert(editVoice.GetOperator(0, &editOp) && editOp.AttackRate == 10);
     uint8_t exportedVced[CTX81ZVoice::VCEDSize];
     assert(editVoice.ExportVCED(exportedVced));
     assert(memcmp(vced, exportedVced, sizeof(vced)) == 0);
