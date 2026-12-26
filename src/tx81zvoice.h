@@ -26,6 +26,7 @@ public:
         uint8_t EGShift;
         uint8_t FixedFrequency;
         uint8_t FixedFrequencyRange;
+        uint8_t FixedFrequencyRangeMode; // ACED2 extension flag
         uint8_t Waveform;
         uint8_t FineFrequency;
     };
@@ -38,6 +39,7 @@ public:
         uint8_t ReleaseRate;
         uint8_t Decay1Level;
         uint8_t LevelScaling;
+        uint8_t LevelScalingNegative; // ACED2 sign flag
         uint8_t RateScaling;
         uint8_t EGBiasSensitivity;
         uint8_t AmplitudeModulationEnable;
