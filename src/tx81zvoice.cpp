@@ -7,6 +7,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 #include "tx81zvoice.h"
+#include "tx81zvoiceext.h"
 #include <string.h>
 
 CTX81ZVoice::CTX81ZVoice() { Clear(); }
@@ -147,6 +148,47 @@ bool CTX81ZVoice::ExportACED(uint8_t *data) const
     }
     data[20] = m_Data[81] & 0x07; data[21] = m_Data[82]; data[22] = m_Data[83];
     return true;
+}
+
+
+bool CTX81ZVoice::LoadACED2(const uint8_t *data)
+{
+    return CTX81ZVoiceExt::LoadACED2(m_Data, data);
+}
+
+bool CTX81ZVoice::ExportACED2(uint8_t *data) const
+{
+    return CTX81ZVoiceExt::ExportACED2(m_Data, data);
+}
+
+bool CTX81ZVoice::LoadACED3(const uint8_t *data)
+{
+    return CTX81ZVoiceExt::LoadACED3(m_Data, data);
+}
+
+bool CTX81ZVoice::ExportACED3(uint8_t *data) const
+{
+    return CTX81ZVoiceExt::ExportACED3(m_Data, data);
+}
+
+bool CTX81ZVoice::LoadDelay(const uint8_t *data)
+{
+    return CTX81ZVoiceExt::LoadDelay(m_Data, data);
+}
+
+bool CTX81ZVoice::ExportDelay(uint8_t *data) const
+{
+    return CTX81ZVoiceExt::ExportDelay(m_Data, data);
+}
+
+bool CTX81ZVoice::LoadEFEDS(const uint8_t *data)
+{
+    return CTX81ZVoiceExt::LoadEFEDS(m_Data, data);
+}
+
+bool CTX81ZVoice::ExportEFEDS(uint8_t *data) const
+{
+    return CTX81ZVoiceExt::ExportEFEDS(m_Data, data);
 }
 
 void CTX81ZVoice::Clear()
