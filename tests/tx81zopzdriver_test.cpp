@@ -58,6 +58,25 @@ int main()
     assert(FindWrite(sink, 0xdb, 1) == 0xa7);
     assert(FindWrite(sink, 0x2b) == 0x50);
     assert(FindWrite(sink, 0x33) == 0x01);
+    // ACED2 sign flags reverse the direction of keyboard level scaling,
+    // while the VMEM KVS sign bit reverses velocity attenuation.
+    uint8_t signedRaw[CTX81ZVoice::DataSize] = {0};
+    signedRaw[35] = 99; // OP1 level scaling
+    signedRaw[36] = 7;  // OP1 positive KVS magnitude
+    signedRaw[37] = 99; // OP1 output level
+    CTX81ZVoice positiveVoice(signedRaw);
+    CTestSink positiveSink;
+    CTX81ZOPZDriver positiveDriver(&positiveSink);
+    assert(positiveDriver.ProgramVoice(3, positiveVoice, part, 72, 0));
+    assert(FindWrite(positiveSink, 0x7b) == 127);
+
+    signedRaw[39] = 0x60; // negative KVS and negative level-scaling flags
+    CTX81ZVoice negativeVoice(signedRaw);
+    CTestSink negativeSink;
+    CTX81ZOPZDriver negativeDriver(&negativeSink);
+    assert(negativeDriver.ProgramVoice(3, negativeVoice, part, 72, 0));
+    assert(FindWrite(negativeSink, 0x7b) == 0);
+
     assert(driver.KeyOn(3));
     assert(sink.Writes.back().Address == 0x08 && sink.Writes.back().Data == 0x7b);
     assert(driver.KeyOff(3));
