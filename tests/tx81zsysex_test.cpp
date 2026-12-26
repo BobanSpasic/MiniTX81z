@@ -95,6 +95,9 @@ int main()
 
     uint8_t aced[CTX81ZSysEx::AdditionalVoiceEditSize];
     std::vector<uint8_t> additionalEdit = MakeMessage(0x7e, 33, "LM  8976AE");
+    const uint8_t acedFixture[23] = {1,3,4,5,2, 0,4,6,3,1, 1,2,7,4,3, 0,1,8,2,1, 7,88,44};
+    memcpy(&additionalEdit[16], acedFixture, 23);
+    additionalEdit[39] = CTX81ZSysEx::CalculateChecksum(&additionalEdit[6], 33);
     assert(CTX81ZSysEx::ParseAdditionalVoiceEdit(additionalEdit.data(), additionalEdit.size(), aced) == CTX81ZSysEx::ResultOK);
 
     std::vector<uint8_t> bad = vmem;
