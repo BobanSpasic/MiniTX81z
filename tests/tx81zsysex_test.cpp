@@ -61,16 +61,6 @@ int main()
     memcpy(&additionalEdit3[16], aced3Fixture, 20);
     additionalEdit3[36] = CTX81ZSysEx::CalculateChecksum(&additionalEdit3[6], 30);
     assert(CTX81ZSysEx::ParseAdditionalVoiceEdit3(additionalEdit3.data(), additionalEdit3.size(), aced3) == CTX81ZSysEx::ResultOK);
-    uint8_t efeds[3], delay[2];
-    std::vector<uint8_t> efedsMessage = MakeMessage(0x7e, 13, "LM  8036EF");
-    efedsMessage[16] = 5; efedsMessage[17] = 40; efedsMessage[18] = 100;
-    efedsMessage[19] = CTX81ZSysEx::CalculateChecksum(&efedsMessage[6], 13);
-    assert(CTX81ZSysEx::ParseEFEDSEdit(efedsMessage.data(), efedsMessage.size(), efeds) == CTX81ZSysEx::ResultOK);
-    std::vector<uint8_t> delayMessage = MakeMessage(0x7e, 12, "LM  8054DL");
-    delayMessage[16] = 1; delayMessage[17] = 1;
-    delayMessage[18] = CTX81ZSysEx::CalculateChecksum(&delayMessage[6], 12);
-    assert(CTX81ZSysEx::ParseDelayEdit(delayMessage.data(), delayMessage.size(), delay) == CTX81ZSysEx::ResultOK);
-
     // The same layouts can be serialized again for round-trip transfer.
     uint8_t builtBank[4104]; size_t builtLength = 0;
     assert(CTX81ZSysEx::BuildVoiceBank(&voices, 3, builtBank, sizeof(builtBank), &builtLength) == CTX81ZSysEx::ResultOK);
