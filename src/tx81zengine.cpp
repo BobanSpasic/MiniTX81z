@@ -107,6 +107,15 @@ bool CTX81ZEngine::LoadVoiceEdit(const uint8_t *vcedData)
 bool CTX81ZEngine::LoadAdditionalVoiceEdit(const uint8_t *acedData)
 { m_Lock.Acquire(); const bool result = m_EditBufferVoice.LoadACED(acedData); if (result) m_bEditBufferVoiceValid = true; m_Lock.Release(); return result; }
 
+bool CTX81ZEngine::LoadAdditionalVoiceEdit2(const uint8_t *data)
+{ m_Lock.Acquire(); const bool result = m_EditBufferVoice.LoadACED2(data); if (result) m_bEditBufferVoiceValid = true; m_Lock.Release(); return result; }
+bool CTX81ZEngine::LoadAdditionalVoiceEdit3(const uint8_t *data)
+{ m_Lock.Acquire(); const bool result = m_EditBufferVoice.LoadACED3(data); if (result) m_bEditBufferVoiceValid = true; m_Lock.Release(); return result; }
+bool CTX81ZEngine::LoadDelayEdit(const uint8_t *data)
+{ m_Lock.Acquire(); const bool result = m_EditBufferVoice.LoadDelay(data); if (result) m_bEditBufferVoiceValid = true; m_Lock.Release(); return result; }
+bool CTX81ZEngine::LoadEFEDSEdit(const uint8_t *data)
+{ m_Lock.Acquire(); const bool result = m_EditBufferVoice.LoadEFEDS(data); if (result) m_bEditBufferVoiceValid = true; m_Lock.Release(); return result; }
+
 bool CTX81ZEngine::ExportVoiceEdit(uint8_t *vcedData) const
 {
     if (vcedData == 0) return false;
@@ -134,6 +143,35 @@ bool CTX81ZEngine::ExportAdditionalVoiceEdit(uint8_t *acedData) const
     if (acedData == 0) return false;
     CTX81ZEngine *self = const_cast<CTX81ZEngine *>(this);
     self->m_Lock.Acquire(); const bool result = m_bEditBufferVoiceValid && m_EditBufferVoice.ExportACED(acedData);
+    self->m_Lock.Release(); return result;
+}
+
+bool CTX81ZEngine::ExportAdditionalVoiceEdit2(uint8_t *data) const
+{
+    if (!data) return false;
+    CTX81ZEngine *self = const_cast<CTX81ZEngine *>(this);
+    self->m_Lock.Acquire(); const bool result = m_bEditBufferVoiceValid && m_EditBufferVoice.ExportACED2(data);
+    self->m_Lock.Release(); return result;
+}
+bool CTX81ZEngine::ExportAdditionalVoiceEdit3(uint8_t *data) const
+{
+    if (!data) return false;
+    CTX81ZEngine *self = const_cast<CTX81ZEngine *>(this);
+    self->m_Lock.Acquire(); const bool result = m_bEditBufferVoiceValid && m_EditBufferVoice.ExportACED3(data);
+    self->m_Lock.Release(); return result;
+}
+bool CTX81ZEngine::ExportDelayEdit(uint8_t *data) const
+{
+    if (!data) return false;
+    CTX81ZEngine *self = const_cast<CTX81ZEngine *>(this);
+    self->m_Lock.Acquire(); const bool result = m_bEditBufferVoiceValid && m_EditBufferVoice.ExportDelay(data);
+    self->m_Lock.Release(); return result;
+}
+bool CTX81ZEngine::ExportEFEDSEdit(uint8_t *data) const
+{
+    if (!data) return false;
+    CTX81ZEngine *self = const_cast<CTX81ZEngine *>(this);
+    self->m_Lock.Acquire(); const bool result = m_bEditBufferVoiceValid && m_EditBufferVoice.ExportEFEDS(data);
     self->m_Lock.Release(); return result;
 }
 
