@@ -35,8 +35,11 @@ bool CTX81ZVoice::LoadVCED(const uint8_t *data)
     // A VCED dump does not contain the supplementary ACED/ACED2/ACED3
     // groups. Preserve those fields when replacing the main edit buffer.
     memcpy(temp, m_Data, DataSize);
-    memset(temp, 0, 73);
     static const uint8_t operatorOffsets[4] = { 0, 10, 20, 30 }; // OP4, OP2, OP3, OP1
+    uint8_t levelScalingSigns[4];
+    for (unsigned op = 0; op < 4; ++op)
+        levelScalingSigns[op] = static_cast<uint8_t>(temp[operatorOffsets[op] + 9] & 0x40);
+    memset(temp, 0, 73);
     for (unsigned op = 0; op < 4; ++op)
     {
         const uint8_t *src = data + op * 13;
@@ -49,7 +52,7 @@ bool CTX81ZVoice::LoadVCED(const uint8_t *data)
         dst[0] = src[0]; dst[1] = src[1]; dst[2] = src[2];
         dst[3] = src[3]; dst[4] = src[4]; dst[5] = src[5];
         dst[7] = src[10]; dst[8] = src[11];
-        dst[9] = static_cast<uint8_t>(((src[9] > 7 ? 1u : 0u) << 5) | (src[6] << 3) | src[12]);
+        dst[9] = static_cast<uint8_t>(levelScalingSigns[op] | ((src[9] > 7 ? 1u : 0u) << 5) | (src[6] << 3) | src[12]);
         dst[6] = static_cast<uint8_t>((src[8] << 6) | (src[7] << 3) | (src[9] > 7 ? (15 - src[9]) : src[9]));
     }
     if (data[52] > 7 || data[53] > 7 || data[54] > 99 || data[55] > 99
