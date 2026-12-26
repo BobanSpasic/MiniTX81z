@@ -112,3 +112,38 @@ CTX81ZSysEx::TResult CTX81ZSysEx::ParseAdditionalVoiceEdit(
     memcpy(additional23, payload + 10, AdditionalVoiceEditSize);
     return ResultOK;
 }
+
+ 
+// DX11/V50 family extension edit dumps. The ten-byte LM identifier is part
+// of the universal-dump payload and is not part of the returned parameter data.
+CTX81ZSysEx::TResult CTX81ZSysEx::ParseAdditionalVoiceEdit2(
+    const uint8_t *message, size_t length, uint8_t *additional10)
+{
+    if (additional10 == 0) return ResultNull;
+    static const char magic[11] = "LM  8023AE";
+    const uint8_t *payload = 0;
+    TResult result = ValidateBulk(message, length, 0x7e, 20, 0x00, 0x14, magic, 0, &payload);
+    if (result != ResultOK) return result;
+    const uint8_t *p = payload + 10;
+    if (p[0] > 99 || p[1] > 99 || p[2] > 100 || p[3] > 99
+        || p[4] > 1 || p[5] > 1 || p[6] > 1 || p[7] > 1 || p[8] > 15)
+        return ResultDataByte;
+    memcpy(additional10, p, AdditionalVoiceEdit2Size);
+    return ResultOK;
+}
+
+CTX81ZSysEx::TResult CTX81ZSysEx::ParseAdditionalVoiceEdit3(
+    const uint8_t *message, size_t length, uint8_t *additional20)
+{
+    if (additional20 == 0) return ResultNull;
+    static const char magic[11] = "LM  8073AE";
+    const uint8_t *payload = 0;
+    TResult result = ValidateBulk(message, length, 0x7e, 30, 0x00, 0x1e, magic, 0, &payload);
+    if (result != ResultOK) return result;
+    const uint8_t *p = payload + 10;
+    if (p[0] > 32 || p[1] > 100 || p[2] > 100 || p[3] > 1
+        || p[4] > 75 || p[5] > 99 || p[6] > 99)
+        return ResultDataByte;
+    memcpy(additional20, p, AdditionalVoiceEdit3Size);
+    return ResultOK;
+}
