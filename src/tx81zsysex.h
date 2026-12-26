@@ -22,6 +22,8 @@ public:
     static const unsigned PerformanceCount = 32; // 24 user + 8 initial
     static const unsigned VoiceEditSize = 93;     // VCED
     static const unsigned AdditionalVoiceEditSize = 23; // ACED
+    static const unsigned AdditionalVoiceEdit2Size = 10; // ACED2 (DX11/V50 family)
+    static const unsigned AdditionalVoiceEdit3Size = 20; // ACED3 (V50 family)
     static const unsigned PerformanceEditSize = 110; // PCED parameters, excluding the 10-byte bulk header
     static const unsigned PerformanceEditBulkSize = 120;
 
@@ -51,6 +53,8 @@ public:
     static TResult ParsePerformanceEdit(const uint8_t *message, size_t length, uint8_t *performance110);
     static TResult ParseVoiceEdit(const uint8_t *message, size_t length, uint8_t *voice93);
     static TResult ParseAdditionalVoiceEdit(const uint8_t *message, size_t length, uint8_t *additional23);
+    static TResult ParseAdditionalVoiceEdit2(const uint8_t *message, size_t length, uint8_t *additional10);
+    static TResult ParseAdditionalVoiceEdit3(const uint8_t *message, size_t length, uint8_t *additional20);
 
     static uint8_t CalculateChecksum(const uint8_t *data, size_t length);
     static bool CheckChecksum(const uint8_t *data, size_t length, uint8_t checksum);
