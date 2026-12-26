@@ -92,7 +92,10 @@ that every field is implemented or meaningful on every model:
 
 The new parsing/accessor layer preserves these distinctions. It does not yet
 claim that every model-specific effect algorithm or every reserved byte has
-been emulated by the audio engine.
+been emulated by the audio engine. V50's separate PCED2/PMEM2 performance
+formats (43-byte PCED2 and 810-byte PMEM2 universal payloads) are not yet
+converted into MiniTX81z's TX81Z PCED/PMEM structures; they need a separate
+model-aware mapping rather than being treated as TX81Z performance dumps.
 
 ## Scope retained outside the embedded synth
 
