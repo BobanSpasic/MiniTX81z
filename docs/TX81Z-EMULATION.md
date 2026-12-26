@@ -19,16 +19,17 @@ MiniDexed repository is not modified by this work.
 
 - Native 4-op voice and performance data structures and conversion:
   VMEM, VCED, ACED, ACED2, ACED3, PMEM and PCED.
-- Compact 128-byte VMEM/AMEM/AMEM3 record accessors, including signed KVS,
-  ACED2 level-scaling sign/fixed-range flags, V50 ACED3 fields, delay and EFEDS.
+- Compact 128-byte VMEM/AMEM/AMEM3 record accessors for TX81Z/DX11-relevant
+  fields, including signed KVS and ACED2 level-scaling sign/fixed-range flags.
+  V50 ACED3 data is documented as a separate-family extension, not as native
+  TX81Z voice functionality.
 - The OPZ register programmer applies the KVS sign and level-scaling sign when
   calculating operator attenuation; curve calibration against real hardware
   remains outstanding.
-- Yamaha universal-dump parsers for ACED, ACED2, ACED3, DELAY and EFEDS, with
-  parameter-range checks; VMEM/PMEM bank and VCED/PCED/universal edit SysEx
-  builders for round trips.
-- MiniDexed's incoming SysEx dispatcher routes all supported supplementary
-  edit groups into the TX81Z engine's edit buffer.
+- Yamaha universal-dump parsers for TX81Z/DX11-relevant ACED and ACED2 edit
+  groups, plus VMEM/PMEM bank and VCED/PCED SysEx builders.
+- The MiniDexed incoming SysEx dispatcher routes only supported TX81Z/DX11
+  edit groups into the engine. DELAY and EFEDS are not dispatched to it.
 - VCED and ACED import/export operator ordering corrected to OP4, OP2, OP3,
   OP1; supplementary edit groups are preserved when a VCED edit buffer is loaded.
 - Five banks of 32 voices (160 voice slots) and 32 performance slots.
@@ -173,7 +174,7 @@ real-chip equivalence or real-time audio performance on the Pi.
 
 - `src/tx81zsysex.*` — native TX81Z SysEx parsing and validation.
 - `src/tx81zvoice.*` — voice data and edit-buffer conversion.
-- `src/tx81zvoiceext.*` — ACED2/ACED3/DELAY/EFEDS packed-record mappings.
+- `src/tx81zvoiceext.*` — packed voice extension mappings; model applicability is documented separately. DELAY/EFEDS are not TX81Z/DX11 engine features.
 - `docs/MDX-TOOL-4OP-MAPPING.md` — field offsets, SysEx IDs and model applicability.
 - `src/tx81zperformance.*` — performance data conversion and part settings.
 - `src/tx81zengine.*` — eight-part performance engine and shared 32-note allocator.
