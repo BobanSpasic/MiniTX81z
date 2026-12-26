@@ -38,7 +38,7 @@ bool CTX81ZPerformance::ValidatePart(const TPart &p)
 bool CTX81ZPerformance::ValidateGlobals(const TGlobals &g)
 {
     // DX11 has four memories for each of its three effect types:
-    // 0 = off, 1..4 = Delay, 5..8 = Pan, 9..12 = Chord.
+    // 0 = off; within each memory: 1 = Delay, 2 = Pan, 3 = Chord.
     if (g.MicroTuneTable > 12 || g.AssignMode > 1
         || g.EffectSelect > 12 || g.Key > 11)
         return false;
