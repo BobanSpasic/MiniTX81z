@@ -1,7 +1,7 @@
 # MiniTX81z implementation notes
 
-This document describes the DX11 development branch and the shared TX81Z/OPZ
-engine baseline. MiniTX81z is an independent TX81Z / YM2414 (OPZ) synthesizer project
+This document describes MiniTX81z's DX11 target and the shared TX81Z/OPZ
+sound-engine baseline. MiniTX81z is an independent DX11 / YM2414 (OPZ) synthesizer project
 derived from the MiniDexed bare-metal Raspberry Pi platform code. The original
 MiniDexed repository is not modified by this work.
 
@@ -9,7 +9,7 @@ MiniDexed repository is not modified by this work.
 
 - Raspberry Pi 4, 64-bit build.
 - Original MiniDexed display, buttons and hardware interface.
-- Eight-part TX81Z-style performance engine.
+- Eight-part DX11 performance engine.
 - YM2414/OPZ synthesis, using the gate-level YM2414-LLE implementation in the
   current MiniDexed audio path.
 
