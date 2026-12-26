@@ -223,6 +223,37 @@ CTX81ZSysEx::TResult CTX81ZSysEx::BuildVoiceEdit(
         voice93, VoiceEditSize, message, capacity, written);
 }
 
+CTX81ZSysEx::TResult CTX81ZSysEx::BuildPerformanceBank(
+    const TPerformanceBank *bank, uint8_t channel, uint8_t *message, size_t capacity, size_t *written)
+{
+    if (!bank || !message || !written || channel > 15) return ResultNull;
+    const size_t payloadLength = 10 + sizeof(bank->Performance);
+    const size_t total = payloadLength + 8;
+    if (capacity < total) return ResultCapacity;
+    static const char magic[11] = "LM  8976PM";
+    message[0] = 0xf0; message[1] = 0x43; message[2] = channel;
+    message[3] = 0x7e; message[4] = 0x13; message[5] = 0x0a;
+    memcpy(message + 6, magic, 10);
+    const uint8_t *data = &bank->Performance[0][0];
+    for (size_t i = 0; i < sizeof(bank->Performance); ++i)
+    {
+        if (data[i] & 0x80) return ResultDataByte;
+        message[16 + i] = data[i];
+    }
+    message[6 + payloadLength] = CalculateChecksum(message + 6, payloadLength);
+    message[7 + payloadLength] = 0xf7;
+    *written = total;
+    return ResultOK;
+}
+
+CTX81ZSysEx::TResult CTX81ZSysEx::BuildPerformanceEdit(
+    const uint8_t *performance110, uint8_t channel, uint8_t *message, size_t capacity, size_t *written)
+{
+    static const char magic[11] = "LM  8976PE";
+    return BuildUniversalEdit(magic, performance110, PerformanceEditSize,
+        channel, message, capacity, written);
+}
+
 CTX81ZSysEx::TResult CTX81ZSysEx::BuildUniversalEdit(
     const char *magic10, const uint8_t *parameters, size_t parameterLength,
     uint8_t channel, uint8_t *message, size_t capacity, size_t *written)
