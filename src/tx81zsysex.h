@@ -66,10 +66,6 @@ public:
     static TResult BuildMicroTuningOctave(const uint8_t data[MicroTuningOctaveSize], uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
     static TResult BuildMicroTuningFull(const uint8_t data[MicroTuningFullSize], uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
     static TResult BuildEffectGroup(unsigned group, const uint8_t data[EffectGroupSize], uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
-
-    static TResult ParseDelayEdit(const uint8_t *message, size_t length, uint8_t *delay2);
-    static TResult ParseEFEDSEdit(const uint8_t *message, size_t length, uint8_t *efeds3);
-
     static uint8_t CalculateChecksum(const uint8_t *data, size_t length);
     static bool CheckChecksum(const uint8_t *data, size_t length, uint8_t checksum);
     static TResult BuildVoiceBank(const TVoiceBank *bank, uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
