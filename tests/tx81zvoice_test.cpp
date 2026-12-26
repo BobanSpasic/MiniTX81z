@@ -92,7 +92,8 @@ int main()
     assert(editVoice.GetOperator(0, &editOp));
     assert(editOp.AttackRate == 13 && editOp.RateScaling == 2);
     assert(editOp.EGBiasSensitivity == 3 && editOp.AmplitudeModulationEnable == 1);
-    assert(editOp.KeyVelocitySensitivity == 4 && editOp.CoarseFrequency == 45);
+    assert(editOp.KeyVelocitySensitivity == 4 && editOp.KeyVelocitySensitivitySigned == 4);
+    assert(editOp.CoarseFrequency == 45);
     CTX81ZVoice::TGlobal editGlobal;
     assert(editVoice.GetGlobalParameters(&editGlobal));
     assert(editGlobal.Sync == 1 && editGlobal.PortamentoMode == 1);
@@ -104,6 +105,7 @@ int main()
     negativeKvs[9] = 10; // Encoded negative KVS value (DX11/V50 range 8..14).
     assert(editVoice.LoadVCED(negativeKvs));
     assert(editVoice.GetOperator(3, &editOp) && editOp.KeyVelocitySensitivity == 10);
+    assert(editOp.KeyVelocitySensitivitySigned == -5);
     assert(editVoice.ExportVCED(exportedVced) && exportedVced[9] == 10);
     uint8_t invalidPeg[CTX81ZVoice::VCEDSize];
     memcpy(invalidPeg, vced, sizeof(vced)); invalidPeg[90] = 100;
