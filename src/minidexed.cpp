@@ -1418,12 +1418,6 @@ int16_t CMiniDexed::checkSystemExclusive(const uint8_t *p, uint16_t n, uint8_t t
     uint8_t aced3[CTX81ZSysEx::AdditionalVoiceEdit3Size];
     if (CTX81ZSysEx::ParseAdditionalVoiceEdit3(p, n, aced3) == CTX81ZSysEx::ResultOK)
         return m_pTX81Z[t]->LoadAdditionalVoiceEdit3(aced3) ? 0 : -4;
-    uint8_t delay[2];
-    if (CTX81ZSysEx::ParseDelayEdit(p, n, delay) == CTX81ZSysEx::ResultOK)
-        return m_pTX81Z[t]->LoadDelayEdit(delay) ? 0 : -4;
-    uint8_t efeds[3];
-    if (CTX81ZSysEx::ParseEFEDSEdit(p, n, efeds) == CTX81ZSysEx::ResultOK)
-        return m_pTX81Z[t]->LoadEFEDSEdit(efeds) ? 0 : -4;
     return -4;
 }
 
