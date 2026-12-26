@@ -56,6 +56,17 @@ public:
     static TResult ParseAdditionalVoiceEdit(const uint8_t *message, size_t length, uint8_t *additional23);
     static TResult ParseAdditionalVoiceEdit2(const uint8_t *message, size_t length, uint8_t *additional10);
     static TResult ParseAdditionalVoiceEdit3(const uint8_t *message, size_t length, uint8_t *additional20);
+    // DX11 system-setup data. Payloads exclude the 10-byte Yamaha LM identifier.
+    static const unsigned MicroTuningOctaveSize = 24;
+    static const unsigned MicroTuningFullSize = 256;
+    static const unsigned EffectGroupSize = 55;
+    static TResult ParseMicroTuningOctave(const uint8_t *message, size_t length, uint8_t data[MicroTuningOctaveSize]);
+    static TResult ParseMicroTuningFull(const uint8_t *message, size_t length, uint8_t data[MicroTuningFullSize]);
+    static TResult ParseEffectGroup(unsigned group, const uint8_t *message, size_t length, uint8_t data[EffectGroupSize]);
+    static TResult BuildMicroTuningOctave(const uint8_t data[MicroTuningOctaveSize], uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
+    static TResult BuildMicroTuningFull(const uint8_t data[MicroTuningFullSize], uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
+    static TResult BuildEffectGroup(unsigned group, const uint8_t data[EffectGroupSize], uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
+
     static TResult ParseDelayEdit(const uint8_t *message, size_t length, uint8_t *delay2);
     static TResult ParseEFEDSEdit(const uint8_t *message, size_t length, uint8_t *efeds3);
 
