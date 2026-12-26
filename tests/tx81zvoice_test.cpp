@@ -77,6 +77,7 @@ int main()
     vced[90] = 61; vced[91] = 52; vced[92] = 43;
     CTX81ZVoice editVoice;
     assert(editVoice.LoadVCED(vced));
+    CTX81ZVoice::TOperator editOp;
     // The edit-buffer block order is OP4, OP2, OP3, OP1; keep it aligned
     // with the VMEM record and the user-facing OP1..OP4 accessors.
     assert(editVoice.GetOperator(3, &editOp) && editOp.AttackRate == 10); // OP4
@@ -86,7 +87,6 @@ int main()
     uint8_t exportedVced[CTX81ZVoice::VCEDSize];
     assert(editVoice.ExportVCED(exportedVced));
     assert(memcmp(vced, exportedVced, sizeof(vced)) == 0);
-    CTX81ZVoice::TOperator editOp;
     assert(editVoice.GetOperator(0, &editOp));
     assert(editOp.AttackRate == 13 && editOp.RateScaling == 2);
     assert(editOp.EGBiasSensitivity == 3 && editOp.AmplitudeModulationEnable == 1);
@@ -99,7 +99,7 @@ int main()
     // Negative DX11/V50 key-velocity sensitivity uses the packed sign bit.
     uint8_t negativeKvs[CTX81ZVoice::VCEDSize];
     memcpy(negativeKvs, vced, sizeof(vced));
-    negativeKvs[9] = 10; // OP4 KVS = -? encoded as 8..14
+    negativeKvs[9] = 10; // Encoded negative KVS value (DX11/V50 range 8..14).
     assert(editVoice.LoadVCED(negativeKvs));
     assert(editVoice.GetOperator(3, &editOp) && editOp.KeyVelocitySensitivity == 10);
     assert(editVoice.ExportVCED(exportedVced) && exportedVced[9] == 10);
