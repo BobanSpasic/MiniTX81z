@@ -109,7 +109,15 @@ CTX81ZSysEx::TResult CTX81ZSysEx::ParseAdditionalVoiceEdit(
     const uint8_t *payload = 0;
     TResult result = ValidateBulk(message, length, 0x7e, 33, 0x00, 0x21, magic, 0, &payload);
     if (result != ResultOK) return result;
-    memcpy(additional23, payload + 10, AdditionalVoiceEditSize);
+    const uint8_t *p = payload + 10;
+    for (unsigned op = 0; op < 4; ++op)
+    {
+        const uint8_t *v = p + op * 5;
+        if (v[0] > 1 || v[1] > 7 || v[2] > 15 || v[3] > 7 || v[4] > 3)
+            return ResultDataByte;
+    }
+    if (p[20] > 7 || p[21] > 99 || p[22] > 99) return ResultDataByte;
+    memcpy(additional23, p, AdditionalVoiceEditSize);
     return ResultOK;
 }
 
