@@ -18,7 +18,7 @@ int main()
     uint8_t raw[CTX81ZPerformance::DataSize];
     memcpy(raw, p.GetRawData(), sizeof(raw));
     raw[0] = 1;
-    raw[96] = 12; raw[97] = 1; raw[98] = 3; raw[99] = 11;
+    raw[96] = 12; raw[97] = 1; raw[98] = 12; raw[99] = 11;
     memcpy(raw + 100, "TEST PERF ", 10);
     CTX81ZPerformance loaded;
     assert(loaded.LoadPCED(raw));
@@ -26,6 +26,7 @@ int main()
     CTX81ZPerformance::TGlobals globals;
     assert(loaded.GetGlobals(&globals));
     assert(strcmp(globals.Name, "TEST PERF ") == 0);
+    assert(globals.EffectSelect == 12);
     raw[0] = 15; raw[12] = 15; raw[24] = 15;
     assert(!loaded.LoadPCED(raw));
     raw[0] = 1; raw[12] = 1; raw[24] = 1;
@@ -62,5 +63,55 @@ int main()
     assert(strcmp(globals.Name, "ROUND TRIP") == 0);
     pmem[0] |= 0x80;
     assert(!roundTrip.LoadPMEM(pmem));
+
+    // Verify all twelve DX11 effect selections survive PMEM conversion.
+    // Values 3, 6, 9 and 12 are the four Chord memories.
+    for (unsigned effect = 0; effect <= 12; ++effect)
+    {
+        CTX81ZPerformance source;
+        CTX81ZPerformance::TGlobals g;
+        assert(source.GetGlobals(&g));
+        g.MicroTuneTable = 11;
+        g.EffectSelect = static_cast<uint8_t>(effect);
+        g.Key = 5;
+        assert(source.SetGlobals(&g));
+        uint8_t bytes[CTX81ZPerformance::PerformanceMemorySize];
+        assert(source.ExportPMEM(bytes));
+        CTX81ZPerformance decoded;
+        assert(decoded.LoadPMEM(bytes));
+        assert(decoded.GetGlobals(&g));
+        assert(g.MicroTuneTable == 11 && g.EffectSelect == effect && g.Key == 5);
+        if (effect == 3 || effect == 6 || effect == 9 || effect == 12)
+        {
+            const unsigned memory = (effect - 1) / 3;
+            assert(((bytes[64] >> 4) & 3) == memory);
+            assert(((bytes[65] >> 1) & 3) == 3);
+        }
+    }
+
+    // Real PMEM pattern from the supplied DX11 performance bank:
+    // four groups of three performances select Chord memories 1..4.
+    const unsigned chordMemories[4] = {0, 1, 2, 3};
+    for (unsigned i = 0; i < 4; ++i)
+    {
+        uint8_t bytes[CTX81ZPerformance::PerformanceMemorySize] = {0};
+        for (unsigned partIndex = 0; partIndex < CTX81ZPerformance::PartCount; ++partIndex)
+        {
+            bytes[partIndex * 8] = 1;
+            bytes[partIndex * 8 + 3] = 0;
+            bytes[partIndex * 8 + 4] = 127;
+            bytes[partIndex * 8 + 5] = 7;
+            bytes[partIndex * 8 + 6] = 24;
+            bytes[partIndex * 8 + 7] = 99;
+        }
+        bytes[64] = static_cast<uint8_t>((chordMemories[i] << 4) | 2); // microtuning table 2
+        bytes[65] = static_cast<uint8_t>((3 << 1) | (i * 2 << 3)); // Chord, key varies for valid range
+        memcpy(bytes + 66, "CHORD TEST", 10);
+        CTX81ZPerformance decoded;
+        assert(decoded.LoadPMEM(bytes));
+        assert(decoded.GetGlobals(&globals));
+        assert(globals.MicroTuneTable == 2);
+        assert(globals.EffectSelect == (chordMemories[i] * 3 + 3));
+    }
     return 0;
 }
