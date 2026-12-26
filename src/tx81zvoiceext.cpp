@@ -7,7 +7,7 @@
 // Important layout:
 //   0..72   VMEM
 //   73..83  AMEM (ACED operator extensions and ACED global fields)
-//   84..127 AMEM3 (ACED2, delay, EFEDS, ACED3 and reserved fields)
+//   84..127 AMEM3 (DX11 ACED2, family-specific ACED3 and reserved fields)
 //
 // ACED2 and ACED3 are model-family extensions. Their presence in the
 // Pascal reference does not make every field valid on every 4-op model.
@@ -71,35 +71,6 @@ bool CTX81ZVoiceExt::ExportACED3(const uint8_t voice[VoiceSize], uint8_t data[AC
     memset(data + 7, 0, 13);
     return data[0] <= 32 && data[1] <= 100 && data[2] <= 100 && data[3] <= 1
         && data[4] <= 75 && data[5] <= 99 && data[6] <= 99;
-}
-
-bool CTX81ZVoiceExt::LoadDelay(uint8_t voice[VoiceSize], const uint8_t data[DELAYSize])
-{
-    if (!voice || !Is7Bit(data, DELAYSize) || data[0] > 1 || data[1] > 1) return false;
-    voice[90] = static_cast<uint8_t>((data[0] << 1) | data[1]);
-    return true;
-}
-
-bool CTX81ZVoiceExt::ExportDelay(const uint8_t voice[VoiceSize], uint8_t data[DELAYSize])
-{
-    if (!voice || !data || (voice[90] & 0x7c)) return false;
-    data[0] = (voice[90] >> 1) & 1;
-    data[1] = voice[90] & 1;
-    return true;
-}
-
-bool CTX81ZVoiceExt::LoadEFEDS(uint8_t voice[VoiceSize], const uint8_t data[EFEDSSize])
-{
-    if (!voice || !Is7Bit(data, EFEDSSize) || data[0] > 10 || data[1] > 40 || data[2] > 100) return false;
-    memcpy(voice + 91, data, EFEDSSize);
-    return true;
-}
-
-bool CTX81ZVoiceExt::ExportEFEDS(const uint8_t voice[VoiceSize], uint8_t data[EFEDSSize])
-{
-    if (!voice || !data || !Is7Bit(voice + 91, EFEDSSize)) return false;
-    memcpy(data, voice + 91, EFEDSSize);
-    return data[0] <= 10 && data[1] <= 40 && data[2] <= 100;
 }
 
 bool CTX81ZVoiceExt::GetACED2(const uint8_t voice[VoiceSize], TACED2 *r)
