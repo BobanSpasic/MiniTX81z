@@ -105,16 +105,9 @@ int main()
     assert(editVoice.LoadVCED(negativeKvs));
     assert(editVoice.GetOperator(3, &editOp) && editOp.KeyVelocitySensitivity == 10);
     assert(editVoice.ExportVCED(exportedVced) && exportedVced[9] == 10);
-    // Loading VCED must not erase supplementary edit-buffer data.
-    uint8_t retainedAced[CTX81ZVoice::ACEDSize];
-    assert(editVoice.ExportACED(retainedAced));
-
     uint8_t invalidPeg[CTX81ZVoice::VCEDSize];
     memcpy(invalidPeg, vced, sizeof(vced)); invalidPeg[90] = 100;
     assert(!editVoice.LoadVCED(invalidPeg));
-    uint8_t retainedAcedAfter[CTX81ZVoice::ACEDSize];
-    assert(editVoice.ExportACED(retainedAcedAfter));
-    assert(memcmp(retainedAced, retainedAcedAfter, sizeof(retainedAced)) == 0);
 
     uint8_t aced[CTX81ZVoice::ACEDSize];
     for (unsigned op = 0; op < 4; ++op)
@@ -155,6 +148,25 @@ int main()
     uint8_t efeds[3] = {5, 40, 99}, efedsOut[3];
     assert(editVoice.LoadEFEDS(efeds) && editVoice.ExportEFEDS(efedsOut));
     assert(memcmp(efeds, efedsOut, 3) == 0);
+
+    // Loading a VCED core must preserve independently transferred extension
+    // groups, rather than silently zeroing the AMEM/AMEM3 data.
+    uint8_t retainedAced[CTX81ZVoice::ACEDSize], retainedAcedAfter[CTX81ZVoice::ACEDSize];
+    uint8_t retainedAced2[CTX81ZVoiceExt::ACED2Size], retainedAced2After[CTX81ZVoiceExt::ACED2Size];
+    uint8_t retainedAced3[CTX81ZVoiceExt::ACED3Size], retainedAced3After[CTX81ZVoiceExt::ACED3Size];
+    uint8_t retainedDelay[2], retainedDelayAfter[2], retainedEFEDS[3], retainedEFEDSAfter[3];
+    assert(editVoice.ExportACED(retainedAced) && editVoice.ExportACED2(retainedAced2));
+    assert(editVoice.ExportACED3(retainedAced3) && editVoice.ExportDelay(retainedDelay));
+    assert(editVoice.ExportEFEDS(retainedEFEDS));
+    assert(editVoice.LoadVCED(vced));
+    assert(editVoice.ExportACED(retainedAcedAfter) && editVoice.ExportACED2(retainedAced2After));
+    assert(editVoice.ExportACED3(retainedAced3After) && editVoice.ExportDelay(retainedDelayAfter));
+    assert(editVoice.ExportEFEDS(retainedEFEDSAfter));
+    assert(memcmp(retainedAced, retainedAcedAfter, sizeof(retainedAced)) == 0);
+    assert(memcmp(retainedAced2, retainedAced2After, sizeof(retainedAced2)) == 0);
+    assert(memcmp(retainedAced3, retainedAced3After, sizeof(retainedAced3)) == 0);
+    assert(memcmp(retainedDelay, retainedDelayAfter, sizeof(retainedDelay)) == 0);
+    assert(memcmp(retainedEFEDS, retainedEFEDSAfter, sizeof(retainedEFEDS)) == 0);
 
     uint8_t invalidAced[CTX81ZVoice::ACEDSize];
     memcpy(invalidAced, aced, sizeof(aced)); invalidAced[0] = 2;
