@@ -175,3 +175,59 @@ CTX81ZSysEx::TResult CTX81ZSysEx::ParseDelayEdit(
     memcpy(delay2, p, 2);
     return ResultOK;
 }
+
+static CTX81ZSysEx::TResult BuildMessage(
+    uint8_t channel, uint8_t format, uint8_t sizeHigh, uint8_t sizeLow,
+    const uint8_t *payload, size_t payloadLength,
+    uint8_t *message, size_t capacity, size_t *written)
+{
+    if (!payload || !message || !written || channel > 15) return CTX81ZSysEx::ResultNull;
+    const size_t total = payloadLength + 8;
+    if (capacity < total) return CTX81ZSysEx::ResultCapacity;
+    for (size_t i = 0; i < payloadLength; ++i)
+        if (payload[i] & 0x80) return CTX81ZSysEx::ResultDataByte;
+    message[0] = 0xf0; message[1] = 0x43; message[2] = channel;
+    message[3] = format; message[4] = sizeHigh; message[5] = sizeLow;
+    memcpy(message + 6, payload, payloadLength);
+    message[6 + payloadLength] = CTX81ZSysEx::CalculateChecksum(payload, payloadLength);
+    message[7 + payloadLength] = 0xf7;
+    *written = total;
+    return CTX81ZSysEx::ResultOK;
+}
+
+CTX81ZSysEx::TResult CTX81ZSysEx::BuildVoiceBank(
+    const TVoiceBank *bank, uint8_t channel, uint8_t *message, size_t capacity, size_t *written)
+{
+    if (!bank) return ResultNull;
+    for (unsigned voice = 0; voice < VoicesPerBank; ++voice)
+        for (unsigned i = 67; i <= 72; ++i)
+            if (bank->Voice[voice][i] > 99) return ResultDataByte;
+    return BuildMessage(channel, 0x04, 0x20, 0x00,
+        &bank->Voice[0][0], sizeof(bank->Voice), message, capacity, written);
+}
+
+CTX81ZSysEx::TResult CTX81ZSysEx::BuildVoiceEdit(
+    const uint8_t *voice93, uint8_t channel, uint8_t *message, size_t capacity, size_t *written)
+{
+    if (!voice93) return ResultNull;
+    for (unsigned i = 87; i < 93; ++i) if (voice93[i] > 99) return ResultDataByte;
+    return BuildMessage(channel, 0x03, 0x00, 0x5d,
+        voice93, VoiceEditSize, message, capacity, written);
+}
+
+CTX81ZSysEx::TResult CTX81ZSysEx::BuildUniversalEdit(
+    const char *magic10, const uint8_t *parameters, size_t parameterLength,
+    uint8_t channel, uint8_t *message, size_t capacity, size_t *written)
+{
+    if (!magic10 || (!parameters && parameterLength != 0)) return ResultNull;
+    if (parameterLength > 0x3fff - 10) return ResultLength;
+    const size_t payloadLength = parameterLength + 10;
+    uint8_t payload[10 + 256];
+    if (parameterLength > 256) return ResultLength;
+    memcpy(payload, magic10, 10);
+    if (parameterLength) memcpy(payload + 10, parameters, parameterLength);
+    return BuildMessage(channel, 0x7e,
+        static_cast<uint8_t>((payloadLength >> 7) & 0x7f),
+        static_cast<uint8_t>(payloadLength & 0x7f),
+        payload, payloadLength, message, capacity, written);
+}
