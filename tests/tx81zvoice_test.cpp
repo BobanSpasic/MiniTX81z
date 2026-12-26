@@ -118,8 +118,8 @@ int main()
     uint8_t aced[CTX81ZVoice::ACEDSize];
     for (unsigned op = 0; op < 4; ++op)
     {
-        aced[op * 5] = 1; aced[op * 5 + 1] = 3; aced[op * 5 + 2] = 4;
-        aced[op * 5 + 3] = 5; aced[op * 5 + 4] = 2;
+        aced[op * 5] = static_cast<uint8_t>(op & 1); aced[op * 5 + 1] = static_cast<uint8_t>(op);
+        aced[op * 5 + 2] = static_cast<uint8_t>(4 + op); aced[op * 5 + 3] = static_cast<uint8_t>(5 + op); aced[op * 5 + 4] = 2;
     }
     aced[20] = 7; aced[21] = 88; aced[22] = 44;
     assert(editVoice.LoadACED(aced));
@@ -130,6 +130,9 @@ int main()
     assert(editOp.Extension.EGShift == 2 && editOp.Extension.FixedFrequency == 1);
     assert(editOp.Extension.FixedFrequencyRange == 3);
     assert(editOp.Extension.Waveform == 5 && editOp.Extension.FineFrequency == 4);
+    assert(editVoice.GetOperator(1, &editOp)); // OP2 is the second VCED/ACED block.
+    assert(editOp.Extension.FixedFrequency == 1 && editOp.Extension.FixedFrequencyRange == 1);
+    assert(editOp.Extension.Waveform == 6 && editOp.Extension.FineFrequency == 5);
     assert(editVoice.GetGlobalParameters(&editGlobal));
     assert(editGlobal.ReverbRate == 7 && editGlobal.FootControllerPitch == 88);
     uint8_t invalidAced[CTX81ZVoice::ACEDSize];
