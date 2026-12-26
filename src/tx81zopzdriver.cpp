@@ -31,11 +31,16 @@ uint8_t CTX81ZOPZDriver::CalculateTotalLevel(const CTX81ZVoice::TOperator &op,
                                              uint8_t note, uint8_t velocity,
                                              uint8_t partVolume)
 {
-    unsigned attenuation = Scale(static_cast<uint8_t>(99 - op.OutputLevel), 99, 127);
+    int attenuation = Scale(static_cast<uint8_t>(99 - op.OutputLevel), 99, 127);
     attenuation += Scale(static_cast<uint8_t>(99 - partVolume), 99, 127);
-    attenuation += ((127u - velocity) * op.KeyVelocitySensitivity + 3) / 7;
+    const int kvs = op.KeyVelocitySensitivitySigned;
+    const int velocityAttenuation = static_cast<int>(((127u - velocity)
+        * static_cast<unsigned>(kvs < 0 ? -kvs : kvs) + 3) / 7);
+    attenuation += kvs < 0 ? -velocityAttenuation : velocityAttenuation;
     const unsigned distance = note > 60 ? note - 60 : 60 - note;
-    attenuation += (distance * op.LevelScaling + 49) / 99;
+    const int levelAttenuation = static_cast<int>((distance * op.LevelScaling + 49) / 99);
+    attenuation += op.LevelScalingNegative ? -levelAttenuation : levelAttenuation;
+    if (attenuation < 0) return 0;
     return static_cast<uint8_t>(attenuation > 127 ? 127 : attenuation);
 }
 
