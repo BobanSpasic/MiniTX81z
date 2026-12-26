@@ -58,15 +58,17 @@ bool CTX81ZVoiceExt::LoadACED3(uint8_t voice[VoiceSize], const uint8_t data[ACED
     if (!voice || !Is7Bit(data, ACED3Size)) return false;
     if (data[0] > 32 || data[1] > 100 || data[2] > 100 || data[3] > 1
         || data[4] > 75 || data[5] > 99 || data[6] > 99) return false;
+    // Only the seven defined effect values have compact AMEM3 locations.
+    // ACED3's 13 trailing reserved bytes are not stored in the bank record.
     memcpy(voice + 94, data, 7);
-    memcpy(voice + 101, data + 7, 13);
     return true;
 }
 
 bool CTX81ZVoiceExt::ExportACED3(const uint8_t voice[VoiceSize], uint8_t data[ACED3Size])
 {
     if (!voice || !data || !Is7Bit(voice, VoiceSize)) return false;
-    memcpy(data, voice + 94, 20);
+    memcpy(data, voice + 94, 7);
+    memset(data + 7, 0, 13);
     return data[0] <= 32 && data[1] <= 100 && data[2] <= 100 && data[3] <= 1
         && data[4] <= 75 && data[5] <= 99 && data[6] <= 99;
 }
