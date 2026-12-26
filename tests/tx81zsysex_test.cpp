@@ -71,6 +71,28 @@ int main()
     delayMessage[18] = CTX81ZSysEx::CalculateChecksum(&delayMessage[6], 12);
     assert(CTX81ZSysEx::ParseDelayEdit(delayMessage.data(), delayMessage.size(), delay) == CTX81ZSysEx::ResultOK);
 
+    // The same layouts can be serialized again for round-trip transfer.
+    uint8_t builtBank[4104]; size_t builtLength = 0;
+    assert(CTX81ZSysEx::BuildVoiceBank(&voices, 3, builtBank, sizeof(builtBank), &builtLength) == CTX81ZSysEx::ResultOK);
+    assert(builtLength == sizeof(builtBank) && builtBank[2] == 3);
+    CTX81ZSysEx::TVoiceBank rebuiltVoices;
+    assert(CTX81ZSysEx::ParseVoiceBank(builtBank, builtLength, &rebuiltVoices) == CTX81ZSysEx::ResultOK);
+    assert(memcmp(&voices, &rebuiltVoices, sizeof(voices)) == 0);
+    uint8_t builtVced[101];
+    assert(CTX81ZSysEx::BuildVoiceEdit(vced, 2, builtVced, sizeof(builtVced), &builtLength) == CTX81ZSysEx::ResultOK);
+    assert(builtLength == sizeof(builtVced));
+    uint8_t rebuiltVced[CTX81ZSysEx::VoiceEditSize];
+    assert(CTX81ZSysEx::ParseVoiceEdit(builtVced, builtLength, rebuiltVced) == CTX81ZSysEx::ResultOK);
+    assert(memcmp(vced, rebuiltVced, sizeof(vced)) == 0);
+    uint8_t builtAced2[28];
+    assert(CTX81ZSysEx::BuildUniversalEdit("LM  8023AE", aced2Fixture, sizeof(aced2Fixture), 0,
+        builtAced2, sizeof(builtAced2), &builtLength) == CTX81ZSysEx::ResultOK);
+    assert(builtLength == sizeof(builtAced2));
+    uint8_t rebuiltAced2[10];
+    assert(CTX81ZSysEx::ParseAdditionalVoiceEdit2(builtAced2, builtLength, rebuiltAced2) == CTX81ZSysEx::ResultOK);
+    assert(memcmp(aced2Fixture, rebuiltAced2, sizeof(aced2Fixture)) == 0);
+    assert(CTX81ZSysEx::BuildVoiceBank(&voices, 0, builtBank, 1, &builtLength) == CTX81ZSysEx::ResultCapacity);
+
     uint8_t aced[CTX81ZSysEx::AdditionalVoiceEditSize];
     std::vector<uint8_t> additionalEdit = MakeMessage(0x7e, 33, "LM  8976AE");
     assert(CTX81ZSysEx::ParseAdditionalVoiceEdit(additionalEdit.data(), additionalEdit.size(), aced) == CTX81ZSysEx::ResultOK);
