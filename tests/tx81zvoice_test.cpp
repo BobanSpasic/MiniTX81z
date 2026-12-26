@@ -61,7 +61,7 @@ int main()
     for (unsigned op = 0; op < 4; ++op)
     {
         uint8_t *p = vced + op * 13;
-        p[0] = 10; p[1] = 11; p[2] = 12; p[3] = 13; p[4] = 14;
+        p[0] = static_cast<uint8_t>(10 + op); p[1] = 11; p[2] = 12; p[3] = 13; p[4] = 14;
         p[5] = 50; p[6] = 2; p[7] = 3; p[8] = 1; p[9] = 4;
         p[10] = 88; p[11] = 45; p[12] = 4;
     }
@@ -79,16 +79,16 @@ int main()
     assert(editVoice.LoadVCED(vced));
     // The edit-buffer block order is OP4, OP2, OP3, OP1; keep it aligned
     // with the VMEM record and the user-facing OP1..OP4 accessors.
-    assert(editVoice.GetOperator(3, &editOp) && editOp.AttackRate == 10);
-    assert(editVoice.GetOperator(1, &editOp) && editOp.AttackRate == 10);
-    assert(editVoice.GetOperator(2, &editOp) && editOp.AttackRate == 10);
-    assert(editVoice.GetOperator(0, &editOp) && editOp.AttackRate == 10);
+    assert(editVoice.GetOperator(3, &editOp) && editOp.AttackRate == 10); // OP4
+    assert(editVoice.GetOperator(1, &editOp) && editOp.AttackRate == 11); // OP2
+    assert(editVoice.GetOperator(2, &editOp) && editOp.AttackRate == 12); // OP3
+    assert(editVoice.GetOperator(0, &editOp) && editOp.AttackRate == 13); // OP1
     uint8_t exportedVced[CTX81ZVoice::VCEDSize];
     assert(editVoice.ExportVCED(exportedVced));
     assert(memcmp(vced, exportedVced, sizeof(vced)) == 0);
     CTX81ZVoice::TOperator editOp;
     assert(editVoice.GetOperator(0, &editOp));
-    assert(editOp.AttackRate == 10 && editOp.RateScaling == 2);
+    assert(editOp.AttackRate == 13 && editOp.RateScaling == 2);
     assert(editOp.EGBiasSensitivity == 3 && editOp.AmplitudeModulationEnable == 1);
     assert(editOp.KeyVelocitySensitivity == 4 && editOp.CoarseFrequency == 45);
     CTX81ZVoice::TGlobal editGlobal;
