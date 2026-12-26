@@ -17,8 +17,14 @@ MiniDexed repository is not modified by this work.
 
 ### Native TX81Z data and engine
 
-- Native TX81Z voice and performance data structures and conversion:
-  VMEM, VCED, ACED, PMEM and PCED.
+- Native 4-op voice and performance data structures and conversion:
+  VMEM, VCED, ACED, ACED2, ACED3, PMEM and PCED.
+- Compact 128-byte VMEM/AMEM/AMEM3 record accessors, including signed KVS,
+  ACED2 level-scaling sign/fixed-range flags, V50 ACED3 fields, delay and EFEDS.
+- Yamaha universal-dump parsers for ACED, ACED2, ACED3, DELAY and EFEDS, with
+  parameter-range checks; bank/voice/universal edit SysEx builders for round trips.
+- VCED and ACED import/export operator ordering corrected to OP4, OP2, OP3,
+  OP1; supplementary edit groups are preserved when a VCED edit buffer is loaded.
 - Five banks of 32 voices (160 voice slots) and 32 performance slots.
 - Eight performance parts with MIDI receive-channel routing.
 - Per-part note range, note shift, detune, volume, output assignment, voice
@@ -161,6 +167,8 @@ real-chip equivalence or real-time audio performance on the Pi.
 
 - `src/tx81zsysex.*` — native TX81Z SysEx parsing and validation.
 - `src/tx81zvoice.*` — voice data and edit-buffer conversion.
+- `src/tx81zvoiceext.*` — ACED2/ACED3/DELAY/EFEDS packed-record mappings.
+- `docs/MDX-TOOL-4OP-MAPPING.md` — field offsets, SysEx IDs and model applicability.
 - `src/tx81zperformance.*` — performance data conversion and part settings.
 - `src/tx81zengine.*` — eight-part performance engine and shared 32-note allocator.
 - `src/tx81zopzdriver.*` — voice-to-OPZ register programming.
