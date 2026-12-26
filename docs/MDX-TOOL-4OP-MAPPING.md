@@ -21,7 +21,7 @@ Each voice occupies 128 bytes:
 |---:|---:|---|---|
 | 0 | 73 | VMEM | Core operator and global voice parameters |
 | 73 | 11 | AMEM | ACED operator extensions and reverb/foot-controller data |
-| 84 | 44 | AMEM3 | ACED2, delay, EFEDS, ACED3 and reserved bytes |
+| 84 | 44 | AMEM3 | Model-specific extension fields and reserved bytes |
 
 A 32-voice bank therefore has a 4096-byte data payload. The complete Yamaha
 SysEx message is 4104 bytes: six header bytes, 4096 payload bytes, checksum,
@@ -72,13 +72,11 @@ AMEM extension byte; the remaining bits continue to carry ACED fields.
   control field (0..2) and 12 reserved edit-buffer bytes. The compact VMEM
   mapping has no locations for those 13 trailing fields; the Pascal reference
   emits them as zero on export. It is not assumed to be a TX81Z or DX11 feature.
-- **DELAY** (`LM  8054DL`): two flags are packed into AMEM3 byte 90.
-- **EFEDS** (`LM  8036EF`): preset, time and balance are stored in AMEM3
-  bytes 91..93.
-
-MiniTX81z now has explicit accessors for the ACED2, ACED3, DELAY and EFEDS
-packed fields, and SysEx parsers for the ACED2 and ACED3 expanded edit dumps.
-The ACED2 reserved byte is deliberately not mapped onto EFEDS data.
+- **DELAY** (`LM  8054DL`) and **EFEDS** (`LM  8036EF`) are formats for
+  other Yamaha 4-op families. Their fields may occupy bytes in the shared
+  reference-tool bulk layout, but they are not TX81Z or DX11 voice features.
+  MiniTX81z must not expose them as engine parameters or route their edit dumps
+  into the TX81Z/DX11 edit buffer.
 
 ## Model applicability
 
@@ -88,12 +86,13 @@ that every field is implemented or meaningful on every model:
 - TX81Z/DS55: ACED (`LM  8976AE`).
 - DX11/YS family: ACED2 (`LM  8023AE`).
 - V50: ACED3 (`LM  8073AE`) and associated AMEM3 effects fields.
-- DS55: DELAY (`LM  8054DL`).
-- YS-series: EFEDS (`LM  8036EF`).
+- DS55-family tools: DELAY (`LM  8054DL`).
+- YS-series tools: EFEDS (`LM  8036EF`).
 
-The new parsing/accessor layer preserves these distinctions. It does not yet
-claim that every model-specific effect algorithm or every reserved byte has
-been emulated by the audio engine. V50's separate PCED2/PMEM2 performance
+These are useful identifiers when reading or converting mixed Yamaha 4-op
+libraries, but they are deliberately outside the MiniTX81z TX81Z/DX11 engine.
+The engine neither imports nor exports these edit groups. The generic
+reference-format notes here do not imply hardware support. V50's separate PCED2/PMEM2 performance
 formats (43-byte PCED2 and 810-byte PMEM2 universal payloads) are not yet
 converted into MiniTX81z's TX81Z PCED/PMEM structures; they need a separate
 model-aware mapping rather than being treated as TX81Z performance dumps.
