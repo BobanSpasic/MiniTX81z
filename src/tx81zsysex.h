@@ -55,6 +55,8 @@ public:
     static TResult ParseAdditionalVoiceEdit(const uint8_t *message, size_t length, uint8_t *additional23);
     static TResult ParseAdditionalVoiceEdit2(const uint8_t *message, size_t length, uint8_t *additional10);
     static TResult ParseAdditionalVoiceEdit3(const uint8_t *message, size_t length, uint8_t *additional20);
+    static TResult ParseDelayEdit(const uint8_t *message, size_t length, uint8_t *delay2);
+    static TResult ParseEFEDSEdit(const uint8_t *message, size_t length, uint8_t *efeds3);
 
     static uint8_t CalculateChecksum(const uint8_t *data, size_t length);
     static bool CheckChecksum(const uint8_t *data, size_t length, uint8_t checksum);
