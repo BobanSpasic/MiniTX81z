@@ -134,7 +134,7 @@ CTX81ZSysEx::TResult CTX81ZSysEx::ParseAdditionalVoiceEdit2(
     if (result != ResultOK) return result;
     const uint8_t *p = payload + 10;
     if (p[0] > 99 || p[1] > 99 || p[2] > 100 || p[3] > 99
-        || p[4] > 1 || p[5] > 1 || p[6] > 1 || p[7] > 1 || p[8] > 15)
+        || p[4] > 1 || p[5] > 1 || p[6] > 1 || p[7] > 1 || p[8] > 15 || p[9] > 99)
         return ResultDataByte;
     memcpy(additional10, p, AdditionalVoiceEdit2Size);
     return ResultOK;
@@ -150,7 +150,7 @@ CTX81ZSysEx::TResult CTX81ZSysEx::ParseAdditionalVoiceEdit3(
     if (result != ResultOK) return result;
     const uint8_t *p = payload + 10;
     if (p[0] > 32 || p[1] > 100 || p[2] > 100 || p[3] > 1
-        || p[4] > 75 || p[5] > 99 || p[6] > 99)
+        || p[4] > 75 || p[5] > 99 || p[6] > 99 || p[7] > 2)
         return ResultDataByte;
     memcpy(additional20, p, AdditionalVoiceEdit3Size);
     return ResultOK;
