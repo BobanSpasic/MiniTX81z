@@ -63,7 +63,7 @@ int main()
     assert(CTX81ZSysEx::ParseAdditionalVoiceEdit3(additionalEdit3.data(), additionalEdit3.size(), aced3) == CTX81ZSysEx::ResultOK);
     uint8_t efeds[3], delay[2];
     std::vector<uint8_t> efedsMessage = MakeMessage(0x7e, 13, "LM  8036EF");
-    efedsMessage[16] = 5; efedsMessage[17] = 40; efedsMessage[18] = 99;
+    efedsMessage[16] = 5; efedsMessage[17] = 40; efedsMessage[18] = 100;
     efedsMessage[19] = CTX81ZSysEx::CalculateChecksum(&efedsMessage[6], 13);
     assert(CTX81ZSysEx::ParseEFEDSEdit(efedsMessage.data(), efedsMessage.size(), efeds) == CTX81ZSysEx::ResultOK);
     std::vector<uint8_t> delayMessage = MakeMessage(0x7e, 12, "LM  8054DL");
