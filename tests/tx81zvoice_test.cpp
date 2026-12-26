@@ -135,6 +135,26 @@ int main()
     assert(editOp.Extension.Waveform == 6 && editOp.Extension.FineFrequency == 5);
     assert(editVoice.GetGlobalParameters(&editGlobal));
     assert(editGlobal.ReverbRate == 7 && editGlobal.FootControllerPitch == 88);
+    uint8_t aced2[CTX81ZVoiceExt::ACED2Size] = {45, 46, 50, 47, 1, 0, 1, 0, 0x0b, 0};
+    assert(editVoice.LoadACED2(aced2));
+    uint8_t exportedAced2[CTX81ZVoiceExt::ACED2Size];
+    assert(editVoice.ExportACED2(exportedAced2));
+    assert(memcmp(aced2, exportedAced2, 9) == 0 && exportedAced2[9] == 0);
+    assert(editVoice.GetOperator(1, &editOp));
+    assert(editOp.Extension.FixedFrequencyRangeMode == 0);
+    assert(editOp.LevelScalingNegative == 1);
+    uint8_t aced3[CTX81ZVoiceExt::ACED3Size] = {12, 50, 90, 1, 75, 88, 77};
+    assert(editVoice.LoadACED3(aced3));
+    uint8_t exportedAced3[CTX81ZVoiceExt::ACED3Size];
+    assert(editVoice.ExportACED3(exportedAced3));
+    assert(memcmp(aced3, exportedAced3, 7) == 0);
+    uint8_t delay[2] = {1, 1}, delayOut[2];
+    assert(editVoice.LoadDelay(delay) && editVoice.ExportDelay(delayOut));
+    assert(memcmp(delay, delayOut, 2) == 0);
+    uint8_t efeds[3] = {5, 40, 99}, efedsOut[3];
+    assert(editVoice.LoadEFEDS(efeds) && editVoice.ExportEFEDS(efedsOut));
+    assert(memcmp(efeds, efedsOut, 3) == 0);
+
     uint8_t invalidAced[CTX81ZVoice::ACEDSize];
     memcpy(invalidAced, aced, sizeof(aced)); invalidAced[0] = 2;
     assert(!editVoice.LoadACED(invalidAced));
