@@ -43,7 +43,8 @@ public:
         uint8_t RateScaling;
         uint8_t EGBiasSensitivity;
         uint8_t AmplitudeModulationEnable;
-        uint8_t KeyVelocitySensitivity;
+        uint8_t KeyVelocitySensitivity; // Yamaha encoded value, 0..14
+        int8_t KeyVelocitySensitivitySigned; // -7..+7 for synthesis
         uint8_t OutputLevel;
         uint8_t CoarseFrequency;
         uint8_t Multiple;
