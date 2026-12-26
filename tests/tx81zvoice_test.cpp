@@ -43,7 +43,8 @@ int main()
     CTX81ZVoice::TOperatorExtension ext;
     assert(voice.GetOperatorExtension(0, &ext));
     assert(ext.EGShift == 2 && ext.FixedFrequency == 1);
-    assert(ext.FixedFrequencyRange == 3 && ext.Waveform == 7 && ext.FineFrequency == 3);
+    assert(ext.FixedFrequencyRange == 3 && ext.FixedFrequencyRangeMode == 0);
+    assert(ext.Waveform == 7 && ext.FineFrequency == 3);
     CTX81ZVoice::TOperator decoded;
     assert(voice.GetOperator(0, &decoded));
     assert(decoded.AttackRate == 11 && decoded.LevelScaling == 99);
