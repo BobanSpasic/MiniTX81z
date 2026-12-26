@@ -90,7 +90,7 @@ bool CTX81ZVoiceExt::ExportDelay(const uint8_t voice[VoiceSize], uint8_t data[DE
 
 bool CTX81ZVoiceExt::LoadEFEDS(uint8_t voice[VoiceSize], const uint8_t data[EFEDSSize])
 {
-    if (!voice || !Is7Bit(data, EFEDSSize) || data[0] > 10 || data[1] > 40 || data[2] > 99) return false;
+    if (!voice || !Is7Bit(data, EFEDSSize) || data[0] > 10 || data[1] > 40 || data[2] > 100) return false;
     memcpy(voice + 91, data, EFEDSSize);
     return true;
 }
@@ -99,7 +99,7 @@ bool CTX81ZVoiceExt::ExportEFEDS(const uint8_t voice[VoiceSize], uint8_t data[EF
 {
     if (!voice || !data || !Is7Bit(voice + 91, EFEDSSize)) return false;
     memcpy(data, voice + 91, EFEDSSize);
-    return data[0] <= 10 && data[1] <= 40 && data[2] <= 99;
+    return data[0] <= 10 && data[1] <= 40 && data[2] <= 100;
 }
 
 bool CTX81ZVoiceExt::GetACED2(const uint8_t voice[VoiceSize], TACED2 *r)
