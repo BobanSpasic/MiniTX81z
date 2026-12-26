@@ -21,6 +21,9 @@ MiniDexed repository is not modified by this work.
   VMEM, VCED, ACED, ACED2, ACED3, PMEM and PCED.
 - Compact 128-byte VMEM/AMEM/AMEM3 record accessors, including signed KVS,
   ACED2 level-scaling sign/fixed-range flags, V50 ACED3 fields, delay and EFEDS.
+- The OPZ register programmer applies the KVS sign and level-scaling sign when
+  calculating operator attenuation; curve calibration against real hardware
+  remains outstanding.
 - Yamaha universal-dump parsers for ACED, ACED2, ACED3, DELAY and EFEDS, with
   parameter-range checks; bank/voice/universal edit SysEx builders for round trips.
 - VCED and ACED import/export operator ordering corrected to OP4, OP2, OP3,
