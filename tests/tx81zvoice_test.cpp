@@ -1,4 +1,5 @@
 #include "../src/tx81zvoice.h"
+#include "../src/tx81zvoiceext.h"
 #include <assert.h>
 #include <string.h>
 
