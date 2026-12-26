@@ -6,7 +6,8 @@ The initial implementation is based on the MiniDexed bare-metal Raspberry Pi cod
 
 ## Current implementation
 
-- Native TX81Z voice data handling (VMEM, VCED and ACED).
+- Native 4-op voice data handling (VMEM, VCED, ACED, ACED2 and ACED3, plus DELAY/EFEDS packed fields).
+- Bidirectional compact/expanded edit-buffer conversion, signed key-velocity sensitivity and 32-voice bank SysEx import/export builders.
 - Native TX81Z performance data structures (PCED and PMEM).
 - YM2414/OPZ synthesis driver and LLE audio integration.
 - Eight performance parts with MIDI channel routing and a shared 32-note polyphony pool (four virtual eight-channel OPZ cores).
@@ -16,7 +17,7 @@ The initial implementation is based on the MiniDexed bare-metal Raspberry Pi cod
 - DX11 branch: three-rate/three-level Pitch Envelope Generator, software pitch modulation, PEG-aware VCED/VMEM SysEx validation, dedicated PEG menu entries, and shared 32-note polyphony.
 - Host-side tests and a successful Raspberry Pi 4 64-bit cross-build workflow.
 
-See [TX81Z emulation notes](docs/TX81Z-EMULATION.md) for implementation details and known limitations.
+See [TX81Z emulation notes](docs/TX81Z-EMULATION.md) for implementation details and known limitations. The Pascal reference mappings are documented in [MDX_Tool_4OP mapping notes](docs/MDX-TOOL-4OP-MAPPING.md).
 
 
 ## Current status and limitations
