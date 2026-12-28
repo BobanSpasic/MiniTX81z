@@ -527,5 +527,21 @@ int main()
     assert(voiceChangeEngine.GetActiveVoiceCount() == 0);
     assert(!voiceChangeEngine.NoteOff(0, 60));
 
+
+    // Renaming a voice changes no synthesis parameter. A name-only edit must
+    // leave an already sounding mono note intact and normally releasable.
+    CTestSink renameSink;
+    CTX81ZEngine renameEngine(&renameSink);
+    portaBank.Voice[0][48] = 0x0d; // Mono mode.
+    assert(renameEngine.LoadVoiceBank(0, portaBank));
+    assert(portaPerformance.ExportPCED(voiceMonoPced));
+    assert(renameEngine.LoadPerformanceEdit(voiceMonoPced));
+    assert(renameEngine.NoteOn(0, 60, 100));
+    assert(renameEngine.GetActiveVoiceCount() == 1);
+    assert(renameEngine.SetVoiceNameForPart(0, "RENAMED"));
+    assert(renameEngine.GetActiveVoiceCount() == 1);
+    assert(renameEngine.NoteOff(0, 60));
+    assert(renameEngine.GetActiveVoiceCount() == 0);
+
     return 0;
 }
