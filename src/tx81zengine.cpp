@@ -523,11 +523,22 @@ bool CTX81ZEngine::RestoreMonoNoteUnlocked(unsigned partNumber)
     const TMonoNote &entry = m_PartState[partNumber].MonoNotes[newest];
     if (slot >= 0 && m_Slots[slot].Note == entry.Note)
     {
+        m_Slots[slot].MonoNoteAge = entry.Age;
         m_Slots[slot].KeyDown = entry.KeyDown;
         m_Slots[slot].Sustained = entry.Sustained;
         return true;
     }
-    return StartMonoNoteUnlocked(partNumber, entry.Note, entry.Velocity, slot, entry.Age);
+    if (!StartMonoNoteUnlocked(partNumber, entry.Note, entry.Velocity, slot, entry.Age))
+        return false;
+    for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
+        if (m_Slots[i].Active && m_Slots[i].Part == partNumber
+            && m_Slots[i].MonoNoteAge == entry.Age)
+        {
+            m_Slots[i].KeyDown = entry.KeyDown;
+            m_Slots[i].Sustained = entry.Sustained;
+            break;
+        }
+    return true;
 }
 
 bool CTX81ZEngine::NoteOn(unsigned part, uint8_t note, uint8_t velocity)
