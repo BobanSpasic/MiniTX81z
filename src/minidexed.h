@@ -284,6 +284,7 @@ private:
 	CTX81ZLLEChip *m_pTX81ZChip[CConfig::AllToneGenerators][CTX81ZEngine::ChipCount];
 	CTX81ZEngine *m_pTX81Z[CConfig::AllToneGenerators];
 	unsigned m_nTX81ZBankSlot[CConfig::AllToneGenerators];
+	CTX81ZSysEx::TVoiceEditSequence m_VoiceEditSequence[CConfig::AllToneGenerators];
 
 	unsigned m_nVoiceBankID[CConfig::AllToneGenerators];
 	unsigned m_nVoiceBankIDMSB[CConfig::AllToneGenerators];
