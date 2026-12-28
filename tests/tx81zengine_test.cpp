@@ -615,10 +615,17 @@ int main()
     assert(sharedStoreEngine.NoteOn(0, 60, 100));
     assert(sharedStoreEngine.NoteOn(1, 64, 100));
     assert(sharedStoreEngine.GetActiveVoiceCount() == 2);
+    // Part 1 enters the software PEG release phase before the shared voice
+    // is replaced. The store must clear this state as well as active notes.
+    assert(sharedStoreEngine.NoteOff(1, 64));
+    assert(sharedStoreEngine.GetActiveVoiceCount() == 1);
     assert(sharedStoreEngine.LoadVoiceEdit(vced));
     assert(sharedStoreEngine.StoreEditBufferVoice(0, 0));
     assert(sharedStoreEngine.GetActiveVoiceCount() == 0);
     assert(!sharedStoreEngine.NoteOff(1, 64));
+    const size_t writesAfterSharedStore = sharedStoreSink.Writes.size();
+    sharedStoreEngine.AdvancePitchEnvelope(2400, 48000);
+    assert(sharedStoreSink.Writes.size() == writesAfterSharedStore);
 
     return 0;
 }
