@@ -1,9 +1,9 @@
 # MiniTX81z development continuation log
 
-Last updated: 2026-12-29  
+Last updated: 2026-12-29 (resume after OPZ upper-clamp test correction)  
 Repository: https://github.com/BobanSpasic/MiniTX81z  
 Working branch: `research/three-reference-improvements`  
-Latest branch HEAD at this log entry: `10a233a4c8787177aef939504cb1a65229c71b78`  
+Latest code commit: `ab95337cde0205c8d2fcb74784b28983dc7e8176` (the continuation-log update itself will advance HEAD)  
 Pull request: [#2](https://github.com/BobanSpasic/MiniTX81z/pull/2), targeting `DX11`. Do not merge or retarget without the user's explicit approval.
 
 This file is the restart point after any pause. Refresh the branch HEAD and CI state before continuing; do not assume the state below is still current.
@@ -28,13 +28,15 @@ Commits:
 - `4859e9945415c1a6f437f4a721d73b03364fddab` — Add exhaustive OPZ pitch conversion regression tests.
 - `10a233a4c8787177aef939504cb1a65229c71b78` — Clamp transpose regression expectations to YM2414 range.
 
-### CI observed at handoff
+### CI and failure investigation (2026-12-29)
 
-For the test commit `4859e9945415c1a6f437f4a721d73b03364fddab`:
-- Host test workflow run [52406828425](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52406828425): queued when last checked; result not yet known.
-- Raspberry Pi build workflow run [52406828478](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52406828478): in progress when last checked. Both 64-bit and 32-bit jobs had started; no build result yet.
+- Host workflow [52406908314](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52406908314) on code HEAD `1f442495041ff6a3e5644b54abe85af2b2012cff`: **failed** in `OPZ register-driver tests`; SysEx, voice, extended-voice and performance test executables passed. Exact failure: `tests/tx81zopzdriver_test.cpp:387`, `FindWrite(transposeSink, 0x30) == 1`.
+- Root cause: the transpose test expected a neutral fractional register for every case, including the upper-clamped case. `SetPitch()` clamps an over-range pitch to `95 * 128 + 127`, so the maximum fractional-register value for output assignment 3 is `0xfd`, not `0x01`. The key-code expectation was already clamped to key 95. This is a test-expectation correction; no synthesis mapping was changed.
+- Corrected test in commit `ab95337cde0205c8d2fcb74784b28983dc7e8176` (`Correct fractional pitch expectation at upper clamp`): expect `0xfd` only when the clamped note is 95, otherwise `0x01`.
+- Fresh host workflow [52407212021](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52407212021) for `ab95337cde0205c8d2fcb74784b28983dc7e8176`: queued at last check; result pending.
+- Pi build workflow [52406908417](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52406908417), code HEAD `1f442495041ff6a3e5644b54abe85af2b2012cff`: 64-bit and 32-bit jobs were still in progress at last check. This build does not include the test-only correction commit; it does include the same engine implementation.
 
-Do not claim tests or Pi builds passed until the exact latest-head workflow results are checked. The workflow run was created for the test commit; the subsequent commit only corrected the expected-value clamp in the same test file. If GitHub did not test the final branch HEAD, rerun/trigger CI for the latest HEAD and verify it.
+Do not claim the corrected host test or Pi build passed until their exact workflow results are checked. The log-only commit may trigger another host run; always refresh branch HEAD and select CI for the current SHA.
 
 ## Next actions — resume in this order
 
@@ -46,7 +48,8 @@ Do not claim tests or Pi builds passed until the exact latest-head workflow resu
    - Keep Pi builds as milestone/platform validation; ordinary engine iteration should prioritize host tests.
 
 2. **Complete pitch-conversion audit**
-   - Inspect the new test run and add missing edge cases revealed by it.
+   - First inspect host run `52407212021` (and any newer run for the current HEAD); correct further failures only with evidence.
+   - Then add missing edge cases revealed by the tests.
    - Review the current formula in `src/tx81zopzdriver.cpp`, especially note-code/fraction encoding and the treatment of output-assignment bits.
    - Trace Yamaha transpose, part note-shift, detune and pitch-bend ranges from primary documentation or register-level captures. Do not alter offsets based only on a plausible MIDI convention.
    - Explicitly determine whether fixed-frequency operators are unaffected by channel key-code changes at the YM2414 register/engine level; test the correct hardware semantics rather than merely testing that the driver emits a channel pitch.
@@ -95,7 +98,7 @@ Do not claim tests or Pi builds passed until the exact latest-head workflow resu
 
 | Area | Status | Next gate |
 |---|---|---|
-| OPZ pitch conversion | New exhaustive regression tests committed; CI pending at last check | Verify CI, then validate against Yamaha evidence |
+| OPZ pitch conversion | Exhaustive tests committed; one upper-clamp fraction expectation corrected in `ab95337`; fresh CI pending | Verify current-head host CI, then validate against Yamaha evidence |
 | TX81Z ratio / DET / CRS | Implemented with regression tests | Preserve and expand only if evidence requires |
 | KVS / KLS | Compact measured-anchor interpolation | Full measured data, provenance, exhaustive tests |
 | EGBiasSensitivity | Incomplete | Establish TX81Z mapping and test independently |
@@ -117,3 +120,14 @@ At the end of every substantial development session, update this file with:
 - the next single concrete action.
 
 Never write "tests passed" based on a queued/in-progress workflow or an unrun local command.
+
+
+## Resume addendum — 2026-12-29
+
+- Current implementation/test commit before this log update: `ab95337cde0205c8d2fcb74784b28983dc7e8176`.
+- Files changed in that code commit: `tests/tx81zopzdriver_test.cpp` only.
+- No driver implementation changes; upper-clamp test now checks the maximum fractional register value (`0xfd`) when pitch clamps to key-code 95.
+- Host CI: run `52407212021` queued for the corrected commit; inspect result before proceeding.
+- Pi CI: run `52406908417` still in progress for the same engine code, but pre-dates the test correction. Check its 64-bit and 32-bit job results; a new Pi build is not required for this test-only change unless a platform issue appears.
+- PR #2 remains open and targets `DX11`; no merge or retarget action taken.
+- **Next single action:** inspect the corrected host test run and, if it passes, continue the pitch audit with fixed-frequency operator key-code independence and authoritative evidence for transpose/detune ranges.
