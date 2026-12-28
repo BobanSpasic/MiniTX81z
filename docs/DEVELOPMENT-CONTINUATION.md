@@ -169,3 +169,28 @@ Regression extension:
 - Exact-head CI for this test commit: host run `52407568950` and Raspberry Pi build `52407568941`, both queued when recorded. Do not report either as passed until completed.
 
 Next action: verify both workflows for `f9aeefe551e4a686272173186ed46851a22d84d1`. If host tests pass, continue with KVS/KLS accuracy and EGBiasSensitivity as specified above, keeping the performance-detune step scale open pending better evidence or a real TX81Z comparison.
+
+
+## Operator output sensitivity audit — 2026-12-29
+
+Primary Yamaha documentation:
+- TX81Z Owner's Manual, printed page 16: EBS is per-operator 0..7; it changes output level in response to EG Bias. KVS is per-operator 0..7 and changes output level with MIDI note velocity. Carriers affect volume; modulators affect timbre. https://audioschematics.dk/wp-content/uploads/media/manuals/instruments/tx_81z_manual.pdf
+- Same manual, printed page 20: Level Scaling is 0..99; it reduces operator output level as notes rise, with the curve starting around C1 and LS=99 reaching zero by G6. The manual explains the purpose but does not publish the full transfer curve.
+- VCED SysEx table confirms LS 0..99, EBS 0..7 and KVS 0..7. BC EG Bias is a global voice parameter 0..99.
+
+Independent TX81Z hardware-analysis reference:
+- Nornand's 2020-11-21 Output Level analysis describes the TL attenuation sum as master volume + algorithm + output level + level scaling + key velocity sensitivity + EG bias sensitivity. It publishes full measured KLS and KVS tables and notes that the exact formula is unknown.
+- Nornand's 2020-11-24 Breath Control analysis says EG-bias attenuation depends on BC EG Bias (global 0..99), per-operator EBS (0..7), and MIDI CC#2 breath (0..127). It reports a note-on TL write without bit 7 and breath-driven TL writes with bit 7 at roughly 48 updates per second. The article publishes a full measurement table but explicitly says the formula is unknown.
+- These are independent measurements, not Yamaha-published formulas. The articles do not state a reusable data/code license; do not copy their full tables into the repository without resolving permission/provenance. Existing compact KVS/KLS anchor data remains unchanged.
+
+YM2414-LLE cross-check:
+- At pinned revision `8f41d04858a008dae4ac09d99cdfae28d187b6ba`, `opz_lle.c` captures the full TL register byte and uses bit 7 to select the ramped TL update path (around lines 1759–1784). This is consistent with the measured breath-update writes, but does not provide the TX81Z-side EBS attenuation formula.
+
+Current implementation gap:
+- `CTX81ZVoice::GetOperator` already decodes `EGBiasSensitivity`; `GetGlobalParameters` already decodes `BreathEGBias`.
+- `CalculateTotalLevel` currently sums output level, carrier volume, algorithm offset, KVS and KLS only. It does not include EBS.
+- `SetController` handles mod-wheel/breath/foot/aftertouch LFO modulation but does not update operator TL from BC EG Bias. It has no cached per-channel note/velocity/part state needed to recompute the complete TL attenuation safely.
+- Therefore EBS is parsed but not synthesized. Implementing it requires a deliberate per-channel state/update design and a verified EBS mapping; do not add a guessed curve.
+- Potential KLS note-range discrepancy to resolve: the owner manual describes the curve as beginning around C1 and reaching zero by G6, while the measurement table uses MIDI-note groups 30..108. The code follows the measured table's note groups; compare Yamaha octave naming and actual hardware before changing it.
+
+Next action: investigate the TX81Z firmware's EBS attenuation/update routine (or obtain independent real-hardware captures) to establish the mapping and TL bit-7 update timing. Keep KVS/KLS compact anchors unchanged until data reuse permission or independent measurements are available. No EBS implementation change was made in this audit.
