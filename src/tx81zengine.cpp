@@ -108,8 +108,37 @@ bool CTX81ZEngine::ExportPerformanceEdit(uint8_t *pcedData) const
 
 bool CTX81ZEngine::LoadVoiceEdit(const uint8_t *vcedData)
 { m_Lock.Acquire(); const bool result = m_EditBufferVoice.LoadVCED(vcedData); if (result) m_bEditBufferVoiceValid = true; m_Lock.Release(); return result; }
+
+bool CTX81ZEngine::LoadVoiceEditWithReset(const uint8_t *vcedData, bool resetACED, bool resetACED2)
+{
+    if (!vcedData) return false;
+    static const uint8_t emptyACED[CTX81ZVoice::ACEDSize] = {};
+    static const uint8_t emptyACED2[CTX81ZVoice::ACED2Size] = {};
+    m_Lock.Acquire();
+    CTX81ZVoice candidate = m_EditBufferVoice;
+    bool result = candidate.LoadVCED(vcedData);
+    if (result && resetACED) result = candidate.LoadACED(emptyACED);
+    if (result && resetACED2) result = candidate.LoadACED2(emptyACED2);
+    if (result) { m_EditBufferVoice = candidate; m_bEditBufferVoiceValid = true; }
+    m_Lock.Release();
+    return result;
+}
+
 bool CTX81ZEngine::LoadAdditionalVoiceEdit(const uint8_t *acedData)
 { m_Lock.Acquire(); const bool result = m_EditBufferVoice.LoadACED(acedData); if (result) m_bEditBufferVoiceValid = true; m_Lock.Release(); return result; }
+
+bool CTX81ZEngine::LoadAdditionalVoiceEditWithReset(const uint8_t *acedData, bool resetACED2)
+{
+    if (!acedData) return false;
+    static const uint8_t emptyACED2[CTX81ZVoice::ACED2Size] = {};
+    m_Lock.Acquire();
+    CTX81ZVoice candidate = m_EditBufferVoice;
+    bool result = candidate.LoadACED(acedData);
+    if (result && resetACED2) result = candidate.LoadACED2(emptyACED2);
+    if (result) { m_EditBufferVoice = candidate; m_bEditBufferVoiceValid = true; }
+    m_Lock.Release();
+    return result;
+}
 
 bool CTX81ZEngine::LoadAdditionalVoiceEdit2(const uint8_t *data)
 { m_Lock.Acquire(); const bool result = m_EditBufferVoice.LoadACED2(data); if (result) m_bEditBufferVoiceValid = true; m_Lock.Release(); return result; }
