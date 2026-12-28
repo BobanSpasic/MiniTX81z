@@ -214,7 +214,7 @@ int main()
     assert(kls75Driver.ProgramVoice(0, kls75Voice, part, 60, 127));
     assert(FindWrite(kls75Sink, 0x78) == 6);
     assert(kls75Driver.ProgramVoice(0, kls75Voice, part, 108, 127));
-    assert(FindWrite(kls75Sink, 0x78) == 96);
+    assert(FindWrite(kls75Sink, 0x78, 1) == 96);
 
     klsRaw[35] = 50;
     CTX81ZVoice kls50Voice(klsRaw);
