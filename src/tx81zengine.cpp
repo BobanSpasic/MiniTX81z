@@ -246,8 +246,16 @@ bool CTX81ZEngine::SetGlobals(const CTX81ZPerformance::TGlobals *globals)
 {
     if (globals == 0) return false;
     m_Lock.Acquire();
-    const bool result = m_CurrentPerformance.SetGlobals(globals);
-    if (result) m_CurrentPerformanceNumber = -1;
+    CTX81ZPerformance updated = m_CurrentPerformance;
+    CTX81ZPerformance::TGlobals previous;
+    const bool result = updated.GetGlobals(&previous) && updated.SetGlobals(globals);
+    if (result)
+    {
+        if (previous.AssignMode != globals->AssignMode)
+            ClearSlotsUnlocked();
+        m_CurrentPerformance = updated;
+        m_CurrentPerformanceNumber = -1;
+    }
     m_Lock.Release();
     return result;
 }
