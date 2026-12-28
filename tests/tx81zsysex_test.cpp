@@ -123,6 +123,25 @@ int main()
     assert(CTX81ZSysEx::ParseMicroTuningFull(fullMessage.data(), fullMessage.size(), full) == CTX81ZSysEx::ResultOK);
     assert(CTX81ZSysEx::ParseEffectGroup(2, effectMessage.data(), effectMessage.size(), effect) == CTX81ZSysEx::ResultOK);
     assert(CTX81ZSysEx::ParseEffectGroup(4, effectMessage.data(), effectMessage.size(), effect) == CTX81ZSysEx::ResultHeader);
+
+    // Yamaha DX11 bulk reception semantics: groups are retained only when
+    // their required predecessors were received consecutively.
+    CTX81ZSysEx::TVoiceEditSequence sequence;
+    CTX81ZSysEx::TVoiceEditReset reset = sequence.ReceiveVCED();
+    assert(reset.ClearACED && reset.ClearACED2); // VCED alone.
+    sequence.ReceiveACED2();
+    reset = sequence.ReceiveACED();
+    assert(!reset.ClearACED && !reset.ClearACED2); // ACED2 -> ACED.
+    reset = sequence.ReceiveVCED();
+    assert(!reset.ClearACED && !reset.ClearACED2); // ACED2 -> ACED -> VCED.
+    reset = sequence.ReceiveACED();
+    assert(reset.ClearACED2); // ACED alone initializes ACED2.
+    reset = sequence.ReceiveVCED();
+    assert(!reset.ClearACED && reset.ClearACED2); // ACED -> VCED.
+    sequence.ReceiveACED2();
+    sequence.BreakSequence(); // An unrelated SysEx interrupts the sequence.
+    reset = sequence.ReceiveVCED();
+    assert(reset.ClearACED && reset.ClearACED2);
     uint8_t builtOctave[42], builtFull[274], builtEffect[73], rebuiltOctave[24], rebuiltFull[256], rebuiltEffect[55];
     assert(CTX81ZSysEx::BuildMicroTuningOctave(octave, 0, builtOctave, sizeof(builtOctave), &builtLength) == CTX81ZSysEx::ResultOK);
     assert(builtLength == sizeof(builtOctave));
