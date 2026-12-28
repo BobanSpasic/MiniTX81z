@@ -326,6 +326,18 @@ int main()
     portaEngine.AdvancePitchEnvelope(240000, 48000);
     assert(LastRegisterData(portaSink, 0x29) == 0x60); // Reaches target note 72.
 
+    // MIDI CC65 overrides the voice's Portamento Enable for subsequent notes.
+    assert(portaEngine.AllNotesOff(0));
+    assert(portaEngine.ControllerChannel(0, 65, 0));
+    assert(portaEngine.NoteOn(0, 60, 100));
+    assert(portaEngine.NoteOn(0, 72, 100));
+    assert(LastRegisterData(portaSink, 0x29) == 0x60); // CC65 off: immediate target pitch.
+    assert(portaEngine.AllNotesOff(0));
+    assert(portaEngine.ControllerChannel(0, 65, 127));
+    assert(portaEngine.NoteOn(0, 60, 100));
+    assert(portaEngine.NoteOn(0, 72, 100));
+    assert(LastRegisterData(portaSink, 0x29) == 0x50); // CC65 on: glide begins at note 60.
+
     // Mono Fingered mode glides only while a previous physical key remains
     // down. A sustain-only/released note is not considered physically held.
     CTestSink fingeredSink;
