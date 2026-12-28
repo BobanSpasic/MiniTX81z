@@ -60,6 +60,56 @@ uint8_t CTX81ZOPZDriver::AlgorithmLevelOffset(uint8_t algorithm,
     return 0;
 }
 
+static uint8_t VelocityAttenuation(unsigned sensitivity, uint8_t velocity)
+{
+    // TX81Z hardware measurements published by nornand (2020-11-21).
+    // The full reference table has one row per velocity. These 17 measured
+    // anchor rows are interpolated to keep the embedded table compact.
+    // Columns are KVS=1..7; KVS=0 has no velocity attenuation.
+    static const uint8_t velocities[] = {
+        1, 9, 17, 25, 33, 41, 49, 57, 65,
+        73, 81, 89, 97, 105, 113, 121, 127
+    };
+    static const uint8_t attenuation[][7] = {
+        {18,29,40,51,62,73,84},
+        {15,23,31,39,47,55,63},
+        {13,20,26,33,39,46,52},
+        {12,18,23,28,34,39,44},
+        {11,16,20,25,29,33,38},
+        {11,14,18,22,25,29,33},
+        {10,13,16,19,22,25,28},
+        {10,12,15,17,20,22,25},
+        {9,11,13,15,17,19,21},
+        {8,10,11,13,14,16,17},
+        {8,9,10,11,11,12,13},
+        {8,8,9,9,10,10,11},
+        {7,7,7,8,8,8,8},
+        {7,7,6,6,6,6,5},
+        {6,6,5,5,4,4,3},
+        {6,5,5,4,3,2,1},
+        {6,5,4,3,2,1,0}
+    };
+    if (sensitivity == 0 || sensitivity > 7) return 0;
+    if (velocity == 0) velocity = 1;
+    if (velocity <= velocities[0]) return attenuation[0][sensitivity - 1];
+    for (unsigned row = 1; row < sizeof(velocities); ++row)
+    {
+        if (velocity <= velocities[row])
+        {
+            const unsigned lowVelocity = velocities[row - 1];
+            const unsigned highVelocity = velocities[row];
+            const unsigned low = attenuation[row - 1][sensitivity - 1];
+            const unsigned high = attenuation[row][sensitivity - 1];
+            const unsigned numerator = (low * (highVelocity - velocity))
+                + (high * (velocity - lowVelocity));
+            return static_cast<uint8_t>((numerator
+                + (highVelocity - lowVelocity) / 2)
+                / (highVelocity - lowVelocity));
+        }
+    }
+    return attenuation[sizeof(velocities) - 1][sensitivity - 1];
+}
+
 uint8_t CTX81ZOPZDriver::CalculateTotalLevel(const CTX81ZVoice::TOperator &op,
                                              uint8_t note, uint8_t velocity,
                                              uint8_t partVolume, uint8_t algorithm,
@@ -70,8 +120,8 @@ uint8_t CTX81ZOPZDriver::CalculateTotalLevel(const CTX81ZVoice::TOperator &op,
         attenuation += Scale(static_cast<uint8_t>(99 - partVolume), 99, 127);
     attenuation += AlgorithmLevelOffset(algorithm, operatorIndex);
     const int kvs = op.KeyVelocitySensitivitySigned;
-    const int velocityAttenuation = static_cast<int>(((127u - velocity)
-        * static_cast<unsigned>(kvs < 0 ? -kvs : kvs) + 3) / 7);
+    const int velocityAttenuation = VelocityAttenuation(
+        static_cast<unsigned>(kvs < 0 ? -kvs : kvs), velocity);
     attenuation += kvs < 0 ? -velocityAttenuation : velocityAttenuation;
     const unsigned distance = note > 60 ? note - 60 : 60 - note;
     const int levelAttenuation = static_cast<int>((distance * op.LevelScaling + 49) / 99);
