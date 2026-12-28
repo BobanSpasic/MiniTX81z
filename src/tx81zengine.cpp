@@ -381,6 +381,8 @@ void CTX81ZEngine::ReleaseSlotUnlocked(unsigned slot, bool startPitchRelease)
         return;
     }
     m_Driver[slot / ChannelsPerChip].KeyOff(slot % ChannelsPerChip);
+    state.PortamentoActive = false;
+    state.PortamentoOffset = 0;
     if (startPitchRelease && state.PitchEGStage < 3)
     {
         // Keep the slot's pitch state after key-off so PR3 can continue
@@ -411,23 +413,58 @@ bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t vel
     CTX81ZVoice voice; if (!GetVoiceUnlocked(voiceNumber, &voice)) return false;
 
     unsigned activeForPart = 0; int oldestPart = -1, freeSlot = -1, oldestGlobal = -1;
+    bool physicalKeyHeld = false;
     uint32_t oldestPartAge = 0xffffffff, oldestGlobalAge = 0xffffffff;
     for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
     {
         if (!m_Slots[i].Active) { if (freeSlot < 0) freeSlot = static_cast<int>(i); continue; }
         if (m_Slots[i].Age < oldestGlobalAge) { oldestGlobalAge = m_Slots[i].Age; oldestGlobal = static_cast<int>(i); }
         if (m_Slots[i].Part == partNumber)
-        { ++activeForPart; if (m_Slots[i].Age < oldestPartAge) { oldestPartAge = m_Slots[i].Age; oldestPart = static_cast<int>(i); } }
+        {
+            ++activeForPart;
+            if (m_Slots[i].KeyDown) physicalKeyHeld = true;
+            if (m_Slots[i].Age < oldestPartAge) { oldestPartAge = m_Slots[i].Age; oldestPart = static_cast<int>(i); }
+        }
     }
     int slot = freeSlot;
     if (activeForPart >= part.MaxNotes && oldestPart >= 0) slot = oldestPart;
     else if (slot < 0) slot = oldestGlobal;
     if (slot < 0) return false;
+
+    CTX81ZVoice::TGlobal global;
+    if (!voice.GetGlobalParameters(&global)) return false;
+    int16_t portamentoStartOffset = 0;
+    const bool portamentoEnabled = global.PortamentoEnable && global.PortamentoTime != 0
+        && m_PartState[partNumber].HasLastNote;
+    const bool fingeredEligible = !global.MonoMode || global.PortamentoMode != 0
+        || physicalKeyHeld;
+    if (portamentoEnabled && fingeredEligible)
+    {
+        const int interval = (static_cast<int>(m_PartState[partNumber].LastNote)
+                              - static_cast<int>(note)) * 128;
+        portamentoStartOffset = static_cast<int16_t>(interval);
+    }
+    uint32_t portamentoDurationMs = 0;
+    if (portamentoStartOffset != 0)
+    {
+        const unsigned distance = static_cast<unsigned>(portamentoStartOffset < 0
+            ? -portamentoStartOffset : portamentoStartOffset);
+        const uint32_t fullRangeMs = 1u
+            + (static_cast<uint32_t>(global.PortamentoTime)
+               * global.PortamentoTime * 29999u) / 9801u;
+        portamentoDurationMs = (fullRangeMs * (distance > 4608u ? 4608u : distance)
+                                + 2304u) / 4608u;
+        if (portamentoDurationMs == 0) portamentoDurationMs = 1;
+    }
+
     if (m_Slots[slot].Active) ReleaseSlotUnlocked(slot);
     if (!m_bGlobalLFOProgrammed)
     { ProgramGlobalLFOUnlocked(); if (!m_bGlobalLFOProgrammed) return false; }
     part.Volume = static_cast<uint8_t>((static_cast<unsigned>(part.Volume) * m_PartState[partNumber].Volume * m_PartState[partNumber].Expression + 8064u) / 16129u);
     if (!m_Driver[slot / ChannelsPerChip].ProgramVoice(slot % ChannelsPerChip, voice, part, note, velocity, m_PartState[partNumber].PitchBend)
+        || (portamentoStartOffset != 0
+            && !m_Driver[slot / ChannelsPerChip].SetPitch(slot % ChannelsPerChip, voice, part, note,
+                m_PartState[partNumber].PitchBend, portamentoStartOffset))
         || ((m_PartState[partNumber].ModWheel || m_PartState[partNumber].Breath
              || m_PartState[partNumber].Foot || m_PartState[partNumber].Aftertouch)
             && !m_Driver[slot / ChannelsPerChip].SetController(slot % ChannelsPerChip, voice, m_PartState[partNumber].ModWheel,
@@ -439,6 +476,14 @@ bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t vel
     state.VoiceNumber = static_cast<uint8_t>(voiceNumber); state.Age = ++m_AgeCounter;
     state.PitchEGElapsedFrames = 0; state.PitchEGStage = 0; state.PitchEGCurrentLevel = 50;
     state.PitchEGRelease = false; state.PitchEGOffset = 0;
+    state.PortamentoActive = portamentoStartOffset != 0;
+    state.PortamentoStartOffset = portamentoStartOffset;
+    state.PortamentoOffset = portamentoStartOffset;
+    state.PortamentoElapsedFrames = 0;
+    state.PortamentoDurationFrames = 0;
+    (void) portamentoDurationMs; // Converted to frames on the first audio update.
+    m_PartState[partNumber].LastNote = note;
+    m_PartState[partNumber].HasLastNote = true;
     return true;
 }
 
@@ -486,7 +531,8 @@ bool CTX81ZEngine::PitchBendUnlocked(unsigned partNumber, int16_t value)
     {
         CTX81ZVoice voice;
         if (!GetVoiceUnlocked(m_Slots[i].VoiceNumber, &voice)
-            || !m_Driver[i / ChannelsPerChip].SetPitch(i % ChannelsPerChip, voice, part, m_Slots[i].Note, value, m_Slots[i].PitchEGOffset)) return false;
+            || !m_Driver[i / ChannelsPerChip].SetPitch(i % ChannelsPerChip, voice, part, m_Slots[i].Note, value,
+                static_cast<int16_t>(m_Slots[i].PitchEGOffset + m_Slots[i].PortamentoOffset))) return false;
     }
     return true;
 }
