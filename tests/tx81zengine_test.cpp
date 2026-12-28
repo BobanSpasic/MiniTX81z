@@ -102,6 +102,20 @@ int main()
     assert(engine.NoteOff(0, 60));
     assert(engine.GetActiveVoiceCount() == 0);
 
+    // Under the current OldestActive policy, a sustain-latched note still
+    // occupies the part budget and can be the oldest victim at MaxNotes.
+    assert(engine.SetSustain(0, true));
+    assert(engine.NoteOn(0, 60, 100));
+    assert(engine.NoteOn(0, 64, 100));
+    assert(engine.NoteOff(0, 60));
+    assert(engine.GetActiveVoiceCount() == 2); // Sustain keeps note 60 allocated.
+    assert(engine.NoteOn(0, 67, 100));
+    assert(engine.GetActiveVoiceCount() == 2); // Oldest (latched note 60) was replaced.
+    assert(engine.SetSustain(0, false));
+    assert(engine.GetActiveVoiceCount() == 2); // The replacement and note 64 are still held.
+    assert(engine.AllNotesOff(0));
+    assert(engine.GetActiveVoiceCount() == 0);
+
     // The DX11 PEG spans approximately six octaves around PL=50.
     // Pitch bend is a persistent part controller, so explicitly return it to center.
     assert(engine.PitchBend(0, 0));
