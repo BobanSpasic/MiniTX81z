@@ -67,7 +67,7 @@ int main()
     // The first note has completed its PEG and is held at PL2. Only the
     // second note advances here, so its key-code register is channel 1 (0x29).
     assert(sink.Writes[sink.Writes.size() - 2].Address == 0x29);
-    assert(sink.Writes[sink.Writes.size() - 2].Data == 0x69); // Note 64 + 17 semitones.
+    assert(sink.Writes[sink.Writes.size() - 2].Data == 0x6c); // Note 64 + 17 semitones maps to YM2414 key code 0x6c.
     assert(engine.NoteOn(0, 67, 100));
     assert(engine.GetActiveVoiceCount() == 2);
 
