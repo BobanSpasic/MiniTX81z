@@ -404,6 +404,22 @@ int main()
     assert(monoEngine.NoteOff(0, 60));
     assert(monoEngine.GetActiveVoiceCount() == 0);
 
+    // Sustain-latched notes remain eligible for restoration until the
+    // pedal is lifted; lifting it removes the latched entry and restores a
+    // still-physically-held earlier key.
+    assert(monoEngine.SetSustain(0, true));
+    assert(monoEngine.NoteOn(0, 60, 90));
+    assert(monoEngine.NoteOn(0, 64, 100));
+    assert(monoEngine.NoteOff(0, 64));
+    assert(monoEngine.NoteOn(0, 67, 110));
+    assert(monoEngine.NoteOff(0, 67));
+    assert(LastRegisterData(monoSink, 0x28) == 0x54); // Restore sustain-latched E4.
+    assert(monoEngine.SetSustain(0, false));
+    assert(monoEngine.GetActiveVoiceCount() == 1);
+    assert(LastRegisterData(monoSink, 0x28) == 0x50); // Pedal release restores held C4.
+    assert(monoEngine.NoteOff(0, 60));
+    assert(monoEngine.GetActiveVoiceCount() == 0);
+
     // The stack is bounded to five entries; the oldest remembered note is
     // discarded when a sixth key is pressed.
     for (unsigned n = 60; n < 65; ++n) assert(monoEngine.NoteOn(0, static_cast<uint8_t>(n), 100));
