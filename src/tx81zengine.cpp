@@ -212,10 +212,15 @@ bool CTX81ZEngine::SetPart(unsigned partNumber, const CTX81ZPerformance::TPart *
     if (partNumber >= PartCount || part == 0) return false;
     m_Lock.Acquire();
     CTX81ZPerformance updated = m_CurrentPerformance;
+    CTX81ZPerformance::TPart previousPart;
+    const bool hadPreviousPart = m_CurrentPerformance.GetPart(partNumber, &previousPart);
     const bool result = updated.SetPart(partNumber, part) && updated.HasValidVoiceBudget();
     if (result)
     {
         m_CurrentPerformance = updated;
+        if (!hadPreviousPart || previousPart.VoiceNumberMSB != part->VoiceNumberMSB
+            || previousPart.VoiceNumber != part->VoiceNumber)
+            m_PartState[partNumber].HasLastNote = false;
         m_CurrentPerformanceNumber = -1;
         m_bGlobalLFOProgrammed = false;
         ProgramGlobalLFOUnlocked();
