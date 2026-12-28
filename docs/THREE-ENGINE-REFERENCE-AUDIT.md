@@ -62,9 +62,9 @@ Do not change note-number offsets until these tests are compared with authoritat
 
 ### Portamento and pitch envelope
 
-The voice model decodes portamento and pitch-envelope parameters, but the OPZ driver/engine must be audited for a continuous pitch trajectory and an audio-safe update point.
+The voice model decodes portamento and pitch-envelope parameters. The DX11 engine already has an approximate PEG path: `CTX81ZEngine::AdvancePitchEnvelope()` interpolates three stages and calls `SetPitch()` for active slots. It is called from `CMiniDexed::GenerateTX81ZMono()` before the chip render for each audio chunk. This is the existing bounded audio update point; do not introduce a second timer or uncalled scheduler. The current rate-to-duration curve is an approximation (PR=0 about 3.05 s, PR=99 about 50 ms), and stage interpolation/target conversion still needs comparison with DeicsOnze and real hardware. The method acquires the engine lock while writing pitch registers, so lock contention and worst-case update cost across all active slots must be checked before extending it.
 
-Synth_Dexed provides a useful model for representing pitch in logarithmic space and advancing current pitch toward a target with a bounded fixed-point increment. DeicsOnze provides a second software reference for pitch-envelope stage behaviour and parameter interpretation. The YM2414 implementation must schedule key-code/fraction updates for the four-operator OPZ voice and preserve fixed-frequency operator behaviour.
+Synth_Dexed provides a useful model for representing portamento pitch in logarithmic space and advancing current pitch toward a target with a bounded fixed-point increment. DeicsOnze provides a second software reference for pitch-envelope stage behaviour and parameter interpretation. Portamento should extend the existing audio-chunk update path and schedule key-code/fraction updates for the four-operator OPZ voice while preserving fixed-frequency operator behaviour.
 
 The note state machine must distinguish:
 - Fingered portamento: glide only when a previous key is still held;
@@ -95,8 +95,8 @@ Do not port FM1-specific behaviour into DX11 unless the behaviour is confirmed t
 1. **DX11 regression baseline:** repair stale tests and test the complete 64-value ratio map, DET-to-DT1 mapping, fixed-frequency CRS, OPZ note-code/fraction conversion, pitch bend, transpose, operator fixed-frequency behaviour, and register bit fields.
 2. **Loudness/velocity:** extend the new OUT/algorithm baseline with exact or independently derived carrier-volume, KVS and KLS curves, then EG-bias sensitivity. Keep the calculation isolated and table-testable; do not substitute the current linear KVS/KLS approximations for hardware calibration.
 3. **FM1 feature matrix:** inspect Melodee, VintageS and Patchwerk at pinned commits. Map ring/noise and any other potentially relevant OPZ features to exact source symbols and evidence. Do not copy code until license/dependency review is complete.
-4. **Pitch update service:** identify a bounded, audio-safe update path in the existing DX11 audio scheduling path before adding time-dependent PEG/portamento behaviour.
-5. **Portamento and PEG:** add independent rate/trajectory tests, then integrate Fingered and Full-time note-state rules with note allocation, sustain, retrigger and voice stealing.
+4. **PEG audit:** validate the existing `GenerateTX81ZMono()` → `AdvancePitchEnvelope()` path, its rate curve, stage interpolation, lock duration and worst-case register-write cost. Add stage/rate/target regression tests.
+5. **Portamento:** extend that same audio-chunk update path with a bounded logarithmic pitch trajectory and independent rate tests; integrate Fingered and Full-time note-state rules with note allocation, sustain, retrigger and voice stealing.
 6. **LFO and initialization:** compare LFO speed/depth/waveform conversion and reset/power-on register values against documented and software references.
 7. **Hardware validation:** compare representative DX11 patches, loudness, velocity response, pitch, PEG, portamento and tuning against the user's TX81Z where applicable. Host tests alone cannot establish hardware equivalence.
 
