@@ -270,7 +270,7 @@ There are also model-generation additions inside the VCED address space itself:
 
 ### ACED layer (TX81Z additions)
 
-ACED adds per-operator fixed-frequency enable, fixed-frequency range, fine-frequency value, operator waveform and EG shift, plus global reverb rate and foot-controller pitch/amplitude. These extend how base VCED fields are interpreted. In particular, the fixed-frequency controls complement the VCED coarse frequency/ratio data; they do not erase the underlying VCED CRS value. The engine must combine the fields according to mode rather than choosing one entire group as a replacement for the other.
+ACED adds per-operator fixed-frequency enable, fixed-frequency range, the four-bit FIN (RATIO) value, operator waveform and EG shift, plus global reverb rate and foot-controller pitch/amplitude. The important coarse/fine relationship is explicit: VCED CRS supplies the base ratio code, while ACED FIN supplies an additional ratio component. The OPZ driver writes these as separate banked operator-frequency values; the pinned YM2414-LLE reference consumes them through its `pg_multi1` and `pg_multi2` paths. This is a real layered parameter pair, not a replacement of VCED CRS. Fixed-frequency enable/range select the alternate fixed-frequency path, and the precise role of FIN in that mode remains a separate verification point. The engine must combine the fields according to mode rather than choosing one entire group as a replacement for the other.
 
 ### ACED2 layer (DX11 additions)
 
