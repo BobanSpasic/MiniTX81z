@@ -364,7 +364,7 @@ int main()
     // restores the previous still-held key as notes are released.
     CTestSink monoSink;
     CTX81ZEngine monoEngine(&monoSink);
-    portaBank.Voice[0][48] = 0x02; // Keep the voice-level Mono bit clear; performance AssignMode selects Mono.
+    portaBank.Voice[0][48] = 0x00; // Disable portamento for deterministic note-priority register checks. // Keep the voice-level Mono bit clear; performance AssignMode selects Mono.
     assert(monoEngine.LoadVoiceBank(0, portaBank));
     CTX81ZPerformance monoPerformance = portaPerformance;
     CTX81ZPerformance::TGlobals monoGlobals;
