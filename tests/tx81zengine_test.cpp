@@ -421,6 +421,27 @@ int main()
     assert(monoEngine.NoteOff(0, 60));
     assert(monoEngine.GetActiveVoiceCount() == 0);
 
+    // PhysicalKeysOnly excludes sustain-latched entries from mono priority.
+    // Releasing the newest key immediately restores the previous held key,
+    // even though the released note remains latched by the sustain pedal.
+    CTestSink physicalPrioritySink;
+    CTX81ZEngine physicalPriorityEngine(&physicalPrioritySink);
+    assert(physicalPriorityEngine.SetSustainNotePriority(CTX81ZEngine::PhysicalKeysOnly));
+    assert(physicalPriorityEngine.LoadVoiceBank(0, portaBank));
+    assert(physicalPriorityEngine.LoadPerformanceEdit(pced));
+    // Use the mono voice and performance configuration already prepared above.
+    assert(physicalPriorityEngine.NoteOn(0, 60, 90));
+    assert(physicalPriorityEngine.NoteOn(0, 64, 100));
+    assert(physicalPriorityEngine.SetSustain(0, true));
+    assert(physicalPriorityEngine.NoteOff(0, 64));
+    assert(physicalPriorityEngine.GetActiveVoiceCount() == 1);
+    assert(LastRegisterData(physicalPrioritySink, 0x28) == 0x50);
+    assert(physicalPriorityEngine.SetSustain(0, false));
+    assert(physicalPriorityEngine.GetActiveVoiceCount() == 1);
+    assert(LastRegisterData(physicalPrioritySink, 0x28) == 0x50);
+    assert(physicalPriorityEngine.NoteOff(0, 60));
+    assert(physicalPriorityEngine.GetActiveVoiceCount() == 0);
+
     // The stack is bounded to five entries; the oldest remembered note is
     // discarded when a sixth key is pressed.
     for (unsigned n = 60; n < 65; ++n) assert(monoEngine.NoteOn(0, static_cast<uint8_t>(n), 100));
