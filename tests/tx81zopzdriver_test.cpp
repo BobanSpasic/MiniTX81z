@@ -266,6 +266,127 @@ int main()
     assert(negativeDriver.ProgramVoice(3, negativeVoice, part, 72, 0));
     assert(FindWrite(negativeSink, 0x7b) == 0);
 
+
+    // OPZ key-code conversion: cover every supported semitone rather than
+    // checking only the middle-C example above. Voice transpose and part
+    // note shift are both at their neutral value (24).
+    static const uint8_t expectedKeyNibble[12] =
+        {0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14};
+    uint8_t pitchRaw[CTX81ZVoice::DataSize] = {0};
+    pitchRaw[46] = 24; // Neutral voice transpose.
+    pitchRaw[47] = 0;  // No pitch-bend range for the semitone sweep.
+    CTX81ZVoice pitchVoice(pitchRaw);
+    for (unsigned outputAssign = 0; outputAssign < 4; ++outputAssign)
+    {
+        CTX81ZPerformance::TPart pitchPart = part;
+        pitchPart.NoteShift = 24; // Neutral part note shift.
+        pitchPart.Detune = 7;     // Neutral part detune.
+        pitchPart.OutputAssign = static_cast<uint8_t>(outputAssign);
+        const uint8_t fractionFlag =
+            (((outputAssign >> 1) & 1) == (outputAssign & 1)) ? 1 : 0;
+        for (unsigned note = 0; note <= 95; ++note)
+        {
+            CTestSink pitchSink;
+            CTX81ZOPZDriver pitchDriver(&pitchSink);
+            assert(pitchDriver.ProgramVoice(2, pitchVoice, pitchPart,
+                                            static_cast<uint8_t>(note), 127));
+            const uint8_t expectedCode = static_cast<uint8_t>(
+                ((note / 12) << 4) | expectedKeyNibble[note % 12]);
+            assert(FindWrite(pitchSink, 0x2a) == expectedCode);
+            assert(FindWrite(pitchSink, 0x32) == fractionFlag);
+        }
+    }
+
+    // Notes outside the YM2414's 0..95 key-code range clamp at both ends.
+    for (unsigned noteIndex = 0; noteIndex < 2; ++noteIndex)
+    {
+        CTestSink clampSink;
+        CTX81ZOPZDriver clampDriver(&clampSink);
+        const uint8_t note = noteIndex == 0 ? 0 : 127;
+        CTX81ZPerformance::TPart clampPart = part;
+        clampPart.NoteShift = 24;
+        clampPart.Detune = 7;
+        assert(clampDriver.ProgramVoice(1, pitchVoice, clampPart, note, 127));
+        assert(FindWrite(clampSink, 0x29) ==
+               static_cast<uint8_t>(noteIndex == 0 ? 0x00 : 0x7e));
+    }
+
+    // The fractional register carries pitch-bend fractions, and bend limits
+    // are asymmetric in MIDI (-8192..8191). A one-semitone bend range makes
+    // the half-range values an exact half semitone.
+    pitchRaw[47] = 1;
+    CTX81ZVoice bendVoice(pitchRaw);
+    CTX81ZPerformance::TPart bendPart = part;
+    bendPart.NoteShift = 24;
+    bendPart.Detune = 7;
+    bendPart.OutputAssign = 3;
+    CTestSink bendUpSink;
+    CTX81ZOPZDriver bendUpDriver(&bendUpSink);
+    assert(bendUpDriver.ProgramVoice(0, bendVoice, bendPart, 60, 127, 4096));
+    assert(FindWrite(bendUpSink, 0x28) == 0x50);
+    assert(FindWrite(bendUpSink, 0x30) == 0x81); // +1/2 semitone.
+    CTestSink bendDownSink;
+    CTX81ZOPZDriver bendDownDriver(&bendDownSink);
+    assert(bendDownDriver.ProgramVoice(0, bendVoice, bendPart, 60, 127, -4096));
+    assert(FindWrite(bendDownSink, 0x28) == 0x4e);
+    assert(FindWrite(bendDownSink, 0x30) == 0x81); // -1/2 semitone.
+    CTestSink bendMaxSink;
+    CTX81ZOPZDriver bendMaxDriver(&bendMaxSink);
+    assert(bendMaxDriver.ProgramVoice(0, bendVoice, bendPart, 60, 127, 32767));
+    assert(FindWrite(bendMaxSink, 0x28) == 0x50);
+    assert(FindWrite(bendMaxSink, 0x30) == 0xfd); // Input clamps to +8191.
+    CTestSink bendMinSink;
+    CTX81ZOPZDriver bendMinDriver(&bendMinSink);
+    assert(bendMinDriver.ProgramVoice(0, bendVoice, bendPart, 60, 127, -32768));
+    assert(FindWrite(bendMinSink, 0x28) == 0x4e);
+    assert(FindWrite(bendMinSink, 0x30) == 0x01); // Input clamps to -8192.
+
+    // Part detune spans the full decoded 0..14 range around centre 7.
+    for (unsigned detune = 0; detune <= 14; ++detune)
+    {
+        CTestSink detunePitchSink;
+        CTX81ZOPZDriver detunePitchDriver(&detunePitchSink);
+        CTX81ZPerformance::TPart detunePart = part;
+        detunePart.NoteShift = 24;
+        detunePart.Detune = static_cast<uint8_t>(detune);
+        detunePart.OutputAssign = 3;
+        assert(detunePitchDriver.ProgramVoice(0, pitchVoice, detunePart, 60, 127));
+        const int frequency = 60 * 128 + (static_cast<int>(detune) - 7) * 8;
+        const uint8_t expectedCode = static_cast<uint8_t>(
+            (((static_cast<unsigned>(frequency) >> 7) / 12) << 4)
+            | expectedKeyNibble[(static_cast<unsigned>(frequency) >> 7) % 12]);
+        const uint8_t expectedFraction = static_cast<uint8_t>(
+            ((frequency << 1) & 0xfc) | 1);
+        assert(FindWrite(detunePitchSink, 0x28) == expectedCode);
+        assert(FindWrite(detunePitchSink, 0x30) == expectedFraction);
+    }
+
+    // Voice transpose and part note shift are independent additive offsets.
+    for (unsigned transpose = 0; transpose <= 48; transpose += 24)
+    {
+        for (unsigned noteShift = 0; noteShift <= 48; noteShift += 24)
+        {
+            uint8_t transposeRaw[CTX81ZVoice::DataSize] = {0};
+            transposeRaw[46] = static_cast<uint8_t>(transpose);
+            CTX81ZVoice transposeVoice(transposeRaw);
+            CTX81ZPerformance::TPart transposePart = part;
+            transposePart.NoteShift = static_cast<uint8_t>(noteShift);
+            transposePart.Detune = 7;
+            transposePart.OutputAssign = 3;
+            CTestSink transposeSink;
+            CTX81ZOPZDriver transposeDriver(&transposeSink);
+            assert(transposeDriver.ProgramVoice(0, transposeVoice, transposePart,
+                                                60, 127));
+            const unsigned expectedNote = static_cast<unsigned>(
+                60 + static_cast<int>(transpose) - 24
+                   + static_cast<int>(noteShift) - 24);
+            const uint8_t expectedCode = static_cast<uint8_t>(
+                ((expectedNote / 12) << 4) | expectedKeyNibble[expectedNote % 12]);
+            assert(FindWrite(transposeSink, 0x28) == expectedCode);
+            assert(FindWrite(transposeSink, 0x30) == 1);
+        }
+    }
+
     assert(driver.KeyOn(3));
     assert(sink.Writes.back().Address == 0x08 && sink.Writes.back().Data == 0x7b);
     assert(driver.KeyOff(3));
