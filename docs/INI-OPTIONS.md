@@ -252,16 +252,20 @@ These values are part of the Yamaha voice/performance model. They are loaded
 from SysEx/voice/performance data and edited through the user interface. The
 INI file must not become a second, competing patch format.
 
-## Planned engine-compatibility options
+## Runtime sustain and portamento compatibility
 
-A separate runtime compatibility section for sustain/portamento and voice
-allocation behaviour has been discussed during development. Options such as
-`SustainNotePriority`, `FingeredPortamentoUses`,
-`SustainPitchBehaviour`, `SustainReleasePriority`,
-`StealPolicy` and `EGForcedDamp` are **design proposals, not currently
-implemented configuration keys**. Do not add them to your live
-`minidexed.ini` yet. When implemented, they will control engine behaviour
-policies only; they will not store voice or performance patch values.
+These settings change how the software engine interprets overlapping notes;
+they do not alter Yamaha voice/performance data. They are optional flat
+`Key=Value` entries in `minidexed.ini`.
+
+| Key | Values | Default | Description |
+|---|---|---|---|
+| `SustainNotePriority` | `IncludeSustainedNotes`, `PhysicalKeysOnly` | `IncludeSustainedNotes` | Controls which notes can become the sounding mono note when the current note is released. `IncludeSustainedNotes` preserves the existing behaviour: a note held by the sustain pedal remains eligible for mono priority. `PhysicalKeysOnly` ignores pedal-latched notes when choosing the next mono note, so the engine restores the newest key that is still physically held. This setting affects mono note-priority selection only; sustain still holds the amplitude release as usual. |
+
+The following additional sustain/portamento and voice-allocation policies are
+still under design and are not configuration keys yet:
+`FingeredPortamentoUses`, `SustainPitchBehaviour`,
+`SustainReleasePriority`, `StealPolicy` and `EGForcedDamp`.
 
 ## Troubleshooting checklist
 
