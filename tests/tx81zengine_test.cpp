@@ -78,7 +78,7 @@ int main()
     assert(engine.GetActiveVoiceCount() == 1);
     engine.AdvancePitchEnvelope(2400, 48000); // PR3 runs after key-off while the amplitude EG releases.
     assert(sink.Writes[sink.Writes.size() - 2].Address == 0x29);
-    assert(sink.Writes[sink.Writes.size() - 2].Data == 0x7b); // Released note 64 reaches PL3=99 (clamped at the top key code).
+    assert(sink.Writes[sink.Writes.size() - 2].Data == 0x7e); // PL3=99 moves above the YM2414 range; note 95 is the upper key-code limit (0x7e).
     assert(engine.PitchBend(0, 4096));
     assert(engine.AllNotesOff(0));
     assert(engine.GetActiveVoiceCount() == 0);
