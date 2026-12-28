@@ -1432,7 +1432,9 @@ int16_t CMiniDexed::checkSystemExclusive(const uint8_t *p, uint16_t n, uint8_t t
     if (CTX81ZSysEx::ParseAdditionalVoiceEdit(p, n, aced) == CTX81ZSysEx::ResultOK)
     {
         const CTX81ZSysEx::TVoiceEditReset reset = sequence.ReceiveACED();
-        return m_pTX81Z[t]->LoadAdditionalVoiceEditWithReset(aced, reset.ClearACED2) ? 0 : -4;
+        const bool loaded = m_pTX81Z[t]->LoadAdditionalVoiceEditWithReset(aced, reset.ClearACED2);
+        if (!loaded) sequence.BreakSequence();
+        return loaded ? 0 : -4;
     }
     uint8_t aced2[CTX81ZSysEx::AdditionalVoiceEdit2Size];
     if (CTX81ZSysEx::ParseAdditionalVoiceEdit2(p, n, aced2) == CTX81ZSysEx::ResultOK)
