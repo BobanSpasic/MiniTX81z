@@ -505,41 +505,53 @@ void CTX81ZEngine::AdvancePitchEnvelope(uint32_t frames, uint32_t sampleRate)
         if (!GetVoiceUnlocked(state.VoiceNumber, &voice)
             || !m_CurrentPerformance.GetPart(state.Part, &part)) continue;
 
-        const unsigned stage = state.PitchEGStage;
-        uint8_t rate = 0, target = 50, start = 50;
-        if (!voice.GetGlobalParameter(25 + stage, &rate)
-            || !voice.GetGlobalParameter(28 + stage, &target)) continue;
-        if (stage == 1) voice.GetGlobalParameter(28, &start);
-        else if (stage == 2) voice.GetGlobalParameter(29, &start);
-
-        // DX11 rates are logarithmic. This bounded approximation maps PR=0
-        // to about 3.05 seconds and PR=99 to about 50 milliseconds.
-        const uint32_t durationMs = 50u
-            + ((99u - rate) * (99u - rate) * 3000u) / 9801u;
-        uint32_t duration = (durationMs * sampleRate) / 1000u;
-        if (duration == 0) duration = 1;
-
-        state.PitchEGElapsedFrames += frames;
-        if (state.PitchEGElapsedFrames >= duration)
+        uint32_t remainingFrames = frames;
+        while (remainingFrames != 0 && state.PitchEGStage < 3)
         {
-            state.PitchEGElapsedFrames = 0;
-            state.PitchEGOffset = static_cast<int16_t>(
-                (target >= 50 ? (static_cast<int>(target) - 50) * 3072 / 49
-                 : (static_cast<int>(target) - 50) * 3072 / 50));
-            ++state.PitchEGStage;
-        }
-        else
-        {
-            const int level = static_cast<int>(start)
-                + (static_cast<int>(target) - static_cast<int>(start))
-                  * static_cast<int>(state.PitchEGElapsedFrames)
-                  / static_cast<int>(duration);
-            state.PitchEGOffset = static_cast<int16_t>((level >= 50 ? (level - 50) * 3072 / 49 : (level - 50) * 3072 / 50));
+            const unsigned stage = state.PitchEGStage;
+            uint8_t rate = 0, target = 50, start = 50;
+            if (!voice.GetGlobalParameter(25 + stage, &rate)
+                || !voice.GetGlobalParameter(28 + stage, &target)) break;
+            if (stage == 1) voice.GetGlobalParameter(28, &start);
+            else if (stage == 2) voice.GetGlobalParameter(29, &start);
+
+            // DX11 rates are logarithmic. This bounded approximation maps PR=0
+            // to about 3.05 seconds and PR=99 to about 50 milliseconds.
+            const uint32_t durationMs = 50u
+                + ((99u - rate) * (99u - rate) * 3000u) / 9801u;
+            uint32_t duration = (durationMs * sampleRate) / 1000u;
+            if (duration == 0) duration = 1;
+
+            if (state.PitchEGElapsedFrames >= duration)
+                state.PitchEGElapsedFrames = duration;
+
+            const uint32_t stageRemaining = duration - state.PitchEGElapsedFrames;
+            if (remainingFrames >= stageRemaining)
+            {
+                state.PitchEGElapsedFrames = 0;
+                state.PitchEGOffset = static_cast<int16_t>(
+                    target >= 50 ? (static_cast<int>(target) - 50) * 3072 / 49
+                                 : (static_cast<int>(target) - 50) * 3072 / 50);
+                ++state.PitchEGStage;
+                remainingFrames -= stageRemaining;
+            }
+            else
+            {
+                state.PitchEGElapsedFrames += remainingFrames;
+                const int level = static_cast<int>(start)
+                    + (static_cast<int>(target) - static_cast<int>(start))
+                      * static_cast<int>(state.PitchEGElapsedFrames)
+                      / static_cast<int>(duration);
+                state.PitchEGOffset = static_cast<int16_t>(
+                    level >= 50 ? (level - 50) * 3072 / 49
+                                : (level - 50) * 3072 / 50);
+                remainingFrames = 0;
+            }
         }
 
-        if (!m_Driver[slot / ChannelsPerChip].SetPitch(slot % ChannelsPerChip, voice, part, state.Note,
-                               m_PartState[state.Part].PitchBend,
-                               state.PitchEGOffset))
+        if (!m_Driver[slot / ChannelsPerChip].SetPitch(
+                slot % ChannelsPerChip, voice, part, state.Note,
+                m_PartState[state.Part].PitchBend, state.PitchEGOffset))
         {
             // Keep the last valid frequency if the register queue is full.
         }
