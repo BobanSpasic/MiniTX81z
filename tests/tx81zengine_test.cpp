@@ -63,7 +63,7 @@ int main()
     assert(sink.Writes[sink.Writes.size() - 2].Data == 0x50); // 100ms spans PR1 and PR2; PL2 returns to base pitch.
     assert(engine.NoteOn(0, 64, 100));
     assert(engine.GetActiveVoiceCount() == 2);
-    engine.AdvancePitchEnvelope(1200, 48000); // Halfway through PR1: interpolated pitch is about +11.75 semitones.
+    engine.AdvancePitchEnvelope(1200, 48000); // Halfway through PR1: interpolated pitch is about +17.27 semitones.
     // The first note has completed its PEG and is held at PL2. Only the
     // second note advances here, so its key-code register is channel 1 (0x29).
     assert(sink.Writes[sink.Writes.size() - 2].Address == 0x29);
