@@ -31,10 +31,25 @@ CConfig::~CConfig (void)
 {
 }
 
+unsigned CConfig::GetSustainNotePriority (void) const
+{
+	return m_nSustainNotePriority;
+}
+
 void CConfig::Load (void)
 {
 	m_Properties.Load ();
 	
+	// Runtime engine compatibility policy. Unknown values use the safe,
+	// backward-compatible default that includes sustain-latched notes.
+	const char *pSustainNotePriority = m_Properties.GetString (
+		"SustainNotePriority", "IncludeSustainedNotes");
+	m_nSustainNotePriority = 1; // IncludeSustainedNotes
+	if (pSustainNotePriority && strcmp (pSustainNotePriority, "PhysicalKeysOnly") == 0)
+	{
+		m_nSustainNotePriority = 0;
+	}
+
 	// Number of Tone Generators
 	m_nToneGenerators = m_Properties.GetNumber ("ToneGenerators", DefToneGenerators);
 	// At present there are only two options for tone generators: min or max
