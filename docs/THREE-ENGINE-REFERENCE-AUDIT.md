@@ -15,17 +15,17 @@ This document records how the external projects should inform MiniTX81z. They ar
 
 Keep all three firmwares in the active research set:
 
-- **Melodee** — https://github.com/swe24-phon/fm1-melodee
-- **VintageS** — firmware by jazzfolderPARLA; its current source link is exposed by the FM1 firmware hub: https://sloppyloops.io/hub/m-vave/fm-1/vintages
-- **Patchwerk** — firmware by Matt Kuebrich; its source link is exposed by the FM1 firmware hub: https://sloppyloops.io/hub/m-vave/fm-1/patchwerk
+- **Melodee** — https://github.com/keremimo/melodee
+- **VintageS** — firmware by jazzfolderPARLA; its current source link is exposed by the FM1 firmware hub: https://github.com/jazzfolderPARLA/VintageS
+- **Patchwerk** — firmware by Matt Kuebrich; its source link is exposed by the FM1 firmware hub: https://github.com/MattKuebrich/patchwerk
 
-The user's earlier research identified ring and noise functions in this FM1 firmware family. Source inspection now confirms that these are CZ-engine features, not TX81Z/YM2414 features: Melodee's Sound Designer documents CZ-1 Lines/Ring/Noise; Patchwerk's CZ module describes ring modulation as the two lines multiplied after their loudness and has a separate noise source; VintageS includes a CZ-1 engine and credits Melodee. Keep the lead, but do not add these functions to MiniTX81z's DX11 engine. The matrix must distinguish:
+The user's earlier research identified ring and noise functions in this FM1 firmware family. Source inspection confirms these are CZ-engine features, not TX81Z/YM2414 features: Melodee's `firmware/src/cz_edit.h` exposes `OFF`, `RING` and `NOISE`; VintageS's `firmware/src/cz_edit.h` exposes the same CZ mode names; Patchwerk includes a separate CZ voice module alongside its FM-DX module. These are useful MiniCZ1 references, but not DX11 features. Keep the lead, but do not add these functions to MiniTX81z's DX11 engine. The matrix must distinguish:
 1. feature present in source;
 2. feature reachable through the firmware UI or patch format;
 3. feature actually emitted by the sound engine;
 4. feature whose behaviour is independently verified.
 
-The FM1 community's firmware emulator/reference index is also useful for locating exact source versions and comparing firmware behaviour. Patchwerk's separate FM-DX module is especially relevant: its source identifies the Yamaha YM2414/OPZ and TX81Z VMEM voice format, documents its register mapping, frequency table, output-level curve and LFO. Its own source explicitly notes that velocity, envelope bias and pitch EG are not played and that level scaling/LFO are not verified against a real TX81Z. Treat it as a useful comparison implementation, not ground truth. Source: https://github.com/MattKuebrich/patchwerk/blob/3e55960d83cf45ad0c3956d0803e6a715c5e8699/app/core/pw_fmdx.inc. The FM1 community's firmware emulator/reference index is also useful for locating exact source versions and comparing firmware behaviour: https://github.com/joakimeriksson/fm1-emu and https://github.com/cicloid/awesome-fm-1.
+The FM1 community's firmware emulator/reference index is also useful for locating exact source versions and comparing firmware behaviour. Patchwerk's separate FM-DX module (GPL-3.0-only, inspected at commit `39c010f385d0c31d116c8a4e0fc96ecdd7cb51cc`) is especially relevant: its source identifies the Yamaha YM2414/OPZ and TX81Z VMEM voice format, documents its register mapping, sorted coarse-frequency table, DT1/DT2 mapping, output-level curve and LFO. Its own source explicitly notes that velocity, envelope bias and pitch EG are not played and that level scaling/LFO are not verified against a real TX81Z. Treat it as a useful comparison implementation, not ground truth. Source: https://github.com/MattKuebrich/patchwerk/blob/3e55960d83cf45ad0c3956d0803e6a715c5e8699/app/core/pw_fmdx.inc. The FM1 community's firmware emulator/reference index is also useful for locating exact source versions and comparing firmware behaviour: https://github.com/joakimeriksson/fm1-emu and https://github.com/cicloid/awesome-fm-1.
 
 ## Findings against MiniTX81z
 
