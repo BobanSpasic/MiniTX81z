@@ -124,14 +124,14 @@ int main()
     assert(editGlobal.BreathPitchBias == 39 && editGlobal.BreathEGBias == 40);
     assert(editGlobal.ChorusEnable == 1 && editGlobal.MonoMode == 1);
     assert(editGlobal.PitchEnvelope[0] == 91 && editGlobal.PitchEnvelope[5] == 43);
-    // Negative DX11/V50 key-velocity sensitivity uses the packed sign bit.
+    // DX11/TX81Z KVS is 0..7. Values 8..14 are not valid VCED data.
     uint8_t negativeKvs[CTX81ZVoice::VCEDSize];
     memcpy(negativeKvs, vced, sizeof(vced));
-    negativeKvs[9] = 10; // Encoded negative KVS value (DX11/V50 range 8..14).
-    assert(editVoice.LoadVCED(negativeKvs));
-    assert(editVoice.GetOperator(3, &editOp) && editOp.KeyVelocitySensitivity == 10);
-    assert(editOp.KeyVelocitySensitivitySigned == -5);
-    assert(editVoice.ExportVCED(exportedVced) && exportedVced[9] == 10);
+    negativeKvs[9] = 10;
+    assert(!editVoice.LoadVCED(negativeKvs));
+    assert(editVoice.GetOperator(3, &editOp) && editOp.KeyVelocitySensitivity == 4);
+    assert(editOp.KeyVelocitySensitivitySigned == 4);
+    assert(editVoice.ExportVCED(exportedVced) && exportedVced[9] == 4);
     uint8_t invalidPeg[CTX81ZVoice::VCEDSize];
     memcpy(invalidPeg, vced, sizeof(vced)); invalidPeg[90] = 100;
     assert(!editVoice.LoadVCED(invalidPeg));
@@ -160,10 +160,10 @@ int main()
     assert(editVoice.LoadACED2(aced2));
     uint8_t exportedAced2[CTX81ZVoiceExt::ACED2Size];
     assert(editVoice.ExportACED2(exportedAced2));
-    assert(memcmp(aced2, exportedAced2, 9) == 0 && exportedAced2[9] == 0);
+    assert(memcmp(aced2, exportedAced2, 10) == 0);
     assert(editVoice.GetOperator(1, &editOp));
     assert(editOp.Extension.FixedFrequencyRangeMode == 0);
-    assert(editOp.LevelScalingNegative == 1);
+    assert(editOp.LevelScalingNegative == 0);
     uint8_t aced3[CTX81ZVoiceExt::ACED3Size] = {12, 50, 90, 1, 75, 88, 77};
     aced3[7] = 2;
     aced3[8] = 123;
