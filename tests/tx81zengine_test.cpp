@@ -601,5 +601,17 @@ int main()
     assert(sharedGlobalEngine.GetActiveVoiceCount() == 0);
     assert(!sharedGlobalEngine.NoteOff(1, 64));
 
+    CTestSink sharedStoreSink;
+    CTX81ZEngine sharedStoreEngine(&sharedStoreSink);
+    assert(sharedStoreEngine.LoadVoiceBank(0, portaBank));
+    assert(sharedStoreEngine.LoadPerformanceEdit(pced));
+    assert(sharedStoreEngine.NoteOn(0, 60, 100));
+    assert(sharedStoreEngine.NoteOn(1, 64, 100));
+    assert(sharedStoreEngine.GetActiveVoiceCount() == 2);
+    assert(sharedStoreEngine.LoadVoiceEdit(vced));
+    assert(sharedStoreEngine.StoreEditBufferVoice(0, 0));
+    assert(sharedStoreEngine.GetActiveVoiceCount() == 0);
+    assert(!sharedStoreEngine.NoteOff(1, 64));
+
     return 0;
 }
