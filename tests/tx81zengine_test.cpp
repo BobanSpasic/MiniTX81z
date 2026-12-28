@@ -388,7 +388,7 @@ int main()
     assert(LastRegisterData(monoSink, 0x28) == 0x59);
     assert(monoEngine.NoteOff(0, 67));
     assert(monoEngine.GetActiveVoiceCount() == 1);
-    assert(LastRegisterData(monoSink, 0x28) == 0x54); // Restore E4.
+    assert(LastRegisterData(monoSink, 0x28) == 0x55); // Restore E4 (MIDI 64 maps to YM2414 key code 0x55).
     assert(monoEngine.NoteOff(0, 64));
     assert(monoEngine.GetActiveVoiceCount() == 1);
     assert(LastRegisterData(monoSink, 0x28) == 0x50); // Restore C4.
