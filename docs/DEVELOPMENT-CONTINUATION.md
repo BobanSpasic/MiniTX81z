@@ -194,3 +194,27 @@ Current implementation gap:
 - Potential KLS note-range discrepancy to resolve: the owner manual describes the curve as beginning around C1 and reaching zero by G6, while the measurement table uses MIDI-note groups 30..108. The code follows the measured table's note groups; compare Yamaha octave naming and actual hardware before changing it.
 
 Next action: investigate the TX81Z firmware's EBS attenuation/update routine (or obtain independent real-hardware captures) to establish the mapping and TL bit-7 update timing. Keep KVS/KLS compact anchors unchanged until data reuse permission or independent measurements are available. No EBS implementation change was made in this audit.
+
+
+### Firmware-memory-map leads and independent emulator comparison
+
+The Nornand 2023-06-26 TX81Z memory-map analysis provides concrete addresses for the next clean-room investigation:
+- SRAM `$7853-$7872`: 32 bytes of per-channel/operator EBS values, populated from ROM routine/table around `$9D7E`.
+- SRAM `$78D3-$78F2` and `$78F3-$7912`: two 32-byte KVS tables, sourced around ROM `$A00E` and `$A010`.
+- SRAM `$7943-$7CE2`: per-channel LS tables (29 × 4 × 8 bytes).
+- SRAM `$7D33-$7D3A`: per-channel BC EG Bias values.
+- ROM `$9D89-$9D90`: EBS scale lookup `00 25 49 6E 92 B7 DB FF`, i.e. EBS 0..7 mapped approximately linearly to 0..255. This is a sensitivity scale, not the complete breath-to-TL attenuation function.
+- ROM `$9FBC-$9FD8`: 29-byte Level Scaling attenuation parameter table.
+- ROM `$A0E4-$A0F0`: Pitch Bend Range lookup table.
+
+The likely next reverse-engineering target is the routine around `$9D7E` that populates the per-operator EBS values, followed by the code that combines those values with per-channel BC EG Bias and CC#2 breath. Nornand's call-graph article identifies the Timer2 handler at `$8018` as the periodic path for pitch bend/portamento/PMD/AMD; its role in the EBS update still needs confirmation.
+
+Independent DeicsOnze comparison (user's `BobanSpasic/deicsonze` GPL-2.0-or-later fork):
+- Its KVS implementation uses `exp(-ln(2)*KVS)` blended linearly with normalized velocity.
+- Its KLS implementation uses a simple exponential note curve with threshold MIDI note 24.
+- It parses and stores EBS and BC EG Bias but does not apply them in the operator amplitude calculation. It is therefore a useful independent approximation, not a hardware-accurate EBS reference; do not replace MiniTX81z's measured KVS/KLS anchors with these formulas.
+
+References:
+- Nornand memory map: https://nornand.hatenablog.com/entry/2023/06/26/115707
+- Nornand call graph: https://nornand.hatenablog.com/entry/2023/05/30/175551
+- User's DeicsOnze fork: https://github.com/BobanSpasic/deicsonze/blob/master/src/deicsonze/deicsonze.cpp
