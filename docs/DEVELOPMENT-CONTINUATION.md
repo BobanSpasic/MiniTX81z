@@ -320,3 +320,13 @@ Yamaha receive-state implementation on research/three-reference-improvements:
 Validation still required for this new code: run the complete host test workflow and Pi 1/2/3/4/5 build matrix against the resulting branch HEAD. Do not treat the prior successful run as validation of these changes.
 
 Next action after CI: inspect the exact code diff and host/Pi results, then continue the parameter-level ACED mapping and investigate the DX11 BC-vs-AT EG-bias path without inventing an attenuation formula.
+
+## VCED CRS + ACED FIN (RATIO) mapping checkpoint — 2026-12-29
+
+The parameter-level review has identified a concrete coarse/fine pair:
+- VCED operator CRS is the base 0..63 frequency/ratio code. The TX81Z encoding is mapped through the existing 64-entry ratio table to the YM2414 coarse multiplier/detune representation.
+- TX81Z ACED adds FIN (RATIO), a four-bit additional ratio component. It is not a replacement for CRS. `CTX81ZOPZDriver::ProgramVoice` sends the coarse value and the banked fine value separately; the pinned YM2414-LLE revision `8f41d04858a008dae4ac09d99cdfae28d187b6ba` captures them in `reg_op40_l` / `reg_op40new_l` and consumes them as `pg_multi1` / `pg_multi2`.
+- Existing code already transfers both fields, but there was no exhaustive driver-level regression for the complete CRS × FIN space. Added a test sweep over all 64 CRS values and all 16 FIN values, checking both writes to the operator-frequency register.
+- Remaining research: determine whether FIN (RATIO) is ignored or repurposed in fixed-frequency mode, and verify the full coarse/fine interpretation against the Yamaha service manual and/or a hardware capture. Do not assume the ratio-mode interpretation automatically applies to fixed mode.
+
+Validation for the new regression test is pending; host workflow should be checked on the latest branch HEAD. The production receive-state implementation's host suite passed on commit `84b961e2a706e4ca4559e724f5bec323946db3fa` (run `52410967585`). The Raspberry Pi build matrix for that code commit is still running as workflow `52410970739`.
