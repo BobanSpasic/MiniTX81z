@@ -60,6 +60,43 @@ uint8_t CTX81ZOPZDriver::AlgorithmLevelOffset(uint8_t algorithm,
     return 0;
 }
 
+static uint8_t LevelScalingAttenuation(unsigned sensitivity, uint8_t note)
+{
+    // Five measured LS rows (0, 25, 50, 75, 99) from the TX81Z
+    // register-analysis table. Each row spans MIDI-note groups 30..108
+    // in three-semitone steps; intervening LS values are interpolated.
+    static const uint8_t levels[] = { 0, 25, 50, 75, 99 };
+    static const uint8_t curve[][27] = {
+        {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0},
+        {0,0,0,0,0,0,1,1,1,1,2,2,2,3,4,4,5,7,8,10,11,14,16,20,23,28,31},
+        {0,0,1,1,1,1,2,2,2,3,4,4,5,7,8,9,11,14,16,20,23,28,33,40,47,56,63},
+        {0,1,1,1,2,2,3,3,4,5,6,7,8,10,12,14,17,21,25,30,35,42,50,60,71,84,96},
+        {0,1,1,2,2,3,3,4,5,6,7,9,11,13,16,19,23,28,33,39,47,56,66,79,94,111,127}
+    };
+    if (sensitivity == 0) return 0;
+    if (sensitivity > 99) sensitivity = 99;
+
+    unsigned column;
+    if (note <= 30) column = 0;
+    else if (note <= 108) column = (note - 30 + 2) / 3;
+    else if (note <= 120) column = (note - 42 + 2) / 3; // 109..120 repeats 97..108
+    else column = (note - 54 + 2) / 3;                  // 121..127 repeats 97..103
+    if (column > 26) column = 26;
+
+    unsigned lower = 0;
+    while (lower + 1 < sizeof(levels) && sensitivity > levels[lower + 1])
+        ++lower;
+    if (sensitivity <= levels[lower])
+        return curve[lower][column];
+    const unsigned upper = lower + 1;
+    const unsigned span = levels[upper] - levels[lower];
+    const unsigned lowValue = curve[lower][column];
+    const unsigned highValue = curve[upper][column];
+    const unsigned numerator = lowValue * (levels[upper] - sensitivity)
+        + highValue * (sensitivity - levels[lower]);
+    return static_cast<uint8_t>((numerator + span / 2) / span);
+}
+
 static uint8_t VelocityAttenuation(unsigned sensitivity, uint8_t velocity)
 {
     // TX81Z hardware measurements published by nornand (2020-11-21).
@@ -123,8 +160,7 @@ uint8_t CTX81ZOPZDriver::CalculateTotalLevel(const CTX81ZVoice::TOperator &op,
     const int velocityAttenuation = VelocityAttenuation(
         static_cast<unsigned>(kvs < 0 ? -kvs : kvs), velocity);
     attenuation += kvs < 0 ? -velocityAttenuation : velocityAttenuation;
-    const unsigned distance = note > 60 ? note - 60 : 60 - note;
-    const int levelAttenuation = static_cast<int>((distance * op.LevelScaling + 49) / 99);
+    const int levelAttenuation = LevelScalingAttenuation(op.LevelScaling, note);
     attenuation += op.LevelScalingNegative ? -levelAttenuation : levelAttenuation;
     if (attenuation < 0) return 0;
     return static_cast<uint8_t>(attenuation > 127 ? 127 : attenuation);
