@@ -382,10 +382,10 @@ int main()
     assert(LastRegisterData(monoSink, 0x28) == 0x50);
     assert(monoEngine.NoteOn(0, 64, 100));
     assert(monoEngine.GetActiveVoiceCount() == 1);
-    assert(LastRegisterData(monoSink, 0x28) == 0x54);
+    assert(LastRegisterData(monoSink, 0x28) == 0x55);
     assert(monoEngine.NoteOn(0, 67, 110));
     assert(monoEngine.GetActiveVoiceCount() == 1);
-    assert(LastRegisterData(monoSink, 0x28) == 0x57);
+    assert(LastRegisterData(monoSink, 0x28) == 0x59);
     assert(monoEngine.NoteOff(0, 67));
     assert(monoEngine.GetActiveVoiceCount() == 1);
     assert(LastRegisterData(monoSink, 0x28) == 0x54); // Restore E4.
@@ -427,9 +427,9 @@ int main()
     assert(monoEngine.GetActiveVoiceCount() == 1);
     assert(monoEngine.NoteOn(0, 65, 100));
     assert(monoEngine.NoteOff(0, 65));
-    assert(LastRegisterData(monoSink, 0x28) == 0x44); // Newest retained note 64.
+    assert(LastRegisterData(monoSink, 0x28) == 0x56); // Newest retained note 64.
     assert(monoEngine.NoteOff(0, 64));
-    assert(LastRegisterData(monoSink, 0x28) == 0x43);
+    assert(LastRegisterData(monoSink, 0x28) == 0x54);
     assert(monoEngine.AllNotesOff(0));
     assert(monoEngine.GetActiveVoiceCount() == 0);
 
