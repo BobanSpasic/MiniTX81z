@@ -9,7 +9,7 @@ This document records how the external projects should inform MiniTX81z. They ar
 | DeicsOnze | Software synthesis behaviour: TX81Z/DX11 parameter interpretation, pitch envelope, LFO, envelopes, modulation and effect behaviour. | Desktop-plugin architecture, unfinished features, or formulas whose comments and implementation disagree. |
 | iflyhigh/ym2414b | Physical YM2414B programming: register addresses/bit fields, key code/fraction encoding, OPZ initialization, TL algorithm structure, velocity/key-level scaling, LFO conversion and tuning. | AVR GPIO timing, Arduino note allocation, raw 84-byte patch assumptions, or code with no declared repository license. |
 | Synth_Dexed | Portamento trajectory: logarithmic pitch, fixed-point increments, rate curves, target clamping, glissando quantization and state transfer. | DX7 six-operator assumptions and its known incorrect Fingered/Full-time mode handling. |
-| M-VAVE FM1 custom firmwares: Melodee, VintageS and Patchwerk | Independent implementation references for FM-1's shared 4-op/OPZ-related engine environment, undocumented or under-documented functions, register/parameter behaviour, and experiments involving ring/noise functions. Use as corroborating evidence and reverse-engineering leads, not as DX11 specifications. | FM1-specific UI, patch formats, MIDI mapping, effects, modulation semantics or hardware assumptions unless independently shown to match DX11. Firmware GPL licensing does not automatically permit importing dependencies or data into MiniTX81z; review each source and dependency license separately. |
+| M-VAVE FM1 custom firmwares: Melodee, VintageS and Patchwerk | Patchwerk's FM-DX module is a direct TX81Z/YM2414 four-operator software reference. The three projects also contain CZ-family ring/noise implementations, useful as separate CZ research references but not as DX11 features. | FM1-specific UI, patch formats, MIDI mapping, effects, modulation semantics or hardware assumptions unless independently shown to match DX11. Do not confuse CZ ring/noise modes with OPZ/DX11 capabilities. Review exact source and dependency licenses before reuse. |
 
 ### M-VAVE FM1 firmware reference set
 
@@ -19,13 +19,13 @@ Keep all three firmwares in the active research set:
 - **VintageS** — firmware by jazzfolderPARLA; its current source link is exposed by the FM1 firmware hub: https://sloppyloops.io/hub/m-vave/fm-1/vintages
 - **Patchwerk** — firmware by Matt Kuebrich; its source link is exposed by the FM1 firmware hub: https://sloppyloops.io/hub/m-vave/fm-1/patchwerk
 
-The user's earlier research identified undocumented ring and noise functions in at least one of these firmware families. Do not lose this lead. Build a feature-provenance matrix that names the exact firmware, source file/function, relevant parameter or register behaviour, and confidence level for each ring/noise discovery. Do not attribute either function to all three firmwares until the source confirms it. The matrix must distinguish:
+The user's earlier research identified ring and noise functions in this FM1 firmware family. Source inspection now confirms that these are CZ-engine features, not TX81Z/YM2414 features: Melodee's Sound Designer documents CZ-1 Lines/Ring/Noise; Patchwerk's CZ module describes ring modulation as the two lines multiplied after their loudness and has a separate noise source; VintageS includes a CZ-1 engine and credits Melodee. Keep the lead, but do not add these functions to MiniTX81z's DX11 engine. The matrix must distinguish:
 1. feature present in source;
 2. feature reachable through the firmware UI or patch format;
 3. feature actually emitted by the sound engine;
 4. feature whose behaviour is independently verified.
 
-The FM1 community's firmware emulator/reference index is also useful for locating exact source versions and comparing firmware behaviour: https://github.com/joakimeriksson/fm1-emu and https://github.com/cicloid/awesome-fm-1.
+The FM1 community's firmware emulator/reference index is also useful for locating exact source versions and comparing firmware behaviour. Patchwerk's separate FM-DX module is especially relevant: its source identifies the Yamaha YM2414/OPZ and TX81Z VMEM voice format, documents its register mapping, frequency table, output-level curve and LFO. Its own source explicitly notes that velocity, envelope bias and pitch EG are not played and that level scaling/LFO are not verified against a real TX81Z. Treat it as a useful comparison implementation, not ground truth. Source: https://github.com/MattKuebrich/patchwerk/blob/3e55960d83cf45ad0c3956d0803e6a715c5e8699/app/core/pw_fmdx.inc. The FM1 community's firmware emulator/reference index is also useful for locating exact source versions and comparing firmware behaviour: https://github.com/joakimeriksson/fm1-emu and https://github.com/cicloid/awesome-fm-1.
 
 ## Findings against MiniTX81z
 
@@ -69,11 +69,13 @@ The note state machine must distinguish:
 
 Do not reproduce Synth_Dexed's known incomplete Fingered/Full-time mode handling.
 
-### M-VAVE ring/noise investigation
+### M-VAVE ring/noise investigation (scope boundary)
 
-Treat the three FM1 firmwares as independent research subjects. Search each source tree for ring modulation, noise generators, noise waveforms, operator mode flags, phase sources, waveform selectors and any hidden/undocumented patch fields. Trace each candidate from UI or SysEx/patch decoding through parameter storage to the actual synthesis/register implementation. A UI label alone is not evidence that the engine implements the feature.
+The ring/noise lead is confirmed in the CZ-family engines within the FM1 firmware ecosystem, not in the FM-DX/OPZ engine. Melodee's `firmware/src/cz_edit.h` exposes `OFF`, `RING` and `NOISE` modes; its CZ native renderer selects multiplication of the two lines for ring mode and a separate noise-modulated path. Patchwerk's `CHANGELOG.txt` describes CZ ring modulation as multiplication of the two lines after their loudness, while its CZ module has its own noise source. VintageS contains a CZ-1 engine and credits Melodee. These are valuable MiniCZ1 references, but they are explicitly out of scope for MiniTX81z unless Yamaha DX11 documentation or hardware proves an analogous OPZ feature.
 
-For every candidate, record:
+For MiniTX81z, use Patchwerk's `app/core/pw_fmdx.inc` only as a TX81Z/YM2414 comparison. Record its limitations alongside every comparison: velocity, envelope bias and pitch EG are not played; its level scaling and LFO are described by its author as close but not checked against a real TX81Z. Do not infer full DX11 compatibility from it.
+
+For every candidate feature or comparison, record:
 - firmware repository and exact commit/tag;
 - source path and symbol;
 - how the feature is selected;
