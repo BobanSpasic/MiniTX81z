@@ -74,14 +74,14 @@ public:
     void AdvancePitchEnvelope(uint32_t frames, uint32_t sampleRate);
 private:
     struct TPartState { bool Sustain; int16_t PitchBend; uint8_t ModWheel, Breath, Foot, Aftertouch, Expression, Volume, Bank; };
-    struct TSlot { bool Active, KeyDown, Sustained; uint8_t Part, Note, Velocity, VoiceNumber; uint32_t Age, PitchEGElapsedFrames; uint8_t PitchEGStage; int16_t PitchEGOffset; };
+    struct TSlot { bool Active, KeyDown, Sustained, PitchEGRelease; uint8_t Part, Note, Velocity, VoiceNumber; uint32_t Age, PitchEGElapsedFrames; uint8_t PitchEGStage, PitchEGCurrentLevel; int16_t PitchEGOffset; };
     bool NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t velocity);
     bool NoteOffUnlocked(unsigned partNumber, uint8_t note);
     bool SetSustainUnlocked(unsigned partNumber, bool enabled);
     bool PitchBendUnlocked(unsigned partNumber, int16_t value);
     bool AllNotesOffUnlocked(unsigned partNumber);
     void ClearSlotsUnlocked();
-    void ReleaseSlotUnlocked(unsigned slotNumber);
+    void ReleaseSlotUnlocked(unsigned slotNumber, bool startPitchRelease = false);
     bool GetVoiceUnlocked(unsigned voiceNumber, CTX81ZVoice *voice) const;
     void ProgramGlobalLFOUnlocked();
     CTX81ZOPZDriver m_Driver[ChipCount];
