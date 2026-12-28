@@ -366,8 +366,8 @@ int main()
     CTestSink soundingFingeredSink;
     CTX81ZEngine soundingFingeredEngine(&soundingFingeredSink);
     assert(soundingFingeredEngine.SetFingeredPortamentoUses(CTX81ZEngine::FingeredSoundingNotes));
-    // Keep mono note priority physical-only to prove the two policies are independent.
-    assert(soundingFingeredEngine.SetSustainNotePriority(CTX81ZEngine::PhysicalKeysOnly));
+    // With the default IncludeSustainedNotes priority, the latched C4 remains
+    // the sounding mono note and satisfies Fingered overlap.
     portaBank.Voice[0][48] = 0x06; // Enable sustain and portamento; performance selects Mono.
     assert(soundingFingeredEngine.LoadVoiceBank(0, portaBank));
     assert(soundingFingeredEngine.LoadPerformanceEdit(pced));
@@ -378,6 +378,22 @@ int main()
     assert(LastRegisterData(soundingFingeredSink, 0x28) == 0x50); // Glide starts at latched C4.
     assert(soundingFingeredEngine.SetSustain(0, false));
     assert(soundingFingeredEngine.AllNotesOff(0));
+
+    // The policies are distinct: when mono priority excludes sustained notes,
+    // the latched C4 is no longer the sounding note and cannot be a glide origin.
+    CTestSink physicalPrioritySink;
+    CTX81ZEngine physicalPriorityEngine(&physicalPrioritySink);
+    assert(physicalPriorityEngine.SetFingeredPortamentoUses(CTX81ZEngine::FingeredSoundingNotes));
+    assert(physicalPriorityEngine.SetSustainNotePriority(CTX81ZEngine::PhysicalKeysOnly));
+    assert(physicalPriorityEngine.LoadVoiceBank(0, portaBank));
+    assert(physicalPriorityEngine.LoadPerformanceEdit(pced));
+    assert(physicalPriorityEngine.SetSustain(0, true));
+    assert(physicalPriorityEngine.NoteOn(0, 60, 100));
+    assert(physicalPriorityEngine.NoteOff(0, 60));
+    assert(physicalPriorityEngine.NoteOn(0, 72, 100));
+    assert(LastRegisterData(physicalPrioritySink, 0x28) == 0x60); // Immediate target; C4 is not sounding.
+    assert(physicalPriorityEngine.SetSustain(0, false));
+    assert(physicalPriorityEngine.AllNotesOff(0));
 
     // True mono priority: one chip channel sounds the newest key and
     // restores the previous still-held key as notes are released.
