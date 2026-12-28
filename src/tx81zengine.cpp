@@ -832,6 +832,18 @@ bool CTX81ZEngine::AllNotesOffUnlocked(unsigned part)
     m_PartState[part].MonoNoteCount = 0;
     return true;
 }
+bool CTX81ZEngine::AllSoundOffUnlocked(unsigned part)
+{
+    // MIDI CC120 is an immediate mute: unlike CC123, it also discards
+    // software pitch-envelope release state left by already-keyed-off notes.
+    for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
+        if ((m_Slots[i].Active || m_Slots[i].PitchEGRelease)
+            && m_Slots[i].Part == part)
+            ReleaseSlotUnlocked(i);
+    m_PartState[part].HasLastNote = false;
+    m_PartState[part].MonoNoteCount = 0;
+    return true;
+}
 
 bool CTX81ZEngine::SetController(unsigned part, uint8_t controller, uint8_t value)
 {
@@ -845,7 +857,8 @@ bool CTX81ZEngine::SetController(unsigned part, uint8_t controller, uint8_t valu
     case 11: m_PartState[part].Expression = value; break;
     case 64: result = SetSustainUnlocked(part, value >= 64); break;
     case 65: m_PartState[part].PortamentoSwitchReceived = true; m_PartState[part].PortamentoSwitch = value >= 64; break;
-    case 120: case 123: result = AllNotesOffUnlocked(part); break;
+    case 120: result = AllSoundOffUnlocked(part); break;
+    case 123: result = AllNotesOffUnlocked(part); break;
     default: break;
     }
     m_Lock.Release(); return result;
