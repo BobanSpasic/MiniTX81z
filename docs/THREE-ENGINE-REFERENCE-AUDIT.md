@@ -109,3 +109,60 @@ Do not port FM1-specific behaviour into DX11 unless the behaviour is confirmed t
 - Do not copy code or data from iflyhigh/ym2414b until its license is clarified.
 - Treat FM1 firmware sources as research references, not as proof of DX11 compatibility; review exact licenses and third-party dependencies before any reuse.
 - Every functional change must have host-side regression tests and preserve the Raspberry Pi 4 build.
+
+
+## Sustain / portamento interaction — hardware validation backlog
+
+**Status: unresolved; do not assume DX7II behaviour is identical to DX11.**
+
+The DX11 documentation establishes separate Sustain (MIDI CC64) and Portamento (MIDI CC65) controls, plus Fingered and Full-time portamento modes. The voice data also contains a separate voice-level Sustain Enable parameter. However, the documentation reviewed so far does not establish how sustain-latched notes interact with mono note priority and portamento pitch tracking. In particular, it does not establish whether a note held only by the sustain pedal:
+- remains eligible as the previous note in the mono note-priority stack;
+- acts as a held note for Fingered-portamento eligibility;
+- retains its original pitch during a subsequent glide or follows that glide;
+- is restored when the most recently played key is released while the pedal remains down;
+- is removed from note priority immediately or only when sustain is released.
+
+The DX7II has explicit Sustain Key Pitch Retain / Sustain Key Pitch Follow behaviours. These are useful comparison hypotheses only; **do not assume they are DX11 features or silently apply DX7II semantics to MiniTX81z**.
+
+### Real-instrument test required
+
+The user will test these cases on a real Yamaha TX81Z at a later date and report the observed behaviour. Keep this item open until those results are received. Do not ask the user to test before they are ready.
+
+Suggested test sequence (Mono mode, a sustained patch, portamento enabled):
+1. Hold note A, press sustain, release A, then press note B. Observe whether B glides from A and whether A remains in the priority history.
+2. While sustain remains down, hold B and press C; release C. Observe whether pitch returns to B or A.
+3. Release the sustain pedal while B (or C) is still physically held. Observe note priority and pitch.
+4. Repeat with Fingered and Full-time modes, and with portamento disabled/enabled.
+5. Repeat with the voice-level Sustain Enable parameter off, to verify that CC64 does not sustain a voice that disallows sustain.
+6. Where possible, compare the same sequences in Poly mode.
+
+Record exact voice settings, Mono/Poly mode, portamento mode/time, pedal state, MIDI event order and audible result. Distinguish a note continuing to sound from a note remaining eligible for mono priority or glide tracking.
+
+### Configuration-driven compatibility design
+
+Implement the sustain/portamento state machine so that uncertain policy choices are selected through hardware/runtime configuration, not hard-coded throughout note allocation. Add a dedicated INI section (proposed name `[SustainPortamento]`) for **engine behaviour compatibility overrides only**. This is an intentional exception for runtime behaviour selection; it must not become a place for voice, performance, PEG, portamento-time, or other patch parameters. Those remain in SysEx and the UI.
+
+Proposed options to support independently:
+- `SustainNotePriority = PhysicalKeysOnly | IncludeSustainedNotes`
+  - Determines whether pedal-latched notes participate in mono return/priority selection.
+- `FingeredPortamentoUses = PhysicalKeysOnly | SoundingNotes`
+  - Determines whether a sustain-latched note qualifies as the previous held note for Fingered glide.
+- `SustainPitchBehaviour = Retain | Follow`
+  - Determines whether sustain-latched notes retain their pitch or follow subsequent mono pitch changes, if the hardware tests show this distinction is meaningful.
+- `SustainReleasePriority = RestoreHeldNote | RestoreNewestEligible | ReleaseAllLatched`
+  - Makes the note chosen when CC64 goes up explicit and testable.
+
+These are candidate compatibility policies, not claims that all four correspond to actual DX11 front-panel parameters. Keep each policy independent so test results can select the matching combination without rewriting the allocator. Use a conservative documented default matching verified DX11 behaviour once known; until then, choose and document a deterministic provisional default and make every alternative selectable. Invalid or missing INI values must fall back safely to defaults.
+
+The implementation should:
+- keep physical key-down state separate from sustain-latched/sounding state;
+- keep note-priority history separate from allocated chip slots;
+- centralize policy decisions behind a small configuration/state-machine interface;
+- apply the same rules consistently to Mono note return, Fingered eligibility, pedal-up handling and voice cleanup;
+- preserve the voice-level Sustain Enable gate;
+- test every policy combination that is supported, including overlapping notes, repeated same-note presses, pedal-down before/after key release, pedal-up with keys still held, All Notes Off and slot stealing;
+- keep the portamento trajectory itself independent of the selected sustain policy.
+
+Do not add these options to synth voice SysEx or UI patch editing. They are system compatibility settings in `MiniTX81z.ini`, consistent with the existing hardware/runtime configuration role of that file.
+
+**Acceptance condition:** host tests cover the selectable policies and a real TX81Z test report is recorded before declaring the default sustain/portamento interaction hardware-verified.
