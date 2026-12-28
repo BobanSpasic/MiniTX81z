@@ -638,7 +638,18 @@ int main()
     const size_t writesBeforeAllSoundOff = allSoundOffSink.Writes.size();
     assert(allSoundOffEngine.SetController(0, 120, 0));
     const size_t writesAfterAllSoundOff = allSoundOffSink.Writes.size();
-    assert(writesAfterAllSoundOff >= writesBeforeAllSoundOff);
+    assert(writesAfterAllSoundOff >= writesBeforeAllSoundOff + 5);
+    // Four operators are forced to maximum attenuation, then the channel is keyed off.
+    assert(allSoundOffSink.Writes[writesAfterAllSoundOff - 5].Address == 0x78);
+    assert(allSoundOffSink.Writes[writesAfterAllSoundOff - 5].Data == 127);
+    assert(allSoundOffSink.Writes[writesAfterAllSoundOff - 4].Address == 0x70);
+    assert(allSoundOffSink.Writes[writesAfterAllSoundOff - 4].Data == 127);
+    assert(allSoundOffSink.Writes[writesAfterAllSoundOff - 3].Address == 0x68);
+    assert(allSoundOffSink.Writes[writesAfterAllSoundOff - 3].Data == 127);
+    assert(allSoundOffSink.Writes[writesAfterAllSoundOff - 2].Address == 0x60);
+    assert(allSoundOffSink.Writes[writesAfterAllSoundOff - 2].Data == 127);
+    assert(allSoundOffSink.Writes[writesAfterAllSoundOff - 1].Address == 0x08);
+    assert(allSoundOffSink.Writes[writesAfterAllSoundOff - 1].Data == 0);
     allSoundOffEngine.AdvancePitchEnvelope(2400, 48000);
     assert(allSoundOffSink.Writes.size() == writesAfterAllSoundOff);
 
