@@ -543,5 +543,30 @@ int main()
     assert(renameEngine.NoteOff(0, 60));
     assert(renameEngine.GetActiveVoiceCount() == 0);
 
+
+    // Editing synthesis parameters ends notes that were started with the old
+    // parameter set and clears mono note history. This applies to both
+    // operator and global voice edits.
+    CTestSink operatorEditSink;
+    CTX81ZEngine operatorEditEngine(&operatorEditSink);
+    portaBank.Voice[0][48] = 0x0d;
+    assert(operatorEditEngine.LoadVoiceBank(0, portaBank));
+    assert(operatorEditEngine.LoadPerformanceEdit(voiceMonoPced));
+    assert(operatorEditEngine.NoteOn(0, 60, 100));
+    assert(operatorEditEngine.GetActiveVoiceCount() == 1);
+    assert(operatorEditEngine.SetVoiceOperatorParameter(0, 0, 0, 12));
+    assert(operatorEditEngine.GetActiveVoiceCount() == 0);
+    assert(!operatorEditEngine.NoteOff(0, 60));
+
+    CTestSink globalEditSink;
+    CTX81ZEngine globalEditEngine(&globalEditSink);
+    assert(globalEditEngine.LoadVoiceBank(0, portaBank));
+    assert(globalEditEngine.LoadPerformanceEdit(voiceMonoPced));
+    assert(globalEditEngine.NoteOn(0, 60, 100));
+    assert(globalEditEngine.GetActiveVoiceCount() == 1);
+    assert(globalEditEngine.SetVoiceGlobalParameter(0, 3, 20));
+    assert(globalEditEngine.GetActiveVoiceCount() == 0);
+    assert(!globalEditEngine.NoteOff(0, 60));
+
     return 0;
 }
