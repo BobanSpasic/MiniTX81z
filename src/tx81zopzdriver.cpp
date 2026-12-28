@@ -114,10 +114,11 @@ bool CTX81ZOPZDriver::ProgramVoice(unsigned channel, const CTX81ZVoice &voice,
         CTX81ZVoice::TOperator op;
         if (!voice.GetOperator(opIndex, &op)) return false;
         const uint8_t offset = static_cast<uint8_t>(channel + operatorOffsets[opIndex]);
+        static const uint8_t detuneToDT1[7] = { 7, 6, 5, 0, 1, 2, 3 };
         const uint8_t coarse = op.Extension.FixedFrequency
             ? static_cast<uint8_t>((op.Extension.FixedFrequencyRange << 4)
-                                   | (op.CoarseFrequency & 0x0f))
-            : static_cast<uint8_t>((op.Detune << 4) | op.Multiple);
+                                   | ((op.CoarseFrequency >> 2) & 0x0f))
+            : static_cast<uint8_t>((detuneToDT1[op.Detune] << 4) | op.Multiple);
         const uint8_t ar = static_cast<uint8_t>((op.RateScaling << 6)
             | (op.Extension.FixedFrequency << 5) | op.AttackRate);
         const uint8_t dr = static_cast<uint8_t>((op.AmplitudeModulationEnable << 7)
