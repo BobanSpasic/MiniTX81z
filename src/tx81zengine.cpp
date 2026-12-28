@@ -514,21 +514,28 @@ void CTX81ZEngine::AdvancePitchEnvelope(uint32_t frames, uint32_t sampleRate)
     for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
     {
         TSlot &state = m_Slots[slot];
-        if (!state.Active || state.PitchEGStage >= 3) continue;
+        const bool releasing = state.PitchEGRelease;
+        if ((!state.Active && !releasing)
+            || (state.Active && state.PitchEGStage >= 2))
+            continue;
+
         CTX81ZVoice voice;
         CTX81ZPerformance::TPart part;
         if (!GetVoiceUnlocked(state.VoiceNumber, &voice)
             || !m_CurrentPerformance.GetPart(state.Part, &part)) continue;
 
         uint32_t remainingFrames = frames;
-        while (remainingFrames != 0 && state.PitchEGStage < 3)
+        while (remainingFrames != 0)
         {
+            if (state.Active && state.PitchEGStage >= 2) break;
+            if (!state.Active && !state.PitchEGRelease) break;
+            if (state.PitchEGStage >= 3) break;
+
             const unsigned stage = state.PitchEGStage;
-            uint8_t rate = 0, target = 50, start = 50;
+            uint8_t rate = 0, target = 50;
             if (!voice.GetGlobalParameter(25 + stage, &rate)
                 || !voice.GetGlobalParameter(28 + stage, &target)) break;
-            if (stage == 1) voice.GetGlobalParameter(28, &start);
-            else if (stage == 2) voice.GetGlobalParameter(29, &start);
+            const uint8_t start = state.PitchEGCurrentLevel;
 
             // DX11 rates are logarithmic. This bounded approximation maps PR=0
             // to about 3.05 seconds and PR=99 to about 50 milliseconds.
@@ -536,7 +543,6 @@ void CTX81ZEngine::AdvancePitchEnvelope(uint32_t frames, uint32_t sampleRate)
                 + ((99u - rate) * (99u - rate) * 3000u) / 9801u;
             uint32_t duration = (durationMs * sampleRate) / 1000u;
             if (duration == 0) duration = 1;
-
             if (state.PitchEGElapsedFrames >= duration)
                 state.PitchEGElapsedFrames = duration;
 
@@ -544,11 +550,20 @@ void CTX81ZEngine::AdvancePitchEnvelope(uint32_t frames, uint32_t sampleRate)
             if (remainingFrames >= stageRemaining)
             {
                 state.PitchEGElapsedFrames = 0;
+                state.PitchEGCurrentLevel = target;
                 state.PitchEGOffset = static_cast<int16_t>(
                     target >= 50 ? (static_cast<int>(target) - 50) * 3072 / 49
                                  : (static_cast<int>(target) - 50) * 3072 / 50);
                 ++state.PitchEGStage;
                 remainingFrames -= stageRemaining;
+                // PL2 is held for as long as the key is down. PR3 starts only
+                // after NoteOff has moved this slot into PitchEGRelease.
+                if (state.Active && state.PitchEGStage >= 2) break;
+                if (state.PitchEGStage >= 3)
+                {
+                    state.PitchEGRelease = false;
+                    break;
+                }
             }
             else
             {
@@ -557,6 +572,7 @@ void CTX81ZEngine::AdvancePitchEnvelope(uint32_t frames, uint32_t sampleRate)
                     + (static_cast<int>(target) - static_cast<int>(start))
                       * static_cast<int>(state.PitchEGElapsedFrames)
                       / static_cast<int>(duration);
+                state.PitchEGCurrentLevel = static_cast<uint8_t>(level);
                 state.PitchEGOffset = static_cast<int16_t>(
                     level >= 50 ? (level - 50) * 3072 / 49
                                 : (level - 50) * 3072 / 50);
