@@ -84,6 +84,30 @@ int main()
     assert(ratioRegisterDriver.ProgramVoice(0, ratioRegisterVoice, part, 60, 127));
     assert(FindWrite(ratioRegisterSink, 0x58) == 0x0f);
 
+    // ACED FIN (RATIO) is an additional four-bit ratio component layered
+    // over the base VCED CRS value. Verify both operator-frequency writes
+    // for every coarse VCED code and every ACED fine value.
+    for (unsigned coarseRatio = 0; coarseRatio < 64; ++coarseRatio)
+    {
+        for (unsigned fineRatio = 0; fineRatio < 16; ++fineRatio)
+        {
+            uint8_t ratioFineRaw[CTX81ZVoice::DataSize] = {0};
+            ratioFineRaw[38] = static_cast<uint8_t>(coarseRatio); // OP1 VCED CRS
+            ratioFineRaw[39] = 3; // Neutral operator DET
+            ratioFineRaw[80] = static_cast<uint8_t>(fineRatio); // OP1 ACED FIN
+            CTX81ZVoice ratioFineVoice(ratioFineRaw);
+            CTX81ZVoice::TOperator ratioOperator;
+            assert(ratioFineVoice.GetOperator(0, &ratioOperator));
+            CTestSink ratioFineSink;
+            CTX81ZOPZDriver ratioFineDriver(&ratioFineSink);
+            assert(ratioFineDriver.ProgramVoice(0, ratioFineVoice, part, 60, 127));
+            assert(FindWrite(ratioFineSink, 0x58, 0)
+                == static_cast<uint8_t>(0x70 | ratioOperator.Multiple));
+            assert(FindWrite(ratioFineSink, 0x58, 1)
+                == static_cast<uint8_t>(0x80 | fineRatio));
+        }
+    }
+
     // In fixed-frequency mode CRS uses the upper four bits of the 0..63
     // parameter; the bottom two bits are ignored by the TX81Z.
     for (unsigned frequency = 0; frequency < 64; ++frequency)
