@@ -135,6 +135,10 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 				pConfig->GetSustainNotePriority() == 0
 					? CTX81ZEngine::PhysicalKeysOnly
 					: CTX81ZEngine::IncludeSustainedNotes);
+			m_pTX81Z[i]->SetFingeredPortamentoUses(
+				pConfig->GetFingeredPortamentoUses() == 0
+					? CTX81ZEngine::FingeredPhysicalKeysOnly
+					: CTX81ZEngine::FingeredSoundingNotes);
 			LOGNOTE("Tone Generator %u: native TX81Z/OPZ engine (%u x 8-channel OPZ)", i, CTX81ZEngine::ChipCount);
 		}
 	}
