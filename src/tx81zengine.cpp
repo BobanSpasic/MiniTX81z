@@ -1085,7 +1085,8 @@ bool CTX81ZEngine::ControllerChannel(uint8_t channel, uint8_t controller, uint8_
             case 0xd0: m_PartState[p].Aftertouch = value; break;
             case 64: result = SetSustainUnlocked(p, value >= 64) && result; break;
             case 65: m_PartState[p].PortamentoSwitchReceived = true; m_PartState[p].PortamentoSwitch = value >= 64; break;
-            case 120: case 123: result = AllNotesOffUnlocked(p) && result; break;
+            case 120: result = AllSoundOffUnlocked(p) && result; break;
+            case 123: result = AllNotesOffUnlocked(p) && result; break;
             default: break;
             }
             for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
