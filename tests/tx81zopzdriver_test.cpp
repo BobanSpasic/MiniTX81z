@@ -49,7 +49,7 @@ int main()
     assert(FindWrite(sink, 0x23) == 0xad); // SY, right output, feedback and algorithm.
     assert(FindWrite(sink, 0x3b) == 0x31); // PMS=3, AMS=1.
     assert(FindWrite(sink, 0x5b) == 0x3d); // OP1 fixed range/frequency.
-    assert(FindWrite(sink, 0x7b) == 0x00);
+    assert(FindWrite(sink, 0x7b) == 13); // Algorithm 6 adds 13 TL steps to OP1.
     assert(FindWrite(sink, 0x9b) == 0xaa);
     assert(FindWrite(sink, 0xbb) == 0x8b);
     assert(FindWrite(sink, 0xdb) == 0x8c);
@@ -58,6 +58,56 @@ int main()
     assert(FindWrite(sink, 0xdb, 1) == 0xa7);
     assert(FindWrite(sink, 0x2b) == 0x50);
     assert(FindWrite(sink, 0x33) == 0x01);
+
+    // The TX81Z OUT-to-TL curve is linear above OUT=20 and becomes
+    // progressively steeper below that point.
+    uint8_t curveRaw[CTX81ZVoice::DataSize] = {0};
+    curveRaw[7] = 99;  // OP4
+    curveRaw[17] = 20; // OP2
+    curveRaw[27] = 19; // OP3
+    curveRaw[37] = 0;  // OP1
+    CTX81ZVoice curveVoice(curveRaw);
+    CTestSink curveSink;
+    CTX81ZOPZDriver curveDriver(&curveSink);
+    assert(curveDriver.ProgramVoice(0, curveVoice, part, 60, 127));
+    assert(FindWrite(curveSink, 0x78) == 127);
+    assert(FindWrite(curveSink, 0x70) == 79);
+    assert(FindWrite(curveSink, 0x68) == 81);
+    assert(FindWrite(curveSink, 0x60) == 0);
+
+    // Algorithm-dependent TL offsets and carrier-only part-volume scaling.
+    static const uint8_t expectedOffsets[8][4] = {
+        {0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0},
+        {8, 0, 8, 0}, {13, 13, 13, 0}, {13, 13, 13, 0}, {16, 16, 16, 16}
+    };
+    for (unsigned algorithm = 0; algorithm < 8; ++algorithm)
+    {
+        uint8_t algorithmRaw[CTX81ZVoice::DataSize] = {0};
+        algorithmRaw[7] = algorithmRaw[17] = algorithmRaw[27] = algorithmRaw[37] = 99;
+        algorithmRaw[40] = static_cast<uint8_t>(algorithm);
+        CTX81ZVoice algorithmVoice(algorithmRaw);
+        CTestSink algorithmSink;
+        CTX81ZOPZDriver algorithmDriver(&algorithmSink);
+        assert(algorithmDriver.ProgramVoice(0, algorithmVoice, part, 60, 127));
+        assert(FindWrite(algorithmSink, 0x78) == expectedOffsets[algorithm][0]);
+        assert(FindWrite(algorithmSink, 0x70) == expectedOffsets[algorithm][1]);
+        assert(FindWrite(algorithmSink, 0x68) == expectedOffsets[algorithm][2]);
+        assert(FindWrite(algorithmSink, 0x60) == expectedOffsets[algorithm][3]);
+    }
+
+    uint8_t volumeRaw[CTX81ZVoice::DataSize] = {0};
+    volumeRaw[7] = volumeRaw[17] = volumeRaw[27] = volumeRaw[37] = 99;
+    CTX81ZVoice volumeVoice(volumeRaw);
+    CTX81ZPerformance::TPart mutedPart = part;
+    mutedPart.Volume = 0;
+    CTestSink volumeSink;
+    CTX81ZOPZDriver volumeDriver(&volumeSink);
+    assert(volumeDriver.ProgramVoice(0, volumeVoice, mutedPart, 60, 127));
+    assert(FindWrite(volumeSink, 0x78) == 127); // OP1 is the only carrier in algorithm 1.
+    assert(FindWrite(volumeSink, 0x70) == 0);
+    assert(FindWrite(volumeSink, 0x68) == 0);
+    assert(FindWrite(volumeSink, 0x60) == 0);
+
     // ACED2 sign flags reverse the direction of keyboard level scaling,
     // while the VMEM KVS sign bit reverses velocity attenuation.
     uint8_t signedRaw[CTX81ZVoice::DataSize] = {0};
