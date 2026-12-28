@@ -147,6 +147,46 @@ int main()
     assert(FindWrite(volumeSink, 0x68) == 0);
     assert(FindWrite(volumeSink, 0x60) == 0);
 
+
+    // TX81Z measured KVS attenuation (interpolated between published anchors).
+    uint8_t kvsRaw[CTX81ZVoice::DataSize] = {0};
+    kvsRaw[36] = 7;  // OP1 KVS=7
+    kvsRaw[37] = 99; // OUT=99
+    CTX81ZVoice kvsVoice(kvsRaw);
+    CTestSink kvsLowSink;
+    CTX81ZOPZDriver kvsLowDriver(&kvsLowSink);
+    assert(kvsLowDriver.ProgramVoice(0, kvsVoice, part, 60, 1));
+    assert(FindWrite(kvsLowSink, 0x78) == 84);
+    CTestSink kvsMidSink;
+    CTX81ZOPZDriver kvsMidDriver(&kvsMidSink);
+    assert(kvsMidDriver.ProgramVoice(0, kvsVoice, part, 60, 49));
+    assert(FindWrite(kvsMidSink, 0x78) == 28);
+    CTestSink kvsHighSink;
+    CTX81ZOPZDriver kvsHighDriver(&kvsHighSink);
+    assert(kvsHighDriver.ProgramVoice(0, kvsVoice, part, 60, 127));
+    assert(FindWrite(kvsHighSink, 0x78) == 0);
+
+    kvsRaw[36] = 1; // KVS=1
+    CTX81ZVoice kvsOneVoice(kvsRaw);
+    CTestSink kvsOneSink;
+    CTX81ZOPZDriver kvsOneDriver(&kvsOneSink);
+    assert(kvsOneDriver.ProgramVoice(0, kvsOneVoice, part, 60, 1));
+    assert(FindWrite(kvsOneSink, 0x78) == 18);
+
+    // The VMEM sign bit reverses the measured velocity attenuation.
+    kvsRaw[36] = 7;
+    kvsRaw[37] = 0;   // OUT=0 gives enough headroom to observe subtraction.
+    kvsRaw[39] = 0x20;
+    CTX81ZVoice negativeKvsVoice(kvsRaw);
+    CTestSink negativeKvsLowSink;
+    CTX81ZOPZDriver negativeKvsLowDriver(&negativeKvsLowSink);
+    assert(negativeKvsLowDriver.ProgramVoice(0, negativeKvsVoice, part, 60, 1));
+    assert(FindWrite(negativeKvsLowSink, 0x78) == 43);
+    CTestSink negativeKvsHighSink;
+    CTX81ZOPZDriver negativeKvsHighDriver(&negativeKvsHighSink);
+    assert(negativeKvsHighDriver.ProgramVoice(0, negativeKvsVoice, part, 60, 127));
+    assert(FindWrite(negativeKvsHighSink, 0x78) == 127);
+
     // ACED2 sign flags reverse the direction of keyboard level scaling,
     // while the VMEM KVS sign bit reverses velocity attenuation.
     uint8_t signedRaw[CTX81ZVoice::DataSize] = {0};
