@@ -17,6 +17,7 @@ public:
     static const unsigned DataSize = 128;
     static const unsigned VCEDSize = 93;
     static const unsigned ACEDSize = 23;
+    static const unsigned ACED2Size = 10;
     static const unsigned OperatorCount = 4;
     static const unsigned OperatorDataSize = 10;
     static const unsigned NameLength = 10;
