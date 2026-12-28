@@ -265,6 +265,17 @@ bool CTX81ZOPZDriver::KeyOff(unsigned channel)
 {
     return channel < 8 && Write(0x08, static_cast<uint8_t>(channel));
 }
+bool CTX81ZOPZDriver::SilenceChannel(unsigned channel)
+{
+    if (channel >= 8) return false;
+    static const uint8_t operatorOffsets[4] = { 24, 16, 8, 0 };
+    bool result = true;
+    // Maximum total-level attenuation silences every operator immediately;
+    // the following key-off also resets the channel's key state.
+    for (unsigned op = 0; op < 4; ++op)
+        result = Write(static_cast<uint8_t>(0x60 + channel + operatorOffsets[op]), 127) && result;
+    return KeyOff(channel) && result;
+}
 
 bool CTX81ZOPZDriver::SetLevel(unsigned channel, const CTX81ZVoice &voice,
                                const CTX81ZPerformance::TPart &part,
