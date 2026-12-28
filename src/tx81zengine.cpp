@@ -410,8 +410,10 @@ void CTX81ZEngine::ClearSlotsUnlocked()
     for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
         ReleaseSlotUnlocked(i);
     for (unsigned part = 0; part < PartCount; ++part)
+    {
         m_PartState[part].HasLastNote = false;
         m_PartState[part].MonoNoteCount = 0;
+    }
 }
 
 bool CTX81ZEngine::StartMonoNoteUnlocked(unsigned partNumber, uint8_t note, uint8_t velocity, int slot, uint32_t noteAge)
