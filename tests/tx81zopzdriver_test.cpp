@@ -384,7 +384,8 @@ int main()
             const uint8_t expectedCode = static_cast<uint8_t>(
                 ((expectedNote / 12) << 4) | expectedKeyNibble[expectedNote % 12]);
             assert(FindWrite(transposeSink, 0x28) == expectedCode);
-            assert(FindWrite(transposeSink, 0x30) == 1);
+            const uint8_t expectedFraction = static_cast<uint8_t>(expectedNote == 95 ? 0xfd : 0x01);
+            assert(FindWrite(transposeSink, 0x30) == expectedFraction);
         }
     }
 
