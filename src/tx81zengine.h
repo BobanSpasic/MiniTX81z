@@ -29,7 +29,9 @@ public:
     static const unsigned PerformanceCount = 32;
 
     enum ESustainNotePriority { PhysicalKeysOnly = 0, IncludeSustainedNotes = 1 };
+    enum EFingeredPortamentoUses { FingeredPhysicalKeysOnly = 0, FingeredSoundingNotes = 1 };
     bool SetSustainNotePriority(ESustainNotePriority priority);
+    bool SetFingeredPortamentoUses(EFingeredPortamentoUses policy);
 
     explicit CTX81ZEngine(CTX81ZRegisterSink *sink);
     explicit CTX81ZEngine(CTX81ZRegisterSink *const sinks[ChipCount]);
@@ -107,6 +109,7 @@ private:
     bool m_bGlobalLFOProgrammed;
     bool m_bEditBufferVoiceValid;
     ESustainNotePriority m_SustainNotePriority;
+    EFingeredPortamentoUses m_FingeredPortamentoUses;
 };
 
 #endif // _tx81zengine_h
