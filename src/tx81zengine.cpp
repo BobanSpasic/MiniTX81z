@@ -444,7 +444,9 @@ bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t vel
     CTX81ZVoice::TGlobal global;
     if (!voice.GetGlobalParameters(&global)) return false;
     int16_t portamentoStartOffset = 0;
-    const bool portamentoEnabled = global.PortamentoEnable && global.PortamentoTime != 0
+    const bool portamentoEnabled = global.PortamentoEnable
+        && (!m_PartState[partNumber].PortamentoSwitchReceived || m_PartState[partNumber].PortamentoSwitch)
+        && global.PortamentoTime != 0
         && m_PartState[partNumber].HasLastNote;
     const bool fingeredEligible = !global.MonoMode || global.PortamentoMode != 0
         || physicalKeyHeld;
@@ -569,6 +571,7 @@ bool CTX81ZEngine::SetController(unsigned part, uint8_t controller, uint8_t valu
     case 4: m_PartState[part].Foot = value; break;
     case 11: m_PartState[part].Expression = value; break;
     case 64: result = SetSustainUnlocked(part, value >= 64); break;
+    case 65: m_PartState[part].PortamentoSwitchReceived = true; m_PartState[part].PortamentoSwitch = value >= 64; break;
     case 120: case 123: result = AllNotesOffUnlocked(part); break;
     default: break;
     }
@@ -792,6 +795,7 @@ bool CTX81ZEngine::ControllerChannel(uint8_t channel, uint8_t controller, uint8_
             case 11: m_PartState[p].Expression = value; break;
             case 0xd0: m_PartState[p].Aftertouch = value; break;
             case 64: result = SetSustainUnlocked(p, value >= 64) && result; break;
+            case 65: m_PartState[p].PortamentoSwitchReceived = true; m_PartState[p].PortamentoSwitch = value >= 64; break;
             case 120: case 123: result = AllNotesOffUnlocked(p) && result; break;
             default: break;
             }
