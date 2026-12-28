@@ -365,7 +365,7 @@ int main()
     // restores the previous still-held key as notes are released.
     CTestSink monoSink;
     CTX81ZEngine monoEngine(&monoSink);
-    portaBank.Voice[0][48] = 0x1d; // Use baseline voice flags: sustain enabled, portamento disabled.
+    portaBank.Voice[0][48] = 0x0d; // Mono mode + sustain enabled; portamento and chorus disabled.
     assert(monoEngine.LoadVoiceBank(0, portaBank));
     CTX81ZPerformance monoPerformance = portaPerformance;
     CTX81ZPerformance::TGlobals monoGlobals;
@@ -382,7 +382,6 @@ int main()
     assert(LastRegisterData(monoSink, 0x28) == 0x50);
     assert(monoEngine.NoteOn(0, 64, 100));
     assert(monoEngine.GetActiveVoiceCount() == 1);
-    fprintf(stderr, "Mono second note register 0x28 = 0x%02x\\n", LastRegisterData(monoSink, 0x28));
     assert(LastRegisterData(monoSink, 0x28) == 0x54);
     assert(monoEngine.NoteOn(0, 67, 110));
     assert(monoEngine.GetActiveVoiceCount() == 1);
