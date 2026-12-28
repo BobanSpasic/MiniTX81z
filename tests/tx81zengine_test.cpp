@@ -627,5 +627,20 @@ int main()
     sharedStoreEngine.AdvancePitchEnvelope(2400, 48000);
     assert(sharedStoreSink.Writes.size() == writesAfterSharedStore);
 
+    // CC123 lets a keyed-off pitch envelope finish; CC120 must silence it
+    // immediately and prevent subsequent software PEG register writes.
+    CTestSink allSoundOffSink;
+    CTX81ZEngine allSoundOffEngine(&allSoundOffSink);
+    assert(allSoundOffEngine.LoadVoiceBank(0, portaBank));
+    assert(allSoundOffEngine.LoadPerformanceEdit(pced));
+    assert(allSoundOffEngine.NoteOn(0, 60, 100));
+    assert(allSoundOffEngine.NoteOff(0, 60));
+    const size_t writesBeforeAllSoundOff = allSoundOffSink.Writes.size();
+    assert(allSoundOffEngine.SetController(0, 120, 0));
+    const size_t writesAfterAllSoundOff = allSoundOffSink.Writes.size();
+    assert(writesAfterAllSoundOff >= writesBeforeAllSoundOff);
+    allSoundOffEngine.AdvancePitchEnvelope(2400, 48000);
+    assert(allSoundOffSink.Writes.size() == writesAfterAllSoundOff);
+
     return 0;
 }
