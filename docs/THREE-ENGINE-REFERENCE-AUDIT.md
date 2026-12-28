@@ -208,14 +208,18 @@ Do not infer amplitude-envelope release completion from PEG completion. The YM24
 
 ### Tests and acceptance
 
-Add host tests for:
-- all policies at the per-part `MaxNotes` boundary and the shared 32-slot boundary;
-- oldest active selection across all four OPZ instances;
-- release-tail preference without stealing held or sustain-latched notes first;
-- the explicit `ReleaseTailFirst` fallback when no release tail exists;
+Current host-test coverage on the existing `OldestActive` implementation:
+- the per-part `MaxNotes` boundary and exact oldest-note victim;
+- the shared 32-slot pool across all four OPZ instances, including the part-local victim and preservation of another channel;
+- repeated same-note events, with Note Off releasing the oldest matching key-down instance;
+- sustain-latched occupancy and the current oldest-active stealing behaviour;
+- PEG progression and release state independently of active-voice accounting.
+
+Additional host tests remain gated on implementing the corresponding policies and state:
+- global oldest-note selection across all four OPZ instances (the current valid performance voice-budget limit means per-part limits are reached before a 32-slot pool can be full without a part-local victim);
+- release-tail preference without stealing held or sustain-latched notes first, plus the explicit fallback when no release tail exists;
 - WaitForFree queue order, cancellation by Note Off, sustain changes, All Notes Off, overflow and slot release;
 - EG Forced Damp on/off independently of victim selection;
-- repeated same-note events and interleaved parts;
-- interaction with PEG release state, without treating PEG release as proof that the amplitude envelope has finished.
+- interleaved-part stealing and release-tail interaction, without treating PEG release as proof that the amplitude envelope has finished.
 
 The DX7II reference documents oldest-note-first stealing and the separate EG Forced Damp behaviour. It does not establish that the DX11/TX81Z supports selectable `ReleaseTailFirst` or `WaitForFree` policies. Keep these as MiniTX81z runtime compatibility/extension policies until confirmed on the user's real TX81Z. Record real-hardware observations before selecting a hardware-faithful default.
