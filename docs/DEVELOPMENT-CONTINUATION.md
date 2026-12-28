@@ -3,7 +3,7 @@
 Last updated: 2026-12-29 (resume after OPZ upper-clamp test correction)  
 Repository: https://github.com/BobanSpasic/MiniTX81z  
 Working branch: `research/three-reference-improvements`  
-Latest code commit: `6a179397631d04e62ba8b949308ea2de3dce2116` (voice-parameter decode regression assertions; later log-only commits may advance branch HEAD)  
+Latest code commit: `a0806e0a2a5a7a220f11cc3c849d14872340fd68` (DX11 reserved-bit and ACED2 handling correction; later log-only commits may advance branch HEAD)  
 Pull request: [#2](https://github.com/BobanSpasic/MiniTX81z/pull/2), targeting `DX11`. Do not merge or retarget without the user's explicit approval.
 
 This file is the restart point after any pause. Refresh the branch HEAD and CI state before continuing; do not assume the state below is still current.
@@ -279,3 +279,21 @@ Recommended correction:
 5. Add tests for each Yamaha reception case (VCED-only, ACED-only, ACED+VCED, ACED2+ACED+VCED) at the SysEx/engine integration boundary.
 
 This finding takes priority over the EBS implementation. First separate DX11-defined data from V50-only extensions; then implement DX11 EBS using the documented BC and AT EG Bias controls.
+
+
+### DX11 reserved-field correction — implementation checkpoint
+
+Code changes on `research/three-reference-improvements`:
+- `10f5b4ca4c83048fdbf50a4c766baf56cd4ee7d5`: `TACED2` now models bytes 4..9 as six reserved bytes.
+- `247b7ea480f2e79fe91e6bfb1d35b5f7a26a251b`: ACED2 load/export preserves all ten bytes and no longer maps reserved bytes into operator flags.
+- `b3ccc3792e4526efa060dbebb163483727fc9e17`: DX11 voice decode rejects reserved VMEM byte-9 bits, decodes KVS as 0..7, and stops interpreting reserved ACED bit 6 as FixedFrequencyRangeMode.
+- `1fdffc0e84b12f1528cf45ec92b9a1791ee4e7c4`, `10a7e83264026507a65340cd822ce9b99b8b0c3e`, `a0806e0a2a5a7a220f11cc3c849d14872340fd68`: tests updated for ACED2 reserved-byte round-trip, KVS 0..7, and rejection of DX11 reserved sign bits.
+
+CI for exact code head `a0806e0a2a5a7a220f11cc3c849d14872340fd68`:
+- Host run `52409346440`: in progress.
+- Raspberry Pi build run `52409346385`: 32-bit kernel job in progress; 64-bit job queued.
+- Do not report this correction as passing until both workflows finish.
+
+Previous baseline remains green: host tests for `6a179397631d04e62ba8b949308ea2de3dce2116` passed; the Pi 1/2/3/4/5 kernel matrix for `f9aeefe551e4a686272173186ed46851a22d84d1` passed.
+
+Next action: verify CI for `a0806e0a2a5a7a220f11cc3c849d14872340fd68`. If green, audit and implement Yamaha's SysEx partial-group reset semantics at the MIDI receive boundary, then proceed with DX11 EBS using both BC EG Bias and ACED2 AT EG Bias. Keep V50-only fields separate from the DX11 default profile.
