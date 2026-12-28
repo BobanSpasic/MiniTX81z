@@ -144,7 +144,7 @@ static uint8_t BreathAttenuationCurve(uint8_t index)
 static uint8_t EGBiasAttenuation(const CTX81ZVoice::TOperator &op,
                                  const CTX81ZVoice::TGlobal &global,
                                  uint8_t breath, uint8_t foot,
-                                 uint8_t algorithm, unsigned operatorIndex)
+                                 bool carrier)
 {
     static const uint8_t sensitivityMap[8] = {0, 37, 73, 110, 146, 183, 219, 255};
     if (op.EGBiasSensitivity == 0) return 0;
@@ -166,7 +166,7 @@ static uint8_t EGBiasAttenuation(const CTX81ZVoice::TOperator &op,
     unsigned attenuation = BreathAttenuationCurve(curveIndex);
 
     // Foot Controller Volume is an additional attenuation on carriers only.
-    if (CTX81ZOPZDriver::IsCarrier(algorithm, operatorIndex))
+    if (carrier)
         attenuation += (footRange * (static_cast<unsigned>(foot) * 2u)) >> 8;
     return static_cast<uint8_t>(attenuation > 255 ? 255 : attenuation);
 }
@@ -370,7 +370,8 @@ bool CTX81ZOPZDriver::SetLevel(unsigned channel, const CTX81ZVoice &voice,
         unsigned level = CalculateTotalLevel(op, note, velocity, part.Volume, algorithm, opIndex);
         // Firmware keeps dynamic EBS in half-TL units, adds it to the base
         // level, then rounds when writing the 7-bit YM2414 total-level value.
-        level += (EGBiasAttenuation(op, global, breath, foot, algorithm, opIndex) + 1u) >> 1;
+        level += (EGBiasAttenuation(op, global, breath, foot,
+                                       IsCarrier(algorithm, opIndex)) + 1u) >> 1;
         if (level > 127) level = 127;
         if (!Write(static_cast<uint8_t>(0x60 + offset), static_cast<uint8_t>(level))) return false;
     }
