@@ -48,6 +48,7 @@ int main()
     assert(sink.Writes[0].Address == 0x08 && sink.Writes[0].Data == 3);
     assert(FindWrite(sink, 0x23) == 0xad); // SY, right output, feedback and algorithm.
     assert(FindWrite(sink, 0x3b) == 0x31); // PMS=3, AMS=1.
+    assert(FindWrite(sink, 0x58) == 0x0f); // OP1 ratio 15.00, DET=3 maps to DT1=0.
     assert(FindWrite(sink, 0x5b) == 0x3d); // OP1 fixed range/frequency.
     assert(FindWrite(sink, 0x7b) == 13); // Algorithm 6 adds 13 TL steps to OP1.
     assert(FindWrite(sink, 0x9b) == 0xaa);
@@ -58,6 +59,20 @@ int main()
     assert(FindWrite(sink, 0xdb, 1) == 0xa7);
     assert(FindWrite(sink, 0x2b) == 0x50);
     assert(FindWrite(sink, 0x33) == 0x01);
+
+
+    // Yamaha DET=0..6 maps to the chip's DT1 encoding with 3 as neutral.
+    static const uint8_t expectedDT1[7] = {7, 6, 5, 0, 1, 2, 3};
+    for (unsigned detune = 0; detune < 7; ++detune)
+    {
+        uint8_t detuneRaw[CTX81ZVoice::DataSize] = {0};
+        detuneRaw[39] = static_cast<uint8_t>(detune);
+        CTX81ZVoice detuneVoice(detuneRaw);
+        CTestSink detuneSink;
+        CTX81ZOPZDriver detuneDriver(&detuneSink);
+        assert(detuneDriver.ProgramVoice(0, detuneVoice, part, 60, 127));
+        assert(FindWrite(detuneSink, 0x58) == static_cast<uint8_t>(expectedDT1[detune] << 4));
+    }
 
     // The TX81Z OUT-to-TL curve is linear above OUT=20 and becomes
     // progressively steeper below that point.
