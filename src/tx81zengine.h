@@ -73,7 +73,7 @@ public:
     // Advance software PEG state from the audio-generation path.
     void AdvancePitchEnvelope(uint32_t frames, uint32_t sampleRate);
 private:
-    struct TPartState { bool Sustain, HasLastNote; uint8_t LastNote; int16_t PitchBend; uint8_t ModWheel, Breath, Foot, Aftertouch, Expression, Volume, Bank; };
+    struct TPartState { bool Sustain, HasLastNote, PortamentoSwitchReceived, PortamentoSwitch; uint8_t LastNote; int16_t PitchBend; uint8_t ModWheel, Breath, Foot, Aftertouch, Expression, Volume, Bank; };
     struct TSlot { bool Active, KeyDown, Sustained, PitchEGRelease, PortamentoActive; uint8_t Part, Note, Velocity, VoiceNumber; uint32_t Age, PitchEGElapsedFrames, PortamentoElapsedFrames, PortamentoDurationFrames, PortamentoDurationMs; uint8_t PitchEGStage, PitchEGCurrentLevel; int16_t PitchEGOffset, PortamentoStartOffset, PortamentoOffset; };
     bool NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t velocity);
     bool NoteOffUnlocked(unsigned partNumber, uint8_t note);
