@@ -257,7 +257,7 @@ int main()
     CTestSink positiveSink;
     CTX81ZOPZDriver positiveDriver(&positiveSink);
     assert(positiveDriver.ProgramVoice(3, positiveVoice, part, 72, 0));
-    assert(FindWrite(positiveSink, 0x7b) == 127);
+    assert(FindWrite(positiveSink, 0x7b) == 100); // KVS=7 (84) + KLS=99 at note 72 (16).
 
     signedRaw[39] = 0x60; // negative KVS and negative level-scaling flags
     CTX81ZVoice negativeVoice(signedRaw);
