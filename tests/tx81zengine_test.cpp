@@ -568,5 +568,38 @@ int main()
     assert(globalEditEngine.GetActiveVoiceCount() == 0);
     assert(!globalEditEngine.NoteOff(0, 60));
 
+    // Voice-bank edits affect every performance part that references the
+    // edited voice, not just the part through which the edit was initiated.
+    CTX81ZPerformance sharedVoicePerformance = portaPerformance;
+    assert(sharedVoicePerformance.GetPart(1, &part));
+    part.MaxNotes = 2;
+    part.VoiceNumberMSB = 0; part.VoiceNumber = 0;
+    part.ReceiveChannel = 1;
+    assert(sharedVoicePerformance.SetPart(1, &part));
+    assert(sharedVoicePerformance.ExportPCED(pced));
+
+    CTestSink sharedOperatorSink;
+    CTX81ZEngine sharedOperatorEngine(&sharedOperatorSink);
+    portaBank.Voice[0][48] = 0x0d; // Mono mode, shared by both parts.
+    assert(sharedOperatorEngine.LoadVoiceBank(0, portaBank));
+    assert(sharedOperatorEngine.LoadPerformanceEdit(pced));
+    assert(sharedOperatorEngine.NoteOn(0, 60, 100));
+    assert(sharedOperatorEngine.NoteOn(1, 64, 100));
+    assert(sharedOperatorEngine.GetActiveVoiceCount() == 2);
+    assert(sharedOperatorEngine.SetVoiceOperatorParameter(0, 0, 0, 13));
+    assert(sharedOperatorEngine.GetActiveVoiceCount() == 0);
+    assert(!sharedOperatorEngine.NoteOff(1, 64));
+
+    CTestSink sharedGlobalSink;
+    CTX81ZEngine sharedGlobalEngine(&sharedGlobalSink);
+    assert(sharedGlobalEngine.LoadVoiceBank(0, portaBank));
+    assert(sharedGlobalEngine.LoadPerformanceEdit(pced));
+    assert(sharedGlobalEngine.NoteOn(0, 60, 100));
+    assert(sharedGlobalEngine.NoteOn(1, 64, 100));
+    assert(sharedGlobalEngine.GetActiveVoiceCount() == 2);
+    assert(sharedGlobalEngine.SetVoiceGlobalParameter(0, 3, 21));
+    assert(sharedGlobalEngine.GetActiveVoiceCount() == 0);
+    assert(!sharedGlobalEngine.NoteOff(1, 64));
+
     return 0;
 }
