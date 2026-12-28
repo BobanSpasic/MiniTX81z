@@ -507,5 +507,25 @@ int main()
     assert(voiceMonoEngine.NoteOff(0, 60));
     assert(voiceMonoEngine.GetActiveVoiceCount() == 0);
 
+    // Changing a part's voice must terminate notes using the old voice.
+    // In mono mode it must also discard the old note stack, otherwise a later
+    // NoteOff is routed through the new voice mode and can leave the old slot
+    // sounding forever.
+    CTestSink voiceChangeSink;
+    CTX81ZEngine voiceChangeEngine(&voiceChangeSink);
+    MakeVoice(portaBank.Voice[1]);
+    portaBank.Voice[1][48] = 0x0d; // Keep voice 1 in Mono Mode as well.
+    assert(voiceChangeEngine.LoadVoiceBank(0, portaBank));
+    assert(portaPerformance.ExportPCED(voiceMonoPced));
+    assert(voiceChangeEngine.LoadPerformanceEdit(voiceMonoPced));
+    assert(voiceChangeEngine.NoteOn(0, 60, 100));
+    assert(voiceChangeEngine.GetActiveVoiceCount() == 1);
+    assert(voiceChangeEngine.GetPart(0, &part));
+    part.VoiceNumberMSB = 0;
+    part.VoiceNumber = 1;
+    assert(voiceChangeEngine.SetPart(0, &part));
+    assert(voiceChangeEngine.GetActiveVoiceCount() == 0);
+    assert(!voiceChangeEngine.NoteOff(0, 60));
+
     return 0;
 }
