@@ -398,7 +398,12 @@ void CTX81ZEngine::ReleaseSlotUnlocked(unsigned slot, bool startPitchRelease)
     memset(&state, 0, sizeof(state));
 }
 void CTX81ZEngine::ClearSlotsUnlocked()
-{ for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i) ReleaseSlotUnlocked(i); }
+{
+    for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
+        ReleaseSlotUnlocked(i);
+    for (unsigned part = 0; part < PartCount; ++part)
+        m_PartState[part].HasLastNote = false;
+}
 
 bool CTX81ZEngine::NoteOn(unsigned part, uint8_t note, uint8_t velocity)
 { if (part >= PartCount) return false; m_Lock.Acquire(); bool r = NoteOnUnlocked(part,note,velocity); m_Lock.Release(); return r; }
@@ -540,7 +545,13 @@ bool CTX81ZEngine::PitchBendUnlocked(unsigned partNumber, int16_t value)
 bool CTX81ZEngine::AllNotesOff(unsigned part)
 { if (part >= PartCount) return false; m_Lock.Acquire(); bool r = AllNotesOffUnlocked(part); m_Lock.Release(); return r; }
 bool CTX81ZEngine::AllNotesOffUnlocked(unsigned part)
-{ for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i) if (m_Slots[i].Active && m_Slots[i].Part == part) ReleaseSlotUnlocked(i, true); return true; }
+{
+    for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
+        if (m_Slots[i].Active && m_Slots[i].Part == part)
+            ReleaseSlotUnlocked(i, true);
+    m_PartState[part].HasLastNote = false;
+    return true;
+}
 
 bool CTX81ZEngine::SetController(unsigned part, uint8_t controller, uint8_t value)
 {
@@ -817,6 +828,7 @@ bool CTX81ZEngine::ProgramChangeChannel(uint8_t channel, uint8_t program, unsign
             part.VoiceNumberMSB = static_cast<uint8_t>(voice / 128);
             part.VoiceNumber = static_cast<uint8_t>(voice % 128);
             result = m_CurrentPerformance.SetPart(p, &part) && result;
+            m_PartState[p].HasLastNote = false;
             for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
                 if ((m_Slots[slot].Active || m_Slots[slot].PitchEGRelease)
                     && m_Slots[slot].Part == p) ReleaseSlotUnlocked(slot);
