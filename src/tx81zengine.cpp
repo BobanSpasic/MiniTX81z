@@ -14,7 +14,8 @@ CTX81ZEngine::CTX81ZEngine(CTX81ZRegisterSink *sink)
            CTX81ZOPZDriver(0), CTX81ZOPZDriver(0)},
   m_nChipCount(1), m_AgeCounter(0), m_CurrentPerformanceNumber(-1),
   m_bGlobalLFOProgrammed(false), m_bEditBufferVoiceValid(false),
-  m_SustainNotePriority(IncludeSustainedNotes)
+  m_SustainNotePriority(IncludeSustainedNotes),
+  m_FingeredPortamentoUses(FingeredPhysicalKeysOnly)
 {
     memset(m_VoiceValid, 0, sizeof(m_VoiceValid));
     memset(m_PerformanceValid, 0, sizeof(m_PerformanceValid));
@@ -28,7 +29,8 @@ CTX81ZEngine::CTX81ZEngine(CTX81ZRegisterSink *const sinks[ChipCount])
            CTX81ZOPZDriver(sinks[2]), CTX81ZOPZDriver(sinks[3])},
   m_nChipCount(ChipCount), m_AgeCounter(0), m_CurrentPerformanceNumber(-1),
   m_bGlobalLFOProgrammed(false), m_bEditBufferVoiceValid(false),
-  m_SustainNotePriority(IncludeSustainedNotes)
+  m_SustainNotePriority(IncludeSustainedNotes),
+  m_FingeredPortamentoUses(FingeredPhysicalKeysOnly)
 {
     memset(m_VoiceValid, 0, sizeof(m_VoiceValid));
     memset(m_PerformanceValid, 0, sizeof(m_PerformanceValid));
@@ -452,15 +454,20 @@ bool CTX81ZEngine::StartMonoNoteUnlocked(unsigned partNumber, uint8_t note, uint
     }
     if (slot < 0) return false;
 
-    bool anotherPhysicalKey = false;
+    bool anotherFingeredNote = false;
     for (unsigned i = 0; i < m_PartState[partNumber].MonoNoteCount; ++i)
-        if (m_PartState[partNumber].MonoNotes[i].KeyDown
-            && m_PartState[partNumber].MonoNotes[i].Note != note)
-            anotherPhysicalKey = true;
+    {
+        const TMonoNote &entry = m_PartState[partNumber].MonoNotes[i];
+        if (entry.Age == noteAge || entry.Note == note)
+            continue;
+        if (entry.KeyDown
+            || (m_FingeredPortamentoUses == FingeredSoundingNotes && entry.Sustained))
+            anotherFingeredNote = true;
+    }
     const bool monoMode = global.MonoMode || performanceGlobals.AssignMode != 0;
     const bool portamentoSwitch = m_PartState[partNumber].PortamentoSwitchReceived
         ? m_PartState[partNumber].PortamentoSwitch : global.PortamentoEnable;
-    const bool fingeredEligible = !monoMode || global.PortamentoMode != 0 || anotherPhysicalKey;
+    const bool fingeredEligible = !monoMode || global.PortamentoMode != 0 || anotherFingeredNote;
     int16_t portamentoStartOffset = 0;
     if (portamentoSwitch && global.PortamentoTime != 0
         && m_PartState[partNumber].HasLastNote && fingeredEligible)
@@ -516,6 +523,16 @@ bool CTX81ZEngine::SetSustainNotePriority(ESustainNotePriority priority)
         return false;
     m_Lock.Acquire();
     m_SustainNotePriority = priority;
+    m_Lock.Release();
+    return true;
+}
+
+bool CTX81ZEngine::SetFingeredPortamentoUses(EFingeredPortamentoUses policy)
+{
+    if (policy != FingeredPhysicalKeysOnly && policy != FingeredSoundingNotes)
+        return false;
+    m_Lock.Acquire();
+    m_FingeredPortamentoUses = policy;
     m_Lock.Release();
     return true;
 }
