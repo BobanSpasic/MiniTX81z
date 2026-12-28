@@ -524,6 +524,52 @@ int main()
     assert(driver.SetController(3, voice, 127, 0, 0, 0));
     assert(FindWrite(sink, 0x19) != 0xff);
 
+    // TX81Z EBS is a live total-level contribution driven by Breath EG Bias
+    // and EBS sensitivity. Foot Controller Volume adds attenuation to carriers.
+    uint8_t ebsRaw[CTX81ZVoice::DataSize] = {0};
+    ebsRaw[40] = 0;   // Algorithm 0: OP1 is the only carrier.
+    ebsRaw[50] = 99;  // Maximum Foot Controller Volume range.
+    ebsRaw[56] = 99;  // Maximum Breath Controller EG Bias range.
+    for (unsigned op = 0; op < 4; ++op)
+    {
+        ebsRaw[op * 10 + 6] = 0x38; // EBS sensitivity 7, KVS 0.
+        ebsRaw[op * 10 + 7] = 80;   // Output level.
+    }
+    CTX81ZVoice ebsVoice(ebsRaw);
+    CTX81ZPerformance::TPart ebsPart = part;
+    ebsPart.Volume = 99;
+    ebsPart.OutputAssign = 3;
+
+    CTestSink noBreathSink;
+    CTX81ZOPZDriver noBreathDriver(&noBreathSink);
+    assert(noBreathDriver.SetLevel(0, ebsVoice, ebsPart, 60, 127, 0, 0));
+    assert(FindWrite(noBreathSink, 0x78) == 127); // Full EBS attenuation.
+
+    CTestSink fullBreathSink;
+    CTX81ZOPZDriver fullBreathDriver(&fullBreathSink);
+    assert(fullBreathDriver.SetLevel(0, ebsVoice, ebsPart, 60, 127, 127, 0));
+    assert(FindWrite(fullBreathSink, 0x78) == 19); // Breath removes the EBS offset.
+
+    CTestSink halfBreathSink;
+    CTX81ZOPZDriver halfBreathDriver(&halfBreathSink);
+    assert(halfBreathDriver.SetLevel(0, ebsVoice, ebsPart, 60, 127, 64, 0));
+    assert(FindWrite(halfBreathSink, 0x78) == 35); // Midpoint of the nonlinear curve.
+
+    CTestSink footSink;
+    CTX81ZOPZDriver footDriver(&footSink);
+    assert(footDriver.SetLevel(0, ebsVoice, ebsPart, 60, 127, 127, 127));
+    assert(FindWrite(footSink, 0x78) == 127); // Foot attenuation applies to OP1.
+    assert(FindWrite(footSink, 0x70) == 19);  // Not applied to non-carrier OP2.
+
+    ebsRaw[40] = 4; // Algorithm 4: OP1 and OP3 are carriers.
+    CTX81ZVoice ebsAlgorithm4(ebsRaw);
+    CTestSink algorithm4Sink;
+    CTX81ZOPZDriver algorithm4Driver(&algorithm4Sink);
+    assert(algorithm4Driver.SetLevel(0, ebsAlgorithm4, ebsPart, 60, 127, 127, 127));
+    assert(FindWrite(algorithm4Sink, 0x78) == 127); // OP1 carrier.
+    assert(FindWrite(algorithm4Sink, 0x68) == 127); // OP3 carrier.
+    assert(FindWrite(algorithm4Sink, 0x70) == 19);  // OP2 is not a carrier.
+
     sink.Writes.clear();
     assert(driver.ProgramGlobalLFO(voice));
     assert(sink.Writes.size() == 4);
