@@ -427,7 +427,7 @@ int main()
     assert(monoEngine.GetActiveVoiceCount() == 1);
     assert(monoEngine.NoteOn(0, 65, 100));
     assert(monoEngine.NoteOff(0, 65));
-    assert(LastRegisterData(monoSink, 0x28) == 0x56); // Newest retained note 64.
+    assert(LastRegisterData(monoSink, 0x28) == 0x55); // Newest retained note 64.
     assert(monoEngine.NoteOff(0, 64));
     assert(LastRegisterData(monoSink, 0x28) == 0x54);
     assert(monoEngine.AllNotesOff(0));
