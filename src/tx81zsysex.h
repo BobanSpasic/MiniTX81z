@@ -75,6 +75,33 @@ public:
     static TResult BuildUniversalEdit(const char *magic10, const uint8_t *parameters, size_t parameterLength,
                                       uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
 
+    // Yamaha DX11 receive semantics for consecutive ACED2 -> ACED -> VCED groups.
+    // Any intervening unrelated SysEx message must call BreakSequence().
+    struct TVoiceEditReset { bool ClearACED; bool ClearACED2; };
+    class TVoiceEditSequence
+    {
+    public:
+        TVoiceEditSequence() : m_State(StateNone) {}
+        void BreakSequence() { m_State = StateNone; }
+        void ReceiveACED2() { m_State = StateACED2; }
+        TVoiceEditReset ReceiveACED()
+        {
+            const bool keepACED2 = m_State == StateACED2;
+            m_State = keepACED2 ? StateACED2ACED : StateACED;
+            return { false, !keepACED2 };
+        }
+        TVoiceEditReset ReceiveVCED()
+        {
+            const bool keepACED = m_State == StateACED || m_State == StateACED2ACED;
+            const bool keepACED2 = m_State == StateACED2ACED;
+            BreakSequence();
+            return { !keepACED, !keepACED2 };
+        }
+    private:
+        enum EState { StateNone, StateACED2, StateACED, StateACED2ACED };
+        EState m_State;
+    };
+
 private:
     static TResult ValidateBulk(const uint8_t *message, size_t length, uint8_t format,
                                 uint16_t dataLength, uint8_t sizeHigh, uint8_t sizeLow,
