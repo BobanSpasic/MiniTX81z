@@ -33,7 +33,7 @@ int main()
     voiceBank.Voice[0][69] = 99;
     voiceBank.Voice[0][70] = 99; // PL1: maximum positive excursion
     voiceBank.Voice[0][71] = 50;
-    voiceBank.Voice[0][72] = 50;
+    voiceBank.Voice[0][72] = 99; // PL3: high pitch reached after key-off.
     assert(engine.LoadVoiceBank(0, voiceBank));
 
     CTX81ZPerformance performance;
@@ -74,6 +74,9 @@ int main()
     assert(engine.GetActiveVoiceCount() == 2);
     assert(engine.SetSustain(0, false));
     assert(engine.GetActiveVoiceCount() == 1);
+    engine.AdvancePitchEnvelope(2400, 48000); // PR3 runs after key-off while the amplitude EG releases.
+    assert(sink.Writes[sink.Writes.size() - 2].Address == 0x29);
+    assert(sink.Writes[sink.Writes.size() - 2].Data == 0x74); // Released note 64 reaches PL3=99 (+24 semitones).
     assert(engine.PitchBend(0, 4096));
     assert(engine.AllNotesOff(0));
     assert(engine.GetActiveVoiceCount() == 0);
