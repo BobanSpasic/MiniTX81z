@@ -89,6 +89,7 @@ private:
     bool SetSustainUnlocked(unsigned partNumber, bool enabled);
     bool PitchBendUnlocked(unsigned partNumber, int16_t value);
     bool AllNotesOffUnlocked(unsigned partNumber);
+    bool AllSoundOffUnlocked(unsigned partNumber);
     void ClearSlotsUnlocked();
     void EndNotesForVoiceUnlocked(unsigned voiceNumber);
     void ReleaseSlotUnlocked(unsigned slotNumber, bool startPitchRelease = false);
