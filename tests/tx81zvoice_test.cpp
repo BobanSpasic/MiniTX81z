@@ -52,8 +52,29 @@ int main()
     assert(decoded.AmplitudeModulationEnable == 1);
     assert(decoded.EGBiasSensitivity == 5 && decoded.KeyVelocitySensitivity == 6);
     assert(decoded.OutputLevel == 88 && decoded.CoarseFrequency == 45);
-    assert(decoded.Multiple == 13 && decoded.Detune2 == 2);
+    assert(decoded.Multiple == 15 && decoded.Detune2 == 0); // F=45 is ratio 15.00.
     assert(decoded.RateScaling == 2 && decoded.Detune == 4);
+    static const uint8_t expectedRatioMap[64] = {
+        0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+        0x08, 0x09, 0x0c, 0x0a, 0x0b, 0x10, 0x0d, 0x0e,
+        0x14, 0x0f, 0x11, 0x18, 0x12, 0x13, 0x1c, 0x15,
+        0x16, 0x20, 0x19, 0x17, 0x24, 0x1a, 0x1d, 0x28,
+        0x1b, 0x1e, 0x2c, 0x21, 0x30, 0x1f, 0x22, 0x25,
+        0x34, 0x23, 0x38, 0x26, 0x29, 0x3c, 0x2d, 0x27,
+        0x2a, 0x31, 0x2e, 0x2b, 0x35, 0x32, 0x2f, 0x39,
+        0x36, 0x33, 0x3d, 0x3a, 0x37, 0x3e, 0x3b, 0x3f
+    };
+    for (unsigned frequency = 0; frequency < 64; ++frequency)
+    {
+        uint8_t ratioData[CTX81ZVoice::DataSize] = {0};
+        ratioData[38] = static_cast<uint8_t>(frequency); // OP1 CRS (RATIO)
+        CTX81ZVoice ratioVoice(ratioData);
+        CTX81ZVoice::TOperator ratioOp;
+        assert(ratioVoice.GetOperator(0, &ratioOp));
+        assert(ratioOp.Multiple == (expectedRatioMap[frequency] >> 2));
+        assert(ratioOp.Detune2 == (expectedRatioMap[frequency] & 3));
+    }
+
     data[0] = 0x80;
     assert(!voice.Load(data));
     voice.GetName(name);
