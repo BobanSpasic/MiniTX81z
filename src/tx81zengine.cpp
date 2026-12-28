@@ -227,6 +227,13 @@ bool CTX81ZEngine::SetPart(unsigned partNumber, const CTX81ZPerformance::TPart *
         {
             m_PartState[partNumber].HasLastNote = false;
             m_PartState[partNumber].MonoNoteCount = 0;
+            // Match ProgramChangeChannel: a voice change terminates notes
+            // programmed with the previous voice. In mono mode this also
+            // prevents stale note-stack entries from becoming un-releasable.
+            for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
+                if ((m_Slots[slot].Active || m_Slots[slot].PitchEGRelease)
+                    && m_Slots[slot].Part == partNumber)
+                    ReleaseSlotUnlocked(slot);
         }
         m_CurrentPerformanceNumber = -1;
         m_bGlobalLFOProgrammed = false;
