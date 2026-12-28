@@ -31,6 +31,8 @@ int main()
     assert(global.ChorusEnable == 1 && global.MonoMode == 1);
     assert(global.PortamentoEnable == 1 && global.PortamentoMode == 1);
     assert(global.PortamentoTime == 33 && global.FootControllerVolume == 34);
+    assert(global.BreathControllerPitch == 37 && global.BreathControllerAmplitude == 38);
+    assert(global.BreathPitchBias == 39 && global.BreathEGBias == 40);
     assert(global.PitchEnvelope[0] == 1 && global.PitchEnvelope[5] == 6);
     assert(global.ReverbRate == 7 && global.FootControllerPitch == 88);
     assert(voice.GetReverbRate() == 7 && voice.GetFootControllerPitch() == 88);
@@ -118,6 +120,8 @@ int main()
     CTX81ZVoice::TGlobal editGlobal;
     assert(editVoice.GetGlobalParameters(&editGlobal));
     assert(editGlobal.Sync == 1 && editGlobal.PortamentoMode == 1);
+    assert(editGlobal.BreathControllerPitch == 37 && editGlobal.BreathControllerAmplitude == 38);
+    assert(editGlobal.BreathPitchBias == 39 && editGlobal.BreathEGBias == 40);
     assert(editGlobal.ChorusEnable == 1 && editGlobal.MonoMode == 1);
     assert(editGlobal.PitchEnvelope[0] == 91 && editGlobal.PitchEnvelope[5] == 43);
     // Negative DX11/V50 key-velocity sensitivity uses the packed sign bit.
