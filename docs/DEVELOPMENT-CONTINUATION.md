@@ -3,7 +3,7 @@
 Last updated: 2026-12-29 (resume after OPZ upper-clamp test correction)  
 Repository: https://github.com/BobanSpasic/MiniTX81z  
 Working branch: `research/three-reference-improvements`  
-Latest code commit: `ab95337cde0205c8d2fcb74784b28983dc7e8176` (the continuation-log update itself will advance HEAD)  
+Latest code commit: `c57af955a9f7d8be1fd6af2c8df215f16704691d` (the continuation-log update itself will advance HEAD)  
 Pull request: [#2](https://github.com/BobanSpasic/MiniTX81z/pull/2), targeting `DX11`. Do not merge or retarget without the user's explicit approval.
 
 This file is the restart point after any pause. Refresh the branch HEAD and CI state before continuing; do not assume the state below is still current.
@@ -130,4 +130,16 @@ Never write "tests passed" based on a queued/in-progress workflow or an unrun lo
 - Host CI: run `52407212021` queued for the corrected commit; inspect result before proceeding.
 - Pi CI: run `52406908417` still in progress for the same engine code, but pre-dates the test correction. Check its 64-bit and 32-bit job results; a new Pi build is not required for this test-only change unless a platform issue appears.
 - PR #2 remains open and targets `DX11`; no merge or retarget action taken.
-- **Next single action:** inspect the corrected host test run and, if it passes, continue the pitch audit with fixed-frequency operator key-code independence and authoritative evidence for transpose/detune ranges.
+- Host run `52407255233` for the log-only HEAD `78c120b81a71617d0dfa9fe156461639367fba70`: **success**. The corrected pitch-conversion suite passed.
+- Fixed-frequency audit: pinned MiniTX81z submodule commit `YM2414-LLE` = `8f41d04858a008dae4ac09d99cdfae28d187b6ba`. In `opz_lle.c`, `pg_fix` is decoded from the operator register bit (around line 1582); the fixed path selects `FNUM=1200` and uses the operator range field (`pg_dt1`) for its shift (around lines 1670-1673), whereas normal mode uses channel-derived `freq_fnum` and `pg_block`. This supports the conclusion that **operator pitch generation** in fixed mode does not follow channel key-code pitch. Important distinction: channel key-code still feeds the envelope key-code path (`eg_kcode`), so do not claim all note-dependent behaviour is disabled.
+- Added a driver-register regression in commit `c57af955a9f7d8be1fd6af2c8df215f16704691d`: fixed-mode OP1 coarse/fine operator register writes remain identical at MIDI notes 24 and 84, while channel key-code writes differ. This tests driver programming, not audible output; the LLE source is the evidence for the frequency-generator semantics.
+- Host runs [52407372906](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52407372906) and [52407364137](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52407364137) for `c57af955a9f7d8be1fd6af2c8df215f16704691d`: queued at last check. Pi build [52407372920](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52407372920): queued at last check. Earlier Pi builds remain in progress; do not report a build as passed until a run for the current code SHA completes.
+- **Next single action:** inspect the host run for `c57af955a9f7d8be1fd6af2c8df215f16704691d`; if it passes, continue pitch conversion with primary Yamaha evidence for transpose, detune and bend ranges.
+
+
+## Fixed-frequency pitch audit — 2026-12-29
+
+- Evidence source: pinned `YM2414-LLE` submodule revision `8f41d04858a008dae4ac09d99cdfae28d187b6ba`, file `opz_lle.c`. The fixed-frequency branch uses a fixed FNUM and operator range field instead of channel-derived FNUM/block for the operator frequency generator. The channel key-code still feeds envelope key-code processing; frequency independence must not be generalized to every note-dependent subsystem.
+- Test change: `tests/tx81zopzdriver_test.cpp` compares fixed OP1 operator coarse/fine register values at MIDI notes 24 and 84 and confirms the channel key-code changes. Commit: `c57af955a9f7d8be1fd6af2c8df215f16704691d` (`Test fixed-frequency pitch independence`).
+- CI for this exact code commit is pending: host runs `52407372906` / `52407364137`; Pi build `52407372920`.
+- No synthesis implementation changed. No Yamaha transpose/detune/pitch-bend range has been changed or declared hardware-correct.
