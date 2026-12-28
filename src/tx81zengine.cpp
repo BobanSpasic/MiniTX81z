@@ -370,10 +370,24 @@ void CTX81ZEngine::ProgramGlobalLFOUnlocked()
     }
 }
 
-void CTX81ZEngine::ReleaseSlotUnlocked(unsigned slot)
+void CTX81ZEngine::ReleaseSlotUnlocked(unsigned slot, bool startPitchRelease)
 {
     if (slot >= m_nChipCount * ChannelsPerChip || !m_Slots[slot].Active) return;
-    m_Driver[slot / ChannelsPerChip].KeyOff(slot % ChannelsPerChip); memset(&m_Slots[slot], 0, sizeof(m_Slots[slot]));
+    m_Driver[slot / ChannelsPerChip].KeyOff(slot % ChannelsPerChip);
+    TSlot &state = m_Slots[slot];
+    if (startPitchRelease && state.PitchEGStage < 3)
+    {
+        // Keep the slot's pitch state after key-off so PR3 can continue
+        // while the YM2414 amplitude envelope is in its release phase.
+        state.Active = false;
+        state.KeyDown = false;
+        state.Sustained = false;
+        state.PitchEGRelease = true;
+        state.PitchEGStage = 2;
+        state.PitchEGElapsedFrames = 0;
+        return;
+    }
+    memset(&state, 0, sizeof(state));
 }
 void CTX81ZEngine::ClearSlotsUnlocked()
 { for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i) ReleaseSlotUnlocked(i); }
@@ -417,7 +431,8 @@ bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t vel
     TSlot &state = m_Slots[slot]; state.Active = true; state.KeyDown = true; state.Sustained = false;
     state.Part = static_cast<uint8_t>(partNumber); state.Note = note; state.Velocity = velocity;
     state.VoiceNumber = static_cast<uint8_t>(voiceNumber); state.Age = ++m_AgeCounter;
-    state.PitchEGElapsedFrames = 0; state.PitchEGStage = 0; state.PitchEGOffset = 0;
+    state.PitchEGElapsedFrames = 0; state.PitchEGStage = 0; state.PitchEGCurrentLevel = 50;
+    state.PitchEGRelease = false; state.PitchEGOffset = 0;
     return true;
 }
 
@@ -437,7 +452,7 @@ bool CTX81ZEngine::NoteOffUnlocked(unsigned partNumber, uint8_t note)
         && voice.GetGlobalParameters(&global) && global.SustainEnable;
     if (sustainSupported && m_PartState[partNumber].Sustain)
     { m_Slots[slot].KeyDown = false; m_Slots[slot].Sustained = true; }
-    else ReleaseSlotUnlocked(slot);
+    else ReleaseSlotUnlocked(slot, true);
     return true;
 }
 
@@ -447,7 +462,7 @@ bool CTX81ZEngine::SetSustainUnlocked(unsigned part, bool enabled)
 {
     m_PartState[part].Sustain = enabled;
     if (!enabled) for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
-        if (m_Slots[i].Active && m_Slots[i].Part == part && m_Slots[i].Sustained) ReleaseSlotUnlocked(i);
+        if (m_Slots[i].Active && m_Slots[i].Part == part && m_Slots[i].Sustained) ReleaseSlotUnlocked(i, true);
     return true;
 }
 
@@ -473,7 +488,7 @@ bool CTX81ZEngine::PitchBendUnlocked(unsigned partNumber, int16_t value)
 bool CTX81ZEngine::AllNotesOff(unsigned part)
 { if (part >= PartCount) return false; m_Lock.Acquire(); bool r = AllNotesOffUnlocked(part); m_Lock.Release(); return r; }
 bool CTX81ZEngine::AllNotesOffUnlocked(unsigned part)
-{ for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i) if (m_Slots[i].Active && m_Slots[i].Part == part) ReleaseSlotUnlocked(i); return true; }
+{ for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i) if (m_Slots[i].Active && m_Slots[i].Part == part) ReleaseSlotUnlocked(i, true); return true; }
 
 bool CTX81ZEngine::SetController(unsigned part, uint8_t controller, uint8_t value)
 {
