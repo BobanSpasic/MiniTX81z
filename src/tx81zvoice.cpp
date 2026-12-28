@@ -78,6 +78,7 @@ bool CTX81ZVoice::LoadVCED(const uint8_t *data)
     // DX11 extends the common VCED payload with its six PEG parameters.
     for (unsigned i = 87; i < 93; ++i) if (data[i] > 99) return false;
     memcpy(temp + 67, data + 87, 6);
+    memcpy(m_Data, temp, DataSize);
     // Replace the base VCED fields while preserving supplementary groups.
     // Yamaha's standalone/combined ACED reset rules are applied atomically by the SysEx receiver.
     return true;
