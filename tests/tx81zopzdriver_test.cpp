@@ -52,7 +52,7 @@ int main()
     assert(FindWrite(sink, 0x7b) == 13); // Algorithm 6 adds 13 TL steps to OP1.
     assert(FindWrite(sink, 0x9b) == 0xaa);
     assert(FindWrite(sink, 0xbb) == 0x8b);
-    assert(FindWrite(sink, 0xdb) == 0x8c);
+    assert(FindWrite(sink, 0xdb) == 0x0c); // Corrected CRS=45 decodes to DT2=0.
     assert(FindWrite(sink, 0xfb) == 0xed);
     assert(FindWrite(sink, 0x5b, 1) == 0xf3);
     assert(FindWrite(sink, 0xdb, 1) == 0xa7);
