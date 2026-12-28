@@ -377,9 +377,10 @@ int main()
             CTX81ZOPZDriver transposeDriver(&transposeSink);
             assert(transposeDriver.ProgramVoice(0, transposeVoice, transposePart,
                                                 60, 127));
-            const unsigned expectedNote = static_cast<unsigned>(
+            unsigned expectedNote = static_cast<unsigned>(
                 60 + static_cast<int>(transpose) - 24
                    + static_cast<int>(noteShift) - 24);
+            if (expectedNote > 95) expectedNote = 95;
             const uint8_t expectedCode = static_cast<uint8_t>(
                 ((expectedNote / 12) << 4) | expectedKeyNibble[expectedNote % 12]);
             assert(FindWrite(transposeSink, 0x28) == expectedCode);
