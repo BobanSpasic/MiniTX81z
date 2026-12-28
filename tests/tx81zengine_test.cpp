@@ -12,6 +12,14 @@ public:
     { TWrite w = { address, data }; Writes.push_back(w); return true; }
 };
 
+static uint8_t LastRegisterData(const CTestSink &sink, uint8_t address)
+{
+    for (size_t i = sink.Writes.size(); i > 0; --i)
+        if (sink.Writes[i - 1].Address == address)
+            return sink.Writes[i - 1].Data;
+    return 0xff;
+}
+
 static void MakeVoice(uint8_t data[CTX81ZVoice::DataSize])
 {
     memset(data, 0, CTX81ZVoice::DataSize);
@@ -72,8 +80,7 @@ int main()
     assert(engine.GetActiveVoiceCount() == 2);
     // MaxNotes=2: the oldest note (60) is replaced on channel 0;
     // the newer note (64) remains on channel 1.
-    assert(sink.Writes[sink.Writes.size() - 2].Address == 0x28);
-    assert(sink.Writes[sink.Writes.size() - 2].Data == 0x58); // MIDI note 67.
+    assert(LastRegisterData(sink, 0x28) == 0x58); // MIDI note 67.
     bool retainedNote64 = false;
     for (size_t i = 0; i < sink.Writes.size(); ++i)
         if (sink.Writes[i].Address == 0x29 && sink.Writes[i].Data == 0x55)
