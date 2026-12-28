@@ -89,7 +89,7 @@ int main()
     assert(engine.NoteOn(0, 48, 100));
     engine.AdvancePitchEnvelope(2400, 48000); // PL1=99: about +35 semitones.
     assert(sink.Writes[sink.Writes.size() - 2].Address == 0x28);
-    assert(sink.Writes[sink.Writes.size() - 2].Data == 0x6b); // MIDI note 83.
+    assert(sink.Writes[sink.Writes.size() - 2].Data == 0x6e); // MIDI note 83 maps to YM2414 key code 0x6e.
     assert(engine.AllNotesOff(0));
 
     voiceBank.Voice[0][70] = 0; // PL1=0: -36 semitones.
