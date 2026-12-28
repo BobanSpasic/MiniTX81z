@@ -187,6 +187,66 @@ int main()
     assert(negativeKvsHighDriver.ProgramVoice(0, negativeKvsVoice, part, 60, 127));
     assert(FindWrite(negativeKvsHighSink, 0x78) == 127);
 
+
+    // TX81Z measured key-level scaling is asymmetric: its reference point
+    // is around MIDI note 30, not note 60.
+    uint8_t klsRaw[CTX81ZVoice::DataSize] = {0};
+    klsRaw[35] = 99; // OP1 LS=99
+    klsRaw[37] = 99; // OUT=99
+    CTX81ZVoice klsVoice(klsRaw);
+    CTestSink klsLowSink;
+    CTX81ZOPZDriver klsLowDriver(&klsLowSink);
+    assert(klsLowDriver.ProgramVoice(0, klsVoice, part, 30, 127));
+    assert(FindWrite(klsLowSink, 0x78) == 0);
+    CTestSink klsMiddleSink;
+    CTX81ZOPZDriver klsMiddleDriver(&klsMiddleSink);
+    assert(klsMiddleDriver.ProgramVoice(0, klsVoice, part, 60, 127));
+    assert(FindWrite(klsMiddleSink, 0x78) == 7);
+    CTestSink klsHighSink;
+    CTX81ZOPZDriver klsHighDriver(&klsHighSink);
+    assert(klsHighDriver.ProgramVoice(0, klsVoice, part, 108, 127));
+    assert(FindWrite(klsHighSink, 0x78) == 127);
+
+    klsRaw[35] = 75;
+    CTX81ZVoice kls75Voice(klsRaw);
+    CTestSink kls75Sink;
+    CTX81ZOPZDriver kls75Driver(&kls75Sink);
+    assert(kls75Driver.ProgramVoice(0, kls75Voice, part, 60, 127));
+    assert(FindWrite(kls75Sink, 0x78) == 6);
+    assert(kls75Driver.ProgramVoice(0, kls75Voice, part, 108, 127));
+    assert(FindWrite(kls75Sink, 0x78) == 96);
+
+    klsRaw[35] = 50;
+    CTX81ZVoice kls50Voice(klsRaw);
+    CTestSink kls50Sink;
+    CTX81ZOPZDriver kls50Driver(&kls50Sink);
+    assert(kls50Driver.ProgramVoice(0, kls50Voice, part, 60, 127));
+    assert(FindWrite(kls50Sink, 0x78) == 4);
+
+    klsRaw[35] = 25;
+    CTX81ZVoice kls25Voice(klsRaw);
+    CTestSink kls25Sink;
+    CTX81ZOPZDriver kls25Driver(&kls25Sink);
+    assert(kls25Driver.ProgramVoice(0, kls25Voice, part, 60, 127));
+    assert(FindWrite(kls25Sink, 0x78) == 2);
+
+    klsRaw[35] = 0;
+    CTX81ZVoice klsZeroVoice(klsRaw);
+    CTestSink klsZeroSink;
+    CTX81ZOPZDriver klsZeroDriver(&klsZeroSink);
+    assert(klsZeroDriver.ProgramVoice(0, klsZeroVoice, part, 108, 127));
+    assert(FindWrite(klsZeroSink, 0x78) == 0);
+
+    // The ACED2 sign flag reverses the measured key-level curve.
+    klsRaw[35] = 99;
+    klsRaw[37] = 0; // OUT=0
+    klsRaw[39] = 0x40;
+    CTX81ZVoice negativeKlsVoice(klsRaw);
+    CTestSink negativeKlsSink;
+    CTX81ZOPZDriver negativeKlsDriver(&negativeKlsSink);
+    assert(negativeKlsDriver.ProgramVoice(0, negativeKlsVoice, part, 108, 127));
+    assert(FindWrite(negativeKlsSink, 0x78) == 0);
+
     // ACED2 sign flags reverse the direction of keyboard level scaling,
     // while the VMEM KVS sign bit reverses velocity attenuation.
     uint8_t signedRaw[CTX81ZVoice::DataSize] = {0};
