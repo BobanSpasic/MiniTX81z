@@ -839,7 +839,10 @@ bool CTX81ZEngine::AllSoundOffUnlocked(unsigned part)
     for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
         if ((m_Slots[i].Active || m_Slots[i].PitchEGRelease)
             && m_Slots[i].Part == part)
-            ReleaseSlotUnlocked(i);
+        {
+            m_Driver[i / ChannelsPerChip].SilenceChannel(i % ChannelsPerChip);
+            memset(&m_Slots[i], 0, sizeof(m_Slots[i]));
+        }
     m_PartState[part].HasLastNote = false;
     m_PartState[part].MonoNoteCount = 0;
     return true;
