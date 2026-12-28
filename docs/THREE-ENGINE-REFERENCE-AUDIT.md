@@ -31,7 +31,9 @@ The FM1 community's firmware emulator/reference index is also useful for locatin
 
 ### Register programming and level calculation
 
-The OPZ driver currently uses a simplified operator total-level calculation. The ym2414b reference shows that a more faithful TX81Z path is considerably more involved:
+The first functional improvement is now implemented in the OPZ driver: the TX81Z OUT-to-TL curve is nonlinear below OUT=20, algorithm-dependent attenuation offsets are applied to the relevant operators, and performance part-volume attenuation is limited to carriers. Regression tests cover the OUT=99/20/19/0 breakpoints, all eight algorithm offset patterns, and carrier-only part-volume scaling. The OUT curve and algorithm offsets are based on an independent TX81Z hardware reverse-engineering analysis (https://nornand.hatenablog.com/entry/2020/11/21/201911) and are cross-checked against Patchwerk's separate FM-DX implementation. They are not yet calibrated against the user's physical TX81Z.
+
+The total-level path is still incomplete. A more faithful TX81Z path also needs:
 
 - base OUT-to-TL mapping is nonlinear;
 - algorithm/operator-dependent offsets are applied;
@@ -89,7 +91,7 @@ Do not port FM1-specific behaviour into DX11 unless the behaviour is confirmed t
 ## Implementation sequence
 
 1. **DX11 regression baseline:** inspect and repair stale tests first; add exhaustive tests for OPZ note-code/fraction conversion, pitch bend, transpose, operator fixed-frequency behaviour, and register bit fields.
-2. **Loudness/velocity:** replace the simplified total-level calculation with an independently implemented TX81Z OUT, algorithm, MIDI-volume, KVS and KLS model. Keep the calculation isolated and table-testable.
+2. **Loudness/velocity:** extend the new OUT/algorithm baseline with exact or independently derived carrier-volume, KVS and KLS curves, then EG-bias sensitivity. Keep the calculation isolated and table-testable; do not substitute the current linear KVS/KLS approximations for hardware calibration.
 3. **FM1 feature matrix:** inspect Melodee, VintageS and Patchwerk at pinned commits. Map ring/noise and any other potentially relevant OPZ features to exact source symbols and evidence. Do not copy code until license/dependency review is complete.
 4. **Pitch update service:** identify a bounded, audio-safe update path in the existing DX11 audio scheduling path before adding time-dependent PEG/portamento behaviour.
 5. **Portamento and PEG:** add independent rate/trajectory tests, then integrate Fingered and Full-time note-state rules with note allocation, sustain, retrigger and voice stealing.
