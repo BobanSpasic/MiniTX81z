@@ -98,6 +98,26 @@ int main()
         assert(FindWrite(fixedSink, 0x58) == static_cast<uint8_t>(0x30 | (frequency >> 2)));
     }
 
+    // Fixed-frequency operator pitch is selected by its own operator
+    // frequency/range registers. The YM2414-LLE reference backend's
+    // frequency generator uses its fixed-mode path (FNUM=1200 and the
+    // operator range field) rather than the channel key-code block.
+    // Channel key-code registers are still programmed for the channel, but
+    // changing the MIDI note must not rewrite the fixed operator frequency.
+    uint8_t fixedNoteRaw[CTX81ZVoice::DataSize] = {0};
+    fixedNoteRaw[38] = 36; // OP1 CRS(FIX)
+    fixedNoteRaw[79] = 0x2b; // OP1 fixed mode, range 3
+    CTX81ZVoice fixedNoteVoice(fixedNoteRaw);
+    CTestSink fixedLowNoteSink;
+    CTX81ZOPZDriver fixedLowNoteDriver(&fixedLowNoteSink);
+    assert(fixedLowNoteDriver.ProgramVoice(0, fixedNoteVoice, part, 24, 127));
+    CTestSink fixedHighNoteSink;
+    CTX81ZOPZDriver fixedHighNoteDriver(&fixedHighNoteSink);
+    assert(fixedHighNoteDriver.ProgramVoice(0, fixedNoteVoice, part, 84, 127));
+    assert(FindWrite(fixedLowNoteSink, 0x58) == FindWrite(fixedHighNoteSink, 0x58));
+    assert(FindWrite(fixedLowNoteSink, 0x58, 1) == FindWrite(fixedHighNoteSink, 0x58, 1));
+    assert(FindWrite(fixedLowNoteSink, 0x28) != FindWrite(fixedHighNoteSink, 0x28));
+
     // The TX81Z OUT-to-TL curve is linear above OUT=20 and becomes
     // progressively steeper below that point.
     uint8_t curveRaw[CTX81ZVoice::DataSize] = {0};
