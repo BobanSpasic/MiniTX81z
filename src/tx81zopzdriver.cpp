@@ -97,6 +97,80 @@ static uint8_t LevelScalingAttenuation(unsigned sensitivity, uint8_t note)
     return static_cast<uint8_t>((numerator + span / 2) / span);
 }
 
+
+static uint8_t BreathAttenuationCurve(uint8_t index)
+{
+    // The TX81Z ROM curve is reproduced from its compact logarithmic rule:
+    // floor(256 - 32*log2(index)), with eleven one-step boundary corrections.
+    // This avoids embedding Yamaha's 256-byte ROM table in the project.
+    if (index <= 1) return 255;
+
+    unsigned exponent = 0;
+    for (unsigned value = index; value > 1; value >>= 1) ++exponent;
+
+    // Compute log2(index) in Q24 using repeated squaring (Q31 normalized).
+    // This is deterministic integer arithmetic and is inexpensive at MIDI
+    // controller update rates.
+    uint64_t normalized = static_cast<uint64_t>(index) << (31 - exponent);
+    uint32_t fraction = 0;
+    for (unsigned bit = 0; bit < 24; ++bit)
+    {
+        normalized = (normalized * normalized) >> 31;
+        if (normalized >= (1ULL << 32))
+        {
+            normalized >>= 1;
+            fraction |= 1u << (23 - bit);
+        }
+    }
+
+    const uint32_t logQ24 = (exponent << 24) | fraction;
+    const unsigned logTimes32Ceil = (logQ24 + (1u << 19) - 1) >> 19;
+    int result = 256 - static_cast<int>(logTimes32Ceil);
+
+    // These are the only deviations from the mathematical rule in the
+    // firmware curve, verified across all 256 input values.
+    switch (index)
+    {
+    case 185: ++result; break;
+    case 206: case 210: case 215: case 219: case 224: case 229:
+    case 234: case 239: case 245: case 250: --result; break;
+    default: break;
+    }
+    if (result < 0) result = 0;
+    if (result > 255) result = 255;
+    return static_cast<uint8_t>(result);
+}
+
+static uint8_t EGBiasAttenuation(const CTX81ZVoice::TOperator &op,
+                                 const CTX81ZVoice::TGlobal &global,
+                                 uint8_t breath, uint8_t foot,
+                                 uint8_t algorithm, unsigned operatorIndex)
+{
+    static const uint8_t sensitivityMap[8] = {0, 37, 73, 110, 146, 183, 219, 255};
+    if (op.EGBiasSensitivity == 0) return 0;
+
+    // MUL_660 in the TX81Z firmware maps a 0..99 setting to
+    // floor(setting * 660 / 256), yielding a 0..255 range.
+    const unsigned breathRange =
+        (static_cast<unsigned>(global.BreathEGBias) * 660u) >> 8;
+    const unsigned footRange =
+        (static_cast<unsigned>(global.FootControllerVolume) * 660u) >> 8;
+
+    // Firmware stores controller values doubled (0..254) before its 8x8 MUL.
+    const unsigned breathReduction =
+        (breathRange * (static_cast<unsigned>(breath) * 2u)) >> 8;
+    const unsigned effectiveBreathRange = breathRange - breathReduction;
+    const unsigned sensitivity = sensitivityMap[op.EGBiasSensitivity];
+    const unsigned scaledBias = (sensitivity * effectiveBreathRange) >> 8;
+    const uint8_t curveIndex = static_cast<uint8_t>(255u - scaledBias);
+    unsigned attenuation = BreathAttenuationCurve(curveIndex);
+
+    // Foot Controller Volume is an additional attenuation on carriers only.
+    if (CTX81ZOPZDriver::IsCarrier(algorithm, operatorIndex))
+        attenuation += (footRange * (static_cast<unsigned>(foot) * 2u)) >> 8;
+    return static_cast<uint8_t>(attenuation > 255 ? 255 : attenuation);
+}
+
 static uint8_t VelocityAttenuation(unsigned sensitivity, uint8_t velocity)
 {
     // TX81Z hardware measurements published by nornand (2020-11-21).
@@ -279,17 +353,26 @@ bool CTX81ZOPZDriver::SilenceChannel(unsigned channel)
 
 bool CTX81ZOPZDriver::SetLevel(unsigned channel, const CTX81ZVoice &voice,
                                const CTX81ZPerformance::TPart &part,
-                               uint8_t note, uint8_t velocity)
+                               uint8_t note, uint8_t velocity,
+                               uint8_t breath, uint8_t foot)
 {
-    if (channel >= 8 || part.Volume > 99 || velocity > 127) return false;
+    if (channel >= 8 || part.Volume > 99 || velocity > 127
+        || breath > 127 || foot > 127) return false;
+    CTX81ZVoice::TGlobal global;
+    if (!voice.GetGlobalParameters(&global)) return false;
+    const uint8_t algorithm = global.Algorithm;
     static const uint8_t operatorOffsets[4] = { 24, 16, 8, 0 };
     for (unsigned opIndex = 0; opIndex < 4; ++opIndex)
     {
         CTX81ZVoice::TOperator op;
         if (!voice.GetOperator(opIndex, &op)) return false;
         const uint8_t offset = static_cast<uint8_t>(channel + operatorOffsets[opIndex]);
-        if (!Write(static_cast<uint8_t>(0x60 + offset),
-                   CalculateTotalLevel(op, note, velocity, part.Volume, voice.GetAlgorithm(), opIndex))) return false;
+        unsigned level = CalculateTotalLevel(op, note, velocity, part.Volume, algorithm, opIndex);
+        // Firmware keeps dynamic EBS in half-TL units, adds it to the base
+        // level, then rounds when writing the 7-bit YM2414 total-level value.
+        level += (EGBiasAttenuation(op, global, breath, foot, algorithm, opIndex) + 1u) >> 1;
+        if (level > 127) level = 127;
+        if (!Write(static_cast<uint8_t>(0x60 + offset), static_cast<uint8_t>(level))) return false;
     }
     return true;
 }
