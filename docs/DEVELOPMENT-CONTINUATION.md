@@ -352,6 +352,6 @@ Next EBS work: label `$7D23` / `$7D2B` and the sign/algorithm branches in `F_A68
 - Production receive-state implementation commit: `84b961e2a706e4ca4559e724f5bec323946db3fa`.
 - Latest code/test branch head before this documentation-only checkpoint: `213b5ec68b84486014b980c15e08eefc7750583f`.
 - Host test workflows `52410967585`, `52411207085` and `52411214614`: success. The latest PR host run includes the full CRS × FIN regression.
-- Latest Pi matrix workflow `52411214667`: Pi 1/2 32-bit and Pi 3/4/5 64-bit are being built; Pi 1, Pi 2, Pi 4 and Pi 5 have passed at last check, Pi 3 is still running.
+- Latest Pi matrix workflow `52411214667` for code/test head `213b5ec68b84486014b980c15e08eefc7750583f`: all five kernel builds passed (Pi 1/2 32-bit; Pi 3/4/5 64-bit). The two build jobs completed successfully; combined-artifact packaging was queued at last check. The later head change `8ed7aca50f2c5a4fa0f128ff65fc851b729644bf` only updated documentation. A duplicate Pi matrix for that docs-only head is running as workflow `52411821072`.
 - A prior host run exposed an accidental removal of the `memcpy(m_Data, temp, DataSize)` commit in `LoadVCED` while updating its comment. The copy was restored in commit `2ed314d5672661f557c4fecb326728c3d847549c`; the subsequent full host run passed. Preserve that final copy operation.
 - The PR remains open and draft, targeting `DX11`; do not merge or retarget without explicit user approval.
