@@ -342,8 +342,14 @@ int main()
     // down. A sustain-only/released note is not considered physically held.
     CTestSink fingeredSink;
     CTX81ZEngine fingeredEngine(&fingeredSink);
-    portaBank.Voice[0][48] = 0x0a; // Mono, portamento enabled, Fingered.
+    portaBank.Voice[0][48] = 0x02; // Voice bit is Poly; performance AssignMode selects Mono.
     assert(fingeredEngine.LoadVoiceBank(0, portaBank));
+    CTX81ZPerformance fingeredPerformance = portaPerformance;
+    CTX81ZPerformance::TGlobals fingeredGlobals;
+    assert(fingeredPerformance.GetGlobals(&fingeredGlobals));
+    fingeredGlobals.AssignMode = 1;
+    assert(fingeredPerformance.SetGlobals(&fingeredGlobals));
+    assert(fingeredPerformance.ExportPCED(pced));
     assert(fingeredEngine.LoadPerformanceEdit(pced));
     assert(fingeredEngine.NoteOn(0, 60, 100));
     assert(fingeredEngine.NoteOff(0, 60));
