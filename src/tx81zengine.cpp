@@ -323,8 +323,14 @@ bool CTX81ZEngine::SetVoiceOperatorParameter(unsigned partNumber, unsigned op, u
     if (result)
     {
         m_Voices[number / VoicesPerBank][number % VoicesPerBank] = voice;
+        // A parameter edit replaces the voice currently assigned to this
+        // part. End its notes and clear mono history so later Note Off events
+        // cannot resurrect notes rendered with the previous parameters.
+        m_PartState[partNumber].HasLastNote = false;
+        m_PartState[partNumber].MonoNoteCount = 0;
         for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
-            if (m_Slots[slot].Active && m_Slots[slot].Part == partNumber)
+            if ((m_Slots[slot].Active || m_Slots[slot].PitchEGRelease)
+                && m_Slots[slot].Part == partNumber)
                 ReleaseSlotUnlocked(slot);
     }
     m_Lock.Release();
@@ -360,8 +366,14 @@ bool CTX81ZEngine::SetVoiceGlobalParameter(unsigned partNumber, unsigned paramet
     if (result)
     {
         m_Voices[number / VoicesPerBank][number % VoicesPerBank] = voice;
+        // A parameter edit replaces the voice currently assigned to this
+        // part. End its notes and clear mono history so later Note Off events
+        // cannot resurrect notes rendered with the previous parameters.
+        m_PartState[partNumber].HasLastNote = false;
+        m_PartState[partNumber].MonoNoteCount = 0;
         for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
-            if (m_Slots[slot].Active && m_Slots[slot].Part == partNumber)
+            if ((m_Slots[slot].Active || m_Slots[slot].PitchEGRelease)
+                && m_Slots[slot].Part == partNumber)
                 ReleaseSlotUnlocked(slot);
         m_bGlobalLFOProgrammed = false;
         ProgramGlobalLFOUnlocked();
