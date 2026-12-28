@@ -3,7 +3,7 @@
 Last updated: 2026-12-29 (resume after OPZ upper-clamp test correction)  
 Repository: https://github.com/BobanSpasic/MiniTX81z  
 Working branch: `research/three-reference-improvements`  
-Latest code commit: `c57af955a9f7d8be1fd6af2c8df215f16704691d` (the continuation-log update itself will advance HEAD)  
+Latest code commit: `f9aeefe551e4a686272173186ed46851a22d84d1` (pitch-range regression expansion; later log-only commits may advance branch HEAD)  
 Pull request: [#2](https://github.com/BobanSpasic/MiniTX81z/pull/2), targeting `DX11`. Do not merge or retarget without the user's explicit approval.
 
 This file is the restart point after any pause. Refresh the branch HEAD and CI state before continuing; do not assume the state below is still current.
@@ -134,7 +134,7 @@ Never write "tests passed" based on a queued/in-progress workflow or an unrun lo
 - Fixed-frequency audit: pinned MiniTX81z submodule commit `YM2414-LLE` = `8f41d04858a008dae4ac09d99cdfae28d187b6ba`. In `opz_lle.c`, `pg_fix` is decoded from the operator register bit (around line 1582); the fixed path selects `FNUM=1200` and uses the operator range field (`pg_dt1`) for its shift (around lines 1670-1673), whereas normal mode uses channel-derived `freq_fnum` and `pg_block`. This supports the conclusion that **operator pitch generation** in fixed mode does not follow channel key-code pitch. Important distinction: channel key-code still feeds the envelope key-code path (`eg_kcode`), so do not claim all note-dependent behaviour is disabled.
 - Added a driver-register regression in commit `c57af955a9f7d8be1fd6af2c8df215f16704691d`: fixed-mode OP1 coarse/fine operator register writes remain identical at MIDI notes 24 and 84, while channel key-code writes differ. This tests driver programming, not audible output; the LLE source is the evidence for the frequency-generator semantics.
 - Host runs [52407372906](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52407372906) and [52407364137](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52407364137) for `c57af955a9f7d8be1fd6af2c8df215f16704691d`: queued at last check. Pi build [52407372920](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52407372920): queued at last check. Earlier Pi builds remain in progress; do not report a build as passed until a run for the current code SHA completes.
-- **Next single action:** inspect the host run for `c57af955a9f7d8be1fd6af2c8df215f16704691d`; if it passes, continue pitch conversion with primary Yamaha evidence for transpose, detune and bend ranges.
+- The fixed-frequency host tests for `c57af955a9f7d8be1fd6af2c8df215f16704691d` completed successfully in runs `52407364137` and `52407372906`. See the fixed-frequency audit and Yamaha pitch parameter audit below for current status.
 
 
 ## Fixed-frequency pitch audit — 2026-12-29
