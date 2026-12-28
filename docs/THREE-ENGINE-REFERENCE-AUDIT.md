@@ -255,3 +255,47 @@ The DX11 implementation has been corrected accordingly:
 - ACED operator bit 6 is no longer interpreted as a fixed-frequency-range mode in DX11.
 
 The previous notes about negative KVS/KLS describe an optional family extension, not a verified DX11 capability. Do not use them as DX11 conformance claims. A separate V50 profile is required before enabling those features.
+
+## VCED / ACED / ACED2 parameter lineage and composition
+
+Yamaha's own manuals make the compatibility layers explicit. The TX81Z service manual labels VCED as the voice parameters compatible with DX21/27/100 and labels ACED as additional TX81Z voice parameters. The DX11 service manual says ACED2 contains parameters added to the TX81Z parameter set. Treat these groups as a layered voice model, not as mutually exclusive voice formats.
+
+### Base VCED layer (DX21-compatible core)
+
+The common VCED operator block carries the original envelope, level, velocity, scaling, and frequency controls: AR/D1R/D2R/RR/D1L, LS, RS, EBS, AME, KVS, OUT, CRS and DET. The global block carries algorithm/feedback, LFO, transpose, pitch bend, portamento, controller depths, breath controls, and voice name. These fields remain authoritative base parameters in TX81Z/DX11; their legacy origin does not make them obsolete.
+
+There are also model-generation additions inside the VCED address space itself:
+- TX81Z marks sustain (parameter 68) as an added parameter. The TX81Z manual says parameters 87–92 are unused.
+- DX11 uses VCED parameters 87–92 for its six-stage pitch envelope (PR1–PR3 and PL1–PL3). Thus the same 93-byte VCED container has model-specific use of positions that were unused on TX81Z; this is not ACED2 data.
+
+### ACED layer (TX81Z additions)
+
+ACED adds per-operator fixed-frequency enable, fixed-frequency range, fine-frequency value, operator waveform and EG shift, plus global reverb rate and foot-controller pitch/amplitude. These extend how base VCED fields are interpreted. In particular, the fixed-frequency controls complement the VCED coarse frequency/ratio data; they do not erase the underlying VCED CRS value. The engine must combine the fields according to mode rather than choosing one entire group as a replacement for the other.
+
+### ACED2 layer (DX11 additions)
+
+DX11 ACED2 is ten bytes: aftertouch pitch, aftertouch amplitude, aftertouch pitch bias and aftertouch EG bias occupy bytes 0–3; bytes 4–9 are explicitly reserved. ACED2 adds a direct aftertouch control path alongside the BC pitch/amplitude/bias controls already carried in VCED. It must not be mistaken for a replacement of the VCED breath-control settings. How the BC and direct-AT EG-bias paths combine in the final operator-level EBS calculation remains a separate synthesis question; do not infer precedence or sum rules from the file layout alone.
+
+### Family boundary
+
+ACED3 is not defined by the DX11 service manual and remains outside the DX11 profile (current research associates it with the V50 family). Preserve the existing opaque/raw-data strategy where needed, but do not activate ACED3 or V50-specific signed KVS/KLS interpretations in DX11.
+
+### Yamaha bulk receive semantics
+
+The DX11 service manual specifies the consecutive-group rules:
+
+| Received sequence | Result |
+|---|---|
+| VCED | Set VCED; initialize ACED and ACED2 |
+| ACED | Set ACED; initialize ACED2; leave VCED unchanged |
+| ACED → VCED | Set both; initialize ACED2 |
+| ACED2 → ACED → VCED | Set all three |
+| ACED2 alone | Set ACED2; leave other groups unchanged |
+
+The final row is intentionally different from the other reset cases: ACED2 alone does not clear ACED or VCED. The groups are only treated as a combined dump when the documented order is consecutive. Any unrelated SysEx message interrupts the pending combination. A VMEM voice-memory dump is already a complete combined record and is handled independently.
+
+Implementation note: keep the low-level VCED decoder capable of preserving extension bytes, because it cannot know whether the message is the final member of a combined dump. Apply resets transactionally at the MIDI receive boundary after validating the incoming group. ACED3 is not part of the DX11 reset matrix.
+
+Primary references:
+- Yamaha TX81Z Service Manual, printed pages 18–20: VCED/ACED names, parameter tables and data formats: https://mgregory22.me/tx81z/files/Yamaha_TX81Z_ServiceManual.pdf
+- Yamaha DX11 Service Manual, printed pages 46–50: consecutive ACED2 → ACED → VCED order, receive cases, and VCED/ACED/ACED2 parameter tables: https://analogpolyphonic.com/public/files/yamaha-dx11-service-manual.pdf
