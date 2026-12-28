@@ -361,6 +361,21 @@ int main()
     assert(fingeredEngine.NoteOn(0, 60, 100));
     assert(LastRegisterData(fingeredSink, 0x28) == 0x60); // Mono reuses channel 0; Fingered glide starts at 72.
 
+    // SoundingNotes lets a sustain-latched note satisfy Fingered overlap.
+    // The default PhysicalKeysOnly policy above deliberately does not.
+    CTestSink soundingFingeredSink;
+    CTX81ZEngine soundingFingeredEngine(&soundingFingeredSink);
+    assert(soundingFingeredEngine.SetFingeredPortamentoUses(CTX81ZEngine::FingeredSoundingNotes));
+    assert(soundingFingeredEngine.LoadVoiceBank(0, portaBank));
+    assert(soundingFingeredEngine.LoadPerformanceEdit(pced));
+    assert(soundingFingeredEngine.SetSustain(0, true));
+    assert(soundingFingeredEngine.NoteOn(0, 60, 100));
+    assert(soundingFingeredEngine.NoteOff(0, 60)); // C4 remains sounding under sustain.
+    assert(soundingFingeredEngine.NoteOn(0, 72, 100));
+    assert(LastRegisterData(soundingFingeredSink, 0x28) == 0x50); // Glide starts at latched C4.
+    assert(soundingFingeredEngine.SetSustain(0, false));
+    assert(soundingFingeredEngine.AllNotesOff(0));
+
     // True mono priority: one chip channel sounds the newest key and
     // restores the previous still-held key as notes are released.
     CTestSink monoSink;
