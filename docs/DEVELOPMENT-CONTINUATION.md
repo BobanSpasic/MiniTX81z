@@ -290,10 +290,13 @@ Code changes on `research/three-reference-improvements`:
 - `1fdffc0e84b12f1528cf45ec92b9a1791ee4e7c4`, `10a7e83264026507a65340cd822ce9b99b8b0c3e`, `a0806e0a2a5a7a220f11cc3c849d14872340fd68`: tests updated for ACED2 reserved-byte round-trip, KVS 0..7, and rejection of DX11 reserved sign bits.
 
 CI for exact code head `a0806e0a2a5a7a220f11cc3c849d14872340fd68`:
-- Host run `52409346440`: in progress.
-- Raspberry Pi build run `52409346385`: 32-bit kernel job in progress; 64-bit job queued.
+- Host run `52409346440`: completed successfully.
+- Raspberry Pi build run `52409346385`: 32-bit and 64-bit jobs are both in progress at submodule checkout; no kernel result yet.
 - Do not report this correction as passing until both workflows finish.
 
 Previous baseline remains green: host tests for `6a179397631d04e62ba8b949308ea2de3dce2116` passed; the Pi 1/2/3/4/5 kernel matrix for `f9aeefe551e4a686272173186ed46851a22d84d1` passed.
 
 Next action: verify CI for `a0806e0a2a5a7a220f11cc3c849d14872340fd68`. If green, audit and implement Yamaha's SysEx partial-group reset semantics at the MIDI receive boundary, then proceed with DX11 EBS using both BC EG Bias and ACED2 AT EG Bias. Keep V50-only fields separate from the DX11 default profile.
+
+
+CI update after the last checkpoint: host run `52409346440` completed successfully for code commit `a0806e0a2a5a7a220f11cc3c849d14872340fd68`. Raspberry Pi run `52409346385` remains active; both 32-bit and 64-bit jobs are still resolving pinned submodule commits, so the target build is not yet verified.
