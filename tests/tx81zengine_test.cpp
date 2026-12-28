@@ -25,7 +25,7 @@ static void MakeVoice(uint8_t data[CTX81ZVoice::DataSize])
     memset(data, 0, CTX81ZVoice::DataSize);
     data[40] = 0x2d; data[41] = 44; data[42] = 55;
     data[43] = 66; data[44] = 77; data[45] = 0x35;
-    data[46] = 24; data[47] = 2; data[48] = 0x1d; // Portamento disabled in the baseline tests.
+    data[46] = 24; data[47] = 2; data[48] = 0x25; // Poly mode, sustain enabled, portamento disabled.
     data[49] = 33; data[50] = 34;
     memcpy(data + 57, "TESTVOICE ", 10);
 }
