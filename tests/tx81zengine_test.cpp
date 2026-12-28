@@ -326,8 +326,10 @@ int main()
     portaEngine.AdvancePitchEnvelope(240000, 48000);
     assert(LastRegisterData(portaSink, 0x29) == 0x60); // Reaches target note 72.
 
-    // MIDI CC65 overrides the voice's Portamento Enable for subsequent notes.
-    assert(portaEngine.AllNotesOff(0));
+    // MIDI CC65 overrides the voice's Portamento Enable for subsequent notes,
+    // including enabling glide when the voice-level switch is off.
+    portaBank.Voice[0][48] = 0x00; // Poly, voice-level portamento disabled.
+    assert(portaEngine.LoadVoiceBank(0, portaBank));
     assert(portaEngine.ControllerChannel(0, 65, 0));
     assert(portaEngine.NoteOn(0, 60, 100));
     assert(portaEngine.NoteOn(0, 72, 100));
