@@ -217,8 +217,7 @@ int main()
         aced[op * 5] = 1; aced[op * 5 + 1] = 3; aced[op * 5 + 2] = 4;
         aced[op * 5 + 3] = 5; aced[op * 5 + 4] = 2;
     }
-    aced[20] = 7; aced[21] = 88; aced[22] = 44;
-    assert(engine.LoadAdditionalVoiceEdit(aced));
+    aced[20] = 7; aced[21] = 88; aced[22] = 44;    assert(engine.LoadAdditionalVoiceEdit(aced));
     uint8_t exportedAced[CTX81ZVoice::ACEDSize];
     assert(engine.ExportAdditionalVoiceEdit(exportedAced));
     assert(memcmp(aced, exportedAced, sizeof(aced)) == 0);
@@ -438,7 +437,6 @@ int main()
     assert(monoEngine.GetActiveVoiceCount() == 1);
     assert(monoEngine.NoteOff(0, 60));
     assert(monoEngine.GetActiveVoiceCount() == 0);
-
     // Sustain-latched notes remain eligible for restoration until the
     // pedal is lifted; lifting it removes the latched entry and restores a
     // still-physically-held earlier key.
@@ -487,6 +485,26 @@ int main()
     assert(LastRegisterData(monoSink, 0x28) == 0x54);
     assert(monoEngine.AllNotesOff(0));
     assert(monoEngine.GetActiveVoiceCount() == 0);
+
+    // Voice-level Mono Mode must work independently of the performance-wide
+    // Assign Mode. This catches regressions where only AssignMode selects the
+    // mono note stack.
+    CTestSink voiceMonoSink;
+    CTX81ZEngine voiceMonoEngine(&voiceMonoSink);
+    portaBank.Voice[0][48] = 0x0d; // Voice Mono Mode; performance AssignMode remains Poly.
+    assert(voiceMonoEngine.LoadVoiceBank(0, portaBank));
+    uint8_t voiceMonoPced[CTX81ZPerformance::DataSize];
+    assert(portaPerformance.ExportPCED(voiceMonoPced));
+    assert(voiceMonoEngine.LoadPerformanceEdit(voiceMonoPced));
+    assert(voiceMonoEngine.NoteOn(0, 60, 90));
+    assert(voiceMonoEngine.NoteOn(0, 64, 100));
+    assert(voiceMonoEngine.GetActiveVoiceCount() == 1);
+    assert(LastRegisterData(voiceMonoSink, 0x28) == 0x55);
+    assert(voiceMonoEngine.NoteOff(0, 64));
+    assert(voiceMonoEngine.GetActiveVoiceCount() == 1);
+    assert(LastRegisterData(voiceMonoSink, 0x28) == 0x50); // Restore C4.
+    assert(voiceMonoEngine.NoteOff(0, 60));
+    assert(voiceMonoEngine.GetActiveVoiceCount() == 0);
 
     return 0;
 }
