@@ -44,7 +44,9 @@ The total-level path is still incomplete. A more faithful TX81Z path also needs:
 
 This is a high-priority improvement because errors affect the sound level and velocity response of almost every patch. The reference tables are useful evidence, but the upstream repository has no declared license, so its table data and implementation must not be copied into this GPL-3.0-or-later project without resolving provenance and licensing. Implement a clean, independently derived TX81Z mapping and validate it against the DX11 specification and the user's TX81Z.
 
-### Pitch and tuning
+### Pitch, ratio and tuning
+
+The operator frequency decoder had another important issue: TX81Z coarse ratio values 0–63 are a sorted sequence of MULT/DT2 combinations, not a direct low-nibble MULT/high-bits DT2 field. The decoder now maps all 64 values using the sorted products of MULT={0.5, 1..15} and DT2={1, √2, π/2, √3}. This independently derived map agrees with Patchwerk's FM-DX reference. The TX81Z DET=0..6 field is also mapped to the YM2414 DT1 encoding {7,6,5,0,1,2,3}; in fixed-frequency mode, CRS uses bits 2–5 of the 0–63 parameter because its bottom two bits are ignored. Host regression tests cover all 64 ratio values, all seven DET values and fixed-mode CRS.
 
 ym2414b uses both the OPZ key-code register and the fractional-pitch register. It also demonstrates that note conversion and microtuning must be considered together. MiniTX81z already writes both registers in SetPitch(); its conversion must be tested for:
 
@@ -90,7 +92,7 @@ Do not port FM1-specific behaviour into DX11 unless the behaviour is confirmed t
 
 ## Implementation sequence
 
-1. **DX11 regression baseline:** inspect and repair stale tests first; add exhaustive tests for OPZ note-code/fraction conversion, pitch bend, transpose, operator fixed-frequency behaviour, and register bit fields.
+1. **DX11 regression baseline:** repair stale tests and test the complete 64-value ratio map, DET-to-DT1 mapping, fixed-frequency CRS, OPZ note-code/fraction conversion, pitch bend, transpose, operator fixed-frequency behaviour, and register bit fields.
 2. **Loudness/velocity:** extend the new OUT/algorithm baseline with exact or independently derived carrier-volume, KVS and KLS curves, then EG-bias sensitivity. Keep the calculation isolated and table-testable; do not substitute the current linear KVS/KLS approximations for hardware calibration.
 3. **FM1 feature matrix:** inspect Melodee, VintageS and Patchwerk at pinned commits. Map ring/noise and any other potentially relevant OPZ features to exact source symbols and evidence. Do not copy code until license/dependency review is complete.
 4. **Pitch update service:** identify a bounded, audio-safe update path in the existing DX11 audio scheduling path before adding time-dependent PEG/portamento behaviour.
