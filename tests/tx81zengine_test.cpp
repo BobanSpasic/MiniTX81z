@@ -1,6 +1,5 @@
 #include "../src/tx81zengine.h"
 #include <assert.h>
-#include <stdio.h>
 #include <string.h>
 #include <vector>
 
@@ -86,12 +85,12 @@ int main()
 
 
     // The DX11 PEG spans approximately six octaves around PL=50.
+    // Pitch bend is a persistent part controller, so explicitly return it to center.
+    assert(engine.PitchBend(0, 0));
     assert(engine.AllNotesOff(0));
     assert(engine.NoteOn(0, 48, 100));
     engine.AdvancePitchEnvelope(2400, 48000); // PL1=99: about +35 semitones.
     assert(sink.Writes[sink.Writes.size() - 2].Address == 0x28);
-    uint8_t diagnosticTranspose = 0; engine.GetVoiceGlobalParameter(0, 10, &diagnosticTranspose); engine.GetPart(0, &part);
-    fprintf(stderr, "PEG diagnostic: address=0x%02x data=0x%02x writes=%lu transpose=%u noteShift=%u detune=%u\\n", sink.Writes[sink.Writes.size() - 2].Address, sink.Writes[sink.Writes.size() - 2].Data, static_cast<unsigned long>(sink.Writes.size()), diagnosticTranspose, part.NoteShift, part.Detune);
     assert(sink.Writes[sink.Writes.size() - 2].Data == 0x6e); // MIDI note 83 maps to YM2414 key code 0x6e.
     assert(engine.AllNotesOff(0));
 
