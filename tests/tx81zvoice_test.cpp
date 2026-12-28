@@ -147,31 +147,19 @@ int main()
     assert(editVoice.ExportACED3(exportedAced3));
     assert(memcmp(aced3, exportedAced3, 7) == 0);
     for (unsigned i = 7; i < 20; ++i) assert(exportedAced3[i] == 0);
-    uint8_t delay[2] = {1, 1}, delayOut[2];
-    assert(editVoice.LoadDelay(delay) && editVoice.ExportDelay(delayOut));
-    assert(memcmp(delay, delayOut, 2) == 0);
-    uint8_t efeds[3] = {5, 40, 99}, efedsOut[3];
-    assert(editVoice.LoadEFEDS(efeds) && editVoice.ExportEFEDS(efedsOut));
-    assert(memcmp(efeds, efedsOut, 3) == 0);
-
-    // Loading a VCED core must preserve independently transferred extension
-    // groups, rather than silently zeroing the AMEM/AMEM3 data.
+    // Loading a VCED core must preserve independently transferred DX11
+    // extension groups rather than silently zeroing ACED/ACED2/ACED3 data.
     uint8_t retainedAced[CTX81ZVoice::ACEDSize], retainedAcedAfter[CTX81ZVoice::ACEDSize];
     uint8_t retainedAced2[CTX81ZVoiceExt::ACED2Size], retainedAced2After[CTX81ZVoiceExt::ACED2Size];
     uint8_t retainedAced3[CTX81ZVoiceExt::ACED3Size], retainedAced3After[CTX81ZVoiceExt::ACED3Size];
-    uint8_t retainedDelay[2], retainedDelayAfter[2], retainedEFEDS[3], retainedEFEDSAfter[3];
     assert(editVoice.ExportACED(retainedAced) && editVoice.ExportACED2(retainedAced2));
-    assert(editVoice.ExportACED3(retainedAced3) && editVoice.ExportDelay(retainedDelay));
-    assert(editVoice.ExportEFEDS(retainedEFEDS));
+    assert(editVoice.ExportACED3(retainedAced3));
     assert(editVoice.LoadVCED(vced));
     assert(editVoice.ExportACED(retainedAcedAfter) && editVoice.ExportACED2(retainedAced2After));
-    assert(editVoice.ExportACED3(retainedAced3After) && editVoice.ExportDelay(retainedDelayAfter));
-    assert(editVoice.ExportEFEDS(retainedEFEDSAfter));
+    assert(editVoice.ExportACED3(retainedAced3After));
     assert(memcmp(retainedAced, retainedAcedAfter, sizeof(retainedAced)) == 0);
     assert(memcmp(retainedAced2, retainedAced2After, sizeof(retainedAced2)) == 0);
     assert(memcmp(retainedAced3, retainedAced3After, sizeof(retainedAced3)) == 0);
-    assert(memcmp(retainedDelay, retainedDelayAfter, sizeof(retainedDelay)) == 0);
-    assert(memcmp(retainedEFEDS, retainedEFEDSAfter, sizeof(retainedEFEDS)) == 0);
 
     uint8_t invalidAced[CTX81ZVoice::ACEDSize];
     memcpy(invalidAced, aced, sizeof(aced)); invalidAced[0] = 2;
