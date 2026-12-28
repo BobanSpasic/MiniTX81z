@@ -218,3 +218,12 @@ References:
 - Nornand memory map: https://nornand.hatenablog.com/entry/2023/06/26/115707
 - Nornand call graph: https://nornand.hatenablog.com/entry/2023/05/30/175551
 - User's DeicsOnze fork: https://github.com/BobanSpasic/deicsonze/blob/master/src/deicsonze/deicsonze.cpp
+
+
+### Aftertouch-to-breath routing
+
+The TX81Z Programmer documentation's System Editor section states that the system setting **AT -> BC** makes aftertouch messages act like breath-controller messages. Its EG Bias documentation also describes BC as the overall EG-bias control and EBS as the per-operator amount. This means a complete EBS implementation must account for the system-level AT->BC route, not just CC#2:
+- https://github.com/mgregory22/tx81z-programmer/blob/08dd21c3e15bd664e82cb1c48685135a475c2978/doc/res/egbias.html
+- https://github.com/mgregory22/tx81z-programmer/blob/08dd21c3e15bd664e82cb1c48685135a475c2978/doc/res/system_editor.html
+
+The current MiniTX81z driver receives breath and aftertouch values but has no AT->BC system-setting state. Treat this as a required dependency for a complete controller implementation; do not silently combine breath and aftertouch or assume precedence until verified.
