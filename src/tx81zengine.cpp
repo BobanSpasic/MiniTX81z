@@ -285,11 +285,9 @@ bool CTX81ZEngine::SetVoiceNameForPart(unsigned partNumber, const char *name)
     if (result)
     {
         voice.SetName(name);
+        // A name-only edit does not alter synthesis parameters and must not
+        // interrupt notes that are currently sounding.
         m_Voices[number / VoicesPerBank][number % VoicesPerBank] = voice;
-        for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
-            if ((m_Slots[slot].Active || m_Slots[slot].PitchEGRelease)
-                && m_Slots[slot].Part == partNumber)
-                ReleaseSlotUnlocked(slot);
     }
     m_Lock.Release();
     return result;
