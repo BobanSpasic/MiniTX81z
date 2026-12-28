@@ -366,6 +366,7 @@ int main()
     CTestSink soundingFingeredSink;
     CTX81ZEngine soundingFingeredEngine(&soundingFingeredSink);
     assert(soundingFingeredEngine.SetFingeredPortamentoUses(CTX81ZEngine::FingeredSoundingNotes));
+    portaBank.Voice[0][48] = 0x06; // Enable sustain and portamento; performance selects Mono.
     assert(soundingFingeredEngine.LoadVoiceBank(0, portaBank));
     assert(soundingFingeredEngine.LoadPerformanceEdit(pced));
     assert(soundingFingeredEngine.SetSustain(0, true));
