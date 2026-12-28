@@ -234,3 +234,19 @@ The current MiniTX81z driver receives breath and aftertouch values but has no AT
 - Commit `6a179397631d04e62ba8b949308ea2de3dce2116` adds assertions that VMEM and VCED decoding preserve BC pitch, BC amplitude, BC pitch bias, and BC EG Bias values. This locks down the global input parameter before EBS implementation.
 - Host test run `52408278123` was queued for this commit when recorded.
 - Raspberry Pi 1/2/3/4/5 kernel builds for the prior test-only pitch-range commit `f9aeefe551e4a686272173186ed46851a22d84d1` all completed successfully; artifact-combination step was still queued.
+
+
+### CI checkpoint and future hardware EBS capture
+
+- Host tests for parser assertion commit `6a179397631d04e62ba8b949308ea2de3dce2116` completed successfully in run `52408278123`.
+- The full Raspberry Pi kernel matrix for the preceding pitch-range test commit `f9aeefe551e4a686272173186ed46851a22d84d1` passed: Pi 1/2 (32-bit) and Pi 3/4/5 (64-bit). Artifact-combination was still running at the last poll. The intervening commit only changes test assertions, not production source.
+- Current PR base remains `DX11`; no merge or retargeting performed.
+
+Future EBS hardware capture, if/when a logic-analyzer test is available:
+1. Use a simple single-carrier patch, neutral KVS/KLS, and fixed velocity so only EG Bias changes.
+2. Record YM2414 TL writes for the active operator while sweeping CC#2 through 0, 32, 64, 96 and 127 with BC EG Bias high and EBS 7.
+3. Repeat with EBS 0, BC EG Bias 0, and with AT->BC enabled/disabled to establish routing and precedence.
+4. Capture the TL data byte including bit 7 and update cadence; compare against the measured ~48 Hz behaviour before implementing the software update path.
+5. Keep the complete measured table out of source until reuse permission is resolved; derive an independent formula or obtain a separately captured dataset.
+
+Next action remains firmware EBS mapping investigation around ROM `$9D7E` and the per-channel BC EG Bias update path. Do not add an estimated EBS attenuation curve.
