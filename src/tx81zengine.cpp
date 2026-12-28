@@ -13,7 +13,8 @@ CTX81ZEngine::CTX81ZEngine(CTX81ZRegisterSink *sink)
 : m_Driver{CTX81ZOPZDriver(sink), CTX81ZOPZDriver(0),
            CTX81ZOPZDriver(0), CTX81ZOPZDriver(0)},
   m_nChipCount(1), m_AgeCounter(0), m_CurrentPerformanceNumber(-1),
-  m_bGlobalLFOProgrammed(false), m_bEditBufferVoiceValid(false)
+  m_bGlobalLFOProgrammed(false), m_bEditBufferVoiceValid(false),
+  m_SustainNotePriority(IncludeSustainedNotes)
 {
     memset(m_VoiceValid, 0, sizeof(m_VoiceValid));
     memset(m_PerformanceValid, 0, sizeof(m_PerformanceValid));
@@ -508,6 +509,16 @@ bool CTX81ZEngine::StartMonoNoteUnlocked(unsigned partNumber, uint8_t note, uint
     return true;
 }
 
+bool CTX81ZEngine::SetSustainNotePriority(ESustainNotePriority priority)
+{
+    if (priority != PhysicalKeysOnly && priority != IncludeSustainedNotes)
+        return false;
+    m_Lock.Acquire();
+    m_SustainNotePriority = priority;
+    m_Lock.Release();
+    return true;
+}
+
 bool CTX81ZEngine::RestoreMonoNoteUnlocked(unsigned partNumber)
 {
     int newest = -1;
@@ -515,7 +526,9 @@ bool CTX81ZEngine::RestoreMonoNoteUnlocked(unsigned partNumber)
     for (unsigned i = 0; i < m_PartState[partNumber].MonoNoteCount; ++i)
     {
         const TMonoNote &entry = m_PartState[partNumber].MonoNotes[i];
-        if ((entry.KeyDown || entry.Sustained) && entry.Age >= newestAge)
+        const bool eligible = entry.KeyDown
+            || (m_SustainNotePriority == IncludeSustainedNotes && entry.Sustained);
+        if (eligible && entry.Age >= newestAge)
         { newestAge = entry.Age; newest = static_cast<int>(i); }
     }
     int slot = -1;
