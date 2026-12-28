@@ -76,9 +76,9 @@ private:
     static const unsigned MonoNoteStackSize = 5;
     struct TMonoNote { uint8_t Note, Velocity; bool KeyDown, Sustained; uint32_t Age; };
     struct TPartState { bool Sustain, HasLastNote, PortamentoSwitchReceived, PortamentoSwitch; uint8_t LastNote; int16_t PitchBend; uint8_t ModWheel, Breath, Foot, Aftertouch, Expression, Volume, Bank; uint8_t MonoNoteCount; TMonoNote MonoNotes[MonoNoteStackSize]; };
-    struct TSlot { bool Active, KeyDown, Sustained, PitchEGRelease, PortamentoActive; uint8_t Part, Note, Velocity, VoiceNumber; uint32_t Age, PitchEGElapsedFrames, PortamentoElapsedFrames, PortamentoDurationFrames, PortamentoDurationMs; uint8_t PitchEGStage, PitchEGCurrentLevel; int16_t PitchEGOffset, PortamentoStartOffset, PortamentoOffset; };
+    struct TSlot { bool Active, KeyDown, Sustained, PitchEGRelease, PortamentoActive; uint8_t Part, Note, Velocity, VoiceNumber; uint32_t Age, MonoNoteAge, PitchEGElapsedFrames, PortamentoElapsedFrames, PortamentoDurationFrames, PortamentoDurationMs; uint8_t PitchEGStage, PitchEGCurrentLevel; int16_t PitchEGOffset, PortamentoStartOffset, PortamentoOffset; };
     bool NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t velocity);
-    bool StartMonoNoteUnlocked(unsigned partNumber, uint8_t note, uint8_t velocity, int slot);
+    bool StartMonoNoteUnlocked(unsigned partNumber, uint8_t note, uint8_t velocity, int slot, uint32_t noteAge);
     bool RestoreMonoNoteUnlocked(unsigned partNumber);
     bool NoteOffUnlocked(unsigned partNumber, uint8_t note);
     bool SetSustainUnlocked(unsigned partNumber, bool enabled);
