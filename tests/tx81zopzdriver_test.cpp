@@ -48,8 +48,7 @@ int main()
     assert(sink.Writes[0].Address == 0x08 && sink.Writes[0].Data == 3);
     assert(FindWrite(sink, 0x23) == 0xad); // SY, right output, feedback and algorithm.
     assert(FindWrite(sink, 0x3b) == 0x31); // PMS=3, AMS=1.
-    assert(FindWrite(sink, 0x58) == 0x0f); // OP1 ratio 15.00, DET=3 maps to DT1=0.
-    assert(FindWrite(sink, 0x5b) == 0x3d); // OP1 fixed range/frequency.
+    assert(FindWrite(sink, 0x5b) == 0x3b); // CRS=45 uses upper four bits in fixed mode.
     assert(FindWrite(sink, 0x7b) == 13); // Algorithm 6 adds 13 TL steps to OP1.
     assert(FindWrite(sink, 0x9b) == 0xaa);
     assert(FindWrite(sink, 0xbb) == 0x8b);
@@ -74,6 +73,16 @@ int main()
         assert(FindWrite(detuneSink, 0x58) == static_cast<uint8_t>(expectedDT1[detune] << 4));
     }
 
+
+
+    uint8_t ratioRegisterRaw[CTX81ZVoice::DataSize] = {0};
+    ratioRegisterRaw[38] = 45; // OP1 ratio 15.00
+    ratioRegisterRaw[39] = 3;  // DET=3 (neutral)
+    CTX81ZVoice ratioRegisterVoice(ratioRegisterRaw);
+    CTestSink ratioRegisterSink;
+    CTX81ZOPZDriver ratioRegisterDriver(&ratioRegisterSink);
+    assert(ratioRegisterDriver.ProgramVoice(0, ratioRegisterVoice, part, 60, 127));
+    assert(FindWrite(ratioRegisterSink, 0x58) == 0x0f);
 
     // In fixed-frequency mode CRS uses the upper four bits of the 0..63
     // parameter; the bottom two bits are ignored by the TX81Z.
