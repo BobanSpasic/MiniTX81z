@@ -250,3 +250,32 @@ Future EBS hardware capture, if/when a logic-analyzer test is available:
 5. Keep the complete measured table out of source until reuse permission is resolved; derive an independent formula or obtain a separately captured dataset.
 
 Next action remains firmware EBS mapping investigation around ROM `$9D7E` and the per-channel BC EG Bias update path. Do not add an estimated EBS attenuation curve.
+
+
+## High-priority DX11 data-format conformance finding — 2026-12-29
+
+Primary source: Yamaha DX11 Service Manual, MIDI Data Format, printed pages 48–50:
+https://analogpolyphonic.com/public/files/yamaha-dx11-service-manual.pdf
+
+Confirmed by the Yamaha table:
+- DX11 VCED KVS parameter 9 is **0..7**. TX81Z owner/service manuals also specify KVS 0..7.
+- DX11 ACED2 is 10 bytes. Parameters 0–3 are AT Pitch, AT Amplitude, AT Pitch Bias and AT EG Bias. Bytes 4–9 are explicitly **reserved**.
+- DX11 ACED2 is sent before ACED and VCED in a combined voice-edit dump. Yamaha documents distinct reception cases: VCED-only resets ACED and ACED2; ACED-only resets ACED2; ACED+VCED resets ACED2; ACED2+ACED+VCED retains all three.
+- DX11's manual defines ACED2 AT EG Bias, so its EBS implementation must account for the direct aftertouch EG-bias path. Do not assume the TX81Z-only system setting A.Touch→BC is the DX11 routing model.
+- ACED3 is not defined in this DX11 service manual; the current code already labels ACED3 as V50-family.
+
+Current code has a model-family leakage risk:
+- `CTX81ZVoice::LoadVCED` accepts KVS values 8..14 and encodes a negative-KVS sign in VMEM byte 9 bit 5. `GetOperator` interprets byte 9 bits 5/6 as negative KVS/negative LS. Those bits are reserved in the DX11/TX81Z VMEM layout; do not treat them as DX11 features.
+- `CTX81ZVoiceExt::LoadACED2` maps ACED2 bytes 4..7 to per-operator FixedFrequencyRangeMode and byte 8 to LevelScalingNegative. Yamaha defines all six bytes as reserved for DX11. Preserve these bytes as opaque reserved data in the DX11 profile; do not map them into sound-engine fields.
+- `GetOperatorExtension` reads the reserved bit 6 as FixedFrequencyRangeMode. This interpretation must be disabled for DX11.
+- The existing negative-KVS/negative-LS and ACED2 extension tests currently encode assumptions beyond the DX11 specification. They need to be split into explicit DX11 and optional V50-profile tests rather than treated as DX11 conformance tests.
+- The code's current low-level LoadVCED/LoadACED/LoadACED2 methods preserve independently loaded groups. This is useful for the documented ACED2→ACED→VCED sequence, but the MIDI receive layer must also implement Yamaha's reset rules for standalone and partial sequences. Audit the actual receive call path before changing these methods; do not simply clear extensions in LoadVCED, because that would erase ACED2 when the final VCED arrives in a complete sequence.
+
+Recommended correction:
+1. Make DX11/TX81Z the explicit default profile.
+2. For DX11, validate KVS as 0..7; treat VMEM byte 9 bits 5/6 as reserved; treat ACED2 bytes 4..9 as opaque reserved bytes; do not activate ACED3/V50-only behaviour.
+3. Preserve the raw reserved bytes for lossless round-trip where the SysEx format requires it.
+4. Keep V50-only signed KVS/LS and ACED2/ACED3 extensions behind a separate future V50 profile. Do not discard that research; just stop applying it to DX11 by default.
+5. Add tests for each Yamaha reception case (VCED-only, ACED-only, ACED+VCED, ACED2+ACED+VCED) at the SysEx/engine integration boundary.
+
+This finding takes priority over the EBS implementation. First separate DX11-defined data from V50-only extensions; then implement DX11 EBS using the documented BC and AT EG Bias controls.
