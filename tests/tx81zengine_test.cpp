@@ -65,7 +65,7 @@ int main()
     assert(engine.GetActiveVoiceCount() == 2);
     engine.AdvancePitchEnvelope(1200, 48000); // Halfway through PR1: interpolated pitch is about +11.75 semitones.
     assert(sink.Writes[sink.Writes.size() - 2].Address == 0x28);
-    assert(sink.Writes[sink.Writes.size() - 2].Data == 0x63); // Note 64 + 11 semitones.
+    assert(sink.Writes[sink.Writes.size() - 2].Data == 0x69); // Note 64 + 17 semitones.
     assert(engine.NoteOn(0, 67, 100));
     assert(engine.GetActiveVoiceCount() == 2);
 
@@ -76,10 +76,28 @@ int main()
     assert(engine.GetActiveVoiceCount() == 1);
     engine.AdvancePitchEnvelope(2400, 48000); // PR3 runs after key-off while the amplitude EG releases.
     assert(sink.Writes[sink.Writes.size() - 2].Address == 0x29);
-    assert(sink.Writes[sink.Writes.size() - 2].Data == 0x74); // Released note 64 reaches PL3=99 (+24 semitones).
+    assert(sink.Writes[sink.Writes.size() - 2].Data == 0x7b); // Released note 64 reaches PL3=99 (clamped at the top key code).
     assert(engine.PitchBend(0, 4096));
     assert(engine.AllNotesOff(0));
     assert(engine.GetActiveVoiceCount() == 0);
+
+
+    // The DX11 PEG spans approximately six octaves around PL=50.
+    assert(engine.AllNotesOff(0));
+    assert(engine.NoteOn(0, 48, 100));
+    engine.AdvancePitchEnvelope(2400, 48000); // PL1=99: about +35 semitones.
+    assert(sink.Writes[sink.Writes.size() - 2].Address == 0x28);
+    assert(sink.Writes[sink.Writes.size() - 2].Data == 0x6b); // MIDI note 83.
+    assert(engine.AllNotesOff(0));
+
+    voiceBank.Voice[0][70] = 0; // PL1=0: -36 semitones.
+    assert(engine.LoadVoiceBank(0, voiceBank));
+    assert(engine.NoteOn(0, 48, 100));
+    engine.AdvancePitchEnvelope(2400, 48000);
+    assert(sink.Writes[sink.Writes.size() - 2].Address == 0x28);
+    assert(sink.Writes[sink.Writes.size() - 2].Data == 0x10); // MIDI note 12.
+    assert(engine.AllNotesOff(0));
+    voiceBank.Voice[0][70] = 99;
 
     assert(engine.ControllerChannel(0, 32, 1));
     assert(engine.ProgramChangeChannel(0, 3));
