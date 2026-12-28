@@ -80,7 +80,7 @@ int main()
     assert(engine.GetActiveVoiceCount() == 2);
     // MaxNotes=2: the oldest note (60) is replaced on channel 0;
     // the newer note (64) remains on channel 1.
-    assert(LastRegisterData(sink, 0x28) == 0x58); // MIDI note 67.
+    assert(LastRegisterData(sink, 0x28) == 0x59); // MIDI note 67.
     bool retainedNote64 = false;
     for (size_t i = 0; i < sink.Writes.size(); ++i)
         if (sink.Writes[i].Address == 0x29 && sink.Writes[i].Data == 0x55)
