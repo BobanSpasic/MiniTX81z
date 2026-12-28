@@ -323,15 +323,9 @@ bool CTX81ZEngine::SetVoiceOperatorParameter(unsigned partNumber, unsigned op, u
     if (result)
     {
         m_Voices[number / VoicesPerBank][number % VoicesPerBank] = voice;
-        // A parameter edit replaces the voice currently assigned to this
-        // part. End its notes and clear mono history so later Note Off events
-        // cannot resurrect notes rendered with the previous parameters.
-        m_PartState[partNumber].HasLastNote = false;
-        m_PartState[partNumber].MonoNoteCount = 0;
-        for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
-            if ((m_Slots[slot].Active || m_Slots[slot].PitchEGRelease)
-                && m_Slots[slot].Part == partNumber)
-                ReleaseSlotUnlocked(slot);
+        // The voice is stored in the shared voice bank. Other performance
+        // parts may use the same voice, so end all notes rendered from it.
+        EndNotesForVoiceUnlocked(number);
     }
     m_Lock.Release();
     return result;
@@ -366,15 +360,9 @@ bool CTX81ZEngine::SetVoiceGlobalParameter(unsigned partNumber, unsigned paramet
     if (result)
     {
         m_Voices[number / VoicesPerBank][number % VoicesPerBank] = voice;
-        // A parameter edit replaces the voice currently assigned to this
-        // part. End its notes and clear mono history so later Note Off events
-        // cannot resurrect notes rendered with the previous parameters.
-        m_PartState[partNumber].HasLastNote = false;
-        m_PartState[partNumber].MonoNoteCount = 0;
-        for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
-            if ((m_Slots[slot].Active || m_Slots[slot].PitchEGRelease)
-                && m_Slots[slot].Part == partNumber)
-                ReleaseSlotUnlocked(slot);
+        // The voice is stored in the shared voice bank. Other performance
+        // parts may use the same voice, so end all notes rendered from it.
+        EndNotesForVoiceUnlocked(number);
         m_bGlobalLFOProgrammed = false;
         ProgramGlobalLFOUnlocked();
     }
@@ -434,6 +422,24 @@ void CTX81ZEngine::ReleaseSlotUnlocked(unsigned slot, bool startPitchRelease)
     }
     memset(&state, 0, sizeof(state));
 }
+void CTX81ZEngine::EndNotesForVoiceUnlocked(unsigned voiceNumber)
+{
+    for (unsigned partNumber = 0; partNumber < PartCount; ++partNumber)
+    {
+        CTX81ZPerformance::TPart part;
+        if (!m_CurrentPerformance.GetPart(partNumber, &part)
+            || part.VoiceNumberMSB * 128u + part.VoiceNumber != voiceNumber)
+            continue;
+
+        m_PartState[partNumber].HasLastNote = false;
+        m_PartState[partNumber].MonoNoteCount = 0;
+        for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
+            if ((m_Slots[slot].Active || m_Slots[slot].PitchEGRelease)
+                && m_Slots[slot].Part == partNumber)
+                ReleaseSlotUnlocked(slot);
+    }
+}
+
 void CTX81ZEngine::ClearSlotsUnlocked()
 {
     for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
