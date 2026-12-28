@@ -3,7 +3,7 @@
 Last updated: 2026-12-29 (resume after OPZ upper-clamp test correction)  
 Repository: https://github.com/BobanSpasic/MiniTX81z  
 Working branch: `research/three-reference-improvements`  
-Latest code commit: `f9aeefe551e4a686272173186ed46851a22d84d1` (pitch-range regression expansion; later log-only commits may advance branch HEAD)  
+Latest code commit: `6a179397631d04e62ba8b949308ea2de3dce2116` (voice-parameter decode regression assertions; later log-only commits may advance branch HEAD)  
 Pull request: [#2](https://github.com/BobanSpasic/MiniTX81z/pull/2), targeting `DX11`. Do not merge or retarget without the user's explicit approval.
 
 This file is the restart point after any pause. Refresh the branch HEAD and CI state before continuing; do not assume the state below is still current.
@@ -227,3 +227,10 @@ The TX81Z Programmer documentation's System Editor section states that the syste
 - https://github.com/mgregory22/tx81z-programmer/blob/08dd21c3e15bd664e82cb1c48685135a475c2978/doc/res/system_editor.html
 
 The current MiniTX81z driver receives breath and aftertouch values but has no AT->BC system-setting state. Treat this as a required dependency for a complete controller implementation; do not silently combine breath and aftertouch or assume precedence until verified.
+
+
+### BC/EG Bias parser regression
+
+- Commit `6a179397631d04e62ba8b949308ea2de3dce2116` adds assertions that VMEM and VCED decoding preserve BC pitch, BC amplitude, BC pitch bias, and BC EG Bias values. This locks down the global input parameter before EBS implementation.
+- Host test run `52408278123` was queued for this commit when recorded.
+- Raspberry Pi 1/2/3/4/5 kernel builds for the prior test-only pitch-range commit `f9aeefe551e4a686272173186ed46851a22d84d1` all completed successfully; artifact-combination step was still queued.
