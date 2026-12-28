@@ -260,7 +260,8 @@ bool CTX81ZEngine::SetVoiceNameForPart(unsigned partNumber, const char *name)
         voice.SetName(name);
         m_Voices[number / VoicesPerBank][number % VoicesPerBank] = voice;
         for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
-            if (m_Slots[slot].Active && m_Slots[slot].Part == partNumber)
+            if ((m_Slots[slot].Active || m_Slots[slot].PitchEGRelease)
+                && m_Slots[slot].Part == partNumber)
                 ReleaseSlotUnlocked(slot);
     }
     m_Lock.Release();
@@ -372,9 +373,14 @@ void CTX81ZEngine::ProgramGlobalLFOUnlocked()
 
 void CTX81ZEngine::ReleaseSlotUnlocked(unsigned slot, bool startPitchRelease)
 {
-    if (slot >= m_nChipCount * ChannelsPerChip || !m_Slots[slot].Active) return;
-    m_Driver[slot / ChannelsPerChip].KeyOff(slot % ChannelsPerChip);
+    if (slot >= m_nChipCount * ChannelsPerChip) return;
     TSlot &state = m_Slots[slot];
+    if (!state.Active)
+    {
+        if (!startPitchRelease) memset(&state, 0, sizeof(state));
+        return;
+    }
+    m_Driver[slot / ChannelsPerChip].KeyOff(slot % ChannelsPerChip);
     if (startPitchRelease && state.PitchEGStage < 3)
     {
         // Keep the slot's pitch state after key-off so PR3 can continue
@@ -718,7 +724,8 @@ bool CTX81ZEngine::ProgramChangeChannel(uint8_t channel, uint8_t program, unsign
             part.VoiceNumber = static_cast<uint8_t>(voice % 128);
             result = m_CurrentPerformance.SetPart(p, &part) && result;
             for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
-                if (m_Slots[slot].Active && m_Slots[slot].Part == p) ReleaseSlotUnlocked(slot);
+                if ((m_Slots[slot].Active || m_Slots[slot].PitchEGRelease)
+                    && m_Slots[slot].Part == p) ReleaseSlotUnlocked(slot);
         }
     }
     m_bGlobalLFOProgrammed = false;
