@@ -653,5 +653,30 @@ int main()
     allSoundOffEngine.AdvancePitchEnvelope(2400, 48000);
     assert(allSoundOffSink.Writes.size() == writesAfterAllSoundOff);
 
+    // The actual MIDI channel-routing path must give CC120 the same immediate
+    // mute semantics as the direct per-part controller API.
+    CTestSink channelAllSoundOffSink;
+    CTX81ZEngine channelAllSoundOffEngine(&channelAllSoundOffSink);
+    assert(channelAllSoundOffEngine.LoadVoiceBank(0, portaBank));
+    assert(channelAllSoundOffEngine.LoadPerformanceEdit(pced));
+    assert(channelAllSoundOffEngine.NoteOnChannel(0, 60, 100));
+    assert(channelAllSoundOffEngine.NoteOffChannel(0, 60));
+    const size_t writesBeforeChannelAllSoundOff = channelAllSoundOffSink.Writes.size();
+    assert(channelAllSoundOffEngine.ControllerChannel(0, 120, 0));
+    const size_t writesAfterChannelAllSoundOff = channelAllSoundOffSink.Writes.size();
+    assert(writesAfterChannelAllSoundOff >= writesBeforeChannelAllSoundOff + 5);
+    assert(channelAllSoundOffSink.Writes[writesAfterChannelAllSoundOff - 5].Address == 0x78);
+    assert(channelAllSoundOffSink.Writes[writesAfterChannelAllSoundOff - 5].Data == 127);
+    assert(channelAllSoundOffSink.Writes[writesAfterChannelAllSoundOff - 4].Address == 0x70);
+    assert(channelAllSoundOffSink.Writes[writesAfterChannelAllSoundOff - 4].Data == 127);
+    assert(channelAllSoundOffSink.Writes[writesAfterChannelAllSoundOff - 3].Address == 0x68);
+    assert(channelAllSoundOffSink.Writes[writesAfterChannelAllSoundOff - 3].Data == 127);
+    assert(channelAllSoundOffSink.Writes[writesAfterChannelAllSoundOff - 2].Address == 0x60);
+    assert(channelAllSoundOffSink.Writes[writesAfterChannelAllSoundOff - 2].Data == 127);
+    assert(channelAllSoundOffSink.Writes[writesAfterChannelAllSoundOff - 1].Address == 0x08);
+    assert(channelAllSoundOffSink.Writes[writesAfterChannelAllSoundOff - 1].Data == 0);
+    channelAllSoundOffEngine.AdvancePitchEnvelope(2400, 48000);
+    assert(channelAllSoundOffSink.Writes.size() == writesAfterChannelAllSoundOff);
+
     return 0;
 }
