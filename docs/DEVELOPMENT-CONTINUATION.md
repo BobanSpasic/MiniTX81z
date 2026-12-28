@@ -143,3 +143,29 @@ Never write "tests passed" based on a queued/in-progress workflow or an unrun lo
 - Test change: `tests/tx81zopzdriver_test.cpp` compares fixed OP1 operator coarse/fine register values at MIDI notes 24 and 84 and confirms the channel key-code changes. Commit: `c57af955a9f7d8be1fd6af2c8df215f16704691d` (`Test fixed-frequency pitch independence`).
 - CI for this exact code commit is pending: host runs `52407372906` / `52407364137`; Pi build `52407372920`.
 - No synthesis implementation changed. No Yamaha transpose/detune/pitch-bend range has been changed or declared hardware-correct.
+
+
+## Yamaha pitch parameter range audit — 2026-12-29
+
+Primary references reviewed:
+- Yamaha TX81Z Owner's Manual, Function parameters (printed page 21), Performance Edit (printed page 39), and System Exclusive Data Format (printed pages 71–73): https://audioschematics.dk/wp-content/uploads/media/manuals/instruments/tx_81z_manual.pdf
+- Yamaha TX81Z Service Manual, Voice Edit Parameters (VCED) and Performance Edit Parameters (PCED), printed pages 19–20: https://mgregory22.me/tx81z/files/Yamaha_TX81Z_ServiceManual.pdf
+
+Confirmed parameter ranges and centres:
+- Voice Transpose / “Middle C =”: VCED 0..48, centre 24.
+- Voice Pitch Bend Range: VCED 0..12 semitones; the owner manual states 12 gives one octave up/down and 0 disables pitch bend.
+- Performance Instrument Detune: PCED raw 0..14, centre 7; owner manual describes the display range as -7..+7 and says each instrument can be tuned independently.
+- Performance Note Shift: PCED raw 0..48, centre 24; owner manual explicitly says it shifts in semitone steps and ±24 represents ±2 octaves.
+- Operator DET is a separate VCED parameter, raw 0..6 with centre 3. Do not conflate operator DET with performance Instrument Detune.
+
+What remains unverified:
+- The Yamaha manuals do not specify the cents-per-step scale for Performance Instrument Detune. The current driver adds 8 units in its 1/128-semitone pitch representation per raw step (1/16 semitone, 6.25 cents); keep this as a provisional mapping, not a manual-confirmed fact.
+- The manuals define voice transpose and performance note shift independently, but do not explicitly describe their combined arithmetic. The driver currently adds both offsets; retain the register-level regression coverage but do not claim the combination is hardware-verified.
+- The manual confirms the pitch-bend range in semitones, but the exact conversion to YM2414 fractional-register values remains a driver/register mapping test, not proof of audible equivalence.
+
+Regression extension:
+- Commit `f9aeefe551e4a686272173186ed46851a22d84d1` adds tests for every pitch-bend range 0..12 at both MIDI endpoints, every voice-transpose value 0..48, every performance note-shift value 0..48, and combined low/high pitch clamps.
+- No synthesis implementation was changed.
+- Exact-head CI for this test commit: host run `52407568950` and Raspberry Pi build `52407568941`, both queued when recorded. Do not report either as passed until completed.
+
+Next action: verify both workflows for `f9aeefe551e4a686272173186ed46851a22d84d1`. If host tests pass, continue with KVS/KLS accuracy and EGBiasSensitivity as specified above, keeping the performance-detune step scale open pending better evidence or a real TX81Z comparison.
