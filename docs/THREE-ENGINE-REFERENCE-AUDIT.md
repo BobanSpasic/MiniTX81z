@@ -242,3 +242,16 @@ The engine now has an initial Performance-mode mono note-priority implementation
 - Host tests have been added for C4-E4-G4 LIFO restoration, repeated same-pitch Note Off handling, sustain-latched restoration, pedal release, and five-entry overflow.
 
 This is an initial software implementation, not yet hardware-verified against a TX81Z. The sustain eligibility and priority policy is currently fixed to physical keys plus sustain-latched notes; the planned INI-selectable policies (including Retain/Follow pitch behaviour and sustain-release priority) remain future work. The implementation should not be described as fully validated until the host-test workflow completes and the user compares it with the real instrument.
+
+
+## Model-family boundary correction — DX11 vs V50
+
+The Yamaha DX11 Service Manual specifies KVS 0..7 and ACED2 bytes 4..9 as reserved. The current DX11 engine must therefore not treat VMEM byte-9 bits 5/6 as negative KVS/LS flags, nor ACED2 bytes 4..8 as fixed-frequency-range or level-scaling sign controls. These are outside the DX11 specification and are retained only as possible future V50-family extensions.
+
+The DX11 implementation has been corrected accordingly:
+- KVS is now limited to 0..7 in VCED and parameter editing.
+- VMEM byte-9 bits 5..7 are rejected as reserved in DX11.
+- ACED2 bytes 4..9 are preserved opaquely and round-trip without changing operator flags.
+- ACED operator bit 6 is no longer interpreted as a fixed-frequency-range mode in DX11.
+
+The previous notes about negative KVS/KLS describe an optional family extension, not a verified DX11 capability. Do not use them as DX11 conformance claims. A separate V50 profile is required before enabling those features.
