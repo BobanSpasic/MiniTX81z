@@ -70,6 +70,15 @@ int main()
     assert(sink.Writes[sink.Writes.size() - 2].Data == 0x6c); // Note 64 + 17 semitones maps to YM2414 key code 0x6c.
     assert(engine.NoteOn(0, 67, 100));
     assert(engine.GetActiveVoiceCount() == 2);
+    // MaxNotes=2: the oldest note (60) is replaced on channel 0;
+    // the newer note (64) remains on channel 1.
+    assert(sink.Writes[sink.Writes.size() - 2].Address == 0x28);
+    assert(sink.Writes[sink.Writes.size() - 2].Data == 0x58); // MIDI note 67.
+    bool retainedNote64 = false;
+    for (size_t i = 0; i < sink.Writes.size(); ++i)
+        if (sink.Writes[i].Address == 0x29 && sink.Writes[i].Data == 0x55)
+            retainedNote64 = true;
+    assert(retainedNote64);
 
     assert(engine.SetSustain(0, true));
     assert(engine.NoteOff(0, 64));
@@ -83,6 +92,15 @@ int main()
     assert(engine.AllNotesOff(0));
     assert(engine.GetActiveVoiceCount() == 0);
 
+    // Repeated same-note Note Off events release the oldest matching key-down
+    // instance first, then the second instance.
+    assert(engine.NoteOn(0, 60, 100));
+    assert(engine.NoteOn(0, 60, 100));
+    assert(engine.GetActiveVoiceCount() == 2);
+    assert(engine.NoteOff(0, 60));
+    assert(engine.GetActiveVoiceCount() == 1);
+    assert(engine.NoteOff(0, 60));
+    assert(engine.GetActiveVoiceCount() == 0);
 
     // The DX11 PEG spans approximately six octaves around PL=50.
     // Pitch bend is a persistent part controller, so explicitly return it to center.
@@ -232,7 +250,7 @@ int main()
                 sawKeyOn = true;
         assert(sawKeyOn);
     }
-    assert(polyEngine.NoteOn(0, 100, 100)); // 33rd note steals oldest globally.
+    assert(polyEngine.NoteOn(0, 100, 100)); // Part 0 is at MaxNotes=4, so its oldest note is stolen.
     assert(polyEngine.GetActiveVoiceCount() == 32);
     for (unsigned p = 0; p < CTX81ZPerformance::PartCount; ++p)
         assert(polyEngine.AllNotesOff(p));
