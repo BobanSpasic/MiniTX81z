@@ -167,7 +167,10 @@ bool CTX81ZEngine::StoreEditBufferVoice(unsigned bankNumber, unsigned voiceNumbe
     CTX81ZVoice::TGlobal global; bool valid = m_EditBufferVoice.GetGlobalParameters(&global);
     for (unsigned op = 0; valid && op < CTX81ZVoice::OperatorCount; ++op)
     { CTX81ZVoice::TOperator decoded; valid = m_EditBufferVoice.GetOperator(op, &decoded); }
-    m_VoiceValid[bankNumber][voiceNumber] = valid; m_bGlobalLFOProgrammed = false;
+    m_VoiceValid[bankNumber][voiceNumber] = valid;
+    // Replacing a stored voice affects every part using this bank entry.
+    EndNotesForVoiceUnlocked(bankNumber * VoicesPerBank + voiceNumber);
+    m_bGlobalLFOProgrammed = false;
     m_Lock.Release(); return valid;
 }
 
