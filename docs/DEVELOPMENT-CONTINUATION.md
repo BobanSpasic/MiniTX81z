@@ -330,3 +330,28 @@ The parameter-level review has identified a concrete coarse/fine pair:
 - Remaining research: determine whether FIN (RATIO) is ignored or repurposed in fixed-frequency mode, and verify the full coarse/fine interpretation against the Yamaha service manual and/or a hardware capture. Do not assume the ratio-mode interpretation automatically applies to fixed mode.
 
 Validation for the new regression test is pending; host workflow should be checked on the latest branch HEAD. The production receive-state implementation's host suite passed on commit `84b961e2a706e4ca4559e724f5bec323946db3fa` (run `52410967585`). The Raspberry Pi build matrix for that code commit is still running as workflow `52410970739`.
+
+## TX81Z firmware EBS reverse-engineering checkpoint — 2026-12-29
+
+New primary reverse-engineering lead: https://github.com/raybellis/TX81Z (public TX81Z firmware disassembly, `hi.asm`). Do not copy its assembly or ROM lookup tables verbatim; use it to derive and test the behavior.
+
+Important findings:
+- `F_9D68` uses the EBS parameter to index the eight-value `D_9D89` sensitivity map and stores per-operator values in SRAM `$7853`.
+- `F_A110` reads VCED offset `$4C` (BC EG Bias range, parameter 76), applies `MUL_660`, and writes per-channel range values to `$7D33`.
+- `F_A100` separately loads VCED offset `$43` (Foot Controller Volume, parameter 67) into `$7D1B`.
+- `F_A68F` computes dynamic TL updates from `INST_BREATH`, BC EG Bias range, per-operator EBS sensitivity and nonlinear curve `D_A82B`; it also combines the result with existing per-operator level values and a separate controller-volume contribution. It is called from the periodic update path and during note-on.
+- `F_A155` is the base KVS/KLS note-on TL calculation. EBS is a separate dynamic update path, confirming that the current MiniTX81z implementation is incomplete when it only computes OUT/KVS/KLS.
+- `RX_AFTERTOUCH` routes aftertouch into `INST_BREATH` when `SYS_AT` is enabled; `RX_CC_BREATH` ignores CC#2 in that mode. TX81Z aftertouch-to-breath selects the source feeding the same BC/EBS path.
+- `D_A82B` is a 256-entry nonlinear curve with a logarithmic shape. A simple log2 expression is close but not exact; keep the exact mapping open until derived or measured.
+- DX11 ACED2 direct AT EG Bias is not represented in this TX81Z firmware. It must remain a separate DX11 path until its combination with BC EG Bias is verified.
+
+Next EBS work: label `$7D23` / `$7D2B` and the sign/algorithm branches in `F_A68F`; determine the exact `D_A82B` mapping without copying the ROM table; then add EBS to the dynamic total-level path and refresh active notes on breath/aftertouch changes. Host tests should cover EBS 0/7, BC EG Bias 0/99, zero/full breath, foot-volume interaction and live controller changes.
+
+## Validation checkpoint for the receive-state and frequency work
+
+- Production receive-state implementation commit: `84b961e2a706e4ca4559e724f5bec323946db3fa`.
+- Latest code/test branch head before this documentation-only checkpoint: `213b5ec68b84486014b980c15e08eefc7750583f`.
+- Host test workflows `52410967585`, `52411207085` and `52411214614`: success. The latest PR host run includes the full CRS × FIN regression.
+- Latest Pi matrix workflow `52411214667`: Pi 1/2 32-bit and Pi 3/4/5 64-bit are being built; Pi 1, Pi 2, Pi 4 and Pi 5 have passed at last check, Pi 3 is still running.
+- A prior host run exposed an accidental removal of the `memcpy(m_Data, temp, DataSize)` commit in `LoadVCED` while updating its comment. The copy was restored in commit `2ed314d5672661f557c4fecb326728c3d847549c`; the subsequent full host run passed. Preserve that final copy operation.
+- The PR remains open and draft, targeting `DX11`; do not merge or retarget without explicit user approval.
