@@ -28,6 +28,9 @@ public:
     static const unsigned SlotCount = ChipCount * ChannelsPerChip;
     static const unsigned PerformanceCount = 32;
 
+    enum ESustainNotePriority { PhysicalKeysOnly = 0, IncludeSustainedNotes = 1 };
+    bool SetSustainNotePriority(ESustainNotePriority priority);
+
     explicit CTX81ZEngine(CTX81ZRegisterSink *sink);
     explicit CTX81ZEngine(CTX81ZRegisterSink *const sinks[ChipCount]);
     bool LoadVoiceBank(unsigned bankNumber, const CTX81ZSysEx::TVoiceBank &bank);
@@ -103,6 +106,7 @@ private:
     int m_CurrentPerformanceNumber;
     bool m_bGlobalLFOProgrammed;
     bool m_bEditBufferVoiceValid;
+    ESustainNotePriority m_SustainNotePriority;
 };
 
 #endif // _tx81zengine_h
