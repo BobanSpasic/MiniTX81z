@@ -521,7 +521,7 @@ bool CTX81ZEngine::RestoreMonoNoteUnlocked(unsigned partNumber)
         return true;
     }
     const TMonoNote &entry = m_PartState[partNumber].MonoNotes[newest];
-    if (slot >= 0 && m_Slots[slot].Note == entry.Note)
+    if (slot >= 0 && m_Slots[slot].MonoNoteAge == entry.Age)
     {
         m_Slots[slot].MonoNoteAge = entry.Age;
         m_Slots[slot].KeyDown = entry.KeyDown;
