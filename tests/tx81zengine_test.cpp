@@ -126,7 +126,9 @@ int main()
     // The DX11 PEG spans approximately six octaves around PL=50.
     // Pitch bend is a persistent part controller, so explicitly return it to center.
     assert(engine.PitchBend(0, 0));
-    assert(engine.AllNotesOff(0));
+    // Clear inactive PEG-release states left by the preceding sustain test so
+    // this range assertion observes only the newly started voice.
+    assert(engine.LoadVoiceBank(0, voiceBank));
     assert(engine.NoteOn(0, 48, 100));
     engine.AdvancePitchEnvelope(2400, 48000); // PL1=99: about +35 semitones.
     assert(sink.Writes[sink.Writes.size() - 2].Address == 0x28);
