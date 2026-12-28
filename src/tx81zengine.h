@@ -90,6 +90,7 @@ private:
     bool PitchBendUnlocked(unsigned partNumber, int16_t value);
     bool AllNotesOffUnlocked(unsigned partNumber);
     void ClearSlotsUnlocked();
+    void EndNotesForVoiceUnlocked(unsigned voiceNumber);
     void ReleaseSlotUnlocked(unsigned slotNumber, bool startPitchRelease = false);
     bool GetVoiceUnlocked(unsigned voiceNumber, CTX81ZVoice *voice) const;
     void ProgramGlobalLFOUnlocked();
