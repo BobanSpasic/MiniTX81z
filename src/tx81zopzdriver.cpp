@@ -27,12 +27,48 @@ uint8_t CTX81ZOPZDriver::NoteToKeyCode(unsigned note)
     return static_cast<uint8_t>(((note / 12) << 4) | noteMap[note % 12]);
 }
 
+uint8_t CTX81ZOPZDriver::OutputLevelToAttenuation(uint8_t outputLevel)
+{
+    static const uint8_t lowLevelCurve[20] = {
+        127, 122, 118, 114, 110, 107, 104, 102, 100, 98,
+         96,  94,  92,  90,  88,  86,  85,  84,  82, 81
+    };
+    if (outputLevel > 99) outputLevel = 99;
+    return outputLevel >= 20
+        ? static_cast<uint8_t>(99 - outputLevel)
+        : lowLevelCurve[outputLevel];
+}
+
+bool CTX81ZOPZDriver::IsCarrier(uint8_t algorithm, unsigned operatorIndex)
+{
+    if (operatorIndex >= 4) return false;
+    if (algorithm <= 3) return operatorIndex == 0;
+    if (algorithm == 4) return operatorIndex == 0 || operatorIndex == 2;
+    if (algorithm <= 6) return operatorIndex <= 2;
+    return true;
+}
+
+uint8_t CTX81ZOPZDriver::AlgorithmLevelOffset(uint8_t algorithm,
+                                               unsigned operatorIndex)
+{
+    if (operatorIndex >= 4) return 0;
+    if (algorithm == 4)
+        return operatorIndex == 0 || operatorIndex == 2 ? 8 : 0;
+    if (algorithm == 5 || algorithm == 6)
+        return operatorIndex <= 2 ? 13 : 0;
+    if (algorithm == 7) return 16;
+    return 0;
+}
+
 uint8_t CTX81ZOPZDriver::CalculateTotalLevel(const CTX81ZVoice::TOperator &op,
                                              uint8_t note, uint8_t velocity,
-                                             uint8_t partVolume)
+                                             uint8_t partVolume, uint8_t algorithm,
+                                             unsigned operatorIndex)
 {
-    int attenuation = Scale(static_cast<uint8_t>(99 - op.OutputLevel), 99, 127);
-    attenuation += Scale(static_cast<uint8_t>(99 - partVolume), 99, 127);
+    int attenuation = OutputLevelToAttenuation(op.OutputLevel);
+    if (IsCarrier(algorithm, operatorIndex))
+        attenuation += Scale(static_cast<uint8_t>(99 - partVolume), 99, 127);
+    attenuation += AlgorithmLevelOffset(algorithm, operatorIndex);
     const int kvs = op.KeyVelocitySensitivitySigned;
     const int velocityAttenuation = static_cast<int>(((127u - velocity)
         * static_cast<unsigned>(kvs < 0 ? -kvs : kvs) + 3) / 7);
@@ -92,7 +128,7 @@ bool CTX81ZOPZDriver::ProgramVoice(unsigned channel, const CTX81ZVoice &voice,
             | (op.Extension.Waveform << 4) | op.Extension.FineFrequency);
         const uint8_t egReverb = static_cast<uint8_t>(0x20
             | (op.Extension.EGShift << 6) | voice.GetReverbRate());
-        const uint8_t totalLevel = CalculateTotalLevel(op, note, velocity, part.Volume);
+        const uint8_t totalLevel = CalculateTotalLevel(op, note, velocity, part.Volume, global.Algorithm, opIndex);
 
         if (!Write(static_cast<uint8_t>(0x40 + offset), coarse)) return false;
         if (!Write(static_cast<uint8_t>(0x60 + offset), totalLevel)) return false;
@@ -155,7 +191,7 @@ bool CTX81ZOPZDriver::SetLevel(unsigned channel, const CTX81ZVoice &voice,
         if (!voice.GetOperator(opIndex, &op)) return false;
         const uint8_t offset = static_cast<uint8_t>(channel + operatorOffsets[opIndex]);
         if (!Write(static_cast<uint8_t>(0x60 + offset),
-                   CalculateTotalLevel(op, note, velocity, part.Volume))) return false;
+                   CalculateTotalLevel(op, note, velocity, part.Volume, voice.GetAlgorithm(), opIndex))) return false;
     }
     return true;
 }
