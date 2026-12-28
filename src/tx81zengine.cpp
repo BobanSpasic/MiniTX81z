@@ -481,7 +481,7 @@ bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t vel
     state.PortamentoOffset = portamentoStartOffset;
     state.PortamentoElapsedFrames = 0;
     state.PortamentoDurationFrames = 0;
-    (void) portamentoDurationMs; // Converted to frames on the first audio update.
+    state.PortamentoDurationMs = portamentoDurationMs;
     m_PartState[partNumber].LastNote = note;
     m_PartState[partNumber].HasLastNote = true;
     return true;
@@ -577,8 +577,9 @@ void CTX81ZEngine::AdvancePitchEnvelope(uint32_t frames, uint32_t sampleRate)
     {
         TSlot &state = m_Slots[slot];
         const bool releasing = state.PitchEGRelease;
-        if ((!state.Active && !releasing)
-            || (state.Active && state.PitchEGStage >= 2))
+        const bool advancePEG = releasing || (state.Active && state.PitchEGStage < 2);
+        const bool advancePortamento = state.Active && state.PortamentoActive;
+        if ((!state.Active && !releasing) || (!advancePEG && !advancePortamento))
             continue;
 
         CTX81ZVoice voice;
@@ -586,63 +587,104 @@ void CTX81ZEngine::AdvancePitchEnvelope(uint32_t frames, uint32_t sampleRate)
         if (!GetVoiceUnlocked(state.VoiceNumber, &voice)
             || !m_CurrentPerformance.GetPart(state.Part, &part)) continue;
 
-        uint32_t remainingFrames = frames;
-        while (remainingFrames != 0)
+        bool pitchChanged = false;
+        if (advancePEG)
         {
-            if (state.Active && state.PitchEGStage >= 2) break;
-            if (!state.Active && !state.PitchEGRelease) break;
-            if (state.PitchEGStage >= 3) break;
-
-            const unsigned stage = state.PitchEGStage;
-            uint8_t rate = 0, target = 50;
-            if (!voice.GetGlobalParameter(25 + stage, &rate)
-                || !voice.GetGlobalParameter(28 + stage, &target)) break;
-            const uint8_t start = state.PitchEGCurrentLevel;
-
-            // DX11 rates are logarithmic. This bounded approximation maps PR=0
-            // to about 3.05 seconds and PR=99 to about 50 milliseconds.
-            const uint32_t durationMs = 50u
-                + ((99u - rate) * (99u - rate) * 3000u) / 9801u;
-            uint32_t duration = (durationMs * sampleRate) / 1000u;
-            if (duration == 0) duration = 1;
-            if (state.PitchEGElapsedFrames >= duration)
-                state.PitchEGElapsedFrames = duration;
-
-            const uint32_t stageRemaining = duration - state.PitchEGElapsedFrames;
-            if (remainingFrames >= stageRemaining)
+            uint32_t remainingFrames = frames;
+            while (remainingFrames != 0)
             {
-                state.PitchEGElapsedFrames = 0;
-                state.PitchEGCurrentLevel = target;
-                state.PitchEGOffset = PitchLevelToOffset(target);
-                ++state.PitchEGStage;
-                remainingFrames -= stageRemaining;
-                // PL2 is held for as long as the key is down. PR3 starts only
-                // after NoteOff has moved this slot into PitchEGRelease.
                 if (state.Active && state.PitchEGStage >= 2) break;
-                if (state.PitchEGStage >= 3)
+                if (!state.Active && !state.PitchEGRelease) break;
+                if (state.PitchEGStage >= 3) break;
+
+                const unsigned stage = state.PitchEGStage;
+                uint8_t rate = 0, target = 50;
+                if (!voice.GetGlobalParameter(25 + stage, &rate)
+                    || !voice.GetGlobalParameter(28 + stage, &target)) break;
+                const uint8_t start = state.PitchEGCurrentLevel;
+
+                // DX11 rates are logarithmic. This bounded approximation maps PR=0
+                // to about 3.05 seconds and PR=99 to about 50 milliseconds.
+                const uint32_t durationMs = 50u
+                    + ((99u - rate) * (99u - rate) * 3000u) / 9801u;
+                uint32_t duration = (durationMs * sampleRate) / 1000u;
+                if (duration == 0) duration = 1;
+                if (state.PitchEGElapsedFrames >= duration)
+                    state.PitchEGElapsedFrames = duration;
+
+                const uint32_t stageRemaining = duration - state.PitchEGElapsedFrames;
+                if (remainingFrames >= stageRemaining)
                 {
-                    state.PitchEGRelease = false;
-                    break;
+                    state.PitchEGElapsedFrames = 0;
+                    state.PitchEGCurrentLevel = target;
+                    state.PitchEGOffset = PitchLevelToOffset(target);
+                    ++state.PitchEGStage;
+                    remainingFrames -= stageRemaining;
+                    pitchChanged = true;
+                    // PL2 is held for as long as the key is down. PR3 starts only
+                    // after NoteOff has moved this slot into PitchEGRelease.
+                    if (state.Active && state.PitchEGStage >= 2) break;
+                    if (state.PitchEGStage >= 3)
+                    {
+                        state.PitchEGRelease = false;
+                        break;
+                    }
                 }
-            }
-            else
-            {
-                state.PitchEGElapsedFrames += remainingFrames;
-                const int level = static_cast<int>(start)
-                    + (static_cast<int>(target) - static_cast<int>(start))
-                      * static_cast<int>(state.PitchEGElapsedFrames)
-                      / static_cast<int>(duration);
-                state.PitchEGCurrentLevel = static_cast<uint8_t>(level);
-                state.PitchEGOffset = PitchLevelToOffset(static_cast<uint8_t>(level));
-                remainingFrames = 0;
+                else
+                {
+                    state.PitchEGElapsedFrames += remainingFrames;
+                    const int level = static_cast<int>(start)
+                        + (static_cast<int>(target) - static_cast<int>(start))
+                          * static_cast<int>(state.PitchEGElapsedFrames)
+                          / static_cast<int>(duration);
+                    state.PitchEGCurrentLevel = static_cast<uint8_t>(level);
+                    state.PitchEGOffset = PitchLevelToOffset(static_cast<uint8_t>(level));
+                    remainingFrames = 0;
+                    pitchChanged = true;
+                }
             }
         }
 
-        if (!m_Driver[slot / ChannelsPerChip].SetPitch(
-                slot % ChannelsPerChip, voice, part, state.Note,
-                m_PartState[state.Part].PitchBend, state.PitchEGOffset))
+        if (advancePortamento)
         {
-            // Keep the last valid frequency if the register queue is full.
+            if (state.PortamentoDurationFrames == 0)
+            {
+                uint64_t duration = static_cast<uint64_t>(state.PortamentoDurationMs)
+                    * sampleRate / 1000u;
+                if (duration == 0) duration = 1;
+                if (duration > 0xffffffffu) duration = 0xffffffffu;
+                state.PortamentoDurationFrames = static_cast<uint32_t>(duration);
+            }
+            const uint32_t remaining = state.PortamentoDurationFrames
+                - state.PortamentoElapsedFrames;
+            state.PortamentoElapsedFrames += frames < remaining ? frames : remaining;
+            const int32_t scaled = static_cast<int32_t>(state.PortamentoStartOffset)
+                * static_cast<int32_t>(state.PortamentoDurationFrames
+                                       - state.PortamentoElapsedFrames);
+            state.PortamentoOffset = static_cast<int16_t>(
+                scaled / static_cast<int32_t>(state.PortamentoDurationFrames));
+            if (state.PortamentoElapsedFrames >= state.PortamentoDurationFrames)
+            {
+                state.PortamentoOffset = 0;
+                state.PortamentoActive = false;
+            }
+            pitchChanged = true;
+        }
+
+        if (pitchChanged)
+        {
+            // PEG and portamento are independent pitch contributions. Sum them
+            // only at the register boundary so either trajectory can progress
+            // without resetting the other.
+            const int combinedOffset = static_cast<int>(state.PitchEGOffset)
+                + static_cast<int>(state.PortamentoOffset);
+            if (!m_Driver[slot / ChannelsPerChip].SetPitch(
+                    slot % ChannelsPerChip, voice, part, state.Note,
+                    m_PartState[state.Part].PitchBend,
+                    static_cast<int16_t>(combinedOffset)))
+            {
+                // Keep the last valid frequency if the register queue is full.
+            }
         }
     }
     m_Lock.Release();
