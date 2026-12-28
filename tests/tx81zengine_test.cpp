@@ -358,7 +358,7 @@ int main()
     assert(fingeredEngine.NoteOn(0, 72, 100));
     assert(LastRegisterData(fingeredSink, 0x28) == 0x60); // No glide after key release.
     assert(fingeredEngine.NoteOn(0, 60, 100));
-    assert(LastRegisterData(fingeredSink, 0x29) == 0x60); // Held-note Fingered glide starts at 72.
+    assert(LastRegisterData(fingeredSink, 0x28) == 0x60); // Mono reuses channel 0; Fingered glide starts at 72.
 
     // True mono priority: one chip channel sounds the newest key and
     // restores the previous still-held key as notes are released.
