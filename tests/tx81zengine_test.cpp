@@ -35,6 +35,39 @@ int main()
 {
     CTestSink sink;
     CTX81ZEngine engine(&sink);
+
+    // Exercise atomic Yamaha VCED/ACED/ACED2 group updates independently
+    // from the MIDI parser's consecutive-message state machine.
+    uint8_t compactVoice[CTX81ZVoice::DataSize]; MakeVoice(compactVoice);
+    CTX81ZVoice editSource(compactVoice);
+    uint8_t editVCED[CTX81ZVoice::VCEDSize];
+    assert(editSource.ExportVCED(editVCED));
+    const uint8_t editACED[CTX81ZVoice::ACEDSize] = {
+        1, 3, 4, 5, 2, 0, 4, 6, 3, 1, 1, 2, 7, 4, 3, 0, 1, 8, 2, 1, 7, 88, 44
+    };
+    const uint8_t editACED2[CTX81ZVoice::ACED2Size] = {45, 46, 50, 47, 1, 0, 1, 0, 0x0b, 0};
+    uint8_t readACED[CTX81ZVoice::ACEDSize], readACED2[CTX81ZVoice::ACED2Size];
+    assert(engine.LoadVoiceEdit(editVCED));
+    assert(engine.LoadAdditionalVoiceEdit(editACED));
+    assert(engine.LoadAdditionalVoiceEdit2(editACED2));
+    assert(engine.LoadVoiceEditWithReset(editVCED, false, false)); // Combined sequence preserves both.
+    assert(engine.ExportAdditionalVoiceEdit(readACED) && memcmp(readACED, editACED, sizeof(readACED)) == 0);
+    assert(engine.ExportAdditionalVoiceEdit2(readACED2) && memcmp(readACED2, editACED2, sizeof(readACED2)) == 0);
+    assert(engine.LoadVoiceEditWithReset(editVCED, true, false)); // VCED after ACED only resets ACED.
+    assert(engine.ExportAdditionalVoiceEdit(readACED));
+    for (unsigned i = 0; i < sizeof(readACED); ++i) assert(readACED[i] == 0);
+    assert(engine.ExportAdditionalVoiceEdit2(readACED2) && memcmp(readACED2, editACED2, sizeof(readACED2)) == 0);
+    assert(engine.LoadAdditionalVoiceEditWithReset(editACED, true)); // ACED alone resets ACED2.
+    assert(engine.ExportAdditionalVoiceEdit(readACED) && memcmp(readACED, editACED, sizeof(readACED)) == 0);
+    assert(engine.ExportAdditionalVoiceEdit2(readACED2));
+    for (unsigned i = 0; i < sizeof(readACED2); ++i) assert(readACED2[i] == 0);
+    assert(engine.LoadAdditionalVoiceEdit2(editACED2));
+    assert(engine.LoadVoiceEditWithReset(editVCED, true, true)); // VCED alone resets both.
+    assert(engine.ExportAdditionalVoiceEdit(readACED));
+    for (unsigned i = 0; i < sizeof(readACED); ++i) assert(readACED[i] == 0);
+    assert(engine.ExportAdditionalVoiceEdit2(readACED2));
+    for (unsigned i = 0; i < sizeof(readACED2); ++i) assert(readACED2[i] == 0);
+
     CTX81ZSysEx::TVoiceBank voiceBank = {};
     MakeVoice(voiceBank.Voice[0]);
     voiceBank.Voice[0][67] = 99; // PR1: fastest segment
