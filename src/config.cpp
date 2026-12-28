@@ -36,6 +36,11 @@ unsigned CConfig::GetSustainNotePriority (void) const
 	return m_nSustainNotePriority;
 }
 
+unsigned CConfig::GetFingeredPortamentoUses (void) const
+{
+	return m_nFingeredPortamentoUses;
+}
+
 void CConfig::Load (void)
 {
 	m_Properties.Load ();
@@ -48,6 +53,16 @@ void CConfig::Load (void)
 	if (pSustainNotePriority && std::string (pSustainNotePriority) == "PhysicalKeysOnly")
 	{
 		m_nSustainNotePriority = 0;
+	}
+
+	// Fingered portamento normally requires another physically held key.
+	// SoundingNotes also treats a note latched by sustain as an overlap.
+	const char *pFingeredPortamentoUses = m_Properties.GetString (
+		"FingeredPortamentoUses", "PhysicalKeysOnly");
+	m_nFingeredPortamentoUses = 0; // PhysicalKeysOnly
+	if (pFingeredPortamentoUses && std::string (pFingeredPortamentoUses) == "SoundingNotes")
+	{
+		m_nFingeredPortamentoUses = 1;
 	}
 
 	// Number of Tone Generators
