@@ -447,8 +447,9 @@ bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t vel
         || !m_CurrentPerformance.GetGlobals(&performanceGlobals)) return false;
     const bool monoMode = global.MonoMode || performanceGlobals.AssignMode != 0;
     int16_t portamentoStartOffset = 0;
-    const bool portamentoEnabled = global.PortamentoEnable
-        && (!m_PartState[partNumber].PortamentoSwitchReceived || m_PartState[partNumber].PortamentoSwitch)
+    const bool portamentoSwitch = m_PartState[partNumber].PortamentoSwitchReceived
+        ? m_PartState[partNumber].PortamentoSwitch : global.PortamentoEnable;
+    const bool portamentoEnabled = portamentoSwitch
         && global.PortamentoTime != 0
         && m_PartState[partNumber].HasLastNote;
     const bool fingeredEligible = !monoMode || global.PortamentoMode != 0
