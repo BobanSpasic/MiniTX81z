@@ -25,7 +25,7 @@ static void MakeVoice(uint8_t data[CTX81ZVoice::DataSize])
     memset(data, 0, CTX81ZVoice::DataSize);
     data[40] = 0x2d; data[41] = 44; data[42] = 55;
     data[43] = 66; data[44] = 77; data[45] = 0x35;
-    data[46] = 24; data[47] = 2; data[48] = 0x1f;
+    data[46] = 24; data[47] = 2; data[48] = 0x1d; // Portamento disabled in the baseline tests.
     data[49] = 33; data[50] = 34;
     memcpy(data + 57, "TESTVOICE ", 10);
 }
@@ -288,5 +288,57 @@ int main()
     for (unsigned p = 0; p < CTX81ZPerformance::PartCount; ++p)
         assert(polyEngine.AllNotesOff(p));
     assert(polyEngine.GetActiveVoiceCount() == 0);
+
+    // Poly mode uses Full-time portamento between successive notes. At the
+    // documented maximum setting, a 12-semitone interval takes about 10 s
+    // under the provisional linear-in-log-pitch time model.
+    CTestSink portaSink;
+    CTX81ZEngine portaEngine(&portaSink);
+    CTX81ZSysEx::TVoiceBank portaBank = {};
+    MakeVoice(portaBank.Voice[0]);
+    portaBank.Voice[0][48] = 0x02; // Poly, portamento enabled.
+    portaBank.Voice[0][49] = 99;
+    portaBank.Voice[0][67] = 99; portaBank.Voice[0][68] = 99;
+    portaBank.Voice[0][69] = 99;
+    portaBank.Voice[0][70] = 50; portaBank.Voice[0][71] = 50;
+    portaBank.Voice[0][72] = 50;
+    assert(portaEngine.LoadVoiceBank(0, portaBank));
+    CTX81ZPerformance portaPerformance;
+    for (unsigned p = 1; p < 8; ++p)
+    {
+        assert(portaPerformance.GetPart(p, &part));
+        part.MaxNotes = 0;
+        assert(portaPerformance.SetPart(p, &part));
+    }
+    assert(portaPerformance.GetPart(0, &part));
+    part.MaxNotes = 2; part.VoiceNumberMSB = 0; part.VoiceNumber = 0;
+    part.ReceiveChannel = 0; part.LowNote = 0; part.HighNote = 127;
+    part.Detune = 7; part.NoteShift = 24; part.Volume = 99;
+    part.OutputAssign = 3; part.LFOSelect = 0; part.MicroTuneEnable = 0;
+    assert(portaPerformance.SetPart(0, &part));
+    assert(portaPerformance.ExportPCED(pced));
+    assert(portaEngine.LoadPerformanceEdit(pced));
+    assert(portaEngine.NoteOn(0, 60, 100));
+    assert(portaEngine.NoteOn(0, 72, 100));
+    assert(LastRegisterData(portaSink, 0x29) == 0x50); // Starts at previous note 60.
+    portaEngine.AdvancePitchEnvelope(240000, 48000);
+    assert(LastRegisterData(portaSink, 0x29) == 0x58); // Halfway: note 66.
+    portaEngine.AdvancePitchEnvelope(240000, 48000);
+    assert(LastRegisterData(portaSink, 0x29) == 0x60); // Reaches target note 72.
+
+    // Mono Fingered mode glides only while a previous physical key remains
+    // down. A sustain-only/released note is not considered physically held.
+    CTestSink fingeredSink;
+    CTX81ZEngine fingeredEngine(&fingeredSink);
+    portaBank.Voice[0][48] = 0x0a; // Mono, portamento enabled, Fingered.
+    assert(fingeredEngine.LoadVoiceBank(0, portaBank));
+    assert(fingeredEngine.LoadPerformanceEdit(pced));
+    assert(fingeredEngine.NoteOn(0, 60, 100));
+    assert(fingeredEngine.NoteOff(0, 60));
+    assert(fingeredEngine.NoteOn(0, 72, 100));
+    assert(LastRegisterData(fingeredSink, 0x28) == 0x60); // No glide after key release.
+    assert(fingeredEngine.NoteOn(0, 60, 100));
+    assert(LastRegisterData(fingeredSink, 0x29) == 0x60); // Held-note Fingered glide starts at 72.
+
     return 0;
 }
