@@ -299,3 +299,21 @@ Implementation note: keep the low-level VCED decoder capable of preserving exten
 Primary references:
 - Yamaha TX81Z Service Manual, printed pages 18–20: VCED/ACED names, parameter tables and data formats: https://mgregory22.me/tx81z/files/Yamaha_TX81Z_ServiceManual.pdf
 - Yamaha DX11 Service Manual, printed pages 46–50: consecutive ACED2 → ACED → VCED order, receive cases, and VCED/ACED/ACED2 parameter tables: https://analogpolyphonic.com/public/files/yamaha-dx11-service-manual.pdf
+## TX81Z firmware EBS execution-path cross-check
+
+A useful additional reference is the public TX81Z firmware disassembly at https://github.com/raybellis/TX81Z (hi.asm). This is a reverse-engineering reference; do not copy its ROM lookup tables or assembly verbatim into MiniTX81z.
+
+Trace findings:
+- `F_9D68` maps the per-operator EBS setting through the eight-value sensitivity map `D_9D89` and writes the per-operator/channel values into `$7853`.
+- `F_A110` reads VCED offset `$4C` (the BC EG Bias range parameter, 76), scales it through `MUL_660`, and stores the per-channel range in `$7D33`.
+- `F_A100` separately reads VCED offset `$43` (Foot Controller Volume, parameter 67) and stores its range in `$7D1B`.
+- `F_A68F` is the dynamic operator-level update path. It uses the current `INST_BREATH` value, the per-channel BC EG Bias range, the per-operator EBS sensitivity, and nonlinear curve `D_A82B`; it then combines this with the existing per-operator level buffer and an additional controller-volume contribution before writing operator total level. It is called from the periodic controller/update path and again during note-on handling.
+- `F_A155` is the note-on base-level calculation path for KLS/KVS. The separate `F_A68F` path confirms that EBS must be refreshed dynamically, not folded into the KVS/KLS-only note-on calculation.
+- `RX_AFTERTOUCH` routes aftertouch into `INST_BREATH` when the TX81Z system setting `SYS_AT` is enabled. `RX_CC_BREATH` ignores CC#2 in that mode. For TX81Z, aftertouch-to-breath is therefore a controller-source selection feeding the existing BC/EBS path, not a second independent EBS control.
+- The 256-entry `D_A82B` curve is nonlinear and broadly logarithmic, but a simple `256 - 32*log2(x)` reconstruction differs at several entries. Do not replace it with that shortcut without further derivation or hardware captures.
+
+Implementation implications:
+- The current MiniTX81z `CalculateTotalLevel` / `SetLevel` path handles OUT, KVS and KLS but not EBS. `ControllerChannel` refreshes pitch/amplitude modulation for breath and aftertouch, but currently does not refresh operator TL for those controller changes.
+- A faithful implementation needs the dynamic BC EG Bias value, the EBS sensitivity mapping, the nonlinear attenuation curve, the separate FC-volume contribution and the operator TL update timing.
+- DX11 ACED2's direct AT EG Bias is not present in this TX81Z firmware disassembly. Treat it as a separate DX11 extension and establish how it combines with the TX81Z-style BC path from DX11 firmware or hardware evidence.
+- Next reverse-engineering target: fully label the `$7D23` and `$7D2B` intermediate values and the sign/algorithm conditions in `F_A68F`; then design host tests for zero/full breath, EBS 0/7, BC EG Bias 0/99, FC volume interaction and controller updates while notes are held.
