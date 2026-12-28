@@ -101,8 +101,7 @@ int main()
             CTestSink ratioFineSink;
             CTX81ZOPZDriver ratioFineDriver(&ratioFineSink);
             assert(ratioFineDriver.ProgramVoice(0, ratioFineVoice, part, 60, 127));
-            assert(FindWrite(ratioFineSink, 0x58, 0)
-                == static_cast<uint8_t>(0x70 | ratioOperator.Multiple));
+            assert(FindWrite(ratioFineSink, 0x58, 0) == ratioOperator.Multiple);
             assert(FindWrite(ratioFineSink, 0x58, 1)
                 == static_cast<uint8_t>(0x80 | fineRatio));
         }
