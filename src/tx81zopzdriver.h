@@ -31,6 +31,7 @@ public:
                   uint8_t note, int16_t pitchBend = 0, int16_t pitchEGOffset = 0);
     bool KeyOn(unsigned channel);
     bool KeyOff(unsigned channel);
+    bool SilenceChannel(unsigned channel);
 private:
     bool Write(uint8_t address, uint8_t data);
     static uint8_t Scale(uint8_t value, uint8_t inMax, uint8_t outMax);
