@@ -41,7 +41,10 @@ public:
     bool LoadPerformanceEdit(const uint8_t *pcedData);
     bool ExportPerformanceEdit(uint8_t *pcedData) const;
     bool LoadVoiceEdit(const uint8_t *vcedData);
+    // Atomically apply a VCED group and Yamaha's optional supplementary-group resets.
+    bool LoadVoiceEditWithReset(const uint8_t *vcedData, bool resetACED, bool resetACED2);
     bool LoadAdditionalVoiceEdit(const uint8_t *acedData);
+    bool LoadAdditionalVoiceEditWithReset(const uint8_t *acedData, bool resetACED2);
     bool LoadAdditionalVoiceEdit2(const uint8_t *aced2Data);
     bool LoadAdditionalVoiceEdit3(const uint8_t *aced3Data);
     bool ExportVoiceEdit(uint8_t *vcedData) const;
