@@ -410,7 +410,7 @@ void CTX81ZEngine::ClearSlotsUnlocked()
         m_PartState[part].HasLastNote = false;
 }
 
-bool CTX81ZEngine::StartMonoNoteUnlocked(unsigned partNumber, uint8_t note, uint8_t velocity, int slot)
+bool CTX81ZEngine::StartMonoNoteUnlocked(unsigned partNumber, uint8_t note, uint8_t velocity, int slot, uint32_t noteAge)
 {
     CTX81ZPerformance::TPart part;
     CTX81ZVoice voice;
@@ -484,7 +484,7 @@ bool CTX81ZEngine::StartMonoNoteUnlocked(unsigned partNumber, uint8_t note, uint
     state.Active = true; state.KeyDown = true;
     state.Part = static_cast<uint8_t>(partNumber); state.Note = note;
     state.Velocity = velocity; state.VoiceNumber = static_cast<uint8_t>(voiceNumber);
-    state.Age = ++m_AgeCounter; state.PitchEGCurrentLevel = 50;
+    state.Age = ++m_AgeCounter; state.MonoNoteAge = noteAge; state.PitchEGCurrentLevel = 50;
     state.PortamentoActive = portamentoStartOffset != 0;
     state.PortamentoStartOffset = portamentoStartOffset;
     state.PortamentoOffset = portamentoStartOffset;
@@ -521,7 +521,7 @@ bool CTX81ZEngine::RestoreMonoNoteUnlocked(unsigned partNumber)
         m_Slots[slot].Sustained = entry.Sustained;
         return true;
     }
-    return StartMonoNoteUnlocked(partNumber, entry.Note, entry.Velocity, slot);
+    return StartMonoNoteUnlocked(partNumber, entry.Note, entry.Velocity, slot, entry.Age);
 }
 
 bool CTX81ZEngine::NoteOn(unsigned part, uint8_t note, uint8_t velocity)
@@ -575,7 +575,7 @@ bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t vel
             }
             slot = freeSlot >= 0 ? freeSlot : (activeForPart >= part.MaxNotes ? oldestPart : oldestGlobal);
         }
-        if (!StartMonoNoteUnlocked(partNumber, note, velocity, slot))
+        if (!StartMonoNoteUnlocked(partNumber, note, velocity, slot, entry.Age))
         { --partState.MonoNoteCount; return false; }
         return true;
     }
@@ -656,11 +656,6 @@ bool CTX81ZEngine::NoteOffUnlocked(unsigned partNumber, uint8_t note)
             { oldestAge = state.MonoNotes[i].Age; found = static_cast<int>(i); }
         if (found < 0) return false;
         TMonoNote &entry = state.MonoNotes[found];
-        const bool sounding = false;
-        for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
-            if (m_Slots[i].Active && m_Slots[i].Part == partNumber
-                && m_Slots[i].Note == note && m_Slots[i].Age >= oldestAge)
-                (void)sounding;
         if (global.SustainEnable && state.Sustain)
         { entry.KeyDown = false; entry.Sustained = true; }
         else
@@ -673,7 +668,7 @@ bool CTX81ZEngine::NoteOffUnlocked(unsigned partNumber, uint8_t note)
         for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
             if (m_Slots[i].Active && m_Slots[i].Part == partNumber)
             { activeSlot = static_cast<int>(i); break; }
-        if (activeSlot >= 0 && m_Slots[activeSlot].Note == note)
+        if (activeSlot >= 0 && m_Slots[activeSlot].MonoNoteAge == oldestAge)
             return RestoreMonoNoteUnlocked(partNumber);
         return true;
     }
