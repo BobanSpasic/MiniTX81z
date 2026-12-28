@@ -360,5 +360,61 @@ int main()
     assert(fingeredEngine.NoteOn(0, 60, 100));
     assert(LastRegisterData(fingeredSink, 0x29) == 0x60); // Held-note Fingered glide starts at 72.
 
+    // True mono priority: one chip channel sounds the newest key and
+    // restores the previous still-held key as notes are released.
+    CTestSink monoSink;
+    CTX81ZEngine monoEngine(&monoSink);
+    portaBank.Voice[0][48] = 0x02; // Keep the voice-level Mono bit clear; performance AssignMode selects Mono.
+    assert(monoEngine.LoadVoiceBank(0, portaBank));
+    CTX81ZPerformance monoPerformance = portaPerformance;
+    CTX81ZPerformance::TGlobals monoGlobals;
+    assert(monoPerformance.GetGlobals(&monoGlobals));
+    monoGlobals.AssignMode = 1;
+    assert(monoPerformance.SetGlobals(&monoGlobals));
+    assert(monoPerformance.GetPart(0, &part));
+    part.MaxNotes = 5;
+    assert(monoPerformance.SetPart(0, &part));
+    assert(monoPerformance.ExportPCED(pced));
+    assert(monoEngine.LoadPerformanceEdit(pced));
+    assert(monoEngine.NoteOn(0, 60, 90));
+    assert(monoEngine.GetActiveVoiceCount() == 1);
+    assert(LastRegisterData(monoSink, 0x28) == 0x50);
+    assert(monoEngine.NoteOn(0, 64, 100));
+    assert(monoEngine.GetActiveVoiceCount() == 1);
+    assert(LastRegisterData(monoSink, 0x28) == 0x54);
+    assert(monoEngine.NoteOn(0, 67, 110));
+    assert(monoEngine.GetActiveVoiceCount() == 1);
+    assert(LastRegisterData(monoSink, 0x28) == 0x57);
+    assert(monoEngine.NoteOff(0, 67));
+    assert(monoEngine.GetActiveVoiceCount() == 1);
+    assert(LastRegisterData(monoSink, 0x28) == 0x54); // Restore E4.
+    assert(monoEngine.NoteOff(0, 64));
+    assert(monoEngine.GetActiveVoiceCount() == 1);
+    assert(LastRegisterData(monoSink, 0x28) == 0x50); // Restore C4.
+    assert(monoEngine.NoteOff(0, 60));
+    assert(monoEngine.GetActiveVoiceCount() == 0);
+
+    // Repeated pitches have independent stack identities: releasing the older
+    // instance must not disturb the newer instance that is currently sounding.
+    assert(monoEngine.NoteOn(0, 60, 80));
+    assert(monoEngine.NoteOn(0, 60, 120));
+    assert(monoEngine.GetActiveVoiceCount() == 1);
+    assert(monoEngine.NoteOff(0, 60));
+    assert(monoEngine.GetActiveVoiceCount() == 1);
+    assert(monoEngine.NoteOff(0, 60));
+    assert(monoEngine.GetActiveVoiceCount() == 0);
+
+    // The stack is bounded to five entries; the oldest remembered note is
+    // discarded when a sixth key is pressed.
+    for (unsigned n = 60; n < 65; ++n) assert(monoEngine.NoteOn(0, static_cast<uint8_t>(n), 100));
+    assert(monoEngine.GetActiveVoiceCount() == 1);
+    assert(monoEngine.NoteOn(0, 65, 100));
+    assert(monoEngine.NoteOff(0, 65));
+    assert(LastRegisterData(monoSink, 0x28) == 0x44); // Newest retained note 64.
+    assert(monoEngine.NoteOff(0, 64));
+    assert(LastRegisterData(monoSink, 0x28) == 0x43);
+    assert(monoEngine.AllNotesOff(0));
+    assert(monoEngine.GetActiveVoiceCount() == 0);
+
     return 0;
 }
