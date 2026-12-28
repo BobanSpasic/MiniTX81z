@@ -227,3 +227,18 @@ Additional host tests remain gated on implementing the corresponding policies an
 - interleaved-part stealing and release-tail interaction, without treating PEG release as proof that the amplitude envelope has finished.
 
 The DX7II reference documents oldest-note-first stealing and the separate EG Forced Damp behaviour. It does not establish that the DX11/TX81Z supports selectable `ReleaseTailFirst` or `WaitForFree` policies. Keep these as MiniTX81z runtime compatibility/extension policies until confirmed on the user's real TX81Z. Record real-hardware observations before selecting a hardware-faithful default.
+
+
+## Mono note-priority stack implementation (2026-12-28)
+
+The engine now has an initial Performance-mode mono note-priority implementation:
+
+- Each performance part keeps a bounded five-entry note history, matching the documented five remembered notes for Performance mode.
+- The newest eligible entry is the sounding note. Releasing it restores the most recently pressed entry that is still physically held or sustain-latched.
+- Each entry retains pitch, velocity, physical-key state, sustain-latch state, and a monotonically assigned age. The active chip slot records the age of the exact stack entry it is rendering, so repeated pitches are distinguishable.
+- A mono part uses one active chip slot; Poly mode continues to use the shared voice allocator.
+- CC64 / sustain-enabled voice behaviour keeps released notes eligible until the pedal is lifted. Lifting the pedal removes sustain-latched entries and restores the newest remaining physical key.
+- All Notes Off, voice changes, and performance reloads clear the note history.
+- Host tests have been added for C4-E4-G4 LIFO restoration, repeated same-pitch Note Off handling, sustain-latched restoration, pedal release, and five-entry overflow.
+
+This is an initial software implementation, not yet hardware-verified against a TX81Z. The sustain eligibility and priority policy is currently fixed to physical keys plus sustain-latched notes; the planned INI-selectable policies (including Retain/Follow pitch behaviour and sustain-release priority) remain future work. The implementation should not be described as fully validated until the host-test workflow completes and the user compares it with the real instrument.
