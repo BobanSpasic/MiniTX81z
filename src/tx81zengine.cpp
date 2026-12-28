@@ -513,6 +513,16 @@ bool CTX81ZEngine::SetController(unsigned part, uint8_t controller, uint8_t valu
     m_Lock.Release(); return result;
 }
 
+static int16_t PitchLevelToOffset(uint8_t level)
+{
+    // DeicsOnze models DX11 PL=0..100 as a pitch ratio of 1/8..8,
+    // i.e. a six-octave span around PL=50. Convert that logarithmic
+    // ratio to YM2414 semitone units (128 units per semitone).
+    if (level > 99) level = 99;
+    return static_cast<int16_t>(
+        (static_cast<int>(level) - 50) * 4608 / 50);
+}
+
 void CTX81ZEngine::AdvancePitchEnvelope(uint32_t frames, uint32_t sampleRate)
 {
     if (frames == 0 || sampleRate == 0) return;
@@ -557,9 +567,7 @@ void CTX81ZEngine::AdvancePitchEnvelope(uint32_t frames, uint32_t sampleRate)
             {
                 state.PitchEGElapsedFrames = 0;
                 state.PitchEGCurrentLevel = target;
-                state.PitchEGOffset = static_cast<int16_t>(
-                    target >= 50 ? (static_cast<int>(target) - 50) * 3072 / 49
-                                 : (static_cast<int>(target) - 50) * 3072 / 50);
+                state.PitchEGOffset = PitchLevelToOffset(target);
                 ++state.PitchEGStage;
                 remainingFrames -= stageRemaining;
                 // PL2 is held for as long as the key is down. PR3 starts only
@@ -579,9 +587,7 @@ void CTX81ZEngine::AdvancePitchEnvelope(uint32_t frames, uint32_t sampleRate)
                       * static_cast<int>(state.PitchEGElapsedFrames)
                       / static_cast<int>(duration);
                 state.PitchEGCurrentLevel = static_cast<uint8_t>(level);
-                state.PitchEGOffset = static_cast<int16_t>(
-                    level >= 50 ? (level - 50) * 3072 / 49
-                                : (level - 50) * 3072 / 50);
+                state.PitchEGOffset = PitchLevelToOffset(static_cast<uint8_t>(level));
                 remainingFrames = 0;
             }
         }
