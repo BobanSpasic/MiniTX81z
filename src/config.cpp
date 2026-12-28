@@ -45,7 +45,7 @@ void CConfig::Load (void)
 	const char *pSustainNotePriority = m_Properties.GetString (
 		"SustainNotePriority", "IncludeSustainedNotes");
 	m_nSustainNotePriority = 1; // IncludeSustainedNotes
-	if (pSustainNotePriority && strcmp (pSustainNotePriority, "PhysicalKeysOnly") == 0)
+	if (pSustainNotePriority && std::string (pSustainNotePriority) == "PhysicalKeysOnly")
 	{
 		m_nSustainNotePriority = 0;
 	}
