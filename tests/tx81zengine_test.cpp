@@ -60,9 +60,12 @@ int main()
     engine.AdvancePitchEnvelope(4800, 48000); // 100ms: PR1 segment completes
     assert(sink.Writes.size() >= writesBeforePEG + 2);
     assert(sink.Writes[sink.Writes.size() - 2].Address == 0x28);
-    assert(sink.Writes[sink.Writes.size() - 2].Data == 0x70); // C6, +24 semitones
+    assert(sink.Writes[sink.Writes.size() - 2].Data == 0x50); // 100ms spans PR1 and PR2; PL2 returns to base pitch.
     assert(engine.NoteOn(0, 64, 100));
     assert(engine.GetActiveVoiceCount() == 2);
+    engine.AdvancePitchEnvelope(1200, 48000); // Halfway through PR1: interpolated pitch is about +11.75 semitones.
+    assert(sink.Writes[sink.Writes.size() - 2].Address == 0x28);
+    assert(sink.Writes[sink.Writes.size() - 2].Data == 0x63); // Note 64 + 11 semitones.
     assert(engine.NoteOn(0, 67, 100));
     assert(engine.GetActiveVoiceCount() == 2);
 
