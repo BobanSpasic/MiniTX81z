@@ -366,6 +366,8 @@ int main()
     CTestSink soundingFingeredSink;
     CTX81ZEngine soundingFingeredEngine(&soundingFingeredSink);
     assert(soundingFingeredEngine.SetFingeredPortamentoUses(CTX81ZEngine::FingeredSoundingNotes));
+    // Keep mono note priority physical-only to prove the two policies are independent.
+    assert(soundingFingeredEngine.SetSustainNotePriority(CTX81ZEngine::PhysicalKeysOnly));
     portaBank.Voice[0][48] = 0x06; // Enable sustain and portamento; performance selects Mono.
     assert(soundingFingeredEngine.LoadVoiceBank(0, portaBank));
     assert(soundingFingeredEngine.LoadPerformanceEdit(pced));
