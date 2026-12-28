@@ -27,7 +27,8 @@ CTX81ZEngine::CTX81ZEngine(CTX81ZRegisterSink *const sinks[ChipCount])
 : m_Driver{CTX81ZOPZDriver(sinks[0]), CTX81ZOPZDriver(sinks[1]),
            CTX81ZOPZDriver(sinks[2]), CTX81ZOPZDriver(sinks[3])},
   m_nChipCount(ChipCount), m_AgeCounter(0), m_CurrentPerformanceNumber(-1),
-  m_bGlobalLFOProgrammed(false), m_bEditBufferVoiceValid(false)
+  m_bGlobalLFOProgrammed(false), m_bEditBufferVoiceValid(false),
+  m_SustainNotePriority(IncludeSustainedNotes)
 {
     memset(m_VoiceValid, 0, sizeof(m_VoiceValid));
     memset(m_PerformanceValid, 0, sizeof(m_PerformanceValid));
