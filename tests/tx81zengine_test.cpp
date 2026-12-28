@@ -381,19 +381,19 @@ int main()
 
     // The policies are distinct: when mono priority excludes sustained notes,
     // the latched C4 is no longer the sounding note and cannot be a glide origin.
-    CTestSink physicalPrioritySink;
-    CTX81ZEngine physicalPriorityEngine(&physicalPrioritySink);
-    assert(physicalPriorityEngine.SetFingeredPortamentoUses(CTX81ZEngine::FingeredSoundingNotes));
-    assert(physicalPriorityEngine.SetSustainNotePriority(CTX81ZEngine::PhysicalKeysOnly));
-    assert(physicalPriorityEngine.LoadVoiceBank(0, portaBank));
-    assert(physicalPriorityEngine.LoadPerformanceEdit(pced));
-    assert(physicalPriorityEngine.SetSustain(0, true));
-    assert(physicalPriorityEngine.NoteOn(0, 60, 100));
-    assert(physicalPriorityEngine.NoteOff(0, 60));
-    assert(physicalPriorityEngine.NoteOn(0, 72, 100));
-    assert(LastRegisterData(physicalPrioritySink, 0x28) == 0x60); // Immediate target; C4 is not sounding.
-    assert(physicalPriorityEngine.SetSustain(0, false));
-    assert(physicalPriorityEngine.AllNotesOff(0));
+    CTestSink fingeredPrioritySink;
+    CTX81ZEngine fingeredPriorityEngine(&fingeredPrioritySink);
+    assert(fingeredPriorityEngine.SetFingeredPortamentoUses(CTX81ZEngine::FingeredSoundingNotes));
+    assert(fingeredPriorityEngine.SetSustainNotePriority(CTX81ZEngine::PhysicalKeysOnly));
+    assert(fingeredPriorityEngine.LoadVoiceBank(0, portaBank));
+    assert(fingeredPriorityEngine.LoadPerformanceEdit(pced));
+    assert(fingeredPriorityEngine.SetSustain(0, true));
+    assert(fingeredPriorityEngine.NoteOn(0, 60, 100));
+    assert(fingeredPriorityEngine.NoteOff(0, 60));
+    assert(fingeredPriorityEngine.NoteOn(0, 72, 100));
+    assert(LastRegisterData(fingeredPrioritySink, 0x28) == 0x60); // Immediate target; C4 is not sounding.
+    assert(fingeredPriorityEngine.SetSustain(0, false));
+    assert(fingeredPriorityEngine.AllNotesOff(0));
 
     // True mono priority: one chip channel sounds the newest key and
     // restores the previous still-held key as notes are released.
