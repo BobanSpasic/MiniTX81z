@@ -414,6 +414,7 @@ int main()
     assert(monoEngine.NoteOff(0, 64));
     assert(monoEngine.NoteOn(0, 67, 110));
     assert(monoEngine.NoteOff(0, 67));
+    fprintf(stderr, "DEBUG sustain restore: reg28=0x%02x active=%u\\n", LastRegisterData(monoSink, 0x28), monoEngine.GetActiveVoiceCount());
     assert(LastRegisterData(monoSink, 0x28) == 0x55); // Restore sustain-latched E4 (MIDI 64 maps to YM2414 key code 0x55).
     assert(monoEngine.SetSustain(0, false));
     assert(monoEngine.GetActiveVoiceCount() == 1);
