@@ -586,9 +586,16 @@ int main()
     assert(sharedOperatorEngine.NoteOn(0, 60, 100));
     assert(sharedOperatorEngine.NoteOn(1, 64, 100));
     assert(sharedOperatorEngine.GetActiveVoiceCount() == 2);
+    // Move part 1 into the software PEG release phase. It is no longer an
+    // active key, but its pitch state must also be cleared by the shared edit.
+    assert(sharedOperatorEngine.NoteOff(1, 64));
+    assert(sharedOperatorEngine.GetActiveVoiceCount() == 1);
     assert(sharedOperatorEngine.SetVoiceOperatorParameter(0, 0, 0, 13));
     assert(sharedOperatorEngine.GetActiveVoiceCount() == 0);
     assert(!sharedOperatorEngine.NoteOff(1, 64));
+    const size_t writesAfterSharedEdit = sharedOperatorSink.Writes.size();
+    sharedOperatorEngine.AdvancePitchEnvelope(2400, 48000);
+    assert(sharedOperatorSink.Writes.size() == writesAfterSharedEdit);
 
     CTestSink sharedGlobalSink;
     CTX81ZEngine sharedGlobalEngine(&sharedGlobalSink);
