@@ -1402,30 +1402,52 @@ void CMiniDexed::setAftertouchTarget(uint8_t v,uint8_t t){if(t<m_nToneGenerators
 int16_t CMiniDexed::checkSystemExclusive(const uint8_t *p, uint16_t n, uint8_t t)
 {
     if (t >= m_nToneGenerators || !m_pTX81Z[t]) return -4;
+    CTX81ZSysEx::TVoiceEditSequence &sequence = m_VoiceEditSequence[t];
     CTX81ZSysEx::TVoiceBank bank;
     if (CTX81ZSysEx::ParseVoiceBank(p, n, &bank) == CTX81ZSysEx::ResultOK)
     {
+        sequence.BreakSequence();
         const unsigned slot = m_nTX81ZBankSlot[t]++ % CTX81ZEngine::VoiceBankCount;
         return m_pTX81Z[t]->LoadVoiceBank(slot, bank) ? 0 : -4;
     }
     CTX81ZSysEx::TPerformanceBank performanceBank;
     if (CTX81ZSysEx::ParsePerformanceBank(p, n, &performanceBank) == CTX81ZSysEx::ResultOK)
+    {
+        sequence.BreakSequence();
         return m_pTX81Z[t]->LoadPerformanceBank(performanceBank) ? 0 : -4;
+    }
     uint8_t performance[CTX81ZPerformance::DataSize];
     if (CTX81ZSysEx::ParsePerformanceEdit(p, n, performance) == CTX81ZSysEx::ResultOK)
+    {
+        sequence.BreakSequence();
         return m_pTX81Z[t]->LoadPerformanceEdit(performance) ? 0 : -4;
+    }
     uint8_t voice[CTX81ZVoice::VCEDSize];
     if (CTX81ZSysEx::ParseVoiceEdit(p, n, voice) == CTX81ZSysEx::ResultOK)
-        return m_pTX81Z[t]->LoadVoiceEdit(voice) ? 0 : -4;
+    {
+        const CTX81ZSysEx::TVoiceEditReset reset = sequence.ReceiveVCED();
+        return m_pTX81Z[t]->LoadVoiceEditWithReset(voice, reset.ClearACED, reset.ClearACED2) ? 0 : -4;
+    }
     uint8_t aced[CTX81ZVoice::ACEDSize];
     if (CTX81ZSysEx::ParseAdditionalVoiceEdit(p, n, aced) == CTX81ZSysEx::ResultOK)
-        return m_pTX81Z[t]->LoadAdditionalVoiceEdit(aced) ? 0 : -4;
+    {
+        const CTX81ZSysEx::TVoiceEditReset reset = sequence.ReceiveACED();
+        return m_pTX81Z[t]->LoadAdditionalVoiceEditWithReset(aced, reset.ClearACED2) ? 0 : -4;
+    }
     uint8_t aced2[CTX81ZSysEx::AdditionalVoiceEdit2Size];
     if (CTX81ZSysEx::ParseAdditionalVoiceEdit2(p, n, aced2) == CTX81ZSysEx::ResultOK)
-        return m_pTX81Z[t]->LoadAdditionalVoiceEdit2(aced2) ? 0 : -4;
+    {
+        const bool loaded = m_pTX81Z[t]->LoadAdditionalVoiceEdit2(aced2);
+        if (loaded) sequence.ReceiveACED2(); else sequence.BreakSequence();
+        return loaded ? 0 : -4;
+    }
     uint8_t aced3[CTX81ZSysEx::AdditionalVoiceEdit3Size];
     if (CTX81ZSysEx::ParseAdditionalVoiceEdit3(p, n, aced3) == CTX81ZSysEx::ResultOK)
+    {
+        sequence.BreakSequence();
         return m_pTX81Z[t]->LoadAdditionalVoiceEdit3(aced3) ? 0 : -4;
+    }
+    sequence.BreakSequence();
     return -4;
 }
 
