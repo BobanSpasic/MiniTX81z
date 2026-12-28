@@ -252,6 +252,16 @@ int main()
     }
     assert(polyEngine.NoteOn(0, 100, 100)); // Part 0 is at MaxNotes=4, so its oldest note is stolen.
     assert(polyEngine.GetActiveVoiceCount() == 32);
+    // The first slot on chip 0 now carries note 100 (clamped to YM2414 note 95),
+    // while channel 1 still carries the second note assigned to that chip.
+    uint8_t chip0Channel0Key = 0, chip0Channel1Key = 0;
+    for (size_t i = 0; i < chipSinks[0].Writes.size(); ++i)
+    {
+        if (chipSinks[0].Writes[i].Address == 0x28) chip0Channel0Key = chipSinks[0].Writes[i].Data;
+        if (chipSinks[0].Writes[i].Address == 0x29) chip0Channel1Key = chipSinks[0].Writes[i].Data;
+    }
+    assert(chip0Channel0Key == 0x7e);
+    assert(chip0Channel1Key == 0x21); // MIDI note 25 remains allocated.
     for (unsigned p = 0; p < CTX81ZPerformance::PartCount; ++p)
         assert(polyEngine.AllNotesOff(p));
     assert(polyEngine.GetActiveVoiceCount() == 0);
