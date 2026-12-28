@@ -193,19 +193,14 @@ int main()
     assert(kvsOneDriver.ProgramVoice(0, kvsOneVoice, part, 60, 1));
     assert(FindWrite(kvsOneSink, 0x78) == 18);
 
-    // The VMEM sign bit reverses the measured velocity attenuation.
+    // High VMEM byte-9 bits are reserved in DX11/TX81Z and must not be
+    // interpreted as negative KVS/LS flags (those belong to another profile).
     kvsRaw[36] = 7;
-    kvsRaw[37] = 0;   // OUT=0 gives enough headroom to observe subtraction.
+    kvsRaw[37] = 0;
     kvsRaw[39] = 0x20;
     CTX81ZVoice negativeKvsVoice(kvsRaw);
-    CTestSink negativeKvsLowSink;
-    CTX81ZOPZDriver negativeKvsLowDriver(&negativeKvsLowSink);
-    assert(negativeKvsLowDriver.ProgramVoice(0, negativeKvsVoice, part, 60, 1));
-    assert(FindWrite(negativeKvsLowSink, 0x78) == 43);
-    CTestSink negativeKvsHighSink;
-    CTX81ZOPZDriver negativeKvsHighDriver(&negativeKvsHighSink);
-    assert(negativeKvsHighDriver.ProgramVoice(0, negativeKvsVoice, part, 60, 127));
-    assert(FindWrite(negativeKvsHighSink, 0x78) == 127);
+    CTX81ZVoice::TOperator invalidSignedOperator;
+    assert(!negativeKvsVoice.GetOperator(0, &invalidSignedOperator));
 
 
     // TX81Z measured key-level scaling is asymmetric: its reference point
@@ -257,21 +252,16 @@ int main()
     assert(klsZeroDriver.ProgramVoice(0, klsZeroVoice, part, 108, 127));
     assert(FindWrite(klsZeroSink, 0x78) == 0);
 
-    // The ACED2 sign flag reverses the measured key-level curve.
+    // DX11/TX81Z does not define negative key-level or key-velocity flags.
     klsRaw[35] = 99;
-    klsRaw[37] = 0; // OUT=0
+    klsRaw[37] = 0;
     klsRaw[39] = 0x40;
     CTX81ZVoice negativeKlsVoice(klsRaw);
-    CTestSink negativeKlsSink;
-    CTX81ZOPZDriver negativeKlsDriver(&negativeKlsSink);
-    assert(negativeKlsDriver.ProgramVoice(0, negativeKlsVoice, part, 108, 127));
-    assert(FindWrite(negativeKlsSink, 0x78) == 0);
+    assert(!negativeKlsVoice.GetOperator(0, &invalidSignedOperator));
 
-    // ACED2 sign flags reverse the direction of keyboard level scaling,
-    // while the VMEM KVS sign bit reverses velocity attenuation.
     uint8_t signedRaw[CTX81ZVoice::DataSize] = {0};
     signedRaw[35] = 99; // OP1 level scaling
-    signedRaw[36] = 7;  // OP1 positive KVS magnitude
+    signedRaw[36] = 7;  // OP1 KVS
     signedRaw[37] = 99; // OP1 output level
     CTX81ZVoice positiveVoice(signedRaw);
     CTestSink positiveSink;
@@ -279,12 +269,9 @@ int main()
     assert(positiveDriver.ProgramVoice(3, positiveVoice, part, 72, 0));
     assert(FindWrite(positiveSink, 0x7b) == 100); // KVS=7 (84) + KLS=99 at note 72 (16).
 
-    signedRaw[39] = 0x60; // negative KVS and negative level-scaling flags
+    signedRaw[39] = 0x60; // reserved DX11/TX81Z VMEM bits
     CTX81ZVoice negativeVoice(signedRaw);
-    CTestSink negativeSink;
-    CTX81ZOPZDriver negativeDriver(&negativeSink);
-    assert(negativeDriver.ProgramVoice(3, negativeVoice, part, 72, 0));
-    assert(FindWrite(negativeSink, 0x7b) == 0);
+    assert(!negativeVoice.GetOperator(0, &invalidSignedOperator));
 
 
     // OPZ key-code conversion: cover every supported semitone rather than
