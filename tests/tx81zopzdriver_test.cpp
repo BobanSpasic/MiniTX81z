@@ -86,14 +86,17 @@ int main()
 
     // In fixed-frequency mode CRS uses the upper four bits of the 0..63
     // parameter; the bottom two bits are ignored by the TX81Z.
-    uint8_t fixedRaw[CTX81ZVoice::DataSize] = {0};
-    fixedRaw[38] = 63; // OP1 CRS(FIX)
-    fixedRaw[79] = 0x2b; // OP1 fixed mode, range 3 (2 kHz range)
-    CTX81ZVoice fixedVoice(fixedRaw);
-    CTestSink fixedSink;
-    CTX81ZOPZDriver fixedDriver(&fixedSink);
-    assert(fixedDriver.ProgramVoice(0, fixedVoice, part, 60, 127));
-    assert(FindWrite(fixedSink, 0x58) == 0x3f);
+    for (unsigned frequency = 0; frequency < 64; ++frequency)
+    {
+        uint8_t fixedRaw[CTX81ZVoice::DataSize] = {0};
+        fixedRaw[38] = static_cast<uint8_t>(frequency); // OP1 CRS(FIX)
+        fixedRaw[79] = 0x2b; // OP1 fixed mode, range 3 (2 kHz range)
+        CTX81ZVoice fixedVoice(fixedRaw);
+        CTestSink fixedSink;
+        CTX81ZOPZDriver fixedDriver(&fixedSink);
+        assert(fixedDriver.ProgramVoice(0, fixedVoice, part, 60, 127));
+        assert(FindWrite(fixedSink, 0x58) == static_cast<uint8_t>(0x30 | (frequency >> 2)));
+    }
 
     // The TX81Z OUT-to-TL curve is linear above OUT=20 and becomes
     // progressively steeper below that point.
