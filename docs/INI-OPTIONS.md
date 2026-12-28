@@ -261,11 +261,12 @@ they do not alter Yamaha voice/performance data. They are optional flat
 | Key | Values | Default | Description |
 |---|---|---|---|
 | `SustainNotePriority` | `IncludeSustainedNotes`, `PhysicalKeysOnly` | `IncludeSustainedNotes` | Controls which notes can become the sounding mono note when the current note is released. `IncludeSustainedNotes` preserves the existing behaviour: a note held by the sustain pedal remains eligible for mono priority. `PhysicalKeysOnly` ignores pedal-latched notes when choosing the next mono note, so the engine restores the newest key that is still physically held. This setting affects mono note-priority selection only; sustain still holds the amplitude release as usual. |
+| `FingeredPortamentoUses` | `PhysicalKeysOnly`, `SoundingNotes` | `PhysicalKeysOnly` | Controls what counts as an overlapping note for mono Fingered portamento. `PhysicalKeysOnly` preserves the existing behaviour: a different key must still be physically held when the new note starts. `SoundingNotes` also counts a different note that remains sounding because the sustain pedal latched it. It does not change which note wins mono priority; that is controlled separately by `SustainNotePriority`. Poly mode and mono Full-time portamento are unaffected. |
 
 The following additional sustain/portamento and voice-allocation policies are
 still under design and are not configuration keys yet:
-`FingeredPortamentoUses`, `SustainPitchBehaviour`,
-`SustainReleasePriority`, `StealPolicy` and `EGForcedDamp`.
+`SustainPitchBehaviour`, `SustainReleasePriority`, `StealPolicy` and
+`EGForcedDamp`.
 
 ## Troubleshooting checklist
 
