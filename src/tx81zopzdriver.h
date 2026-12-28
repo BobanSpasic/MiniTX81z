@@ -35,9 +35,13 @@ private:
     bool Write(uint8_t address, uint8_t data);
     static uint8_t Scale(uint8_t value, uint8_t inMax, uint8_t outMax);
     static uint8_t NoteToKeyCode(unsigned note);
+    static uint8_t OutputLevelToAttenuation(uint8_t outputLevel);
+    static bool IsCarrier(uint8_t algorithm, unsigned operatorIndex);
+    static uint8_t AlgorithmLevelOffset(uint8_t algorithm, unsigned operatorIndex);
     static uint8_t CalculateTotalLevel(const CTX81ZVoice::TOperator &op,
                                        uint8_t note, uint8_t velocity,
-                                       uint8_t partVolume);
+                                       uint8_t partVolume, uint8_t algorithm,
+                                       unsigned operatorIndex);
     CTX81ZRegisterSink *m_pSink;
 };
 
