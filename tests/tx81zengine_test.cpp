@@ -217,7 +217,8 @@ int main()
         aced[op * 5] = 1; aced[op * 5 + 1] = 3; aced[op * 5 + 2] = 4;
         aced[op * 5 + 3] = 5; aced[op * 5 + 4] = 2;
     }
-    aced[20] = 7; aced[21] = 88; aced[22] = 44;    assert(engine.LoadAdditionalVoiceEdit(aced));
+    aced[20] = 7; aced[21] = 88; aced[22] = 44;
+    assert(engine.LoadAdditionalVoiceEdit(aced));
     uint8_t exportedAced[CTX81ZVoice::ACEDSize];
     assert(engine.ExportAdditionalVoiceEdit(exportedAced));
     assert(memcmp(aced, exportedAced, sizeof(aced)) == 0);
