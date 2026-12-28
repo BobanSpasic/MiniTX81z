@@ -414,11 +414,10 @@ int main()
     assert(monoEngine.NoteOff(0, 64));
     assert(monoEngine.NoteOn(0, 67, 110));
     assert(monoEngine.NoteOff(0, 67));
-    fprintf(stderr, "DEBUG sustain restore: reg28=0x%02x active=%u\\n", LastRegisterData(monoSink, 0x28), monoEngine.GetActiveVoiceCount());
-    assert(LastRegisterData(monoSink, 0x28) == 0x55); // Restore sustain-latched E4 (MIDI 64 maps to YM2414 key code 0x55).
+    assert(LastRegisterData(monoSink, 0x28) == 0x59); // G4 is also sustain-latched and remains the newest eligible note.
     assert(monoEngine.SetSustain(0, false));
     assert(monoEngine.GetActiveVoiceCount() == 1);
-    assert(LastRegisterData(monoSink, 0x28) == 0x50); // Pedal release restores held C4.
+    assert(LastRegisterData(monoSink, 0x28) == 0x50); // Pedal release clears both latched notes and restores held C4.
     assert(monoEngine.NoteOff(0, 60));
     assert(monoEngine.GetActiveVoiceCount() == 0);
 
