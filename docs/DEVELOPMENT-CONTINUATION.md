@@ -300,3 +300,23 @@ Next action: verify CI for `a0806e0a2a5a7a220f11cc3c849d14872340fd68`. If green,
 
 
 CI update after the last checkpoint: host run `52409346440` completed successfully for code commit `a0806e0a2a5a7a220f11cc3c849d14872340fd68`. Raspberry Pi run `52409346385` remains active; both 32-bit and 64-bit jobs are still resolving pinned submodule commits, so the target build is not yet verified.
+
+## Yamaha layered voice format and receive semantics — 2026-12-29
+
+Parameter-lineage correction based on the user's clarification and primary Yamaha manuals:
+- VCED is the DX21/27/100-compatible base layer; it remains active in TX81Z and DX11 and must not be treated as superseded by ACED.
+- TX81Z ACED adds operator fixed-frequency/range/fine-frequency, waveform and EG-shift controls plus global reverb-rate and foot-controller controls. These complement base VCED values; they do not replace the entire VCED operator record.
+- DX11 ACED2 adds direct aftertouch pitch/amplitude/pitch-bias/EG-bias controls. It complements VCED breath-control parameters; the synthesis combination of BC and direct AT EG-bias remains unverified.
+- TX81Z VCED parameter 68 (sustain) is marked as an added parameter; TX81Z leaves VCED 87–92 unused. DX11 uses VCED 87–92 for PEG stages. ACED2 is a separate 10-byte group; it is not the container for the DX11 PEG.
+- DX11 ACED2 bytes 0–3 are defined; bytes 4–9 are reserved. ACED3 is outside the DX11 profile and remains a V50-family lead.
+
+Yamaha receive-state implementation on research/three-reference-improvements:
+- Added CTX81ZSysEx::TVoiceEditSequence to track consecutive ACED2 → ACED → VCED groups independently per tone generator.
+- Added transactional engine entry points LoadVoiceEditWithReset and LoadAdditionalVoiceEditWithReset. They stage a copy of the edit buffer, apply validated data and requested ACED/ACED2 resets, then commit under the engine lock. Existing low-level methods remain extension-preserving.
+- CMiniDexed::checkSystemExclusive now applies Yamaha's DX11 rules: ACED alone resets ACED2; ACED2→ACED preserves ACED2; VCED alone resets ACED and ACED2; ACED→VCED preserves ACED but clears ACED2; ACED2→ACED→VCED preserves all three. Unrelated recognized or unrecognized SysEx messages break the pending sequence. ACED3 remains outside this DX11 reset matrix.
+- Corrected the stale LoadVCED comment: the low-level decoder preserves extension bytes; reset semantics belong at the receive boundary.
+- Added state-transition tests in tests/tx81zsysex_test.cpp and transactional extension-reset tests in tests/tx81zengine_test.cpp.
+
+Validation still required for this new code: run the complete host test workflow and Pi 1/2/3/4/5 build matrix against the resulting branch HEAD. Do not treat the prior successful run as validation of these changes.
+
+Next action after CI: inspect the exact code diff and host/Pi results, then continue the parameter-level ACED mapping and investigate the DX11 BC-vs-AT EG-bias path without inventing an attenuation formula.
