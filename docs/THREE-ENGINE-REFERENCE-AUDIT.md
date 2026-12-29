@@ -875,3 +875,25 @@ The normal MIDI ingress path resolves channel routing before the mono history:
 - Thus the two-byte history entry is per instrument and contains note plus status flags/context; it does not contain the MIDI channel. The previous description of the mask as channel/status matching was inaccurate and is superseded.
 
 The primitive now stores a status byte, sets bit 1 on Note On, and applies the firmware's `0x7C` comparison on Note Off. Its normal MIDI default context is `0x04`. This does not yet implement the firmware's complete sustain transition and note restoration sequence; keep the primitive isolated.
+
+
+## CC64 sustain dispatch and engine transition (2026-12-29)
+
+Reference: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`, `hi.asm`.
+
+### MIDI dispatch
+- `RX_CTL_CHANGE` gives CC64, CC123, CC126 and CC127 explicit bypasses around the `SYS_COINF` Controller Change Switch. Other CCs are gated by that switch.
+- `RX_CC_SUSTAIN` iterates the already-selected `M00DA` instrument bitmask. It does not select every performance part and does not decode the MIDI channel itself.
+- Values `0..63` clear bit 7 of `M0041[instrument]`; values `64..127` set it. Each selected instrument is processed separately.
+
+### Requested versus applied state
+- `M0041[instrument]` bit 7 is the controller/requested sustain state.
+- `M0049[instrument]` bit 7 is the engine-side applied sustain state. `F_885F` compares the requested state with the applied state and synchronizes the latter after processing.
+- When sustain changes from up to down, no note slot is released; the applied state is simply updated so subsequent Note Off operations can mark slots as released-but-sustained.
+- When sustain changes from down to up, `F_885F` scans the instrument's note-slot records for the released/sustained status bit, sends OPZ key-off for those slots, clears the status, and updates the slot queue/cursors through `F_8631` and `F_8664`. Still-key-down slots are not indiscriminately stopped.
+- The regular Note Off path calls `F_85FA`: if applied sustain (`M0049` bit 7) is clear, it immediately keys off and removes the slot; if set, it sets slot status bit 0 and clears key-down bit 1. This is the complementary half of the CC64 behavior.
+
+### Mono-history boundary
+The per-slot CC64 release scan does not by itself finish the separate mono-history bookkeeping. Mono helpers `F_E78F` and `F_E821` inspect the per-instrument history and status context; `F_8731` restores the surviving priority note via `F_8787`. Do not replace these paths with a global list erase or assume that slot cleanup and history cleanup are interchangeable.
+
+**Implementation consequence:** the C++ model needs distinct per-instrument requested/applied sustain state and an explicit down-to-up transition that releases only latched slots. The mono-history release/restoration sequence remains a separate unresolved integration task. The existing `SetSustain()` is still a placeholder and must not be described as firmware-equivalent or wired into audio allocation yet.
