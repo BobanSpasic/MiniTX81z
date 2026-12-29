@@ -862,3 +862,16 @@ Sustain is more involved than a pedal Boolean:
 - `F_8731` invokes `F_8787` to select and restore the surviving priority note. Sustain release therefore interacts with priority restoration and note-engine slot lifecycle; deleting latched entries in a generic loop is not a faithful model.
 
 The isolated `CTX81ZMonoNoteHistory` remains a deliberately simplified policy primitive. Do not wire it into the engine until the receive-side `M0058` encoding, per-entry status transitions, and exact sustain release ordering are established. The corrected pivot revision `5f541b449d10d3b2cffe660480610ab772d13414` passed host runs [52490975525](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52490975525) and [52490983493](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52490983493).
+
+
+
+## Correction: `M0058` represents note-source context, not MIDI channel (2026-12-29)
+
+The normal MIDI ingress path resolves channel routing before the mono history:
+- `POLL` extracts the MIDI channel nibble and loads `M00DA) from the per-channel mask table.
+- `RX_NOTE_ON` / `RX_NOTE_OFF` iterate the set bits in `M00DA), invoking the note engine separately for each selected instrument.
+- Both paths set `M0058 = 0x04` immediately before the note-engine call.
+- `NOTE_START` stores the history status byte as `0x02 OR M0058 = 0x06`. `NOTE_STOP` passes `M0058 = 0x04`. `F_876B` compares `(M0058 XOR entryStatus) AND 0x7C), so bit 1 (the key-down marker) is ignored while the masked note-source context must match.
+- Thus the two-byte history entry is per instrument and contains note plus status flags/context; it does not contain the MIDI channel. The previous description of the mask as channel/status matching was inaccurate and is superseded.
+
+The primitive now stores a status byte, sets bit 1 on Note On, and applies the firmware's `0x7C` comparison on Note Off. Its normal MIDI default context is `0x04`. This does not yet implement the firmware's complete sustain transition and note restoration sequence; keep the primitive isolated.
