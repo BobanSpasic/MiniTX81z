@@ -93,6 +93,7 @@ public:
 		{
 			panorama[i][0] = UNITY_PANORAMA;
 			panorama[i][1] = UNITY_PANORAMA;
+			panPosition[i] = 0.5f;
 		}
 
 		sumbufR=new float32_t[buffer_length];
@@ -114,8 +115,26 @@ public:
 			pan = MIN_PANORAMA;
 
 		// From: https://stackoverflow.com/questions/67062207/how-to-pan-audio-sample-data-naturally
+		panPosition[channel] = pan;
 		panorama[channel][0]=sinf(mapfloat(pan, MIN_PANORAMA, MAX_PANORAMA, 0.0, 1.57079632679489661923f));
 		panorama[channel][1]=cosf(mapfloat(pan, MIN_PANORAMA, MAX_PANORAMA, 0.0, 1.57079632679489661923f));
+	}
+
+	// Mix a stereo source while preserving its internal left/right image.
+	// Pan acts as a balance control: at centre neither side is attenuated;
+	// moving fully left/right attenuates only the opposite side.
+	void doAddMixStereo(uint8_t channel, float32_t* inL, float32_t* inR)
+	{
+		float32_t tmp[buffer_length];
+		assert(inL && inR);
+		const float32_t pan = panPosition[channel];
+		const float32_t gainL = (pan <= 0.5f) ? 1.0f : 2.0f * (1.0f - pan);
+		const float32_t gainR = (pan >= 0.5f) ? 1.0f : 2.0f * pan;
+
+		arm_scale_f32(inL, gainL * multiplier[channel], tmp, buffer_length);
+		arm_add_f32(sumbufL, tmp, sumbufL, buffer_length);
+		arm_scale_f32(inR, gainR * multiplier[channel], tmp, buffer_length);
+		arm_add_f32(sumbufR, tmp, sumbufR, buffer_length);
 	}
 
 	void doAddMix(uint8_t channel, float32_t* in)
@@ -167,6 +186,7 @@ protected:
 	using AudioMixer<NN>::multiplier;
 	using AudioMixer<NN>::buffer_length;
 	float32_t panorama[NN][2];
+	float32_t panPosition[NN];
 	float32_t* sumbufR;
 };
 
