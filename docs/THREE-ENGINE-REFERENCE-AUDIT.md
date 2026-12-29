@@ -826,3 +826,10 @@ Pinned firmware: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`.
 
 ### Porting boundary
 A faithful Single-mode implementation requires two independent eight-entry mono histories (when each live instrument is mono), channel-aware note identity, directional pivot/replacement/restoration, and sustain-aware release. The existing five-entry Performance mono stack remains separate. The decoded clone API does not implement any of these behaviors.
+
+
+## Implementation note — isolated mono-history policy
+
+Added a header-only `CTX81ZMonoNoteHistory` primitive and dedicated host regression test. The primitive is one history per instance (capacity eight), records channel/pitch identity and key-down/sustain-latched state, uses the second note to establish a direction, advances a pivot only along that direction, retains the priority extreme when full, and removes the opposite extreme for replacement. Repeated same-pitch events are distinguished by age so Note Off releases the oldest matching key-down instance. Two independent instances are tested to represent the two possible live mono instruments.
+
+This is intentionally not yet an engine integration or a firmware-equivalence claim. The exact pivot comparison, firmware status-byte transitions, sustain edge cases, and interaction with note-slot queues still need assembly-level verification. The existing Performance five-entry allocator is untouched. The host test runner now invokes the new test; validation is pending a new exact-head Actions run.
