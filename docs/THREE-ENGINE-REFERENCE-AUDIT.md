@@ -710,3 +710,20 @@ Consequences:
 - Do not auto-refresh live instrument voices solely because the state becomes 6.
 - Do not implement Single-mode MIDI note allocation or Program Change acceptance from a guessed boolean until the state-entry paths and their editor ownership are mapped.
 - Next: trace the key/menu callers for state 2 and state 6, then trace the conditions that set `M7774=0x1A` and nonzero `M7788` to identify the second live-instrument context.
+
+
+## Second live-instrument editor operation: clone and alternate edit path (2026-12-29)
+
+At the pinned TX81Z firmware revision:
+
+1. `F_B931` dispatches editor actions according to `M7774`; selector `0x1A` routes to `C_B9DE`.
+2. On the affirmative action (`A == 1`), `C_B9DE` sets `M7788=1`, calls `F_B90E`, and then enters the common editor action path.
+3. `F_B90E` copies 110 bytes from `VCED` to `VCED+110`, then recalculates ranges and refreshes the engine. This directly initializes the second live VCED record as a copy of the first.
+4. `F_B1DD` checks `M7788`: zero uses the normal editor action dispatch; nonzero routes to the alternate dispatch table at `C_B339`.
+5. The non-Performance note mask and `HI_CALL_0F` note-limit construction both use `M7774=0x1A` plus nonzero `M7788` to activate two live-instrument records. The independent paths agree that this is an active two-record editor context.
+
+The low-bank firmware data also contains named standard Performance templates SINGLE, DUAL, SPLIT, MONO8 and POLY4. These labels belong to Performance templates. Their presence alone does not establish that the editor's second-live-record operation is identical to selecting a DUAL or SPLIT Performance template.
+
+**Conclusion:** The evidence now supports describing this as an explicit second-live-voice editor context whose entry clones the first 110-byte live VCED record into the second. It does not yet establish the public UI label, key split, note priority, activation lifetime, or whether it corresponds to a particular Performance template. Do not expose it as a Dual/Split toggle or add note allocation behavior until deactivation and subsequent edit/commit paths are traced.
+
+Important routines: `F_B931`, `C_B9DE`, `F_B90E`, `F_B1DD`, `C_B339`, `HI_CALL_0F`, and the non-Performance branch of `F_995A`.
