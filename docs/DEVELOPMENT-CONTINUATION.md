@@ -808,3 +808,27 @@ Integrated the new short System Parameter Change codec into `CMiniDexed::checkSy
 3. Add runtime SYS byte 2 state, System Setup bulk-load support, System Parameter Change index 2 support, and a MIDI System UI item (display channels 1..16). Do not write this setting to hardware INI, voice data, or performance data.
 4. Add SYS byte 3 Off/Common/Individual only after the existing MiniTX81z Single/Performance mode model is mapped well enough to reproduce the documented transitions. Do not invent a Single-mode emulator as a side effect of this feature.
 5. Re-run host tests and the complete Pi matrix on the exact resulting head; record exact run IDs. Keep PR #2 open/draft and targeted at DX11; do not merge or retarget.
+
+
+## Resume checkpoint — TX81Z Transmit Channel implementation validated (2026-12-29)
+
+### Exact-head validation
+- Branch: `research/three-reference-improvements`.
+- Exact source head: `bd97e145fc1f65792332a84a09867347023ae93d`.
+- Host tests: workflow [52426477475](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52426477475) **SUCCESS** on this exact head.
+- Raspberry Pi build: workflow [52426483658](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52426483658) **SUCCESS** on this exact head. Both 32-bit kernels (Pi 1/2) and 64-bit kernels (Pi 3/4/5) passed; artifact-combination job completed. Non-expired 32-bit and 64-bit artifacts were produced.
+- This is compile and host-test validation only. It does not establish physical MIDI behavior, audio equivalence, or successful operation on the user's Pi/TX81Z hardware.
+
+### Implemented
+- Added per-tone-generator `m_TX81ZTransmitChannel`, default raw value 0 (MIDI channel 1).
+- Runtime system parameter index 6 represents Transmit Channel; accepted values are 0..15. SYS bulk byte 2 loads it from System Setup, and System Parameter Change SYS index 2 updates it.
+- Added MIDI System → Transmit Ch UI control, displaying channels 1..16. The setting remains runtime synth system state; it is not written to hardware INI, voice data, or performance data.
+- The existing TX81Z voice-edit SysEx export path (`getSysExVoiceDump`) now uses this Transmit Channel rather than MiniDexed's incoming per-TG MIDI channel map.
+- Added builder coverage for all 16 channel nibbles in VCED messages. Existing System Setup codec tests also verify that the Transmit Channel field survives a SYS bulk encode/decode round trip; System Parameter Change codec tests cover all 27 SYS parameter indices and all 16 channel nibbles.
+
+### Scope boundary / remaining work
+- Do not describe this as complete Transmit Channel support across every outbound Yamaha message. The implementation currently changes the application-level voice-edit SysEx export path and stores/edits the system setting. No application-level outgoing TX81Z Program Change or Control Change transmit path has yet been integrated with this state.
+- The codec's ability to build other bulk messages with an explicit channel argument is not itself proof that the application emits those messages using the configured Transmit Channel.
+- SYS byte 3 Program Change Switch (Off/Common/Individual) remains unimplemented. Firmware/manual research is recorded in the audit document. The existing app's Program Change dispatch and performance model do not yet reproduce the Common Program Change Table and Individual part-assignment behavior; do not map the three modes onto the current per-part handler as a shortcut.
+- Next: map all application-originated outbound MIDI/SysEx calls and distinguish user-originated MIDI forwarding from Yamaha-generated TX81Z messages. Add a small per-TG TX channel accessor at the appropriate TX81Z serialization boundary, with tests for each real emission path. Then add runtime/application-level tests for SYS bulk loading and System Parameter Change index 2 (not just codec round trips). Continue the Program Change Switch work only after modelling Single/Performance mode and assignment-mask semantics.
+- PR #2 remains open and draft against `DX11`; do not merge or retarget without explicit instruction.
