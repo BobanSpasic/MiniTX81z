@@ -199,6 +199,28 @@ bool CTX81ZEngine::GetLiveInstrumentSustain(unsigned instrumentNumber, bool *req
     return true;
 }
 
+bool CTX81ZEngine::GetLiveInstrumentSustainPath(unsigned instrumentNumber,
+                                                        bool performanceContext,
+                                                        bool assignMode,
+                                                        CTX81ZAllocatorContext::EPath *path) const
+{
+    if (instrumentNumber >= LiveInstrumentCount || path == 0) return false;
+    CTX81ZEngine *self = const_cast<CTX81ZEngine *>(this);
+    self->m_Lock.Acquire();
+    if (!m_LiveInstrumentVoiceValid[instrumentNumber])
+    {
+        self->m_Lock.Release();
+        return false;
+    }
+    CTX81ZVoice::TGlobal global;
+    const bool valid = m_LiveInstrumentVoice[instrumentNumber].GetGlobalParameters(&global);
+    if (valid)
+        *path = CTX81ZAllocatorContext::SelectSustainPath(
+            performanceContext, assignMode, global.MonoMode);
+    self->m_Lock.Release();
+    return valid;
+}
+
 bool CTX81ZEngine::RefreshLiveInstrumentVoicesFromPerformance()
 {
     CTX81ZVoice candidate[LiveInstrumentCount];
