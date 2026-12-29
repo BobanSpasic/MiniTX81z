@@ -709,7 +709,10 @@ void CUIMenu::EditTXSystemParameter(CUIMenu *u, TMenuEvent e)
     else if (parameter == 3)
         snprintf(display, sizeof(display), "%s", value == 0 ? "All" : (value == 1 ? "Odd" : "Even"));
     else if (parameter == 5)
-        snprintf(display, sizeof(display), "%s", value == 16 ? "Omni" : to_string(value + 1).c_str());
+    {
+        if (value == 16) snprintf(display, sizeof(display), "Omni");
+        else snprintf(display, sizeof(display), "%u", value + 1);
+    }
     else if (value == 0)
         snprintf(display, sizeof(display), "Off");
     else if (value == 1)
