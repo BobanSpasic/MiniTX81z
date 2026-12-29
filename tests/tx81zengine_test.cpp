@@ -855,5 +855,19 @@ int main()
 
     assert(routingEngine.AllNotesOff(1));
 
+    // Absolute TX81Z Program Change targets are not bank offsets. They map
+    // directly to the 160-entry flat user/ROM voice address space.
+    assert(engine.ProgramChangeVoiceTarget(0, 128));
+    assert(engine.GetPart(0, &part));
+    assert(part.VoiceNumberMSB == 1 && part.VoiceNumber == 0);
+    assert(engine.ProgramChangeVoiceTarget(0, 159));
+    assert(engine.GetPart(0, &part));
+    assert(part.VoiceNumberMSB == 1 && part.VoiceNumber == 31);
+    assert(engine.ProgramChangeVoiceTarget(0, 127));
+    assert(engine.GetPart(0, &part));
+    assert(part.VoiceNumberMSB == 0 && part.VoiceNumber == 127);
+    assert(!engine.ProgramChangeVoiceTarget(0, 160));
+    assert(!engine.ProgramChangeVoiceTarget(CTX81ZEngine::PartCount, 0));
+
     return 0;
 }
