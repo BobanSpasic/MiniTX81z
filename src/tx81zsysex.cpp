@@ -232,6 +232,43 @@ CTX81ZSysEx::TResult CTX81ZSysEx::ParseSystemSetup(
     return ResultOK;
 }
 
+CTX81ZSysEx::TResult CTX81ZSysEx::ParseSystemParameterChange(
+    const uint8_t *message, size_t length, TSystemParameterChange *change)
+{
+    if (!message || !change) return ResultNull;
+    if (length != 8) return ResultLength;
+    if (message[0] != 0xf0 || message[1] != 0x43
+        || (message[2] & 0xf0) != 0x10 || message[3] != 0x20
+        || message[4] != 0x7b || message[7] != 0xf7)
+        return ResultHeader;
+    if (message[5] > 26 || message[6] > 0x7f)
+        return ResultDataByte;
+    change->Channel = message[2] & 0x0f;
+    change->Parameter = message[5];
+    change->Data = message[6];
+    return ResultOK;
+}
+
+CTX81ZSysEx::TResult CTX81ZSysEx::BuildSystemParameterChange(
+    uint8_t channel, uint8_t parameter, uint8_t data,
+    uint8_t *message, size_t capacity, size_t *written)
+{
+    if (!message || !written) return ResultNull;
+    if (capacity < 8) return ResultCapacity;
+    if (channel > 15 || parameter > 26 || data > 0x7f)
+        return ResultDataByte;
+    message[0] = 0xf0;
+    message[1] = 0x43;
+    message[2] = static_cast<uint8_t>(0x10 | channel);
+    message[3] = 0x20; // Group 4, subgroup 0.
+    message[4] = 0x7b; // System Parameter Change.
+    message[5] = parameter;
+    message[6] = data;
+    message[7] = 0xf7;
+    *written = 8;
+    return ResultOK;
+}
+
 CTX81ZSysEx::TResult CTX81ZSysEx::BuildMicroTuningOctave(
     const uint8_t data[MicroTuningOctaveSize], uint8_t channel,
     uint8_t *message, size_t capacity, size_t *written)
