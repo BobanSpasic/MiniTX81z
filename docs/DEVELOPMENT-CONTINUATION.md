@@ -1997,3 +1997,12 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - The separate host attempt `52520668361` and Pi build `52520668305` were still in progress at the latest poll; do not treat the platform matrix as passed yet.
 - Documentation checkpoint follows in commit `f124abb78336ec97172f4142697e997f1d3da21d`; no source behavior changed after the tested code commit.
 - Next action: poll Pi build `52520668305`; after completion, continue with the next isolated correctness audit. Preserve the test-only scope and keep PR #2 open/draft on `DX11`.
+
+### Exhaustive mono direction/pivot regression (2026-12-29)
+
+- Audited the current replacement logic against the later direct-reread correction in this document. The earlier preliminary note that described opposite-extreme replacement was superseded: `F_84EB` selects the same directional extreme as `F_8787` (highest in ascending mode, lowest in descending mode). The current `FindExtreme(m_Ascending)` replacement choice is consistent with that corrected trace; no production change was warranted.
+- Added `TestExhaustiveDirectionAndPivotTransitions()` to `tests/tx81zmonohistory_test.cpp`. It exhausts all 128 × 128 initial note pairs and all 128 third-note values (2,097,152 event triplets), checking direction initialization, equality handling, counter-direction pivot updates, and priority-note selection against the traced rules.
+- Test commit: `e37dc809d283f3caeedad44233e600f64e02e3d5`.
+- Exact-head host workflow `52521400747` was queued at the last poll; do not claim success until it completes.
+- Platform build `52520795730` is still running on the preceding documentation head `bc4d44abfe93571f95eb2a9c6e72c1528b436dea`; earlier build `52520668305` for code commit `924d55f40b4e8e2138dce3d8f542d2a69ddf7dc0` also remains under observation. No platform-matrix pass is claimed for the new test commit.
+- Scope remains test-only. PR #2 remains open/draft on base `DX11`.
