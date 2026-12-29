@@ -1211,3 +1211,17 @@ The atomic performance OPZ refresh implementation and its regression tests passe
 ### Eight-slot boundary regression
 
 During review before final validation, corrected the coordinator's output-copy loop to use `CTX81ZFirmwareOPZKey::SlotCount` (8), not `CTX81ZEngine::SlotCount` (32). The latter is the unrelated emulator audio pool size and would overrun the firmware result buffer. Added a guard-byte regression test around the eight-byte output array. This is an important enforced boundary between the firmware's physical eight-slot OPZ map and the software engine's 32 audio channels. Final exact-head workflow is pending.
+
+
+## Correction: single-mode M00F6 source is firmware editor state, not PCED MaxNotes — 2026-12-29
+
+A follow-up reread of pinned `hi.asm` around `HI_CALL_0F` corrected the first single-mode coordinator draft. The earlier statement that both modes share the PCED MaxNotes map is superseded.
+
+- In Performance context (`M7772 & 0x04 != 0)), `HI_CALL_0F` calls `COPY_NOTE_LIMITS`, which derives `M00F6` from the performance part note limits.
+- Outside Performance context, `HI_CALL_0F` constructs `M00F6` directly from the firmware editor state:
+  - ordinary single mode: `M00F6[0] = 8`, all other instruments zero;
+  - two-instrument editor (`M7774 == 0x1A && M7788 != 0`): `M00F6[0] = 4`, `M00F6[1] = 4`, all others zero.
+- The subsequent `M793B` build repeats instrument index 0 eight times, or indices 0 and 1 four times each. It does not consult PCED part MaxNotes in this mode.
+- Corrected `RefreshSingleModeOPZRegisterData` to use those exact 8 or 4+4 allocations and the already-loaded live instrument voice objects 0/1. It does not reload live voices from PCED targets. The caller still supplies the exact editor-state predicate; it is not inferred from an unrelated app flag.
+- Tests now use distinct algorithm/feedback values for live instruments 0 and 1, verify 8×instrument-0 and 4+4 slot data, and prove single-mode refresh still works when a PCED voice target is invalid (whereas the performance coordinator correctly fails).
+- Corrective implementation commit `adbdf11e6d029b37091afa5224cb59f063093697`; tests `07b05c6e4e8335df8d7c7dc019ca98f8e78be620` and `b37c85d5158971d5065a9baff327c0822996e354`. Exact-head host validation pending.
