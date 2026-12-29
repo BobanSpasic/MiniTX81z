@@ -332,6 +332,34 @@ int main()
         singlePartOverBudget, slotParts));
     for (unsigned slot = 0; slot < 8; ++slot) assert(slotParts[slot] == 6);
 
+    // Single-mode sparse allocation must require voice data only for
+    // instruments that own slots. An unused editor instrument may be absent.
+    uint8_t oneInstrumentNotes[8] = {4, 0, 0, 0, 0, 0, 0, 0};
+    const CTX81ZVoice *oneInstrumentVoices[8] =
+        {&voices[0], 0, 0, 0, 0, 0, 0, 0};
+    for (unsigned slot = 0; slot < 8; ++slot) registerValues[slot] = 0xcc;
+    validMask = 0x5a;
+    assert(CTX81ZFirmwareOPZKey::BuildSingleModeSlotRegisterData(
+        oneInstrumentNotes, oneInstrumentVoices, true,
+        registerValues, &validMask));
+    assert(validMask == 0x0f);
+    const uint8_t oneInstrumentExpected =
+        static_cast<uint8_t>(((7u << 3) | 0u) & 0x7f);
+    for (unsigned slot = 0; slot < 4; ++slot)
+        assert(registerValues[slot] == oneInstrumentExpected);
+    for (unsigned slot = 4; slot < 8; ++slot)
+        assert(registerValues[slot] == 0);
+
+    // No allocated single-mode slots is a valid no-op refresh, and does
+    // not require any voice pointers even in the two-instrument editor.
+    for (unsigned slot = 0; slot < 8; ++slot) registerValues[slot] = 0xdd;
+    validMask = 0xa5;
+    assert(CTX81ZFirmwareOPZKey::BuildSingleModeSlotRegisterData(
+        noNotes, noVoices, true, registerValues, &validMask));
+    assert(validMask == 0);
+    for (unsigned slot = 0; slot < 8; ++slot)
+        assert(registerValues[slot] == 0);
+
     // Exhaust the complete byte domain for key-state writes. Regardless
     // of cached register contents, only bit 6 may change for every slot.
     for (unsigned slot = 0; slot < CTX81ZFirmwareOPZKey::SlotCount; ++slot)
