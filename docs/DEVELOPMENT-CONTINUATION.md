@@ -407,3 +407,6 @@ The owner manual's Utility section (page 25) specifies two global MIDI controls 
 This is not the DX11 ACED2 direct AT EG Bias parameter. Keep the two pathways separate. The engine currently has per-part channel routing but no runtime system-level Cont. Change mode/global controller channel/A.Touch→BC settings. Add these through a runtime system-settings API and the synth UI, not the hardware INI configuration. Owner manual reference: https://www.thesnowfields.com/manuals/Yamaha%20TX81Z.pdf#page=26.
 
 The EBS implementation and host tests are green (host workflow `52414032559`, test head `6fa51df34e791fc16794a600b0917520f162e200`). Pi matrix `52413914272` for code head `f41bd02af6a5769b52f72ffb7697dc1fb19cdbda` is still running; check all five kernel targets and artifact packaging before marking Pi validation complete.
+
+
+Additional F_A68F trace detail: the final RORA carry is selected by `M776B` bit 1 and `M7767`. The timer path decrements the three-step `M7767` countdown and skips `F_A68F` while it is nonzero; the exact controller/voice conditions that arm this state still need tracing. Treat current round-up behavior as a deliberate approximation, not a hardware-exact result.
