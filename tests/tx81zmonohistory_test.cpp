@@ -134,6 +134,44 @@ static void TestCompleteRejectedByteDomain()
     }
 }
 
+static void TestSustainReleasePreservesKeyDownOrder()
+{
+    CTX81ZMonoNoteHistory history;
+    assert(history.NoteOn(60));
+    assert(history.NoteOn(64));
+    assert(history.NoteOn(67));
+    assert(history.NoteOn(69));
+    assert(history.SetSustain(true));
+
+    assert(history.NoteOff(60));
+    assert(history.NoteOff(67));
+    assert(history.GetCount() == 4);
+
+    CTX81ZMonoNoteHistory::TEntry entry;
+    assert(history.GetEntry(0, &entry));
+    assert(entry.Note == 60 && !entry.KeyDown && entry.Sustained
+        && (entry.Status & CTX81ZMonoNoteHistory::KeyDownStatusBit) == 0);
+    assert(history.GetEntry(1, &entry));
+    assert(entry.Note == 64 && entry.KeyDown && !entry.Sustained
+        && (entry.Status & CTX81ZMonoNoteHistory::KeyDownStatusBit) != 0);
+    assert(history.GetEntry(2, &entry));
+    assert(entry.Note == 67 && !entry.KeyDown && entry.Sustained
+        && (entry.Status & CTX81ZMonoNoteHistory::KeyDownStatusBit) == 0);
+    assert(history.GetEntry(3, &entry));
+    assert(entry.Note == 69 && entry.KeyDown && !entry.Sustained
+        && (entry.Status & CTX81ZMonoNoteHistory::KeyDownStatusBit) != 0);
+
+    assert(history.SetSustain(false));
+    assert(!history.IsSustainEnabled());
+    assert(history.GetCount() == 2);
+    assert(history.GetEntry(0, &entry));
+    assert(entry.Note == 64 && entry.KeyDown && !entry.Sustained
+        && (entry.Status & CTX81ZMonoNoteHistory::KeyDownStatusBit) != 0);
+    assert(history.GetEntry(1, &entry));
+    assert(entry.Note == 69 && entry.KeyDown && !entry.Sustained
+        && (entry.Status & CTX81ZMonoNoteHistory::KeyDownStatusBit) != 0);
+}
+
 static void TestRejectedEventsPreserveHistory()
 {
     CTX81ZMonoNoteHistory history;
@@ -177,6 +215,7 @@ static void TestRejectedEventsPreserveHistory()
 }
 int main()
 {
+    TestSustainReleasePreservesKeyDownOrder();
     TestCompleteRejectedByteDomain();
     TestRejectedEventsPreserveHistory();
     TestExhaustiveDirectionAndPivotTransitions();
