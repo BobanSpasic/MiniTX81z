@@ -897,3 +897,14 @@ Reference: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`, `hi.asm`.
 The per-slot CC64 release scan does not by itself finish the separate mono-history bookkeeping. Mono helpers `F_E78F` and `F_E821` inspect the per-instrument history and status context; `F_8731` restores the surviving priority note via `F_8787`. Do not replace these paths with a global list erase or assume that slot cleanup and history cleanup are interchangeable.
 
 **Implementation consequence:** the C++ model needs distinct per-instrument requested/applied sustain state and an explicit down-to-up transition that releases only latched slots. The mono-history release/restoration sequence remains a separate unresolved integration task. The existing `SetSustain()` is still a placeholder and must not be described as firmware-equivalent or wired into audio allocation yet.
+
+
+### Call-graph correction: CC64 does not directly invoke mono-history helpers (2026-12-29)
+
+A complete call-site search of the pinned `hi.asm` establishes:
+- `RX_CC_SUSTAIN` calls `F_885F` for each selected instrument, but does not call `F_E78F` or `F_E821`.
+- The only direct `F_885F` call sites are the two CC64 branches and `F_D099` (voice/instrument replacement).
+- `F_E78F` is called from All Notes Off and `F_D099`; `F_E821` is called from `F_D099` and the effect/chord-related `F_EA0E` path.
+- Therefore the direct CC64 path updates per-instrument requested/applied sustain state and releases latched note-engine slots. It does not directly delete mono-history entries or call the mono priority restoration routines.
+
+Keep the CC64 slot-state transition and mono-history maintenance as distinct mechanisms. Any coupling between them must be established from an actual call path; do not infer it from the fact that both operate on notes for the same instrument.
