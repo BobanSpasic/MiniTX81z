@@ -1304,3 +1304,13 @@ Pinned source: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`.
 ### Implementation boundary after this trace
 The two-live-voice software allocator must preserve separate 4-note budgets, per-layer note identity, sustain-deferred release, and per-layer slot/queue bookkeeping. It must also account for the alternate `F_8406` path. Do not simply duplicate a Performance part or reuse PCED low/high note limits: firmware's non-Performance layered path dispatches the same incoming key to both live voices and bypasses those Performance ranges. Existing engine slots are a 32-channel shared software pool; the firmware evidence establishes the per-live-voice cap and its eight-entry firmware note table, not that the emulator must reduce its physical pool to eight OPZ channels.
 - Host workflow for latest docs-only head `62fd0a80b84fbcb8385a67a24472491d13fd91fe`: `52484673613` SUCCESS.
+
+### Mono-mode allocator identity correction (2026-12-29)
+The alternate allocator is now identified precisely:
+- Firmware `inc/ram.asm` defines `VCED_POLYMODE = VCED_PARAMS + 11`. Since `VCED_PARAMS = VCED + 52`, this is live VCED byte offset `$3F` (decimal 63).
+- The voice codec maps VCED data byte 63 into `TGlobal::MonoMode` (bit 0 on the wire, stored at bit 3 of the packed internal global byte). Therefore `NOTE_START`'s test of `$3F,X` is exactly the existing decoded `MonoMode` field, not an unknown alternate feature.
+- `NOTE_START` routes `MonoMode != 0` to `F_8406`; `F_E78F` and `F_E821` provide the corresponding mono-mode release/controller paths.
+- The firmware sets `M006C=8` in non-Performance context and `M006C=5` in Performance context. `F_8406` uses `M006C` as the number of per-instrument mono-note history entries in `M7F39`. Thus the Single/non-Performance mono history is eight entries per live instrument; the Performance mono history is five entries, matching the current engine's `MonoNoteStackSize=5` path.
+- The non-Performance layered case has two separate mono histories (one for each live instrument), each with eight note-history entries. This is distinct from the standard poly allocator's 4+4 hardware-note budgets.
+
+The exact mono note-priority selection is still under investigation. `F_84EB` and `F_8787` select history entries using per-instrument `M005B` state and note comparisons; do not assume the current software's last-note priority is an exact match for all TX81Z mono/portamento modes.
