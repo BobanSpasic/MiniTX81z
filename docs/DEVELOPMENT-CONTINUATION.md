@@ -1280,3 +1280,13 @@ Add an explicit second-live-instrument activation/clone API only after tracing h
 - This is a high-level decoded-object analogue of firmware `F_B90E` copying 110 bytes from `VCED` to `VCED+110`. It deliberately does not set an active Dual/Split mode, alter MIDI note masks, or claim byte-exact 110-byte VCED storage.
 - Code commits: header `cb8071f`, implementation `183b987`, tests `293e99e`.
 - Latest exact head: `293e99e7ed7e3047f07885a5245f3115b1dcff5f`. CI lookup had not yet returned a run for this head at checkpoint time; do not claim the new test passed until a matching host run completes. Pi builds remain non-blocking.
+
+
+### Further note-routing confirmation for the two-live-voice context
+- `RX_NOTE_ON` iterates every set bit in `M00DA` and calls `NOTE_START` once for each selected instrument index.
+- `F_995A` builds the non-Performance `M00DA` mask from Basic Receive Channel/Omni. When `M7774=0x1A` and `M7788
+e0`, it adds instrument bit 1 after bit 0; otherwise only instrument bit 0 is selected.
+- `NOTE_START` uses the instrument index to address that instrument's 110-byte live VCED record through `GET_VOICE_PTR_A`.
+- `TEST_NOTE_LIMIT` applies PCED per-part low/high-note filtering only when the Performance bit (`M7772 & 4`) is set. In the non-Performance two-live-voice path it does not apply Performance part note-range filtering. Thus the firmware dispatches the incoming note to both selected live instruments; this is a layered two-voice path, not evidence of a split-key implementation.
+- `HI_CALL_0F` constructs per-instrument note-allocation limits for the two selected records; the second-record state changes the allocation layout. The full note-age/voice-stealing behavior is still firmware-specific and not yet ported.
+- Host test workflow for code head `fde87b118dad39cda41fbeda111ae05aedf81e4a`: `52484417592` SUCCESS, including the new clone regression tests. Pi build `52484417630` remained in progress and was not awaited.
