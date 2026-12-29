@@ -1083,9 +1083,38 @@ int main()
         assert(performanceLiveEngine.GetPart(instrument, &part));
         part.VoiceNumberMSB = 0;
         part.VoiceNumber = static_cast<uint8_t>(instrument);
+        // Allocate all eight OPZ slots across three parts to exercise the
+        // firmware's MaxNotes-based slot map and Output Assign flags.
+        part.MaxNotes = instrument == 0 ? 2 : instrument == 2 ? 3
+            : instrument == 4 ? 3 : 0;
+        part.OutputAssign = instrument == 2 ? 2 : instrument == 4 ? 3 : 0;
         assert(performanceLiveEngine.SetPart(instrument, &part));
     }
     assert(performanceLiveEngine.RefreshLiveInstrumentVoicesFromPerformance());
+
+    // The coordinated firmware refresh resolves all eight live voices and
+    // derives M793B/M7933/M7913 from one locked PCED snapshot.
+    uint8_t firmwareRegisterValues[8] = {0};
+    uint8_t firmwareValidMask = 0;
+    assert(performanceLiveEngine.RefreshPerformanceOPZRegisterData(
+        firmwareRegisterValues, &firmwareValidMask));
+    assert(firmwareValidMask == 0xff);
+    CTX81ZVoice expectedFirmwareVoice(performanceLiveBank.Voice[0]);
+    const uint8_t expectedBase = static_cast<uint8_t>(
+        (expectedFirmwareVoice.GetFeedback() << 3)
+        | expectedFirmwareVoice.GetAlgorithm());
+    const uint8_t expectedFirmwareValues[8] = {
+        expectedBase, expectedBase,
+        static_cast<uint8_t>(expectedBase | 0x80),
+        static_cast<uint8_t>(expectedBase | 0x80),
+        static_cast<uint8_t>(expectedBase | 0x80),
+        static_cast<uint8_t>(expectedBase | 0x80),
+        static_cast<uint8_t>(expectedBase | 0x80),
+        static_cast<uint8_t>(expectedBase | 0x80)
+    };
+    for (unsigned slot = 0; slot < 8; ++slot)
+        assert(firmwareRegisterValues[slot] == expectedFirmwareValues[slot]);
+
     for (unsigned instrument = 0; instrument < CTX81ZEngine::LiveInstrumentCount; ++instrument)
     {
         CTX81ZVoice liveVoice;
@@ -1107,6 +1136,15 @@ int main()
     assert(performanceLiveEngine.SetPart(0, &firstLivePart));
     assert(performanceLiveEngine.SetPart(1, &secondLivePart));
     assert(!performanceLiveEngine.RefreshLiveInstrumentVoicesFromPerformance());
+    // The combined coordinator must leave both outputs and live voices
+    // untouched if any of the eight firmware voice targets is unresolved.
+    for (unsigned slot = 0; slot < 8; ++slot) firmwareRegisterValues[slot] = 0xaa;
+    firmwareValidMask = 0x55;
+    assert(!performanceLiveEngine.RefreshPerformanceOPZRegisterData(
+        firmwareRegisterValues, &firmwareValidMask));
+    for (unsigned slot = 0; slot < 8; ++slot)
+        assert(firmwareRegisterValues[slot] == 0xaa);
+    assert(firmwareValidMask == 0x55);
     CTX81ZVoice preservedLiveVoice;
     assert(performanceLiveEngine.GetLiveInstrumentVoice(0, &preservedLiveVoice));
     char preservedLiveName[CTX81ZVoice::NameLength + 1];
