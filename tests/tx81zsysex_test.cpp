@@ -200,6 +200,19 @@ int main()
     assert(CTX81ZSysEx::ParseSystemSetup(builtSystem, sizeof(builtSystem) - 1,
         &parsedSystem) == CTX81ZSysEx::ResultLength);
 
+    // Basic Receive Channel accepts only its selected channel, or all channels in Omni.
+    for (unsigned basic = 0; basic <= 16; ++basic)
+    {
+        for (unsigned channel = 0; channel < 16; ++channel)
+        {
+            assert(CTX81ZSysEx::MatchesBasicReceiveChannel(
+                static_cast<uint8_t>(basic), static_cast<uint8_t>(channel))
+                == (basic == 16 || basic == channel));
+        }
+    }
+    assert(!CTX81ZSysEx::MatchesBasicReceiveChannel(17, 0));
+    assert(!CTX81ZSysEx::MatchesBasicReceiveChannel(0, 16));
+
     // TX81Z System Parameter Change is a short, checksum-free message:
     // F0 43 1n 20 7B k d F7. Parameter 123 selects SYS and k is SYS byte 0..26.
     uint8_t parameterChangeMessage[8];
