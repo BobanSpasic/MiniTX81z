@@ -94,6 +94,7 @@ const CUIMenu::TMenuItem CUIMenu::s_TXSystemMenu[] =
     {"Cont. Change", EditTXSystemParameter, 0, 0},
     {"Pitch Bend", EditTXSystemParameter, 0, 1},
     {"A.Touch -> BC", EditTXSystemParameter, 0, 2},
+    {"Note Switch", EditTXSystemParameter, 0, 3},
     {0}
 };
 
@@ -689,7 +690,7 @@ void CUIMenu::EditTXSystemParameter(CUIMenu *u, TMenuEvent e)
     const unsigned tg = u->m_nMenuStackParameter[u->m_nCurrentMenuDepth - 2];
     const unsigned parameter = u->m_nCurrentParameter;
     if (parameter >= 3) return;
-    static const unsigned maximum[3] = {17, 17, 1};
+    static const unsigned maximum[4] = {17, 17, 1, 2};
     unsigned value = u->m_pMiniDexed->GetTX81ZSystemParameter(tg, parameter);
     if (e == MenuEventStepDown && value > 0) --value;
     if (e == MenuEventStepUp && value < maximum[parameter]) ++value;
@@ -703,6 +704,8 @@ void CUIMenu::EditTXSystemParameter(CUIMenu *u, TMenuEvent e)
     snprintf(label, sizeof(label), "TX81Z %u", tg + 1);
     if (parameter == 2)
         snprintf(display, sizeof(display), "%s", value ? "On" : "Off");
+    else if (parameter == 3)
+        snprintf(display, sizeof(display), "%s", value == 0 ? "All" : (value == 1 ? "Odd" : "Even"));
     else if (value == 0)
         snprintf(display, sizeof(display), "Off");
     else if (value == 1)
