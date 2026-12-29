@@ -640,3 +640,16 @@ A deeper firmware trace refined the earlier "sustain remains" shorthand:
 - Regression tests verify CC123 still releases notes, CC120 is suppressed, and CC126/127 are accepted in the TX81Z performance runtime.
 - Source commits: `0f0b245e5952dee8e9b97aedba228944a3eb3d09` (engine) and `a6ae0a828331fae3de238fd390c350afee3c56df` (tests).
 - The Mono/Poly messages are recognized but their firmware-side VCED_POLYMODE behavior is not yet modeled in the engine; this remains an explicit fidelity item.
+
+
+## TX81Z Note Switch implementation — 2026-12-29
+
+Implemented SYS byte 6 Note Switch:
+- 0 = All notes, 1 = Odd notes, 2 = Even notes (confirmed by service-manual SYS field table).
+- Engine applies the filter to both Note On and Note Off MIDI channel paths, so a note rejected at Note On cannot accidentally terminate a voice through a mismatched Note Off.
+- Typed `ApplySystemSetup()` validates and applies the Note Switch with the other runtime switches under the same lock.
+- Application state now retains the value per tone generator and applies it when a System Setup bulk dump is received.
+- UI now exposes `MIDI System → Note Switch` with All/Odd/Even values.
+- Regression tests cover odd-only and even-only acceptance, paired Note Off behavior, and invalid values.
+- Source commits: `7be2ce3ae08f611ff247381c79a6174f4e9cee3b` (API/state), `f264c896f45071214a2cde363a60d96a6d0ddff4` (engine), `738dd8bb67bc9df98432e80242de188621c5b63a` (tests), `2527e1f3026a8e9ffb861dc5fe36c2c1ea33c157` and `2e9d1d0b98d54b520987a6e1b239a8eb1cd5d10c` (application state/integration), `cac97319bde88469c5d2e94f0b9b845fc714e926` (UI).
+- Not yet validated by CI at the time of writing. The UI and application integration require the Pi build; host engine tests must also complete on this head.
