@@ -685,3 +685,9 @@ The firmware trace was extended to `F_B805` / `LOAD_INSTRUMENTS` (`hi.asm`, line
 - The software refresh requires the referenced voices to be present in the loaded banks; unlike firmware, it currently returns failure rather than synthesizing the INIT voice fallback. This is intentional and transactional.
 
 The eight-slot object store remains a high-level decoded model; it does not claim to reproduce the firmware's complete 110-byte internal record layout or derived fields.
+
+Additional refresh call-site evidence at the same pinned firmware revision:
+
+- Startup calls `LOAD_INSTRUMENTS` only when the current mode has the Performance bit set (`hi.asm` around lines 317–324).
+- The principal refresh wrapper is `F_B805`; callers include the performance-selection/edit flows around `C_B1AE`, `F_B7C3`-related UI paths, `C_C14B` / `C_C16C`, and voice/performance editor update paths around lines 11767 and 11856.
+- This confirms that live-record refresh is tied to Performance-mode entry and selected Performance/editor transitions, not every generic edit-buffer update. The emulator therefore keeps refresh explicit pending a full mode-transition map.
