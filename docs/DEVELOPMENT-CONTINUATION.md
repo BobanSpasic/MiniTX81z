@@ -1675,3 +1675,14 @@ Added isolated `src/tx81zfirmwareordinaryslots.h` and `tests/tx81zfirmwareordina
 - Host PR workflow [52504919955](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52504919955) passed on commit `07bcb26ce003e13609a0464b95e53c2673335eb5`. The Engine tests step includes the new ordinary-slot lifecycle test via `tests/run_tx81zengine_tests.sh`.
 - A follow-up transactional-release change is commit `1da530e52791c0dd9f8871e072e4aa9b41f7e7e1`; its exact-head host validation is pending.
 - Pi builds are non-blocking and are not being awaited. No physical TX81Z or Raspberry Pi test is claimed.
+
+
+## OPZ ordinary-slot write integration — 2026-12-29
+
+- Host test run [52505222859](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52505222859) completed **successfully** on exact code/test head `ff5e3210027699e5fe512aaff46a4571d7c3414a`. This run includes `tx81zfirmwareopzkey_test.cpp` through `tests/run_tx81zengine_tests.sh`.
+- The transactional ordinary sustain-release implementation in commit `1da530e52791c0dd9f8871e072e4aa9b41f7e7e` was validated by host workflow `52505094051`; the earlier pending wording is superseded.
+- Follow-up implementation connects `CTX81ZFirmwareOrdinarySlots` to `CTX81ZFirmwareOPZKey` through `BuildKeyOnWrite` and `BuildKeyOffWrite`. The methods gate write construction on the slot's active-bitmap state and configured slot window, while taking the per-slot `M7913` register byte from the caller. This deliberately does not infer or generate `M7913`, perform OPZ I/O, or model handshake timing.
+- Regression tests now verify active-slot Key On and inactive-slot Key Off register writes, address selection, bit encoding, and out-of-window/state rejection.
+- Commits: `74615355b4cf39a904d7f9c5423026f89fb5d595` (ordinary-slot integration) and `7f4d4c388c6986aade1ab70fa175233c7e546367` (lifecycle tests).
+- Exact-head host CI for the new integration is pending at the time of this entry; verify the run for the final documentation HEAD before claiming validation. Pi builds remain non-blocking and are not being awaited.
+- Next: trace all firmware writes/initialization of `M7913[slot]` and the OPZ bus handshake before connecting this model to real register output or audio-slot ownership.
