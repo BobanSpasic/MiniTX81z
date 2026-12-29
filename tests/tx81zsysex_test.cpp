@@ -129,6 +129,40 @@ int main()
     std::vector<uint8_t> effectMessage = MakeMessage(0x7e, 65, "LM  8976S4");
     assert(CTX81ZSysEx::ParseMicroTuningOctave(octaveMessage.data(), octaveMessage.size(), octave) == CTX81ZSysEx::ResultOK);
     assert(CTX81ZSysEx::ParseMicroTuningFull(fullMessage.data(), fullMessage.size(), full) == CTX81ZSysEx::ResultOK);
+
+    // Per-TG user table storage is transactional and exposes the firmware's
+    // two-byte entry representation without prematurely interpreting presets.
+    CTX81ZSysEx::TUserMicroTuning userMicroTuning;
+    CTX81ZSysEx::TUserMicroTuning::TEntry tuningEntry = {};
+    assert(!userMicroTuning.IsOctaveLoaded() && !userMicroTuning.IsFullLoaded());
+    assert(!userMicroTuning.GetOctaveEntry(0, &tuningEntry));
+    assert(userMicroTuning.LoadOctave(octaveMessage.data(), octaveMessage.size()));
+    assert(userMicroTuning.IsOctaveLoaded() && !userMicroTuning.IsFullLoaded());
+    assert(userMicroTuning.GetOctaveEntry(0, &tuningEntry));
+    assert(tuningEntry.EncodedSemitone == octave[0] && tuningEntry.Fraction == octave[1]);
+    assert(userMicroTuning.GetOctaveEntry(11, &tuningEntry));
+    assert(tuningEntry.EncodedSemitone == octave[22] && tuningEntry.Fraction == octave[23]);
+    assert(!userMicroTuning.GetOctaveEntry(12, &tuningEntry));
+    std::vector<uint8_t> badOctaveMessage = octaveMessage;
+    badOctaveMessage[badOctaveMessage.size() - 2] ^= 1;
+    assert(!userMicroTuning.LoadOctave(badOctaveMessage.data(), badOctaveMessage.size()));
+    assert(userMicroTuning.GetOctaveEntry(0, &tuningEntry));
+    assert(tuningEntry.EncodedSemitone == octave[0] && tuningEntry.Fraction == octave[1]);
+
+    assert(userMicroTuning.LoadFull(fullMessage.data(), fullMessage.size()));
+    assert(userMicroTuning.IsFullLoaded());
+    assert(userMicroTuning.GetFullEntry(0, &tuningEntry));
+    assert(tuningEntry.EncodedSemitone == full[0] && tuningEntry.Fraction == full[1]);
+    assert(userMicroTuning.GetFullEntry(127, &tuningEntry));
+    assert(tuningEntry.EncodedSemitone == full[254] && tuningEntry.Fraction == full[255]);
+    assert(!userMicroTuning.GetFullEntry(128, &tuningEntry));
+    std::vector<uint8_t> badFullMessage = fullMessage;
+    badFullMessage[badFullMessage.size() - 2] ^= 1;
+    assert(!userMicroTuning.LoadFull(badFullMessage.data(), badFullMessage.size()));
+    assert(userMicroTuning.GetFullEntry(127, &tuningEntry));
+    assert(tuningEntry.EncodedSemitone == full[254] && tuningEntry.Fraction == full[255]);
+    userMicroTuning.Reset();
+    assert(!userMicroTuning.IsOctaveLoaded() && !userMicroTuning.IsFullLoaded());
     assert(CTX81ZSysEx::ParseEffectGroup(2, effectMessage.data(), effectMessage.size(), effect) == CTX81ZSysEx::ResultOK);
     assert(CTX81ZSysEx::ParseEffectGroup(4, effectMessage.data(), effectMessage.size(), effect) == CTX81ZSysEx::ResultHeader);
 
