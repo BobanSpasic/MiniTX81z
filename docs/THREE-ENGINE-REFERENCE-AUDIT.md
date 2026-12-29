@@ -58,6 +58,10 @@ ym2414b uses both the OPZ key-code register and the fractional-pitch register. I
 - fixed-frequency operators, which must not follow keyboard pitch;
 - output assignment bits in the fractional-pitch register.
 
+The OPZ output-routing encoding has now been cross-checked against the TX81Z PCED definition and independent chip notes. Yamaha's PCED table defines Output Assign as 0=off, 1=Output I, 2=Output II, 3=I+II. The driver represents this using the channel register's bit 7 plus bit 0 of the 0x30+channel register; the six key-fraction bits remain in bits 7..2. The TX81Z LLE wrapper initializes OPZ registers 0x15=0x01 and 0x0A=0x04. Under that mode, an independent Japanese reverse-engineering note describes bit 0 of 0x30 as the stereo/mono route selector and channel-register bit 7 as the R/L selector in mono routing. The mapping is therefore consistent with the four PCED values, but the exact routing semantics remain an unofficial reverse-engineering result and should still be checked on a real instrument. The OPZ register notes in ax81z and MAME both caution that the panning/mono fields are not fully documented. The driver tests now assert the channel-register output bit and 0x30 routing bit for all four output assignments, rather than testing only the fraction field.
+
+Fixed-frequency handling received a further regression check: with the operator in FIX mode, the channel key-code/fraction registers may change under pitch bend, but that operator's fixed coarse/range, fine and FIX-enable register values remain unchanged. This agrees with the independent MAME YM2414 implementation's fixed-mode phase-step branch, which derives frequency from the operator's fixed-frequency, fine and range fields instead of the channel frequency. This is software/register-level corroboration, not proof of analog output equivalence.
+
 Do not change note-number offsets until these tests are compared with authoritative DX11/TX81Z dumps or a physical instrument.
 
 ### Portamento and pitch envelope
