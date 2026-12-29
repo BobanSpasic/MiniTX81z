@@ -88,6 +88,7 @@ private:
 	static void EditTGParameter (CUIMenu *pUIMenu, TMenuEvent Event);
 	static void EditTXPartParameter (CUIMenu *pUIMenu, TMenuEvent Event);
 	static void EditTXGlobalParameter (CUIMenu *pUIMenu, TMenuEvent Event);
+	static void EditTXSystemParameter(CUIMenu *pUIMenu, TMenuEvent Event);
 	static void EditTXVoiceOperatorParameter(CUIMenu*,TMenuEvent);
 	static void EditTXVoiceGlobalParameter(CUIMenu*,TMenuEvent);
 	static void EditTXVoiceName(CUIMenu*,TMenuEvent);
@@ -146,6 +147,7 @@ private:
 	static const TMenuItem s_MenuRoot[];
 	static const TMenuItem s_MainMenu[];
 	static const TMenuItem s_TGMenu[];
+	static const TMenuItem s_TXSystemMenu[];
 	static const TMenuItem s_TXPartSelectMenu[];
 	static const TMenuItem s_TXPartMenu[];
 	static const TMenuItem s_TXGlobalMenu[];
