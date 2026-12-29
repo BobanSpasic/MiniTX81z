@@ -1003,6 +1003,14 @@ int main()
         assert(liveName[3] == static_cast<char>('0' + instrument));
     }
 
+    CTestSink liveSinks[CTX81ZEngine::ChipCount];
+    CTX81ZRegisterSink *liveSinkPointers[CTX81ZEngine::ChipCount] = {
+        &liveSinks[0], &liveSinks[1], &liveSinks[2], &liveSinks[3]
+    };
+    CTX81ZEngine multiChipLiveEngine(liveSinkPointers);
+    CTX81ZVoice multiChipUninitialized;
+    assert(!multiChipLiveEngine.GetLiveInstrumentVoice(0, &multiChipUninitialized));
+
     // LOAD_INSTRUMENTS copies all eight PCED voice targets into the firmware's
     // live VCED array. The software mirror refresh is all-or-nothing.
     CTestSink performanceLiveSink;
