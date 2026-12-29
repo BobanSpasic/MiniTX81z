@@ -806,3 +806,23 @@ A focused test now covers the exact wire-format mapping: VCED byte 63 set to 1 d
 - Test commit: `6cb8f584bd99411a639464bdbc50589b9ab93d36`.
 - Host workflow `52485686830`: SUCCESS, all host test groups.
 - PR #2 remains open/draft on base `DX11`; no merge or retarget action was taken.
+
+
+## Follow-up: mono-history selection and editor-state lifetime
+
+Pinned firmware: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`.
+
+### Per-instrument mono history
+- `F_8406` indexes `M7F39) by instrument and `M006C), using eight note/status entries per instrument outside Performance mode and five in Performance mode. `M7F01[instrument]` is the occupied-entry count.
+- On the second note, the firmware initializes a direction flag in `M005B[instrument]` and a pivot at offset +8. Later notes update the pivot only when continuing in the established direction.
+- When full, `F_84EB` chooses a replacement entry according to the direction flag. On release, `F_8787` chooses the opposite priority extreme to restore. `F_876B) matches note and MIDI channel/status bits; `F_86E4` / `F_8731` remove the entry and restore a surviving note.
+- Sustain is not an immediate release: `F_E78F` and `F_E821` scan the selected instrument's history and use the status bits to defer or complete release. Each layer therefore needs independent history, direction/pivot, and sustain state.
+- Consequence: the current engine's newest-note mono stack is not a faithful implementation of the non-Performance TX81Z mono allocator. Do not alter the Performance five-entry path to approximate the non-Performance eight-entry path.
+
+### Editor context lifetime
+- `C_B9DE` sets `M7788=1) only on affirmative action for selector `0x1A), clones the first 110-byte VCED record via `F_B90E), and enters alternate editor dispatch.
+- `M7788) has more than two-state boolean semantics: `1) is the cloned second-live-voice editor context; `2) is used by other editor subcontexts such as `C_BB7A). `F_8C06) clears `M7788) and `M7789) when the current editor selection crosses its allowed boundary; `C_BB34) / `C_BB7A) also transition or clear these contexts.
+- This is editor-navigation state, not a public Dual/Split mode. Software must model a higher-level explicit live-instrument context and connect its activation/deactivation only after application transition paths are mapped.
+
+### Porting boundary
+A faithful Single-mode implementation requires two independent eight-entry mono histories (when each live instrument is mono), channel-aware note identity, directional pivot/replacement/restoration, and sustain-aware release. The existing five-entry Performance mono stack remains separate. The decoded clone API does not implement any of these behaviors.
