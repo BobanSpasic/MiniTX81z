@@ -17,6 +17,7 @@ CTX81ZEngine::CTX81ZEngine(CTX81ZRegisterSink *sink)
   m_SustainNotePriority(IncludeSustainedNotes),
   m_FingeredPortamentoUses(FingeredPhysicalKeysOnly),
   m_ControllerChangeMode(ControllerChangeNormal), m_GlobalControllerChannel(0),
+  m_PitchBendMode(ControllerChangeNormal), m_GlobalPitchBendChannel(0),
   m_AftertouchToBreath(false)
 {
     memset(m_VoiceValid, 0, sizeof(m_VoiceValid));
@@ -34,6 +35,7 @@ CTX81ZEngine::CTX81ZEngine(CTX81ZRegisterSink *const sinks[ChipCount])
   m_SustainNotePriority(IncludeSustainedNotes),
   m_FingeredPortamentoUses(FingeredPhysicalKeysOnly),
   m_ControllerChangeMode(ControllerChangeNormal), m_GlobalControllerChannel(0),
+  m_PitchBendMode(ControllerChangeNormal), m_GlobalPitchBendChannel(0),
   m_AftertouchToBreath(false)
 {
     memset(m_VoiceValid, 0, sizeof(m_VoiceValid));
@@ -897,6 +899,18 @@ bool CTX81ZEngine::SetControllerChangeMode(EControllerChangeMode mode, uint8_t g
     return true;
 }
 
+bool CTX81ZEngine::SetPitchBendMode(EControllerChangeMode mode, uint8_t globalChannel)
+{
+    if (mode != ControllerChangeOff && mode != ControllerChangeNormal
+        && mode != ControllerChangeGlobal) return false;
+    if (globalChannel > 15) return false;
+    m_Lock.Acquire();
+    m_PitchBendMode = mode;
+    m_GlobalPitchBendChannel = globalChannel;
+    m_Lock.Release();
+    return true;
+}
+
 bool CTX81ZEngine::SetAftertouchToBreath(bool enabled)
 {
     m_Lock.Acquire();
@@ -1108,12 +1122,17 @@ bool CTX81ZEngine::NoteOffChannel(uint8_t channel, uint8_t note)
 bool CTX81ZEngine::PitchBendChannel(uint8_t channel, int16_t value)
 {
     if (channel > 15) return false;
-    m_Lock.Acquire(); bool handled = false, result = true;
+    m_Lock.Acquire();
+    if (m_PitchBendMode == ControllerChangeOff)
+    { m_Lock.Release(); return false; }
+    const bool globalBroadcast = m_PitchBendMode == ControllerChangeGlobal
+        && channel == m_GlobalPitchBendChannel;
+    bool handled = false, result = true;
     for (unsigned p = 0; p < PartCount; ++p)
     {
         CTX81ZPerformance::TPart part;
         if (m_CurrentPerformance.GetPart(p, &part) && part.MaxNotes != 0
-            && (part.ReceiveChannel == channel || part.ReceiveChannel == 16))
+            && (part.ReceiveChannel == channel || part.ReceiveChannel == 16 || globalBroadcast))
         { handled = true; if (!PitchBendUnlocked(p, value)) result = false; }
     }
     m_Lock.Release(); return handled && result;
