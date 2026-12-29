@@ -1351,3 +1351,24 @@ Pinned source: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`, `hi.a
 #### Implementation boundary
 - The current software clone API remains only a decoded-voice copy primitive. It does not activate a layered mode, maintain mono histories, or mirror firmware editor-state lifetime.
 - Next, model the mono history policy as a separately testable per-instrument algorithm, then add a dedicated Single-mode allocator path with its own layer ownership, key/channel identity, sustain and release handling. Keep the Performance allocator and its five-entry mono behavior unchanged.
+
+
+## Resume checkpoint — isolated mono-history policy primitive (2026-12-29)
+
+### Host-test result and implementation
+- The preceding firmware-audit commit `fbcab9b47fee20ea706f0b3d4081ba09a7d14079` passed exact-head host workflow `52486150203` (all jobs/steps successful).
+- Added `src/tx81zmonohistory.h`, a standalone fixed-capacity eight-entry mono history for one live instrument. It tracks MIDI channel + pitch identity, key-down versus sustain-latched entries, event age for repeated-pitch release ordering, an initial direction flag, a directional pivot, priority-note selection, and directional opposite-extreme replacement when full.
+- Added `tests/tx81zmonohistory_test.cpp` covering direction/pivot, full-capacity replacement, independent instances (two live instruments), channel-aware Note Off, sustain-deferred release, repeated pitches, bounds, and reset.
+- Extended `tests/run_tx81zengine_tests.sh` to compile and run the standalone mono-history tests as part of the existing engine host-test group.
+
+### Explicit implementation limits
+- This is an isolated algorithmic primitive only. It is not wired to `CTX81ZEngine`, the audio slot allocator, MIDI dispatch, the two-live-voice editor context, or the current five-entry Performance mono stack.
+- The history/status representation is a clean software model, not a byte-for-byte mirror of the firmware's two-byte RAM entries. Sustain behavior is currently represented as a per-history pedal latch; exact firmware status-bit transitions and sustain edge cases still require a line-by-line cross-check against `F_E78F`, `F_E821`, `F_876B`, `F_86E4`, and `F_8731` before integration.
+- The directional pivot is tracked as the furthest note continuing in the established direction. Verify exact pivot comparison/update semantics against assembly before claiming full firmware equivalence.
+- Do not integrate into note allocation until note-slot queue ownership, per-instrument four-note poly budgets, mono/poly coexistence, and release/key-off interactions are mapped. Keep Performance mode's existing five-entry path unchanged.
+
+### Commits and validation
+- Header: `8b1f4f651f6a0ff5a0aaa07289b80fa38396cdfd`.
+- Focused test: `4a280fa3e302cf3e39956b3bcf2b0afeb0fc672b`.
+- Test runner: `322e132727a4fffded53e8c6a2f8d0c847aa869f`.
+- A new exact-head host workflow must pass before treating these tests as validated. Pi builds remain non-blocking and are not awaited. PR #2 remains open/draft on base `DX11`; do not merge or retarget it.
