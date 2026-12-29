@@ -64,6 +64,14 @@ and 3 select Delay, Pan and Chord respectively. Thus selectors 3, 6, 9 and
 12 select Chord memories 1–4. The PMEM codec preserves these fields independently of the
 microtuning-table number; this is covered by round-trip regression tests.
 
+
+The selector is only the performance's effect choice. The DX11 service manual
+also defines four 55-byte effect-memory groups (EFG1–EFG4); each memory contains
+the settings used by its Delay, Pan and Chord variants. The SysEx layer can
+parse these groups as opaque payloads, but the runtime does not yet retain and
+apply their parameters. This native DX11 performance-effect system is separate
+from MiniDexed's host plate reverb and from voice-edit parameter groups.
+
 ### DX11 Pitch Envelope Generator
 
 The DX11-only PEG is represented by six voice parameters: PR1, PR2 and PR3
