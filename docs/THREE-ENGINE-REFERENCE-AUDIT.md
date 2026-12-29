@@ -518,3 +518,12 @@ Firmware receive-path detail from `raybellis/TX81Z` commit `0e79f4c32c78cc1a2602
 - `F_D052` writes the target to part PCED offset +2 (voice LSB), marks the performance edited and reloads the voice; it does not directly update offset +1. This differs from the application's current combined bank/voice abstraction unless further firmware packing/indexing analysis proves equivalence. Resolve `GET_VOICE_PTR_A`, PCED/PMEM encoding and targets 128..159 before implementing Individual mode.
 
 Program Change runtime handling is not yet connected to the newly received table. SYS byte 3 state/UI and Common/Individual mode semantics remain backlog items. PR #2 remains open/draft against DX11. No physical hardware test has been performed.
+
+
+## SYS Program Change Switch state and UI — 2026-12-29
+
+The firmware's reset routine `F_96C4` in `raybellis/TX81Z` commit `0e79f4c32c78cc1a2602a201be62350299cad5ad` sets `SYS_PCINF` to 1. Therefore MiniTX81z initializes the new per-TG Program Change Switch state to **Common (1)**. The application now applies SYS byte 3 from System Setup, handles System Parameter Change index 3 (values 0..2), and exposes Off / Com / Ind in the MIDI System menu.
+
+Host CI passed on code HEAD `399ba3f228eab22b077a1241ce05e1e8ef1590a6`: push run 52475546355 and PR run 52475553791. Pi matrix run 52475553759 was still in submodule retrieval at the time of this note. The previous S1 table receive integration code HEAD `3516684e324fcb2ea05b9015fbd492ef0ca6143f` has a complete successful Pi 1/2/3/4/5 matrix and combined artifact (run 52474881787).
+
+Important limitation: Program Change Switch state is not yet consulted by the MIDI Program Change receive handler, and the S1 table is not yet used for program lookup. Off/Common/Individual behavior remains unimplemented. Resolve the firmware's Common/Individual mode paths, Single/Performance transitions, `F_D052` voice field semantics and `PFM_EDIT_ASSIGN` handling before implementing it. PR #2 remains open/draft against DX11; no hardware audio/MIDI test has been performed.
