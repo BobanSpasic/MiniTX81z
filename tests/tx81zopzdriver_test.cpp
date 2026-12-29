@@ -570,6 +570,16 @@ int main()
     assert(FindWrite(algorithm4Sink, 0x68) == 127); // OP3 carrier.
     assert(FindWrite(algorithm4Sink, 0x70) == 19);  // OP2 is not a carrier.
 
+    // EBS sensitivity zero disables the BC EG Bias component, but the
+    // independent Foot Controller Volume contribution still affects carriers.
+    ebsRaw[6] = 0;
+    CTX81ZVoice noEBSOp1(ebsRaw);
+    CTestSink noEBSFootSink;
+    CTX81ZOPZDriver noEBSFootDriver(&noEBSFootSink);
+    assert(noEBSFootDriver.SetLevel(0, noEBSOp1, ebsPart, 60, 127, 127, 127));
+    assert(FindWrite(noEBSFootSink, 0x78) == 127);
+    assert(FindWrite(noEBSFootSink, 0x70) == 19);
+
     sink.Writes.clear();
     assert(driver.ProgramGlobalLFO(voice));
     assert(sink.Writes.size() == 4);
