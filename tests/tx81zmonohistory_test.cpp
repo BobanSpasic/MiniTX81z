@@ -417,12 +417,55 @@ static void TestFullHistoryExtremeTieReplacementOrder()
     assert(remaining45 == 2);
 }
 
+
+static void TestResetClearsCompleteHistoryState()
+{
+    CTX81ZMonoNoteHistory history;
+    assert(history.NoteOn(60, 0x04));
+    assert(history.NoteOn(64, 0x08));
+    assert(history.NoteOn(67, 0x04));
+    assert(history.SetSustain(true));
+    assert(history.NoteOff(60, 0x04));
+    assert(history.NoteOff(67, 0x04));
+    assert(history.GetCount() == 3);
+    assert(history.IsSustainEnabled());
+    assert(history.HasDirection() && history.IsAscending());
+
+    history.Reset();
+    assert(history.GetCount() == 0);
+    assert(!history.HasDirection());
+    assert(!history.IsAscending());
+    assert(history.GetPivot() == 0);
+    assert(!history.IsSustainEnabled());
+    uint8_t priority = 0xA5;
+    assert(!history.GetPriorityNote(&priority));
+    assert(priority == 0xA5);
+    CTX81ZMonoNoteHistory::TEntry entry;
+    assert(!history.GetEntry(0, &entry));
+
+    // The first post-reset event must be a genuinely fresh first note.
+    assert(history.NoteOn(72, 0x08));
+    assert(history.GetCount() == 1);
+    assert(!history.HasDirection());
+    assert(!history.IsSustainEnabled());
+    assert(history.GetEntry(0, &entry));
+    assert(entry.Note == 72 && entry.Status == 0x0A
+        && entry.KeyDown && !entry.Sustained && entry.Age == 1);
+
+    // Direction and pivot must be derived only from post-reset notes.
+    assert(history.NoteOn(65, 0x04));
+    assert(history.HasDirection() && !history.IsAscending());
+    assert(history.GetPivot() == 72);
+    assert(history.GetPriorityNote(&priority) && priority == 65);
+}
+
 int main()
 {
     TestSustainReleasePreservesKeyDownOrder();
     TestSustainLatchIdempotence();
     TestFullHistoryReplacementWithSustainedExtreme();
     TestFullHistoryExtremeTieReplacementOrder();
+    TestResetClearsCompleteHistoryState();
     TestSustainThenRetriggerSamePitch();
     TestCompleteRejectedByteDomain();
     TestRejectedEventsPreserveHistory();
