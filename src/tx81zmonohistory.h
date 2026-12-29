@@ -50,15 +50,15 @@ public:
         if (channel >= 16 || note > 127) return false;
         if (m_Count == 1 && !m_DirectionKnown)
         {
+            // The first note remains the pivot when the second note
+            // establishes direction; later notes move it only from the
+            // counter-direction side (F_8406).
             m_Ascending = note >= m_Entries[0].Note;
             m_DirectionKnown = true;
-            m_Pivot = note;
+            m_Pivot = m_Entries[0].Note;
         }
         else if (m_DirectionKnown)
         {
-            // Firmware F_8406 moves the pivot on the counter-direction
-            // side: descending mode tracks a new high; ascending tracks a
-            // new low. The direction flag itself is established by note 2.
             if ((m_Ascending && note < m_Pivot)
                 || (!m_Ascending && note > m_Pivot))
                 m_Pivot = note;
