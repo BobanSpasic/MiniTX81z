@@ -1711,3 +1711,17 @@ Pinned firmware source: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5a
 - `src/tx81zfirmwareopzkey.h` now has pure helpers for the exact `F_95C4` slot-flag transform and `F_9A41` M7913 byte packing. The tests cover every legal PCED byte +9 value (0..127), the special 3→7 case, and all 16,384 pairs of 7-bit adjacent VCED bytes with and without M7933 bit 2.
 - Code/test commits: `9e9b544c82d6e2ae807018dad4f1025edf4793a8` and `80508f3ad7475db7279efd570aace54a719fe9c7`. Host validation for this new helper/test extension is pending; earlier exact-head host validations remain: [52505222859](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52505222859) passed helper tests, and [52505922954](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52505922954) passed ordinary-slot integration and the prior helper suite.
 - Next: map the actual PCED byte +9 and the two `VCED_PARAMS` offsets to documented TX81Z parameters, and audit all paths that refresh `M7933` / `M7913`. Do not infer these offsets from DX7 layouts or wire the derived byte into live hardware output before the mapping is verified.
+
+
+## Named OPZ register source fields — 2026-12-29
+
+The earlier note that the PCED and VCED fields were semantically unresolved is superseded by this source cross-check:
+
+- Independent TX81Z parameter map in `mgregory22/tx81z-programmer/src/tx81z.h` identifies VCED byte 52 as Algorithm and byte 53 as Feedback; `rec/ufor/ufor/tx81z.py` independently decodes the same offsets. The existing `CTX81ZVoice::GetAlgorithm()` and `GetFeedback()` accessors read those values from packed native VMEM byte 40.
+- `TX81ZPerformance::TPart::OutputAssign` maps to raw PCED part byte +9. This is independently identified by the parameter map as `TX81Z_PCED_INST1_OUT_ASSIGN` and by the local PCED model. Its legal range is 0..3.
+- `F_95C4` therefore transforms Output Assign into per-slot `M7933` flags as `outputAssign << 1`, with the firmware's special 3→7 case. The special value means bit 2 is set for Output Assign 2 and 3.
+- `F_9A41` builds `M7913` from `(Feedback << 3) | Algorithm`, then sets bit 7 when the associated slot's `M7933` bit 2 is set. The helper now exposes semantic APIs `BuildSlotFlagsFromOutputAssign`, `BuildM7913Value(algorithm, feedback, ...)`, and a typed `BuildM7913Value(const CTX81ZVoice&, ...)` overload.
+- Regression tests cover Output Assign values 0..3 and the full Algorithm/Feedback 8×8 domain, including the typed voice overload and output-routing bit. The implementation still does not select which voice belongs to a given physical OPZ slot; that requires the complete `M793B` slot-to-performance-part mapping and refresh lifecycle.
+- Source/test commits: `d27631a6ebbcd82a13361d0e1cf00cd0e60c7606` and `dbf6bc6e796108e9d91ef0a43d93b16840d729fd`. Exact-head host workflow is running; record its final result before calling this extension validated.
+- External cross-check references are research aids only; firmware behavior remains anchored to the pinned `raybellis/TX81Z` source. No external code has been copied.
+- Next: model `M793B` slot ownership from the `M00F6` allocation counts and `F_95C4/F_9A1C`, then build an explicit per-slot register-data refresh plan. Preserve the distinction between performance Output Assign and the separate single-mode `M7933` initialization paths.
