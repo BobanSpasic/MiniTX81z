@@ -502,3 +502,19 @@ Firmware reference pinned to `raybellis/TX81Z` commit `0e79f4c32c78cc1a2602a201b
 - Individual voice changes flow through `F_D052`, which updates the part's voice-number field in `PFM_EDIT_BUF`, marks the performance edited if changed, and reloads the selected voice. Related selection helpers have additional mode/UI side effects and should not be copied wholesale.
 
 Implementation status at code HEAD `28031198359dec16fa99ba8c460673b35606810b`: S1 parser/builder codec and host tests are present; runtime table storage, incoming S1 dispatch, and Program Change Switch integration are not. The codec round-trip tests cover all 128 entries and malformed marker/checksum/length cases. See `docs/DEVELOPMENT-CONTINUATION.md` for exact CI run state and the next implementation sequence.
+
+
+## Runtime S1 Program Change Table receive path — 2026-12-29
+
+Code HEAD `3516684e324fcb2ea05b9015fbd492ef0ca6143f` adds an identity-initialized `CTX81ZSysEx::TProgramChangeTable` object per tone generator. It supports bounded lookup, reset, and atomic S1 SysEx loading (parse into a temporary buffer before replacing the active table). `CMiniDexed::checkSystemExclusive()` now dispatches valid S1 dumps after the bulk Exclusive gate, with the existing Basic Receive Channel/SysEx channel check applied first; successful S1 receipt breaks the pending ACED2/ACED/VCED sequence. Invalid dumps do not change the table. Tests cover defaults, full-table load, reset, bounds/null handling and invalid-load preservation.
+
+Host CI passed on the code HEAD: push run 52474874643 and PR run 52474881823. Pi build run 52474881787 was still running when this entry was written: Pi 2 32-bit and Pi 3/4/5 64-bit builds succeeded; Pi 1 and final 32-bit artifact packaging were pending. See `docs/DEVELOPMENT-CONTINUATION.md` for the exact continuation backlog.
+
+Firmware receive-path detail from `raybellis/TX81Z` commit `0e79f4c32c78cc1a2602a201be62350299cad5ad`:
+- SYS byte 3 (`SYS_PCINF`) values: 0 Off, 1 Common, 2 Individual.
+- Common checks Basic Receive Channel/Omni and looks up `PROG_CHANGES`; values >=0xA0 select a performance, while lower values enter the voice path. Single and Performance modes have distinct helper paths.
+- Individual in Single mode falls back to Common. In Performance mode values >=0xA0 are ignored; lower values are applied to parts selected by the current channel mask `M00DA`.
+- `F_995A` constructs per-channel masks from nonzero-MaxNotes parts and Receive Channel/Omni. `PFM_EDIT_ASSIGN` terminates the part scan early.
+- `F_D052` writes the target to part PCED offset +2 (voice LSB), marks the performance edited and reloads the voice; it does not directly update offset +1. This differs from the application's current combined bank/voice abstraction unless further firmware packing/indexing analysis proves equivalence. Resolve `GET_VOICE_PTR_A`, PCED/PMEM encoding and targets 128..159 before implementing Individual mode.
+
+Program Change runtime handling is not yet connected to the newly received table. SYS byte 3 state/UI and Common/Individual mode semantics remain backlog items. PR #2 remains open/draft against DX11. No physical hardware test has been performed.
