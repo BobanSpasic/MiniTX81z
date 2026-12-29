@@ -55,6 +55,9 @@ public:
     bool LoadAdditionalVoiceEdit3(const uint8_t *aced3Data);
     bool ExportVoiceEdit(uint8_t *vcedData) const;
     bool ExportVoiceForPart(unsigned partNumber, uint8_t *vcedData) const;
+    // Firmware's eight live VCED instrument records are separate from Performance parts.
+    bool SetLiveInstrumentVoice(unsigned instrumentNumber, const CTX81ZVoice &voice);
+    bool GetLiveInstrumentVoice(unsigned instrumentNumber, CTX81ZVoice *voice) const;
     bool ExportAdditionalVoiceEdit(uint8_t *acedData) const;
     bool ExportAdditionalVoiceEdit2(uint8_t *aced2Data) const;
     bool ExportAdditionalVoiceEdit3(uint8_t *aced3Data) const;
@@ -121,6 +124,8 @@ private:
     bool m_PerformanceValid[PerformanceCount];
     CTX81ZPerformance m_CurrentPerformance;
     CTX81ZVoice m_EditBufferVoice;
+    CTX81ZVoice m_LiveInstrumentVoice[PartCount];
+    bool m_LiveInstrumentVoiceValid[PartCount];
     TPartState m_PartState[PartCount];
     TSlot m_Slots[SlotCount];
     uint32_t m_AgeCounter;
