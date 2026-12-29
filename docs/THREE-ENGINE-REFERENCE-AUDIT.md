@@ -550,7 +550,7 @@ The performance model already preserves the TX81Z microtuning fields:
 - PCED global parameter 99: Key for Micro Tune (C..B).
 - PMEM packing/unpacking preserves these fields, and the generic SysEx layer already recognizes the user Octave (`LM  MCRTE0`, 24 bytes) and Full Keyboard (`LM  MCRTE1`, 256 bytes) bulk formats.
 
-The current engine does **not** apply these fields to note pitch. `CTX81ZOPZDriver::SetPitch()` receives the note, pitch bend, PEG and portamento offsets, but no microtuning table or key. The microtuning SysEx codecs are framing/parsing helpers only: there is no per-TG runtime table storage, no receive dispatch into such storage, and no engine lookup yet. Do not describe microtuning as supported merely because PCED/PMEM serialization preserves the settings.
+The current engine does **not** apply these fields to note pitch. `CTX81ZOPZDriver::SetPitch()` receives the note, pitch bend, PEG and portamento offsets, but no microtuning table or key. The per-TG storage and receive path are now implemented: `TUserMicroTuning` retains the raw 12-entry and 128-entry user tables, loads each transactionally, and exposes indexed entries; `checkSystemExclusive()` dispatches `MCRTE0` / `MCRTE1` only after the normal TX81Z channel and bulk-Exclusive gates. The bytes are intentionally preserved as received; semantic normalization and pitch lookup are not yet implemented. Do not describe microtuning as synthesis-supported merely because the user tables are retained.
 
 ### Yamaha manual and firmware findings
 
