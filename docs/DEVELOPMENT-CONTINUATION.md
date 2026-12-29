@@ -3,7 +3,7 @@
 Last updated: 2026-12-29 (resume after OPZ upper-clamp test correction)  
 Repository: https://github.com/BobanSpasic/MiniTX81z  
 Working branch: `research/three-reference-improvements`  
-Latest code commit: `a0806e0a2a5a7a220f11cc3c849d14872340fd68` (DX11 reserved-bit and ACED2 handling correction; later log-only commits may advance branch HEAD)  
+Latest code commit: `05e0cfb696ff37dd98e4e39411906f3924244b25` (System Parameter Change application routing); latest documentation commit: `03898e9a462692d7b8cb28c8519df5f65b05f8de`  
 Pull request: [#2](https://github.com/BobanSpasic/MiniTX81z/pull/2), targeting `DX11`. Do not merge or retarget without the user's explicit approval.
 
 This file is the restart point after any pause. Refresh the branch HEAD and CI state before continuing; do not assume the state below is still current.
@@ -710,3 +710,33 @@ Integrated the new short System Parameter Change codec into `CMiniDexed::checkSy
 - Any System Parameter Change breaks an in-progress consecutive DX11 ACED2→ACED→VCED receive sequence.
 - Commit: `05e0cfb696ff37dd98e4e39411906f3924244b25`.
 - Host CI must pass for this integration before validation. Remaining SYS indices (Master Tune, Basic Receive Channel, Transmit Channel, Program Change Switch, Memory Protect, Combine, Device ID) need separate semantic work and tests.
+
+
+## Resume checkpoint — System Parameter Change CI and receive-channel audit (2026-12-29)
+
+### Verified validation
+- Latest application-integration host run [52419732282](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52419732282), source commit `05e0cfb696ff37dd98e4e39411906f3924244b25`: **SUCCESS**. The host-tests job completed every test group, including SysEx parser, voice/edit-buffer, extended voice, performance, OPZ register driver, engine, and LLE wrapper.
+- PR host run [52419738203](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52419738203): **SUCCESS**.
+- Current-source PR Pi matrix [52419738139](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52419738139): **SUCCESS**. 32-bit builds passed for Pi 1 and Pi 2; 64-bit builds passed for Pi 3, Pi 4 and Pi 5; artifact combination completed and the combined ZIP was created. Release upload was skipped because this is not a main-branch release.
+- The older Pi matrix [52418398284](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52418398284) also eventually completed successfully, including artifact combination, but it predates the System Parameter Change application integration and is not the current-source validation.
+- Documentation-only commit `03898e9a462692d7b8cb28c8519df5f65b05f8de` has host run [52419757909](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52419757909): **SUCCESS**.
+- No test failures remain from these runs. Do not confuse cross-build success with audio equivalence or runtime hardware validation.
+
+### New receive-channel finding — do not implement a guessed filter
+- Yamaha TX81Z Owner's Manual, System Exclusive Data Format, printed p.67, defines byte `1n` in System Parameter Change as the **Basic Receive Channel**. The service manual repeats this definition. The message format is `F0 43 1n 20 7B k d F7`. See https://www.stanleyhallstudios.co.uk/manuals/docs/yamaha/tx_81z_manual.pdf#page=68 and https://mgregory22.me/tx81z/files/Yamaha_TX81Z_ServiceManual.pdf#page=16.
+- The current parser correctly retains the nibble in `TSystemParameterChange::Channel`, but `CMiniDexed::checkSystemExclusive()` currently does not use it. It applies a recognized SYS parameter to the tone generator passed by the MIDI callback.
+- Do not compare this nibble blindly with `m_nMIDIChannel[t]`: that field is MiniDexed's per-TG MIDI input routing and is not yet demonstrated to be the TX81Z Basic Receive Channel setting. SYS byte 1 (Basic Receive Channel) is not yet implemented in the runtime model. The firmware source exposes separate `SYS_MIDBCH` and `SYS_MIDTCH` fields, reinforcing that receive and transmit channels are separate system settings.
+- Next investigation must establish the exact interaction between System Parameter Change's `1n`, SYS byte 1, performance-mode per-part receive channels, and MiniDexed's per-TG callback dispatch. Add tests only after this behavior is established. Do not silently ignore or misroute the channel nibble.
+
+### Immediate next development steps
+1. Trace the MiniDexed SysEx callback path to determine how a SysEx message is assigned to a tone generator and whether multiple TGs can receive the same message.
+2. Establish TX81Z Basic Receive Channel semantics in Single and Performance modes from the owner/service manuals and firmware. Keep it separate from MiniDexed's physical MIDI input filter unless evidence proves equivalence.
+3. Implement the channel match / Basic Receive Channel state only after the routing model is clear; add tests for matching, nonmatching, Omni and disabled receive states, including parameter-change access while bulk Exclusive is Off.
+4. Add focused application-level tests for SYS byte 7 re-enable while bulk SysEx is disabled, supported parameter indices, unsupported indices, and the distinction between short System Parameter Change and bulk messages. The current host suite validates the codec and broad engine/application compilation, but does not yet directly exercise the complete `CMiniDexed::checkSystemExclusive()` gate.
+5. Continue remaining SYS fields only when their semantics are established: Master Tune, Basic Receive Channel, Transmit Channel, Program Change Switch (Off/Com/Ind), Memory Protect, Combine, and Device ID. Do not approximate Program Change Com as Ind.
+6. Preserve PR #2 as open/draft targeting `DX11`; do not merge or retarget without explicit approval.
+
+### Files changed in this checkpoint
+- `docs/DEVELOPMENT-CONTINUATION.md`: CI results, exact SHAs, and new Basic Receive Channel blocker/backlog.
+- `docs/THREE-ENGINE-REFERENCE-AUDIT.md`: evidence and unresolved channel-routing semantics.
+- No source or test code changed in this checkpoint.
