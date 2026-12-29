@@ -114,7 +114,8 @@ public:
         const CTX81ZVoice *const voices[PerformancePartCount],
         uint8_t registerValues[SlotCount], uint8_t *validMask)
     {
-        if (voices == 0 || registerValues == 0 || validMask == 0)
+        if (outputAssign == 0 || voices == 0
+            || registerValues == 0 || validMask == 0)
             return false;
         int8_t slotParts[SlotCount];
         if (!BuildPerformanceSlotPartMap(maxNotes, slotParts)) return false;
