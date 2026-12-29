@@ -106,6 +106,20 @@ public:
     static TResult BuildUniversalEdit(const char *magic10, const uint8_t *parameters, size_t parameterLength,
                                       uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
 
+    // Per-tone-generator runtime copy of the TX81Z S1 Program Change Table.
+    // Construction/reset follows firmware identity initialization (0..127).
+    class TProgramChangeTable
+    {
+    public:
+        TProgramChangeTable();
+        void Reset();
+        // Parse into a temporary buffer first; invalid SysEx never changes live entries.
+        bool Load(const uint8_t *message, size_t length);
+        bool Get(unsigned program, uint8_t *target) const;
+    private:
+        uint8_t m_Entries[ProgramChangeTableSize];
+    };
+
     // Yamaha DX11 receive semantics for consecutive ACED2 -> ACED -> VCED groups.
     // Any intervening unrelated SysEx message must call BreakSequence().
     struct TVoiceEditReset { bool ClearACED; bool ClearACED2; };
