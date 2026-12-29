@@ -83,6 +83,57 @@ static void TestExhaustiveDirectionAndPivotTransitions()
         }
     }
 }
+static void TestCompleteRejectedByteDomain()
+{
+    CTX81ZMonoNoteHistory history;
+    assert(history.NoteOn(60, 0x04));
+    assert(history.NoteOn(64, 0x08));
+    assert(history.NoteOn(58, 0x04));
+    assert(history.SetSustain(true));
+
+    CTX81ZMonoNoteHistory::TEntry before[CTX81ZMonoNoteHistory::Capacity];
+    const unsigned count = history.GetCount();
+    const bool directionKnown = history.HasDirection();
+    const bool ascending = history.IsAscending();
+    const uint8_t pivot = history.GetPivot();
+    const bool sustain = history.IsSustainEnabled();
+    uint8_t priority = 0;
+    assert(history.GetPriorityNote(&priority));
+    for (unsigned i = 0; i < count; ++i)
+        assert(history.GetEntry(i, &before[i]));
+
+    for (unsigned raw = 128; raw <= 255; ++raw)
+    {
+        CTX81ZMonoNoteHistory::TReleaseResult result = {
+            true, 0xA5, true, 0x5A, true
+        };
+        assert(!history.NoteOn(static_cast<uint8_t>(raw), 0x04));
+        assert(!history.NoteOn(60, static_cast<uint8_t>(raw)));
+        assert(!history.NoteOff(static_cast<uint8_t>(raw), 0x04, &result));
+        assert(!history.NoteOff(60, static_cast<uint8_t>(raw), &result));
+
+        assert(result.HadPriorityBefore && result.PriorityBefore == 0xA5
+            && result.HasPriorityAfter && result.PriorityAfter == 0x5A
+            && result.PriorityNoteChanged);
+        assert(history.GetCount() == count);
+        assert(history.HasDirection() == directionKnown);
+        assert(history.IsAscending() == ascending);
+        assert(history.GetPivot() == pivot);
+        assert(history.IsSustainEnabled() == sustain);
+        uint8_t afterPriority = 0;
+        assert(history.GetPriorityNote(&afterPriority) && afterPriority == priority);
+        for (unsigned i = 0; i < count; ++i)
+        {
+            CTX81ZMonoNoteHistory::TEntry after;
+            assert(history.GetEntry(i, &after));
+            assert(after.Note == before[i].Note && after.Status == before[i].Status
+                && after.KeyDown == before[i].KeyDown
+                && after.Sustained == before[i].Sustained
+                && after.Age == before[i].Age);
+        }
+    }
+}
+
 static void TestRejectedEventsPreserveHistory()
 {
     CTX81ZMonoNoteHistory history;
@@ -126,6 +177,7 @@ static void TestRejectedEventsPreserveHistory()
 }
 int main()
 {
+    TestCompleteRejectedByteDomain();
     TestRejectedEventsPreserveHistory();
     TestExhaustiveDirectionAndPivotTransitions();
     TestCompleteStatusContextComparison();
