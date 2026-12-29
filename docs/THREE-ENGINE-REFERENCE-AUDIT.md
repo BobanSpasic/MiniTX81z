@@ -1045,21 +1045,21 @@ This is an explicit-count software abstraction of the firmware's pointer/sentine
 
 
 
-## Corrected allocator predicate and ordinary queue model — validation checkpoint
+## Latest host validation checkpoint — 2026-12-29
 
-- Corrected selector code: `src/tx81zalloccontext.h`, predicate `(!performanceContext || !assignMode) && monoMode != 0`. Regression tests now cover Mono and Poly voices in all Performance/Assign combinations.
-- Added isolated `CTX81ZFirmwareNoteQueue` with tests for empty/full windows, oldest-entry eviction, head/middle/tail removal, wraparound compaction, invalid identifiers, and the eight-note budget. The runner compiles it as part of `tests/run_tx81zengine_tests.sh`.
-- Code/test head `2b0ca490e9974087f080d2b42e2ac7a9de09d409` passed host PR workflow [52503316955](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52503316955). All listed steps passed, including SysEx, voice/edit-buffer, extended voice, Performance, OPZ register-driver, Engine tests (which run the dedicated queue suite), and LLE wrapper tests.
-- The later documentation-only branch head is `4596a5bad5072427608f324d6b6827d5a6ca8c83`; its push host run [52503358264](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52503358264) and PR host run [52503362273](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52503362273) were queued at this checkpoint. The PR Build run [52503362301](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52503362301) was also queued and is not being awaited.
+- Corrected allocator selector: `(!performanceContext || !assignMode) && monoMode != 0`. The Mono/Poly and Performance/Assign context matrix is covered by the selector and engine tests.
+- Added `CTX81ZFirmwareNoteQueue` and `CTX81ZFirmwareSlotWindow`, with regression tests for queue wrap/compaction, round-robin slot scanning, sustained/key-down occupancy, and oldest-note replacement. Both suites are included in `tests/run_tx81zengine_tests.sh`.
+- The first slot-window CI attempt at `42665fb` failed because `-Werror=extra` rejected an enum/`uint8_t` conditional expression. The explicit cast fix is in `6f5c917af429e212f75862bbc7e676f83b3b2407`.
+- Code/test head `6f5c917af429e212f75862bbc7e676f83b3b2407` passed host PR workflow [52503946033](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52503946033). Every step passed, including the Engine tests step that runs the queue and slot-window suites, and the LLE wrapper tests.
+- The documentation-only branch head at this checkpoint is `dfadd615b4105527e32143a01018dfd66e8a8ed1`; its push host run [52504073793](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52504073793) was queued. The Build workflow [52503946074](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52503946074) for the tested code head was also queued and is not being awaited.
 - PR #2 remains open and draft, targeting `DX11`. No merge or retarget was performed. No physical Raspberry Pi or TX81Z test is claimed.
-
 
 
 ## Ordinary slot search and OPZ ownership trace — 2026-12-29
 
 Pinned source: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`, `hi.asm`.
 
-- The ordinary `M7CE3` table consists of eight two-byte note/status records (`M7CE3` through `M7CF2)); the firmware's reverse scan begins at `M7CF1` and steps by two for eight slots.
+- The ordinary `M7CE3` table consists of eight two-byte note/status records (`M7CE3` through `M7CF2`); the firmware's reverse scan begins at `M7CF1` and steps by two for eight slots.
 - The queue storage is eight bytes, `M00E7..M00EE`; `M00EF` immediately follows as the active-slot bitmap. Each bitmap bit corresponds to an ordinary slot index.
 - `F_993C` initializes `M7EE9[instrument]` to twice the instrument's first slot index from `M7EF1`, or `0xFF` for an empty window. `NOTE_START` scans from this round-robin cursor through the inclusive slot window, wrapping at the end. It considers a slot free only when both status bit 1 (key-down) and bit 0 (sustain-latched) are clear. After selecting a slot, it advances `M7EE9` to the following slot, wrapping to the window start.
 - When all slots in the window are occupied, `NOTE_START` takes the oldest doubled slot identifier from the queue head, invalidates that queue cell, advances the head, and reuses the identified slot. It then appends the replacement slot ID at the queue tail. In Performance Assign, the window for instrument 0 is the combined allocation range; the note-start scan count is derived from the combined end boundary rather than that part's individual MaxNotes field.
