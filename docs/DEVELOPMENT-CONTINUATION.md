@@ -454,3 +454,43 @@ Next:
 2. Recheck Pi retry `52413914272`; confirm Pi 3/4/5 64-bit builds, SD-card packaging and artifact upload. If packaging succeeds, record the complete platform result.
 3. Add menu/UI and Yamaha System SysEx integration for the new runtime settings only after confirming the engine semantics and locating the existing system-setting/UI integration point. Do not put these values in the hardware INI.
 4. Resume firmware trace of `F_A68F` periodic update/ramp and the `M776B/M7767` rounding state. Keep DX11 ACED2 direct AT EG Bias as a separate implementation track.
+
+
+## TX81Z firmware update timing and YM2414 TL ramp-bit trace — 2026-12-29
+
+Additional primary-source trace completed from `raybellis/TX81Z/hi.asm` and the pinned `nukeykt/YM2414-LLE/opz_lle.c` submodule revision `8f41d04858a008dae4ac09d99cdfae28d187b6ba`.
+
+### Timer/update gating
+
+- In the TX81Z Timer-2 counter-match interrupt handler `CMI` (hi.asm around source lines 2182–2193), firmware tests `M776B & 0x02`. If the EBS-update flag is set and `M7767` is nonzero, it decrements the countdown and skips both `F_ECFE` and `F_A68F` for that interrupt.
+- When the countdown is zero, the interrupt calls `F_ECFE` and then `F_A68F`.
+- The MIDI/poll path around source lines 10134–10145 checks the same EBS flag; when `M7767` is zero it sets the countdown to 3, optionally calls `F_ECFE` depending on `EF2D`, and calls `F_A68F` twice. This establishes a three-interrupt settling/cooldown window around the immediate event update. It is not evidence of a three-stage TL amplitude interpolation.
+- `F_E963` sets bit 1 of `M776B` when at least one enabled operator has active EBS sensitivity. The bit is therefore an EBS-update-active flag, not a general controller-mode bit.
+
+### RORA and YM2414 register bit 7
+
+The final write in `F_A68F` (around source lines 5310–5321) sets the processor carry before `RORA`:
+- If `M776B & 0x02` is set and `M7767 != 0`, carry is cleared.
+- Otherwise carry is set.
+- `RORA` moves that carry into bit 7 of the outgoing TL register byte. Its lower seven bits are the half-TL accumulator shifted right (floor division by two); the carry does not round the lower seven bits upward.
+
+The pinned YM2414-LLE implementation confirms the interpretation: in `opz_lle.c` around lines 1775–1790, TL-register bit 7 selects the ramp accumulator path. With bit 7 set, the register uses the accumulated ramp value; with bit 7 clear, it loads the direct 7-bit target level. Therefore:
+- During the EBS countdown window (`M7767 != 0`), firmware writes direct/immediate TL values (bit 7 clear).
+- Once the countdown reaches zero, firmware writes with the TL ramp path enabled (bit 7 set).
+- This is a hardware TL ramp-control bit, not a half-TL rounding flag.
+
+### Consequence for MiniTX81z
+
+The current `SetLevel` implementation still rounds the half-TL EBS contribution upward with `(delta + 1) >> 1` and writes only the low seven TL bits. The firmware trace now indicates the hardware-compatible conversion is floor division and that the TL register's bit 7 must be deliberately selected for direct versus ramped updates. Do not silently treat the current implementation as bit-exact.
+
+Next implementation task:
+1. Add explicit direct/ramped TL write support in the OPZ driver, preserving direct writes for initial note programming.
+2. Model the three-tick event settling window separately from the steady-state periodic/ramped update. First determine the timer interrupt period from the TX81Z timer clock configuration and the actual Circle audio-time update cadence; do not invent a millisecond value.
+3. Add driver register-byte tests for bit 7 and floor half-TL conversion, plus engine tests for note-on direct mode and live-controller transition to ramp mode.
+4. Verify that the LLE's ramp path is being used with the correct interpretation of bit 7, then compare against real TX81Z captures if available.
+
+### Current validation after controller-routing work
+
+- Host tests for code/test commit `ca06bc9e6c4f9cc08889040d20a4ba9767a03e87`: **SUCCESS**, run [52415170788](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52415170788).
+- Host tests for the continuation-documentation head `3e830bb2e5705fded5bc95d4b4bd70f951920c33`: **SUCCESS**, run [52415211253](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52415211253).
+- PR-triggered Pi build for code/test commit `ca06bc9` and documentation head `3e830bb` were still running at last check; the separate packaging retry `52413914272` had reached the Pi 3 64-bit kernel build, with SD-card preparation and artifact upload pending.
