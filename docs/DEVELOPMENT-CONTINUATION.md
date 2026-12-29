@@ -1553,7 +1553,7 @@ Therefore the earlier claim that non-Performance Mono voices always use ordinary
 - `tests/tx81zengine_test.cpp` also contained an invalid-index assertion using index 1, which is a valid live-instrument slot; corrected it to use `CTX81ZEngine::LiveInstrumentCount`.
 - `tests/tx81zalloccontext_test.cpp` now expects `MonoNoteHistory` for both non-Performance Mono Mode cases, regardless of Assign; Performance Assign is the case that forces `OrdinaryNoteSlots`.
 - The invalid-index test correction remains commit `35cb119cedb61fb0f30fbb937e6372719311346b`. The selector correction and regression updates are commits `0a6e7be0107b0b0c9eba0fa59b9784f5c8e13a73`, `14821ab199058d872f0a7cc672c0fa102455fc06`, and `f3f2897a0fa0458807fcb07da02bc69acf7ad59d`.
-- Earlier exact-head host workflow `52500165728` passed for the previous selector state; it does not validate the corrected branch predicate. The latest host validation must be taken from the run attached to the current branch head.
+- Earlier exact-head host workflow `52500165728` passed for the previous selector state; it does not validate the corrected branch predicate. The corrected selector and queue model are validated at code/test head `2b0ca490` by host PR workflow `52503316955` (SUCCESS).
 - Pi builds remain non-blocking and are not being awaited. No physical TX81Z or Raspberry Pi validation is claimed.
 
 ### Ordinary sustain-release path: F_885F
@@ -1629,3 +1629,13 @@ Pinned firmware source: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5a
 Added `src/tx81zfirmwarenotequeue.h` and `tests/tx81zfirmwarenotequeue_test.cpp`. `CTX81ZFirmwareNoteQueue` models a per-instrument ring window with the firmware's eight-note total budget, doubled slot identifiers, append, oldest-entry eviction, arbitrary removal/compaction, and wraparound. The test runner now compiles and runs this dedicated suite.
 
 This is an explicit-count software abstraction of the firmware's pointer/sentinel queue. It does not emulate raw RAM addresses, the `M7CE3` slot allocator, OPZ writes, active-note bitmap updates, or live audio slots, and it is not wired into MIDI dispatch or audio allocation. Do not treat it as a complete firmware allocator.
+
+
+
+## Corrected allocator predicate and ordinary queue model — validation checkpoint
+
+- Corrected selector code: `src/tx81zalloccontext.h`, predicate `(!performanceContext || !assignMode) && monoMode != 0`. Regression tests now cover Mono and Poly voices in all Performance/Assign combinations.
+- Added isolated `CTX81ZFirmwareNoteQueue` with tests for empty/full windows, oldest-entry eviction, head/middle/tail removal, wraparound compaction, invalid identifiers, and the eight-note budget. The runner compiles it as part of `tests/run_tx81zengine_tests.sh`.
+- Code/test head `2b0ca490e9974087f080d2b42e2ac7a9de09d409` passed host PR workflow [52503316955](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52503316955). All listed steps passed, including SysEx, voice/edit-buffer, extended voice, Performance, OPZ register-driver, Engine tests (which run the dedicated queue suite), and LLE wrapper tests.
+- The later documentation-only branch head is `4596a5bad5072427608f324d6b6827d5a6ca8c83`; its push host run [52503358264](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52503358264) and PR host run [52503362273](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52503362273) were queued at this checkpoint. The PR Build run [52503362301](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52503362301) was also queued and is not being awaited.
+- PR #2 remains open and draft, targeting `DX11`. No merge or retarget was performed. No physical Raspberry Pi or TX81Z test is claimed.
