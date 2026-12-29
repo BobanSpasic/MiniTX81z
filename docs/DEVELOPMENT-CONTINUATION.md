@@ -1941,3 +1941,16 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - Prior sustain-release test commit `2a78c0dff36b356bb34f83522a995ec0dda9a1a6` passed host workflow [52519188046](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52519188046). Its platform build [52519187967](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52519187967) was still in progress at the time of this entry.
 - PR #2 remains open/draft, targeting `DX11`; no merge or retarget action taken.
 
+
+
+## Mono note-history status-context exhaustive regression — 2026-12-29
+
+- Added `TestCompleteStatusContextComparison()` to `tests/tx81zmonohistory_test.cpp`.
+- The test sweeps all 16,384 ordered pairs of valid 7-bit Note On/Note Off status contexts and independently checks the firmware comparison rule `((onContext ^ offContext) & 0x7C) == 0`.
+- It also checks that status contexts with bit 7 set are rejected without adding or removing history entries.
+- Test commit: `596d0e7ce42b2f36606fc49ea16710d8706ee388`.
+- This is test-only coverage; mono priority, note history, sustain policy, and audio allocation implementation are unchanged.
+- Exact-head host tests and platform build are pending.
+- Previous code commit `9ff8493d653328301d3d3bdf3b636fafe952280f` passed host tests [52519394280](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52519394280) and [52519404627](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52519404627). Its platform build [52519404611](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52519404611) remained in progress when this checkpoint was written.
+- PR #2 remains open/draft, targeting `DX11`; no merge or retarget action taken.
+
