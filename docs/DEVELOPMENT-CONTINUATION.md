@@ -1167,3 +1167,26 @@ Reference is pinned to `raybellis/TX81Z` commit `0e79f4c32c78cc1a2602a201be62350
 2. Implement Single-mode note routing through the global edit buffer; do not emulate it by rewriting the PCED performance part.
 3. Connect the S1 table to Program Change dispatch: Common voice targets use the global VCED buffer; Common performance targets 160..183 load PMEM performance 0..23; Individual voice targets use the tested Performance-mode part mask and ignore performance targets.
 4. Keep Program Change Switch and operating mode as independent settings.
+
+
+## Resume checkpoint — TX81Z operating-mode gate traced further (2026-12-29)
+
+Firmware reference remains pinned to `raybellis/TX81Z` commit `0e79f4c32c78cc1a2602a201be62350299cad5ad`.
+
+### MIDI note reception
+- Firmware `RX_NOTE_ON` and `RX_NOTE_OFF` apply SYS Note Switch parity filtering before any note allocation.
+- Both then use `M00DA` as a part mask and iterate the selected parts. The current C++ channel-note path similarly routes by each part's receive channel, but it has no Single/Performance mode distinction.
+- `M7772` is the firmware's current operating/UI mode state. Its bit 2 is tested in many instrument/part operations, while Program Change specifically accepts mode values `0x02` and `0x06` and rejects other values. Therefore it is not safe to model the mode as a simple guessed boolean until the mode-entry functions and mask construction are fully decoded.
+- Firmware note-on has additional behavior when `M7772 & 3 == 2`, including a controller/LED state transition before note allocation. That branch needs tracing before the app mirrors it.
+- The engine's current NoteOnChannel path always scans the eight current-performance parts; the global VCED edit buffer is not a sound source for note rendering yet.
+
+### Current implementation consequence
+- Do not yet wire S1 Program Change to incoming MIDI. The code still lacks a verified representation of the firmware's operating mode and mode-dependent part mask.
+- The earlier Common voice-selection primitive correctly updates global VCED but does not imply that subsequent notes sound from that buffer.
+- The earlier Individual part-mask primitive models the performance part selection scan, but the exact mask source is `M00DA`; the C++ reconstruction currently derives it from receive-channel matching and Assign Mode. Further checks are required for all firmware mode states.
+
+### Next research tasks
+1. Decode `M7772` transitions and mode-entry routines around `C_B06E`, `C_B084`, `C_B0C0`, `C_B136`, `C_B14E`, and `C_B179`.
+2. Trace the note path around `M7772 & 3 == 2` and how `M00DA` is set in Single and Performance modes.
+3. Determine the actual Single-mode voice render setup, note allocation limits, and MIDI receive-channel source.
+4. Only then add the app's explicit operating-mode enum and make Single-mode notes render from the global VCED edit buffer.
