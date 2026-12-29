@@ -134,6 +134,26 @@ bool CTX81ZEngine::SetLiveInstrumentVoice(unsigned instrumentNumber, const CTX81
     return true;
 }
 
+bool CTX81ZEngine::CloneLiveInstrumentVoice(unsigned sourceInstrument, unsigned destinationInstrument)
+{
+    if (sourceInstrument >= LiveInstrumentCount
+        || destinationInstrument >= LiveInstrumentCount
+        || sourceInstrument == destinationInstrument)
+        return false;
+
+    m_Lock.Acquire();
+    const bool result = m_LiveInstrumentVoiceValid[sourceInstrument];
+    if (result)
+    {
+        // The source is already a validated decoded voice. Replace the
+        // destination and its validity flag together while holding the lock.
+        m_LiveInstrumentVoice[destinationInstrument] = m_LiveInstrumentVoice[sourceInstrument];
+        m_LiveInstrumentVoiceValid[destinationInstrument] = true;
+    }
+    m_Lock.Release();
+    return result;
+}
+
 bool CTX81ZEngine::GetLiveInstrumentVoice(unsigned instrumentNumber, CTX81ZVoice *voice) const
 {
     if (instrumentNumber >= LiveInstrumentCount || voice == 0) return false;
