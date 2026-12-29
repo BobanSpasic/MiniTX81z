@@ -476,3 +476,14 @@ The assembly supports this distinction: `RX_PGM_CHANGE` branches on `SYS_PCINF`;
 The outgoing Program Change helper also suppresses transmission when Program Change Switch is Off, when Exclusive is enabled, or while the internal `M00CC` receive/edit guard is active. Control Change output has its own Cont. Change switch behavior and special-message exceptions. Therefore a future runtime Transmit Channel implementation must route all Yamaha-generated MIDI and SysEx headers through one per-TG channel source; changing only Program Change output would be incomplete. It must not alter the incoming MIDI hardware mapping or Basic Receive Channel.
 
 No runtime code was changed in this research checkpoint. Next implementation step: locate every MiniTX81z outgoing MIDI status and Yamaha SysEx header construction point, introduce a narrowly scoped per-TG TX81Z Transmit Channel accessor, and add host tests for channel values 1..16 across Program Change, Control Change and representative SysEx output paths. Then expose SYS byte 2 as runtime/UI state and verify bulk System Setup load plus System Parameter Change routing. Keep it out of hardware INI and voice/performance payloads.
+
+
+## Implementation checkpoint — Transmit Channel (SYS byte 2), exact-head CI passed (2026-12-29)
+
+Exact branch head `bd97e145fc1f65792332a84a09867347023ae93d` passed host workflow [52426477475](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52426477475) and complete Raspberry Pi matrix workflow [52426483658](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52426483658). The Pi workflow built 32-bit Pi 1/2 and 64-bit Pi 3/4/5 kernels, combined the artifacts, and completed successfully.
+
+The application now retains SYS byte 2 in per-TG runtime state, loads it from System Setup bulk data, applies System Parameter Change index 2, and exposes it in MIDI System UI as Transmit Ch (raw 0..15, displayed channels 1..16). The existing voice-edit SysEx export path uses this state for the Yamaha channel nibble. Tests exercise VCED message building for every channel and preserve Transmit Channel in a System Setup codec round trip.
+
+**Coverage warning:** this is not yet full outbound Transmit Channel emulation. The application-level outgoing voice-edit SysEx path is covered, but no integrated Program Change or Control Change transmitter has been wired to this state, and other bulk-dump emission paths must be inventoried before claiming complete coverage. Codec builders accepting a channel argument do not prove that runtime emission paths select the configured channel.
+
+SYS byte 3 Program Change Switch remains research-only. Firmware shows genuinely different Off/Common/Individual paths; the existing app's MIDI Program Change dispatch does not yet implement the common table or firmware's active-part assignment mask. Keep the feature disabled/unimplemented until that behavior is modelled rather than approximated.
