@@ -1427,3 +1427,18 @@ The isolated C++ primitive was corrected accordingly:
 - Sustain remains a simplified placeholder and is explicitly not firmware-equivalent.
 
 The exact-head host test for this correction is pending. Do not integrate this primitive into the audio allocator until the test passes and the mono sustain path is modeled.
+
+
+## CC64 firmware trace — per-instrument transition semantics (2026-12-29)
+
+Pinned source: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`, `hi.asm` routines `RX_CTL_CHANGE`, `RX_CC_SUSTAIN`, and `F_885F`; RAM symbols `M0041` and `M0049`.
+
+- The MIDI controller dispatcher explicitly exempts CC64 (Sustain), CC123 (All Notes Off), CC126 (Mono On), and CC127 (Poly On) from the `SYS_COINF` Controller Change Switch gate. Other ordinary CCs are ignored when that switch is off. This is a firmware exception, not a general rule that controller changes always pass.
+- CC64 uses the current `M00DA` instrument mask. It iterates the set bits and updates one instrument at a time; it does not broadcast to every part unconditionally and does not perform its own channel comparison. Channel/part selection has already been resolved upstream into `M00DA`.
+- The threshold is `0x40): values below 64 clear the requested sustain bit; values 64 or above set it. The firmware stores the requested per-instrument state in `M0041[instrument]`, bit 7.
+- `F_885F` applies the transition against the engine's per-instrument sustain state at `M0049[instrument]), also bit 7. On sustain-down it synchronizes the engine flag; no held note needs to be released. On a transition from down to up, it scans that instrument's active note slots, finds entries carrying the released/sustained slot status bit, sends OPZ key-off, clears slot status, and updates the instrument's queue/cursors with `F_8631` / `F_8664`. It then synchronizes `M0049` to the requested state.
+- Therefore there are two distinct per-instrument sustain state bytes in this path: `M0041` is the requested/controller-side state and `M0049` is the engine-side applied state. Treating either as a single global pedal Boolean loses instrument routing and transition behavior.
+- This CC64 release scan is distinct from mono-history cleanup. The mono-history path still uses `F_E78F` / `F_E821` and priority restoration through `F_8731` / `F_8787`; exact integration of both structures is not yet implemented.
+
+### Next implementation gate
+Model requested and applied sustain state separately per live instrument, and model release as a transition-only operation that releases sustained engine slots while preserving still-key-down notes. Then trace how the same CC64 event reaches the mono-history routines (including the role of `M0058` context) before wiring either path into audio allocation. Keep the current C++ `SetSustain()` placeholder isolated until those tests exist. Do not change the Performance five-entry mono path.
