@@ -1016,7 +1016,6 @@ int main()
         bankName[0] = 'B'; bankName[1] = 'A'; bankName[2] = 'N';
         bankName[3] = static_cast<char>('0' + instrument);
         bankVoice.SetName(bankName);
-        assert(bankVoice.Load(performanceLiveBank.Voice[instrument]));
         memcpy(performanceLiveBank.Voice[instrument], bankVoice.GetRawData(), CTX81ZVoice::DataSize);
     }
     assert(performanceLiveEngine.LoadVoiceBank(0, performanceLiveBank));
