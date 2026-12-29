@@ -357,6 +357,34 @@ CTX81ZSysEx::TResult CTX81ZSysEx::BuildSystemSetup(
         channel, message, capacity, written);
 }
 
+CTX81ZSysEx::TProgramChangeTable::TProgramChangeTable()
+{
+    Reset();
+}
+
+void CTX81ZSysEx::TProgramChangeTable::Reset()
+{
+    for (unsigned i = 0; i < ProgramChangeTableSize; ++i)
+        m_Entries[i] = static_cast<uint8_t>(i);
+}
+
+bool CTX81ZSysEx::TProgramChangeTable::Load(const uint8_t *message, size_t length)
+{
+    uint8_t candidate[ProgramChangeTableSize];
+    if (ParseProgramChangeTable(message, length, candidate) != ResultOK)
+        return false;
+    memcpy(m_Entries, candidate, sizeof(m_Entries));
+    return true;
+}
+
+bool CTX81ZSysEx::TProgramChangeTable::Get(unsigned program, uint8_t *target) const
+{
+    if (program >= ProgramChangeTableSize || !target)
+        return false;
+    *target = m_Entries[program];
+    return true;
+}
+
 CTX81ZSysEx::TResult CTX81ZSysEx::BuildProgramChangeTable(
     const uint8_t table[ProgramChangeTableSize], uint8_t channel,
     uint8_t *message, size_t capacity, size_t *written)
