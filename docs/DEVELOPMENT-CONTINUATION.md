@@ -1144,3 +1144,26 @@ Reference is pinned to `raybellis/TX81Z` commit `0e79f4c32c78cc1a2602a201be62350
 3. Wire the Individual branch to `ProgramChangeIndividualChannel` only in Performance mode; in Single mode route it through Common.
 4. Wire table targets 160..183 to performance selection and target 0..159 to the correct Common voice selection path.
 5. Preserve the verified PCED raw target mapping: full 0..159 target in raw part byte +2; raw byte +1 zero; PMEM stores split MSB/LSB.
+
+
+## Resume checkpoint — Common voice-selection primitive added (2026-12-29)
+
+- Added `CTX81ZEngine::ProgramChangeCommonVoiceTarget(voiceTarget)`.
+- Accepts absolute target 0..159, obtains the corresponding stored user/ROM voice through the five-bank flat address space, and loads it into the global VCED edit buffer.
+- It deliberately leaves all eight PCED performance-part voice assignments unchanged, matching firmware `F_B784`'s global VCED selection path.
+- Invalid targets >=160 and unavailable voice entries are rejected.
+- Test uses an isolated engine/voice bank, compares the resulting exported VCED against the selected stored voice, and verifies part 0's voice target remains unchanged.
+- This is an engine primitive only. It is not yet connected to incoming Program Change dispatch because the application still lacks explicit Single/Performance mode state and Single-mode note rendering.
+
+### Latest validation
+- Code/test head: `75f3f4e017f2cd587776ccdfba6ee67946644cf2`.
+- Host push run `52479810881`: SUCCESS.
+- Host PR run `52479819490`: SUCCESS.
+- Pi build is still not a blocker and has not been waited on.
+- PR #2 remains open/draft/unmerged with base `DX11`.
+
+### Next
+1. Add explicit Single/Performance mode state to the TX81Z engine/application, with a documented default and UI transition.
+2. Implement Single-mode note routing through the global edit buffer; do not emulate it by rewriting the PCED performance part.
+3. Connect the S1 table to Program Change dispatch: Common voice targets use the global VCED buffer; Common performance targets 160..183 load PMEM performance 0..23; Individual voice targets use the tested Performance-mode part mask and ignore performance targets.
+4. Keep Program Change Switch and operating mode as independent settings.
