@@ -1208,3 +1208,7 @@ The pinned firmware source shows:
 - Added regression coverage for two active parts on the same receive channel (only part 0 receives the note in Assign mode), and for a nonmatching part 0 preventing a matching later part from receiving the note.
 - Firmware reference: `hi.asm` at the pinned commit above; see `F_995A`, `F_99DE`, `RX_NOTE_ON`, and `RX_NOTE_OFF`.
 - Validation status: source-level change and regression tests added; host CI will be checked after push. Pi builds are not a blocker and are not being awaited.
+- Exact-head host push workflow `52480929359`: SUCCESS; the `host-tests` job completed successfully for `46cc5c9967f6cbdb2b1f8d6c7618af849319a68e`.
+- Exact-head PR host workflow `52480938989`: in progress at the latest check. Pi build `52480938987`: queued; deliberately not awaited.
+- Further trace confirmed `PFM_EDIT_ASSIGN` is the Performance Edit Assign Mode field in `inc/ram.asm`. In non-Performance mode, `F_995A` instead builds channel masks from SYS Basic Receive Channel and has a conditional second-instrument path (`M7774 == 0x1A` and `M7788 != 0`). `NOTE_START` obtains instrument voice data from `VCED + instrument*110`.
+- Single-mode/global-VCED note rendering remains unimplemented and is not to be guessed from the Performance part allocator. Full trace added to `docs/THREE-ENGINE-REFERENCE-AUDIT.md`.
