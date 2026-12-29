@@ -33,6 +33,7 @@
 
 #include <stdio.h>
 #include <cstdlib>
+#include <string.h>
 #include <assert.h>
 #include "effect_platervbstereo.h"
 
