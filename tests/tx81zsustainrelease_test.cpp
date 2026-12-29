@@ -1,6 +1,60 @@
 #include "../src/tx81zsustainrelease.h"
 #include <assert.h>
 
+
+static void TestCompleteStatusByteDomain()
+{
+    CTX81ZSustainRelease::TRecord ordinary[256];
+    unsigned released[256] = {};
+    for (unsigned raw = 0; raw <= 255; ++raw)
+    {
+        ordinary[raw].Note = static_cast<uint8_t>(raw);
+        ordinary[raw].Status = static_cast<uint8_t>(raw);
+    }
+
+    CTX81ZSustainRelease::TResult result = {99, false};
+    assert(CTX81ZSustainRelease::Release(
+        ordinary, 256, CTX81ZSustainRelease::OrdinaryNoteSlots,
+        released, 256, &result));
+    assert(result.ReleasedCount == 128);
+    assert(result.OrdinaryQueueUpdateRequired);
+    unsigned output = 0;
+    for (unsigned raw = 0; raw <= 255; ++raw)
+    {
+        const bool sustained = (raw & CTX81ZSustainRelease::SustainedStatusBit) != 0;
+        assert(ordinary[raw].Note == static_cast<uint8_t>(raw));
+        assert(ordinary[raw].Status == (sustained ? 0 : raw));
+        if (sustained)
+            assert(released[output++] == raw);
+    }
+    assert(output == 128);
+
+    // Mono history examines exactly its first record for every possible
+    // status byte, including statuses with unrelated high bits set.
+    for (unsigned raw = 0; raw <= 255; ++raw)
+    {
+        CTX81ZSustainRelease::TRecord mono[] = {
+            {60, static_cast<uint8_t>(raw)},
+            {61, 0x01}
+        };
+        unsigned indices[] = {0xaaaa, 0xbbbb};
+        result.ReleasedCount = 99;
+        result.OrdinaryQueueUpdateRequired = true;
+        assert(CTX81ZSustainRelease::Release(
+            mono, 2, CTX81ZSustainRelease::MonoNoteHistory,
+            indices, 2, &result));
+        const bool sustained = (raw & CTX81ZSustainRelease::SustainedStatusBit) != 0;
+        assert(result.ReleasedCount == (sustained ? 1u : 0u));
+        assert(!result.OrdinaryQueueUpdateRequired);
+        assert(mono[0].Note == 60 && mono[0].Status == (sustained ? 0 : raw));
+        assert(mono[1].Note == 61 && mono[1].Status == 0x01);
+        if (sustained)
+            assert(indices[0] == 0);
+        else
+            assert(indices[0] == 0xaaaa);
+    }
+}
+
 int main()
 {
     // Ordinary M7CE3: scan the bounded instrument range, clear every
