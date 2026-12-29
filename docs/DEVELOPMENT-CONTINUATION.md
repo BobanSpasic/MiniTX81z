@@ -971,3 +971,34 @@ Pinned firmware: `raybellis/TX81Z` commit `0e79f4c32c78cc1a2602a201be62350299cad
 2. Keep exhaustive semitone, octave-boundary, bend-endpoint, transpose, note-shift, detune and output-assignment regression tests intact.
 3. Continue host-test-driven development without waiting for Pi matrix completion. Record Pi build results as platform validation when available, but never block the next host-side task on them.
 4. No physical Pi/TX81Z audio or MIDI comparison has been performed.
+
+
+## User microtuning table storage and SysEx receive checkpoint — 2026-12-29
+
+### Implemented
+- `CTX81ZSysEx::TUserMicroTuning` now owns the TX81Z user Octave (12 × 2 bytes) and Full Keyboard (128 × 2 bytes) tables.
+- Each table loads transactionally through the existing `ParseMicroTuningOctave` / `ParseMicroTuningFull` validators. A bad header, length, data byte or checksum leaves the previously loaded table unchanged.
+- Indexed access returns the two original bytes without silently masking or normalizing them. This deliberately preserves the Yamaha payload while the firmware's table-selection and pitch conversion are still being traced.
+- `CMiniDexed` now keeps one user-table pair per tone generator, exposes a read-only accessor, and dispatches valid `LM  MCRTE0` / `LM  MCRTE1` messages after the existing TX81Z receive-channel and SYS Exclusive-enable gates.
+- Successful microtuning receipt breaks a pending ACED2/ACED/VCED sequence, as an unrelated bulk dump should.
+- The feature is **storage/receive only**. No microtuning offset is applied to note pitch yet.
+
+### Firmware facts supporting the representation
+- Owner's Manual: 13 tables total (11 presets, User Octave, User Full); per-part Micro Tune Enable; global table selection and root key.
+- Service Manual: User Octave bulk data is 24 bytes; User Full is 256 bytes.
+- Firmware `raybellis/TX81Z` pinned at `0e79f4c32c78cc1a2602a201be62350299cad5ad`: `F_C7A1` bounds the first byte of each pair to `0x0D..0x6C` and masks the second byte to six bits; `F_890E` uses two-byte entries for note pitch. Keep the raw bytes intact until the exact lookup and normalization path is ported.
+
+### Tests and CI
+- `tests/tx81zsysex_test.cpp` now covers unloaded state, first/last valid entry, bounds rejection, successful Octave/Full loads, failed-checksum preservation and reset.
+- Code/test commit: `d395bc14cd1d6da428cb199b4e79800d61a00198`.
+- Host PR run [52477068276](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52477068276): queued at documentation time.
+- Host push run [52477061611](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52477061611): queued at documentation time.
+- Pi Build PR run [52477068257](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52477068257): queued at documentation time. Do not wait for it; continue using host-test results as the iteration gate.
+- Documentation status was updated separately in `docs/THREE-ENGINE-REFERENCE-AUDIT.md`.
+
+### Next steps
+1. Confirm the host PR test for `d395bc14...`; if it fails, fix the host failure before proceeding.
+2. Continue tracing `F_969B`, `HI_CALL_02`, `F_890E` and preset data to resolve all 13 table selectors and the Key parameter's role.
+3. Add exact preset-table fixtures from Yamaha's documented data and firmware-derived data only after the index/key mapping is settled.
+4. Integrate a single pitch-offset representation into note-on, pitch bend, PEG and portamento without duplicating pitch math in each path.
+5. Keep all microtuning data out of hardware INI. No real TX81Z audio comparison has been performed.
