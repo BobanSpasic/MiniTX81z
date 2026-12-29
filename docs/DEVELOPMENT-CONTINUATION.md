@@ -784,3 +784,27 @@ Integrated the new short System Parameter Change codec into `CMiniDexed::checkSy
 - This validates compilation and host regression coverage for Basic Receive Channel matching, per-TG SysEx dispatch, runtime SYS byte 1, and the MIDI System UI guard correction. It does not establish audio equivalence or physical MIDI/audio behavior on the user's Pi and TX81Z.
 - Next priority: trace and implement the remaining System Setup fields one at a time, beginning with Transmit Channel and Program Change Switch only after confirming firmware behavior. Preserve the distinction between Basic Receive Channel, performance-part receive channels, and MiniDexed's hardware MIDI input mapping. Add focused application-level tests around the SysEx dispatch seam if possible.
 - Do not change hardware INI semantics; do not merge or retarget PR #2. PR #2 remains open/draft against `DX11`.
+
+
+## Resume checkpoint — Yamaha Program Change semantics and Transmit Channel trace (2026-12-29)
+
+### CI checkpoint before this research
+- Exact source head: `f508f2235888fdc435ae8485ea0578535d50e649`.
+- Host tests: workflow [52424729989](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52424729989) **SUCCESS**.
+- Raspberry Pi build: workflow [52424730024](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52424730024) **SUCCESS**. 32-bit Pi 1/2 and 64-bit Pi 3/4/5 builds passed; artifact combination passed. Release upload was correctly skipped because this is not the main branch.
+- This confirms host test and cross-build status only; no physical Pi/TX81Z audio or MIDI test has been performed.
+
+### Firmware findings
+- Reference source: `raybellis/TX81Z` pinned at `0e79f4c32c78cc1a2602a201be62350299cad5ad`; see `docs/THREE-ENGINE-REFERENCE-AUDIT.md` for exact symbols and source details.
+- SYS byte 3 maps to Program Change Switch: 0 Off, 1 Common, 2 Individual. Owner's Manual pp.25–26 describes the semantics: Common looks up a voice or performance in the common Program Change Table; Individual changes selected performance instruments separately, and performance-number entries are ignored when already in Performance mode.
+- Firmware confirms Common checks Basic Receive Channel/Omni and follows the common table-selection path. Individual branches before that receive-channel comparison in the Performance-mode path, uses the active part/assignment mask, and applies table-selected voice numbers to selected parts. In Single mode Individual returns to the common path. Do not treat Common and Individual as identical handlers or filter Individual through the same Basic Receive Channel gate.
+- `F_D052` updates a selected part's voice field in the performance edit buffer and reloads that part's voice. Selection/refresh helpers `F_8A08`, `F_8A64`, `F_8A81`, `F_C95A`, and `F_C972` remain firmware-specific; avoid transplanting them without understanding their mode/UI side effects.
+- SYS byte 2 Transmit Channel (`SYS_MIDTCH`) is used by outgoing Program Change and Control Change status bytes and by Yamaha SysEx channel/header bytes for voice/performance/system bulk transmit routines. It is separate from Basic Receive Channel and from MiniDexed's physical MIDI input routing.
+- Outgoing Program Change is suppressed when SYS Program Change Switch is Off, Exclusive is enabled, or the firmware receive/edit guard is active. Outgoing Control Change follows its own Cont. Change switch behavior and special-message exceptions.
+
+### Next implementation actions
+1. Search all MiniTX81z outbound MIDI and SysEx serialization sites. Centralize the TX81Z per-TG Transmit Channel lookup so all status bytes and Yamaha channel/header bytes use it.
+2. Add host tests for channel indices 0..15 on Program Change, Control Change, and representative voice/performance/System Setup SysEx headers.
+3. Add runtime SYS byte 2 state, System Setup bulk-load support, System Parameter Change index 2 support, and a MIDI System UI item (display channels 1..16). Do not write this setting to hardware INI, voice data, or performance data.
+4. Add SYS byte 3 Off/Common/Individual only after the existing MiniTX81z Single/Performance mode model is mapped well enough to reproduce the documented transitions. Do not invent a Single-mode emulator as a side effect of this feature.
+5. Re-run host tests and the complete Pi matrix on the exact resulting head; record exact run IDs. Keep PR #2 open/draft and targeted at DX11; do not merge or retarget.
