@@ -1035,6 +1035,7 @@ Pinned firmware source: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5a
 - `NOTE_START` appends the doubled ordinary-slot identifier at the tail and wraps the tail from the window end to its start. When no free slot is available, it invalidates the queue head entry and advances the head before appending the replacement.
 - `F_8664` removes an arbitrary doubled slot identifier. Removing the head advances the head cursor; removing a later item compacts subsequent entries toward the head (including across wraparound), clears the vacated tail cell, and retreats the tail cursor.
 - The queue stores ordered slot identifiers. It is not an unordered set and is distinct from the two-byte `M7CE3` note/status records, the `M00EF` active-note bitmap, and OPZ key state.
+- `F_993C` initializes `M7EE9[instrument]` to the doubled start index (`2 * M7EF1[instrument]`), or `0xFF` for an empty window. `NOTE_START` uses this independent round-robin cursor to choose its first candidate, scans the instrument's inclusive `M7EF1..M7EF9` slot range with wraparound, and treats a record as free only when both key-down status bit 1 and sustained status bit 0 are clear. If all allocated records are occupied, it reuses the queue head (oldest note), then advances `M7EE9` to the slot after the one just allocated, wrapping to the range start. The slot-search cursor and queue head/tail are separate state.
 
 ### Isolated C++ queue model
 
