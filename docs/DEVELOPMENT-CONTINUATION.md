@@ -526,3 +526,11 @@ Next concrete action: verify host run `52415558369` for exact head `59ed38f`, th
 - Corrected the test to use breath=50. With BC range 255, doubled breath 100, reduction 99, remaining range 156, sensitivity 255, and curve index 100, the firmware curve returns 43 half-TL units. Floor division gives 21, so base TL 19 becomes 40; round-up would incorrectly produce 41.
 - Correction commit: `2bb666e91fa11ba493f0c7e1b0652af19e48baf9` (`Exercise odd half-TL value in floor conversion test`).
 - Exact-head host run `52415740876` was queued at the last check. Recheck this run before claiming the ramp/floor tests pass. The failed run did not reach the engine tests because the driver-test script stopped first.
+
+
+### Engine regression test adjustment for ramp-bit bytes — 2026-12-29
+
+- The driver test passed on the latest run, but host workflow `52415769599` then failed in `tests/tx81zengine_test.cpp:780`. The new live-controller ramp bit made the full register byte `0xA0` (or `0xFF` at max TL), while the older global-routing assertions still compared the full byte to the 7-bit TL target.
+- Corrected the two-part global-routing test to compare TL using `data & 0x7F` and separately assert bit 7 is set after live ramped updates. This keeps the test sensitive to both the TL target and the ramp-mode flag.
+- Correction commit: `d4b2e7050cb7e9440550bcd5c1a4f62a2f7abe55`.
+- Re-run host tests on the new head before treating the EBS/ramp/controller suite as accepted.
