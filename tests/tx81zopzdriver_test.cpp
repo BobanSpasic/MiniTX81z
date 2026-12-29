@@ -549,12 +549,14 @@ int main()
     CTestSink fullBreathSink;
     CTX81ZOPZDriver fullBreathDriver(&fullBreathSink);
     assert(fullBreathDriver.SetLevel(0, ebsVoice, ebsPart, 60, 127, 127, 0));
-    assert(FindWrite(fullBreathSink, 0x78) == 19); // Breath removes the EBS offset.
+    assert(FindWrite(fullBreathSink, 0x78) == 19); // Direct write: bit 7 clear.
+    assert(fullBreathDriver.SetLevel(0, ebsVoice, ebsPart, 60, 127, 127, 0, true));
+    assert(FindWrite(fullBreathSink, 0x78, 1) == 0x93); // Ramp write: same TL target, bit 7 set.
 
     CTestSink halfBreathSink;
     CTX81ZOPZDriver halfBreathDriver(&halfBreathSink);
     assert(halfBreathDriver.SetLevel(0, ebsVoice, ebsPart, 60, 127, 64, 0));
-    assert(FindWrite(halfBreathSink, 0x78) == 35); // Midpoint of the nonlinear curve.
+    assert(FindWrite(halfBreathSink, 0x78) == 34); // Firmware RORA floors the half-TL contribution.
 
     CTestSink footSink;
     CTX81ZOPZDriver footDriver(&footSink);
