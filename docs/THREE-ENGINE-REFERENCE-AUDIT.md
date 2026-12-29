@@ -540,3 +540,29 @@ Firmware `GET_PVOICE_PTR_B` in `raybellis/TX81Z` commit `0e79f4c32c78cc1a2602a20
 Correction/clarification: `GET_VOICE_PTR_A` is the destination pointer for a part's VCED edit buffer (part index × 110), not the voice lookup. `GET_PVOICE_PTR_B` is the voice lookup used by `F_D06A` after `F_D052` writes the table target to PCED part offset +2. MiniTX81z's existing `ProgramChangeChannel(channel, program, bankOffset)` is not equivalent because it applies the part's CC bank state as an offset and accepts only a 0..31 program. A TX81Z-specific absolute flat-target method will be required.
 
 Unresolved compatibility detail: the firmware's PCED sender masks every raw edit-buffer byte with 0x7f, while `F_D052` writes the full 0..159 target to offset +2 and does not directly modify offset +1. Verify how targets 128..159 are serialized into PCED/PMEM and reloaded before deciding how to map them into MiniTX81z's separate VoiceNumberMSB/VoiceNumber fields.
+
+
+## TX81Z microtuning — stored data exists, synthesis application is missing
+
+The performance model already preserves the TX81Z microtuning fields:
+- PCED part parameter 11: per-instrument Micro Tune Enable.
+- PCED global parameter 96: Micro Tune Table (0..12).
+- PCED global parameter 99: Key for Micro Tune (C..B).
+- PMEM packing/unpacking preserves these fields, and the generic SysEx layer already recognizes the user Octave (`LM  MCRTE0`, 24 bytes) and Full Keyboard (`LM  MCRTE1`, 256 bytes) bulk formats.
+
+The current engine does **not** apply these fields to note pitch. `CTX81ZOPZDriver::SetPitch()` receives the note, pitch bend, PEG and portamento offsets, but no microtuning table or key. The microtuning SysEx codecs are framing/parsing helpers only: there is no per-TG runtime table storage, no receive dispatch into such storage, and no engine lookup yet. Do not describe microtuning as supported merely because PCED/PMEM serialization preserves the settings.
+
+### Yamaha manual and firmware findings
+
+- The TX81Z Owner's Manual says there are 13 tables: 11 presets plus editable User Octave and User Full tables. A performance selects one table and each of its eight instruments independently enables/disables its use. When enabled, the instrument plays the pitch specified by that table; when disabled, it uses equal temperament. The table-selection parameter is 0..12, and the root key is a separate C..B field.
+- The Service Manual's bulk format gives User Octave as 12 two-byte entries (24 bytes) and User Full as 128 two-byte entries (256 bytes). These are not arbitrary opaque byte arrays.
+- In pinned firmware `raybellis/TX81Z` commit `0e79f4c32c78cc1a2602a201be62350299cad5ad`, routine `F_C7A1` clamps the first byte of each pair to `0x0D..0x6C` and masks the second byte to six bits. Routine `F_890E` indexes the Full table by MIDI note (two bytes per key), or the Octave table by pitch class, and shifts the second byte left by two before returning the pitch pair. This strongly indicates an encoded target pitch of semitone number plus a six-bit fractional semitone (1/64-semitone resolution), with the first byte biased by 13. It is a firmware-derived representation, not an assumption about the SysEx bytes.
+- The Octave-table path also uses the performance's Key and a firmware octave-span variable; the preset table selector is transformed into an octave-table working buffer by `F_969B` / `HI_CALL_02`. The exact 0..12 selection mapping, preset-table data and key-relative transposition still need to be fully traced before implementing lookup behavior.
+
+### Next implementation gates
+
+1. Add a typed, validated runtime representation for the 12-entry Octave and 128-entry Full tables. Validate each pair against the firmware's bounds and preserve all data transactionally on malformed SysEx.
+2. Add per-tone-generator table storage and receive dispatch for `MCRTE0` / `MCRTE1`, respecting the existing TX81Z SysEx channel and Exclusive gates.
+3. Trace all 13 table selector values, root-key mapping and octave-table transposition from `F_969B`, `HI_CALL_02`, `F_890E` and the firmware preset data. Do not approximate the presets with a generic cents table.
+4. Only then pass a resolved microtuning pitch offset into the common SetPitch path so note-on, pitch bend, PEG and portamento remain composable. Microtuning must be per part and must not alter voice or performance SysEx data.
+5. Keep microtuning data out of hardware INI. No real TX81Z comparison has been performed.
