@@ -22,3 +22,7 @@ ${CXX:-c++} -std=c++11 -Wall -Wextra -Werror "$ROOT/tests/tx81zsustain_test.cpp"
 ${CXX:-c++} -std=c++11 -Wall -Wextra -Werror \
     "$ROOT/tests/tx81zsustainrelease_test.cpp" -o "${TMPDIR:-/tmp}/tx81zsustainrelease_test"
 "${TMPDIR:-/tmp}/tx81zsustainrelease_test"
+
+${CXX:-c++} -std=c++11 -Wall -Wextra -Werror \
+    "$ROOT/tests/tx81zfirmwarenotequeue_test.cpp" -o "${TMPDIR:-/tmp}/tx81zfirmwarenotequeue_test"
+"${TMPDIR:-/tmp}/tx81zfirmwarenotequeue_test"
