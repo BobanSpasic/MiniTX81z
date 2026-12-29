@@ -1313,3 +1313,57 @@ bool CTX81ZEngine::ProgramChangeVoiceTarget(unsigned partNumber, unsigned voiceT
     m_Lock.Release();
     return result;
 }
+
+bool CTX81ZEngine::ProgramChangeIndividualChannel(uint8_t channel, unsigned voiceTarget)
+{
+    if (channel > 15 || voiceTarget >= 160) return false;
+    m_Lock.Acquire();
+
+    CTX81ZPerformance::TGlobals globals;
+    CTX81ZPerformance updated = m_CurrentPerformance;
+    bool result = updated.GetGlobals(&globals);
+    bool changed[PartCount] = {};
+    bool handled = false;
+
+    for (unsigned partNumber = 0; result && partNumber < PartCount; ++partNumber)
+    {
+        CTX81ZPerformance::TPart part;
+        if (updated.GetPart(partNumber, &part) && part.MaxNotes != 0
+            && (part.ReceiveChannel == channel || part.ReceiveChannel == 16))
+        {
+            handled = true;
+            const unsigned previousVoice =
+                static_cast<unsigned>(part.VoiceNumberMSB) * 128u + part.VoiceNumber;
+            part.VoiceNumberMSB = static_cast<uint8_t>(voiceTarget / 128u);
+            part.VoiceNumber = static_cast<uint8_t>(voiceTarget % 128u);
+            result = updated.SetPart(partNumber, &part);
+            changed[partNumber] = result && previousVoice != voiceTarget;
+        }
+
+        // Firmware F_995A tests PFM_EDIT_ASSIGN after every part iteration,
+        // including inactive/nonmatching parts. In Assign mode only part 0
+        // contributes to the channel mask.
+        if (globals.AssignMode != 0) break;
+    }
+
+    result = result && handled && updated.HasValidVoiceBudget();
+    if (result)
+    {
+        m_CurrentPerformance = updated;
+        for (unsigned partNumber = 0; partNumber < PartCount; ++partNumber)
+        {
+            if (!changed[partNumber]) continue;
+            m_PartState[partNumber].HasLastNote = false;
+            m_PartState[partNumber].MonoNoteCount = 0;
+            for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
+                if ((m_Slots[slot].Active || m_Slots[slot].PitchEGRelease)
+                    && m_Slots[slot].Part == partNumber)
+                    ReleaseSlotUnlocked(slot);
+        }
+        m_CurrentPerformanceNumber = -1;
+        m_bGlobalLFOProgrammed = false;
+        ProgramGlobalLFOUnlocked();
+    }
+    m_Lock.Release();
+    return result;
+}
