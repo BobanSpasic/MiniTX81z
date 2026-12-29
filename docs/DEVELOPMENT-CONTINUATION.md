@@ -1079,3 +1079,44 @@ Firmware trace now resolves the core PCED table-selector values:
 2. Model `PFM_EDIT_ASSIGN` semantics for note routing and Individual Program Change.
 3. Implement the S1 table-driven Program Change handler only after those two pieces are represented; preserve non-TX81Z routing.
 4. Recheck CI on the latest branch head after the next code increment.
+
+
+## Resume checkpoint — PCED / PMEM voice-target representation corrected (2026-12-29)
+
+### Firmware evidence and corrected interpretation
+Reference is pinned to `raybellis/TX81Z` commit `0e79f4c32c78cc1a2602a201be62350299cad5ad`:
+- `inc/ram.asm` defines an eight-part, 12-byte-per-part PCED buffer.
+- `D_CLAMP_PCED` begins `08 00 9F ...`: raw part byte +1 is clamped to zero; raw part byte +2 is allowed through 159.
+- `F_D052` writes the S1 table's absolute voice target directly to `PFM_EDIT_BUF + part*12 + 2`; `LOAD_INSTRUMENTS` reads that same byte and passes it to `GET_PVOICE_PTR_B`.
+- `GET_PVOICE_PTR_B` maps 0..31 to user voices, 32..159 to ROM presets, and >=160 to INIT voice.
+- `SEND_SYSEX_PCED` packs raw byte +2 bit 7 into wire byte +1 bit 0. `C_D830` reverses this. This is not a two-field raw PCED representation: raw byte +2 is the complete 0..159 target and raw byte +1 is zero.
+- `LOAD_PFM` reconstructs raw PCED byte +2 from PMEM byte 1 low seven bits plus PMEM byte 0 bit 4 as bit 7. `SAVE_PFM` performs the inverse. Therefore the split `VoiceNumberMSB` / `VoiceNumber` fields belong in the C++ model and PMEM representation, not as two raw PCED bytes.
+
+### Corrective code
+- `CTX81ZPerformance::DecodePart` now derives `VoiceNumberMSB` from raw PCED byte +2 bit 7 and `VoiceNumber` from its low seven bits.
+- `EncodePart` writes raw byte +1 as zero and the complete 0..159 target to raw byte +2.
+- `LoadPCED` accepts raw byte +2 up to 159, requires raw byte +1 to be zero, and still validates all other fields as 7-bit data.
+- `LoadPMEM` and `ExportPMEM` now match the firmware's exact split/merge representation.
+- `ParsePerformanceEdit` accepts only wire byte +1 values 0 or 1, restores the high bit into raw byte +2, and rejects targets above 159. `BuildPerformanceEdit` packs the inverse representation.
+- Tests now cover raw PCED targets 0, 127, 128, and 159, PMEM conversion for 148 and 159, and invalid packed MSB values.
+- This supersedes the earlier checkpoint wording that treated raw PCED byte +1 as the voice-number MSB. That interpretation was incorrect.
+
+### Individual Program Change engine primitive
+- `CTX81ZEngine::ProgramChangeIndividualChannel(channel,target)` applies a 0..159 target to the parts in the TX81Z Performance-mode channel mask: MaxNotes must be nonzero and Receive Channel must match or be Omni.
+- It implements the `PFM_EDIT_ASSIGN` scan termination from firmware `F_995A`: when Assign Mode is nonzero, only the first part iteration contributes to the mask, even if that part is inactive or does not match.
+- Tests cover multiple matching parts, Omni routing, inactive-part exclusion, Assign Mode early termination, and invalid channel/target inputs.
+- This remains an engine primitive. The incoming MIDI Program Change handler still does not consult the S1 table or Program Change Switch.
+
+### Validation and repository state
+- Latest code/test head: `f8df2393a3fbb3d53f7c4a23c1828ad56f3f6d89`.
+- Host push run `52479309181`: SUCCESS.
+- Host PR run `52479319534`: SUCCESS.
+- Pi build was not used as a blocker.
+- PR #2 remains open, draft, unmerged, base `DX11`, head `research/three-reference-improvements`.
+- No physical Pi/TX81Z MIDI or audio testing has been performed.
+
+### Next
+1. Trace `F_B784` (called by `F_8A81`) and `F_B7C3` (called by `F_8A64`) to determine Common-mode voice/performance selection semantics.
+2. Establish how the app should represent TX81Z Single versus Performance mode; do not infer mode from the currently selected performance number.
+3. Implement table-driven Individual mode dispatch only when the operating-mode gate is explicit; implement Common mode after its firmware path is fully traced.
+4. Preserve the distinction between PCED's raw 0..159 voice target and PMEM's split MSB/LSB fields.
