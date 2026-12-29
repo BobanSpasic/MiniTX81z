@@ -37,7 +37,8 @@ static void TestCompleteMidiValueDomain()
 
 int main()
 {
-    TestCompleteMidiValueDomain();\n    CTX81ZSustainState a, b;
+    TestCompleteMidiValueDomain();
+    CTX81ZSustainState a, b;
 
     assert(!a.IsRequested() && !a.IsApplied());
     assert(a.ApplyMidiCC64(63) == CTX81ZSustainState::NoTransition);
