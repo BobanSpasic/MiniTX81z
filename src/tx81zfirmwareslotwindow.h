@@ -26,7 +26,7 @@ public:
         m_Start = start;
         m_Count = count;
         m_Cursor = count == 0
-            ? CTX81ZFirmwareNoteQueue::EmptyEntry
+            ? static_cast<uint8_t>(CTX81ZFirmwareNoteQueue::EmptyEntry)
             : static_cast<uint8_t>(start * 2);
         return true;
     }
