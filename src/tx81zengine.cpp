@@ -226,41 +226,72 @@ bool CTX81ZEngine::RefreshFirmwareOPZRegisterDataUnlocked(
     bool performanceMode, bool twoInstrumentEditor,
     uint8_t registerValues[8], uint8_t *validMask)
 {
-    CTX81ZVoice candidate[LiveInstrumentCount];
-    const CTX81ZVoice *voicePointers[LiveInstrumentCount];
     uint8_t stagedValues[8];
     uint8_t stagedMask = 0;
-    uint8_t maxNotes[LiveInstrumentCount];
 
-    // Resolve every PCED target first, matching LOAD_INSTRUMENTS. The OPZ
-    // register snapshot is derived from this same locked PCED/voice snapshot.
-    for (unsigned instrument = 0; instrument < LiveInstrumentCount; ++instrument)
+    if (performanceMode)
     {
-        CTX81ZPerformance::TPart part;
-        if (!m_CurrentPerformance.GetPart(instrument, &part))
+        CTX81ZVoice candidate[LiveInstrumentCount];
+        const CTX81ZVoice *voicePointers[LiveInstrumentCount];
+
+        // Performance mode follows COPY_NOTE_LIMITS and LOAD_INSTRUMENTS:
+        // resolve all eight PCED voice targets, then derive the OPZ snapshot
+        // from the same locked PCED/voice state.
+        for (unsigned instrument = 0; instrument < LiveInstrumentCount; ++instrument)
+        {
+            CTX81ZPerformance::TPart part;
+            if (!m_CurrentPerformance.GetPart(instrument, &part))
+                return false;
+            const unsigned target =
+                static_cast<unsigned>(part.VoiceNumberMSB) * 128u + part.VoiceNumber;
+            if (!GetVoiceUnlocked(target, &candidate[instrument]))
+                return false;
+            voicePointers[instrument] = &candidate[instrument];
+        }
+
+        if (!CTX81ZFirmwareOPZKey::BuildPerformanceSlotRegisterData(
+                m_CurrentPerformance, voicePointers, stagedValues, &stagedMask))
             return false;
-        maxNotes[instrument] = part.MaxNotes;
-        const unsigned target =
-            static_cast<unsigned>(part.VoiceNumberMSB) * 128u + part.VoiceNumber;
-        if (!GetVoiceUnlocked(target, &candidate[instrument]))
+
+        // Commit the complete live-instrument refresh only after the slot
+        // register data has also been built successfully.
+        for (unsigned instrument = 0; instrument < LiveInstrumentCount; ++instrument)
+        {
+            m_LiveInstrumentVoice[instrument] = candidate[instrument];
+            m_LiveInstrumentVoiceValid[instrument] = true;
+        }
+    }
+    else
+    {
+        // HI_CALL_0F constructs single-mode M00F6 directly from editor state:
+        // ordinary single mode allocates 8 slots to instrument 0; the special
+        // two-instrument editor allocates 4 slots each to instruments 0 and 1.
+        // It does not copy MaxNotes from PCED performance parts.
+        uint8_t maxNotes[LiveInstrumentCount] = {0};
+        maxNotes[0] = twoInstrumentEditor ? 4 : 8;
+        maxNotes[1] = twoInstrumentEditor ? 4 : 0;
+
+        // Single-mode voices are the existing live instrument records, not
+        // PCED-target reloads. Require the live records used by this map.
+        const CTX81ZVoice *voicePointers[LiveInstrumentCount] = {0};
+        if (!m_LiveInstrumentVoiceValid[0])
             return false;
-        voicePointers[instrument] = &candidate[instrument];
+        voicePointers[0] = &m_LiveInstrumentVoice[0];
+        if (twoInstrumentEditor)
+        {
+            if (!m_LiveInstrumentVoiceValid[1])
+                return false;
+            voicePointers[1] = &m_LiveInstrumentVoice[1];
+        }
+
+        if (!CTX81ZFirmwareOPZKey::BuildSingleModeSlotRegisterData(
+                maxNotes, voicePointers, twoInstrumentEditor,
+                stagedValues, &stagedMask))
+            return false;
     }
 
-    bool result = performanceMode
-        ? CTX81ZFirmwareOPZKey::BuildPerformanceSlotRegisterData(
-            m_CurrentPerformance, voicePointers, stagedValues, &stagedMask)
-        : CTX81ZFirmwareOPZKey::BuildSingleModeSlotRegisterData(
-            maxNotes, voicePointers, twoInstrumentEditor,
-            stagedValues, &stagedMask);
-    if (!result) return false;
-
-    // Commit the live voice store and caller's register snapshot together.
-    for (unsigned instrument = 0; instrument < LiveInstrumentCount; ++instrument)
-    {
-        m_LiveInstrumentVoice[instrument] = candidate[instrument];
-        m_LiveInstrumentVoiceValid[instrument] = true;
-    }
+    // Firmware's OPZ map has eight slots; this is deliberately not the
+    // engine's 32-channel software audio pool.
     for (unsigned slot = 0; slot < CTX81ZFirmwareOPZKey::SlotCount; ++slot)
         registerValues[slot] = stagedValues[slot];
     *validMask = stagedMask;
