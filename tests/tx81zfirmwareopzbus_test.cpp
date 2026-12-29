@@ -116,5 +116,38 @@ int main()
         0, 0, operations, CTX81ZFirmwareOPZBus::MaxOperations, &count));
     assert(count == 0x1234);
     assert(operations[0].Value == 0x5000);
+    // Successful short transactions write only their declared prefix.
+    // A caller may reuse a larger fixed buffer; the unused tail is preserved.
+    for (unsigned i = 0; i < CTX81ZFirmwareOPZBus::MaxOperations; ++i)
+    {
+        operations[i].Kind = CTX81ZFirmwareOPZBus::DelayCycles;
+        operations[i].Value = static_cast<uint16_t>(0x6000 + i);
+    }
+    count = 0;
+    assert(CTX81ZFirmwareOPZBus::BuildWriteSequence(
+        CTX81ZFirmwareOPZBus::RefreshRegister, 0x2a, 0x55,
+        operations, CTX81ZFirmwareOPZBus::MaxOperations, &count));
+    assert(count == 6);
+    for (unsigned i = 6; i < CTX81ZFirmwareOPZBus::MaxOperations; ++i)
+    {
+        assert(operations[i].Kind == CTX81ZFirmwareOPZBus::DelayCycles);
+        assert(operations[i].Value == 0x6000 + i);
+    }
+
+    // Invalid protocol kinds preserve every caller-owned field, not merely
+    // the first field used as a sentinel by the earlier basic check.
+    protocol.CpuInterruptsMasked = false;
+    protocol.PollBusyBeforeAddress = false;
+    protocol.PrePollDelayCycles = 0xa1;
+    protocol.AddressToDataDelayCycles = 0xa2;
+    protocol.DisableOPZIRQBefore = true;
+    protocol.EnableOPZIRQAfter = true;
+    assert(!CTX81ZFirmwareOPZBus::GetProtocol(
+        static_cast<CTX81ZFirmwareOPZBus::EWriteKind>(99), &protocol));
+    assert(!protocol.CpuInterruptsMasked && !protocol.PollBusyBeforeAddress);
+    assert(protocol.PrePollDelayCycles == 0xa1
+        && protocol.AddressToDataDelayCycles == 0xa2);
+    assert(protocol.DisableOPZIRQBefore && protocol.EnableOPZIRQAfter);
+
     return 0;
 }
