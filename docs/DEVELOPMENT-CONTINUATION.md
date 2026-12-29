@@ -1875,3 +1875,11 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - The preceding mono note-release API/test head `fb534f0e3d7e9d0e7eb70539a7e3ca2932a2eb75` passed host workflow [52513232623](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52513232623).
 - No production queue code changed. This verifies the current queue model's ordering operations; it does not validate the original hardware queue implementation against a physical TX81Z or connect the model to the audio allocator.
 - PR #2 remains open/draft on base `DX11`; no merge or retarget action taken.
+
+
+### Validation and follow-on queue hardening — 2026-12-29
+
+- The deterministic note-queue reference-model stress test passed on exact code/documentation head `ef6b013d82f71976cd7eff0f2bfb8f1242fbc196` in host workflow [52514827321](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52514827321): **success**. The duplicate host run [52514834807](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52514834807) and platform build [52514834985](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52514834985) were still in progress at the time of this checkpoint; the host success is sufficient to validate the host test suite. Do not infer build success from it.
+- Continued with a focused negative-path regression: failed `EvictOldest(nullptr)`, out-of-range/null-output `GetAt`, and invalid/missing `Remove` calls must leave the queue contents, count, and order unchanged. Added in `tests/tx81zfirmwarenotequeue_test.cpp`.
+- Follow-on test commit: `daf475e544d63fc6c77a4f836fb99c18eea24bdf`. Fresh exact-head host validation is required.
+- No production queue code changed. PR #2 remains open/draft on base `DX11`; no merge or retarget action taken.
