@@ -1132,13 +1132,20 @@ bool CTX81ZEngine::NoteOnChannel(uint8_t channel, uint8_t note, uint8_t velocity
     if ((m_NoteSwitch == 1 && (note & 1) == 0)
         || (m_NoteSwitch == 2 && (note & 1) != 0))
     { m_Lock.Release(); return false; }
-    bool handled = false, result = true;
-    for (unsigned p = 0; p < PartCount; ++p)
+    CTX81ZPerformance::TGlobals globals;
+    bool handled = false, result = m_CurrentPerformance.GetGlobals(&globals);
+    for (unsigned p = 0; result && p < PartCount; ++p)
     {
         CTX81ZPerformance::TPart part;
         if (m_CurrentPerformance.GetPart(p, &part) && part.MaxNotes != 0
             && (part.ReceiveChannel == channel || part.ReceiveChannel == 16))
         { handled = true; if (!NoteOnUnlocked(p, note, velocity)) result = false; }
+
+        // Firmware F_995A stops building the channel mask after the first
+        // part whenever PFM_EDIT_ASSIGN is set, even if that part is inactive
+        // or does not receive this channel. The resulting M00DA mask is used
+        // by RX_NOTE_ON, so later parts must not be considered here.
+        if (globals.AssignMode != 0) break;
     }
     m_Lock.Release(); return handled && result;
 }
@@ -1150,8 +1157,10 @@ bool CTX81ZEngine::NoteOffChannel(uint8_t channel, uint8_t note)
     if ((m_NoteSwitch == 1 && (note & 1) == 0)
         || (m_NoteSwitch == 2 && (note & 1) != 0))
     { m_Lock.Release(); return false; }
+    CTX81ZPerformance::TGlobals globals;
     bool handled = false;
-    for (unsigned p = 0; p < PartCount; ++p)
+    bool result = m_CurrentPerformance.GetGlobals(&globals);
+    for (unsigned p = 0; result && p < PartCount; ++p)
     {
         CTX81ZPerformance::TPart part;
         if (m_CurrentPerformance.GetPart(p, &part) && part.MaxNotes != 0
@@ -1159,6 +1168,9 @@ bool CTX81ZEngine::NoteOffChannel(uint8_t channel, uint8_t note)
         {
             if (NoteOffUnlocked(p, note)) handled = true;
         }
+
+        // RX_NOTE_OFF consumes the same M00DA mask as RX_NOTE_ON.
+        if (globals.AssignMode != 0) break;
     }
     m_Lock.Release(); return handled;
 }
