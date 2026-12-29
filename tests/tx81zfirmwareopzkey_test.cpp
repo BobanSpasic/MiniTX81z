@@ -142,6 +142,34 @@ int main()
         sparseNotes, outputAssign, voicePointers, registerValues, &validMask));
     assert(validMask == 0x03);
 
+    // Single-mode M7933 initialization is distinct from performance
+    // Output Assign. The special two-instrument editor uses 2/4 halves.
+    uint8_t singleFlags[8] = {0};
+    assert(CTX81ZFirmwareOPZKey::BuildSingleModeSlotFlags(false, singleFlags));
+    for (unsigned slot = 0; slot < 8; ++slot) assert(singleFlags[slot] == 7);
+    assert(CTX81ZFirmwareOPZKey::BuildSingleModeSlotFlags(true, singleFlags));
+    for (unsigned slot = 0; slot < 4; ++slot) assert(singleFlags[slot] == 2);
+    for (unsigned slot = 4; slot < 8; ++slot) assert(singleFlags[slot] == 4);
+    assert(!CTX81ZFirmwareOPZKey::BuildSingleModeSlotFlags(true, 0));
+
+    uint8_t singleNotes[8] = {4, 4, 0, 0, 0, 0, 0, 0};
+    assert(CTX81ZFirmwareOPZKey::BuildSingleModeSlotRegisterData(
+        singleNotes, voicePointers, true, registerValues, &validMask));
+    assert(validMask == 0xff);
+    for (unsigned slot = 0; slot < 8; ++slot)
+    {
+        const unsigned part = slot < 4 ? 0 : 1;
+        const uint8_t base = static_cast<uint8_t>(((7 - part) << 3) | part);
+        const uint8_t expected = static_cast<uint8_t>(
+            base | ((slot < 4) ? 0x00 : 0x80));
+        assert(registerValues[slot] == expected);
+    }
+    assert(CTX81ZFirmwareOPZKey::BuildSingleModeSlotRegisterData(
+        singleNotes, voicePointers, false, registerValues, &validMask));
+    assert(validMask == 0xff);
+    for (unsigned slot = 0; slot < 8; ++slot)
+        assert((registerValues[slot] & 0x80) != 0);
+
     // Invalid over-budget allocation and missing assigned voice are rejected
     // without partially modifying caller output buffers.
     uint8_t overBudget[8] = {5, 4, 0, 0, 0, 0, 0, 0};
