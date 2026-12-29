@@ -963,5 +963,33 @@ int main()
     assert(beforeCommonPart.VoiceNumber == afterCommonPart.VoiceNumber);
     assert(!commonEngine.ProgramChangeCommonVoiceTarget(160));
 
+    // The eight firmware live-instrument voice records are distinct from both
+    // the single edit buffer and the eight Performance part assignments.
+    CTX81ZEngine liveVoiceEngine(&sink);
+    for (unsigned instrument = 0; instrument < CTX81ZEngine::PartCount; ++instrument)
+    {
+        uint8_t liveData[CTX81ZVoice::DataSize];
+        MakeVoice(liveData);
+        CTX81ZVoice liveVoice(liveData);
+        char liveName[CTX81ZVoice::NameLength + 1] = {};
+        liveName[0] = 'L'; liveName[1] = 'I'; liveName[2] = 'V';
+        liveName[3] = static_cast<char>('0' + instrument);
+        liveVoice.SetName(liveName);
+        assert(liveVoiceEngine.SetLiveInstrumentVoice(instrument, liveVoice));
+    }
+    assert(!liveVoiceEngine.SetLiveInstrumentVoice(CTX81ZEngine::PartCount, editSource));
+    assert(!liveVoiceEngine.GetLiveInstrumentVoice(0, 0));
+    CTX81ZVoice missingLiveVoice;
+    assert(!liveVoiceEngine.GetLiveInstrumentVoice(0, &missingLiveVoice) == false);
+    for (unsigned instrument = 0; instrument < CTX81ZEngine::PartCount; ++instrument)
+    {
+        CTX81ZVoice liveVoice;
+        assert(liveVoiceEngine.GetLiveInstrumentVoice(instrument, &liveVoice));
+        char liveName[CTX81ZVoice::NameLength + 1];
+        liveVoice.GetName(liveName);
+        assert(liveName[0] == 'L' && liveName[1] == 'I' && liveName[2] == 'V');
+        assert(liveName[3] == static_cast<char>('0' + instrument));
+    }
+
     return 0;
 }
