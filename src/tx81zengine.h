@@ -16,6 +16,7 @@
 #include "tx81zopzdriver.h"
 #include "tx81zsysex.h"
 #include "tx81zperformance.h"
+#include "tx81zsustain.h"
 
 class CTX81ZEngine
 {
@@ -61,6 +62,10 @@ public:
     // Copy one initialized live voice object into another live slot (firmware F_B90E analogue).
     bool CloneLiveInstrumentVoice(unsigned sourceInstrument, unsigned destinationInstrument);
     bool GetLiveInstrumentVoice(unsigned instrumentNumber, CTX81ZVoice *voice) const;
+    // Apply CC64 to a firmware-selected live-instrument mask. Returns instruments
+    // whose sustain state transitioned up; slot release remains a separate step.
+    bool ApplyLiveInstrumentSustain(uint8_t instrumentMask, uint8_t value, uint8_t *pedalUpMask);
+    bool GetLiveInstrumentSustain(unsigned instrumentNumber, bool *requested, bool *applied) const;
     // Mirrors firmware LOAD_INSTRUMENTS: refresh all eight slots from current PCED targets.
     bool RefreshLiveInstrumentVoicesFromPerformance();
     bool ExportAdditionalVoiceEdit(uint8_t *acedData) const;
@@ -131,6 +136,7 @@ private:
     CTX81ZVoice m_EditBufferVoice;
     CTX81ZVoice m_LiveInstrumentVoice[LiveInstrumentCount];
     bool m_LiveInstrumentVoiceValid[LiveInstrumentCount];
+    CTX81ZSustainState m_LiveInstrumentSustain[LiveInstrumentCount];
     TPartState m_PartState[PartCount];
     TSlot m_Slots[SlotCount];
     uint32_t m_AgeCounter;
