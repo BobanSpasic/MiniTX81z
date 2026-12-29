@@ -777,20 +777,22 @@ int main()
     assert(LastRegisterData(routingSink, 0x78) == part0DryLevel);
     assert(LastRegisterData(routingSink, 0x79) == part1DryLevel);
     assert(routingEngine.ControllerChannel(15, 0xd0, 127)); // Global aftertouch becomes global breath.
-    assert(LastRegisterData(routingSink, 0x78) == 32);
-    assert(LastRegisterData(routingSink, 0x79) == 32);
+    assert((LastRegisterData(routingSink, 0x78) & 0x7f) == 32);
+    assert((LastRegisterData(routingSink, 0x79) & 0x7f) == 32);
+    assert((LastRegisterData(routingSink, 0x78) & 0x80) != 0);
+    assert((LastRegisterData(routingSink, 0x79) & 0x80) != 0);
 
     // Normal mode routes CCs only to parts whose receive channel matches.
     assert(routingEngine.SetAftertouchToBreath(false));
     assert(routingEngine.SetControllerChangeMode(CTX81ZEngine::ControllerChangeNormal));
     assert(routingEngine.ControllerChannel(0, 2, 0));
-    assert(LastRegisterData(routingSink, 0x78) == 127);
-    assert(LastRegisterData(routingSink, 0x79) == 32);
+    assert((LastRegisterData(routingSink, 0x78) & 0x7f) == 127);
+    assert((LastRegisterData(routingSink, 0x79) & 0x7f) == 32);
 
     // Off mode suppresses ordinary controllers but retains sustain reception.
     assert(routingEngine.SetControllerChangeMode(CTX81ZEngine::ControllerChangeOff));
     assert(!routingEngine.ControllerChannel(0, 2, 127));
-    assert(LastRegisterData(routingSink, 0x78) == 127);
+    assert((LastRegisterData(routingSink, 0x78) & 0x7f) == 127);
     assert(routingEngine.ControllerChannel(0, 64, 127));
     assert(routingEngine.NoteOffChannel(0, 60));
     assert(routingEngine.GetActiveVoiceCount() == 2); // Sustain keeps part 0 allocated.
