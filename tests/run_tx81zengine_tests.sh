@@ -12,4 +12,7 @@ ${CXX:-c++} -std=c++11 -Wall -Wextra -Werror \
     "$ROOT/tests/tx81zmonohistory_test.cpp" -o "${TMPDIR:-/tmp}/tx81zmonohistory_test"
 "${TMPDIR:-/tmp}/tx81zmonohistory_test"
 echo "TX81Z engine tests passed"
-\n${CXX:-c++} -std=c++11 -Wall -Wextra -Werror \\\n    "$ROOT/tests/tx81zsustain_test.cpp" -o "${TMPDIR:-/tmp}/tx81zsustain_test"\n"${TMPDIR:-/tmp}/tx81zsustain_test"\n
+
+${CXX:-c++} -std=c++11 -Wall -Wextra -Werror \
+    "$ROOT/tests/tx81zsustain_test.cpp" -o "${TMPDIR:-/tmp}/tx81zsustain_test"
+"${TMPDIR:-/tmp}/tx81zsustain_test"
