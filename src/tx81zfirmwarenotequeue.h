@@ -17,7 +17,7 @@
 class CTX81ZFirmwareNoteQueue
 {
 public:
-    enum { MaxTotalNotes = 8, EmptyEntry = 0xff };
+    enum { MaxTotalNotes = 8, MaxDoubledSlotId = (MaxTotalNotes - 1) * 2, EmptyEntry = 0xff };
 
     CTX81ZFirmwareNoteQueue()
         : m_Capacity(0), m_Head(0), m_Tail(0), m_Count(0)
@@ -44,7 +44,8 @@ public:
     bool Append(uint8_t doubledSlotId)
     {
         if (m_Capacity == 0 || IsFull() || doubledSlotId == EmptyEntry
-            || (doubledSlotId & 1) != 0 || Contains(doubledSlotId))
+            || (doubledSlotId & 1) != 0 || doubledSlotId > MaxDoubledSlotId
+            || Contains(doubledSlotId))
             return false;
 
         m_Entries[m_Tail] = doubledSlotId;
@@ -71,7 +72,8 @@ public:
     // the tail, including when the logical queue wraps around its window.
     bool Remove(uint8_t doubledSlotId)
     {
-        if (m_Count == 0 || doubledSlotId == EmptyEntry || (doubledSlotId & 1) != 0) return false;
+        if (m_Count == 0 || doubledSlotId == EmptyEntry || (doubledSlotId & 1) != 0
+            || doubledSlotId > MaxDoubledSlotId) return false;
 
         unsigned offset = 0;
         unsigned index = m_Head;
