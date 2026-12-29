@@ -1552,10 +1552,9 @@ Therefore the earlier claim that non-Performance Mono voices always use ordinary
 - The previous selector correction itself was based on a mistaken branch-order reading. The current selector and test matrix have been corrected against `NOTE_START`, `NOTE_STOP`, and `F_885F`.
 - `tests/tx81zengine_test.cpp` also contained an invalid-index assertion using index 1, which is a valid live-instrument slot; corrected it to use `CTX81ZEngine::LiveInstrumentCount`.
 - `tests/tx81zalloccontext_test.cpp` now expects `MonoNoteHistory` for both non-Performance Mono Mode cases, regardless of Assign; Performance Assign is the case that forces `OrdinaryNoteSlots`.
-- Fix commits: `35cb119cedb61fb0f30fbb937e6372719311346b` (invalid-index test) and `23c1333a3f4909724e40429d6b0d3cafbd8adea2` (selector test expectations).
-- Exact-head host workflow `52500165728` at `23c1333` completed SUCCESS. SysEx, voice/edit-buffer, extended voice, Performance, OPZ register-driver, engine and LLE wrapper test steps all passed.
-- Earlier failed workflows `52499530505`, `52499507059`, and `52500058183` were superseded by the passing exact-head run. Do not report them as current failures.
-- Pi builds remain non-blocking and were not awaited. No physical TX81Z or Raspberry Pi validation is claimed.
+- The invalid-index test correction remains commit `35cb119cedb61fb0f30fbb937e6372719311346b`. The selector correction and regression updates are commits `0a6e7be0107b0b0c9eba0fa59b9784f5c8e13a73`, `14821ab199058d872f0a7cc672c0fa102455fc06`, and `f3f2897a0fa0458807fcb07da02bc69acf7ad59d`.
+- Earlier exact-head host workflow `52500165728` passed for the previous selector state; it does not validate the corrected branch predicate. The latest host validation must be taken from the run attached to the current branch head.
+- Pi builds remain non-blocking and are not being awaited. No physical TX81Z or Raspberry Pi validation is claimed.
 
 ### Ordinary sustain-release path: F_885F
 Source: `raybellis/TX81Z` pinned commit `0e79f4c32c78cc1a2602a201be62350299cad5ad`, `hi.asm`, routine `F_885F` (around source line 1223).
@@ -1623,6 +1622,7 @@ Pinned firmware source: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5a
 - `NOTE_START` appends the doubled ordinary-slot identifier at the tail and wraps the tail from the window end to its start. When no free slot is available, it invalidates the queue head entry and advances the head before appending the replacement.
 - `F_8664` removes an arbitrary doubled slot identifier. Removing the head advances the head cursor; removing a later item compacts subsequent entries toward the head (including across wraparound), clears the vacated tail cell, and retreats the tail cursor.
 - The queue stores ordered slot identifiers. It is not an unordered set and is distinct from the two-byte `M7CE3` note/status records, the `M00EF` active-note bitmap, and OPZ key state.
+- `F_993C` initializes `M7EE9[instrument]` to the doubled start index (`2 * M7EF1[instrument]`), or `0xFF` for an empty window. `NOTE_START` uses this independent round-robin cursor to choose its first candidate, scans the instrument's inclusive `M7EF1..M7EF9` slot range with wraparound, and treats a record as free only when both key-down status bit 1 and sustained status bit 0 are clear. If all allocated records are occupied, it reuses the queue head (oldest note), then advances `M7EE9` to the slot after the one just allocated, wrapping to the range start. The slot-search cursor and queue head/tail are separate state.
 
 ### Isolated C++ queue model
 
