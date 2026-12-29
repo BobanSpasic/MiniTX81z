@@ -610,3 +610,15 @@ The typed SYS bulk codec is now connected to the runtime:
 - Yamaha's MIDI implementation chart separately notes that ordinary controllers are received only when Cont. Change is enabled, and pitch bend only when Pitch Bend switch is enabled. The owner-manual System Setup editor describes each switch's independent global-channel option.
 - Not yet done: add persistent in-memory System Setup state/getters for UI display, map remaining SYS bytes (basic receive channel, master tune, program/note/SysEx switches) into application behavior, and add an end-to-end application-level SysEx test.
 - Host and Pi workflows triggered by the latest source commits must be checked before treating this integration as validated.
+
+
+## TX81Z System Setup UI controls — 2026-12-29
+
+The application now retains the three runtime System Setup values per tone generator and exposes them to the existing encoder/menu UI:
+- New `CMiniDexed::GetTX81ZSystemParameter()` / `SetTX81ZSystemParameter()` methods retain controller-change switch, pitch-bend switch, and A.Touch→BC.
+- Defaults match the current engine defaults: Cont. Change=norm, Pitch Bend=norm, A.Touch→BC=off. A received `LM..8976S0` dump replaces these values with the hardware settings and refreshes the display.
+- New per-TG menu path: `MIDI System` → `Cont. Change`, `Pitch Bend`, `A.Touch -> BC`. The first two cycle Off, Norm, G1..G16; the third toggles Off/On.
+- Edits apply immediately to the runtime engine; they do not write hardware settings to `minidexed.ini` or alter voice/performance patch data.
+- Source commits: `9e73eb2614895069f80499776c41f6a2b36bd23c` (state/API), `8e1c4c9aba058ecc5b246fcd11b808f3b0c41a9d` (state sync and setters), `8d6cb611d1e69bf42ce12520217c9af1a2a0dd0f` (menu declaration), `49a85ce1dc7f629d7d07479a97e8bf6c4fbf7cde` (menu implementation).
+- Latest host run `52417651197` and PR host run `52417642200` were queued; the application/UI source changes need a successful Pi build before being considered validated.
+- Current UI exposes only the three switches that have been fully researched and wired. Master Tune, Basic Receive Channel, Program Change, Note, SysEx enable, Memory Protect, Combine, and device ID remain separate System Setup fields; do not display them as editable until their behavior is implemented and tested.
