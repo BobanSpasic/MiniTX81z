@@ -111,20 +111,28 @@ public:
     bool ReleaseSustained(uint8_t *releasedMask)
     {
         if (releasedMask == 0) return false;
+        CTX81ZFirmwareNoteQueue nextQueue = m_Queue;
         uint8_t mask = 0;
         for (unsigned slot = m_Window.GetStart();
              slot < m_Window.GetStart() + m_Window.GetCount(); ++slot)
         {
-            TSlot &entry = m_Slots[slot];
-            if ((entry.Status & 0x01) == 0)
+            if ((m_Slots[slot].Status & 0x01) == 0)
                 continue;
-            if (!m_Queue.Remove(static_cast<uint8_t>(slot * 2)))
+            if (!nextQueue.Remove(static_cast<uint8_t>(slot * 2)))
                 return false;
-            entry.Status = 0;
-            m_ActiveBitmap = static_cast<uint8_t>(
-                m_ActiveBitmap & ~(1u << slot));
             mask = static_cast<uint8_t>(mask | (1u << slot));
         }
+
+        // Commit only after every sustained slot has a corresponding queue ID.
+        m_Queue = nextQueue;
+        for (unsigned slot = m_Window.GetStart();
+             slot < m_Window.GetStart() + m_Window.GetCount(); ++slot)
+        {
+            if ((mask & (1u << slot)) == 0)
+                continue;
+            m_Slots[slot].Status = 0;
+        }
+        m_ActiveBitmap = static_cast<uint8_t>(m_ActiveBitmap & ~mask);
         *releasedMask = mask;
         return true;
     }
