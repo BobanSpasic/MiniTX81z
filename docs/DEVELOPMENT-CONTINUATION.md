@@ -2091,3 +2091,14 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - This is test-only API-contract coverage; no production implementation changed. Exact-head host tests and platform build are required before validation is claimed.
 - The preceding reset regression passed host workflow [52619322388](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52619322388) and platform build [52619322391](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52619322391) on `495ea5e69df7ea4ce6a127cc70a240c474f398fa`. Documentation-head host run [52619326343](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52619326343) also passed on `f4865accb0d179e5f129882bac7c4600474fb3d2`.
 - PR #2 remains open/draft, targeting `DX11`; no merge or retarget action taken.
+
+
+### Mono sustain-release output-capacity failure atomicity — 2026-12-29
+
+- Added `TestMonoPathCapacityFailureIsAtomic()` to `tests/tx81zsustainrelease_test.cpp`.
+- Exercises the mono-history F_885F record path when the caller supplies zero output capacity, and when it supplies a nonzero capacity with a null index pointer. Both calls must fail before changing the record bytes or caller-owned result/index sentinels.
+- Then repeats with exact capacity and verifies successful release mutates only the first mono-history record, returns index zero, and does not request ordinary queue maintenance.
+- Test commit: `498f0bc59aeb7c78babf2a4c8f21fa67f17ab05a`.
+- This is test-only coverage of the isolated record helper. It does not establish OPZ key-off writes, queue-pointer behavior, audio-slot ownership, or complete firmware sustain restoration.
+- Exact-head host tests and platform build are pending; do not claim validation until their runs for this commit complete.
+- PR #2 remains open/draft, targeting `DX11`; no merge or retarget action.
