@@ -2009,3 +2009,13 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 
 - Exact-head host workflow `52521400747` passed on code/test commit `e37dc809d283f3caeedad44233e600f64e02e3d5`; duplicate run `52521411013` also passed. All host groups, including LLE wrapper tests, succeeded.
 - The new exhaustive direction/pivot test is therefore validated on the exact code commit. The Pi build `52521411082` was still in progress at the latest poll; no Pi build pass is claimed for this commit.
+
+
+### Mono history rejected-byte and sustain-release regressions — 2026-12-29
+
+- Commit `91d0c9d8265d8ca747943d5ced2c2e20568aa32a` adds a full invalid-byte-domain test for mono history. For every byte 128..255 it rejects invalid note values and invalid status contexts for both Note On and Note Off, and verifies history entries, order, ages, direction, pivot, sustain latch, priority, and caller result sentinels remain unchanged.
+- Exact-head host tests [52523399759](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52523399759) and platform build [52523399755](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52523399755) both completed successfully on that commit.
+- Follow-up commit `bacd9e5fb138f52d04d7ebc1fbc69f3fb9f65acc` adds `TestSustainReleasePreservesKeyDownOrder()`: two non-adjacent notes are released under sustain while two remain key-down; pedal-up must remove only sustained entries and preserve the key-down entries, their order, and status bits.
+- Host workflow [52524398236](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52524398236) was queued when this entry was written. Await exact-head host validation before marking the new test passed.
+- This exercises the isolated mono-history placeholder policy only. It does not claim the full TX81Z firmware sustain restoration sequence or audio-slot integration has been implemented.
+- PR #2 remains open/draft, base `DX11`; no merge or retarget action.
