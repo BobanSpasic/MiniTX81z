@@ -20,7 +20,7 @@ CTX81ZEngine::CTX81ZEngine(CTX81ZRegisterSink *sink)
     memset(m_VoiceValid, 0, sizeof(m_VoiceValid));
     memset(m_PerformanceValid, 0, sizeof(m_PerformanceValid));
     memset(m_PartState, 0, sizeof(m_PartState));
-    for (unsigned i = 0; i < PartCount; ++i) { m_PartState[i].Expression = 127; m_PartState[i].Volume = 127; m_PartState[i].Bank = 0; }
+    for (unsigned i = 0; i < PartCount; ++i) { m_PartState[i].Expression = 127; m_PartState[i].Volume = 127; m_PartState[i].Foot = 127; m_PartState[i].Bank = 0; }
     memset(m_Slots, 0, sizeof(m_Slots));
 }
 
