@@ -52,12 +52,19 @@ int main()
         0, 0, &result));
     assert(result.ReleasedCount == 0 && !result.OrdinaryQueueUpdateRequired);
 
-    // Insufficient output capacity must not partially mutate records.
+    // Insufficient output capacity must not partially mutate records or
+    // overwrite either caller-owned output (indices and result).
     CTX81ZSustainRelease::TRecord transactional[] = {{48, 0x01}, {50, 0x01}};
+    released[0] = 0xaaaa;
+    released[1] = 0xbbbb;
+    result.ReleasedCount = 0xcccc;
+    result.OrdinaryQueueUpdateRequired = true;
     assert(!CTX81ZSustainRelease::Release(
         transactional, 2, CTX81ZSustainRelease::OrdinaryNoteSlots,
         released, 1, &result));
     assert(transactional[0].Status == 0x01 && transactional[1].Status == 0x01);
+    assert(released[0] == 0xaaaa && released[1] == 0xbbbb);
+    assert(result.ReleasedCount == 0xcccc && result.OrdinaryQueueUpdateRequired);
 
     assert(!CTX81ZSustainRelease::Release(
         transactional, 2, CTX81ZSustainRelease::OrdinaryNoteSlots,
@@ -68,5 +75,9 @@ int main()
     assert(!CTX81ZSustainRelease::Release(
         0, 1, CTX81ZSustainRelease::OrdinaryNoteSlots,
         released, 2, &result));
+    // Invalid arguments also preserve every output and record byte.
+    assert(transactional[0].Status == 0x01 && transactional[1].Status == 0x01);
+    assert(released[0] == 0xaaaa && released[1] == 0xbbbb);
+    assert(result.ReleasedCount == 0xcccc && result.OrdinaryQueueUpdateRequired);
     return 0;
 }
