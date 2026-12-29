@@ -1535,6 +1535,14 @@ int16_t CMiniDexed::checkSystemExclusive(const uint8_t *p, uint16_t n, uint8_t t
         return 0;
     }
 
+    // TX81Z S1 Program Change Table: keep one independent table per TG.
+    // Load() validates the complete message into temporary storage before commit.
+    if (m_TX81ZProgramChangeTable[t].Load(p, n))
+    {
+        sequence.BreakSequence();
+        return 0;
+    }
+
     CTX81ZSysEx::TVoiceBank bank;
     if (CTX81ZSysEx::ParseVoiceBank(p, n, &bank) == CTX81ZSysEx::ResultOK)
     {
