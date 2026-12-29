@@ -588,10 +588,10 @@ This section supersedes earlier "queued" status notes above where a later result
 - Host tests:
   - Code/test head `ed6fccb55e6c47ee34063f890c647d2c9a944772`: SUCCESS, push run `52416182312` and PR run `52416187976`.
   - Documentation head `4a1d4b6c23a2351d9d3a11b34891bbbd0761f114`: SUCCESS, PR run `52416286113`.
-  - Latest docs-only head `69fc95855d6a8d5cb89cbcdcfd401374c2a94ee8`: host run `52416396670` queued at last check.
+  - Docs-only head `69fc95855d6a8d5cb89cbcdcfd401374c2a94ee8`: host run `52416396670` completed SUCCESS. The subsequent checkpoint commits changed documentation only.
 - Pi:
   - Earlier run `52413914272`: SUCCESS for 32-bit, 64-bit and artifact combination, but it tested older source head `f41bd02).
-  - Current-source PR build `52416396646`: queued at last check. This is the required validation for the controller-routing, TL-ramp and System Setup codec source changes.
+  - Current-source PR build `52416396646`: still queued at last check; it is the required Pi validation for the latest production source. This is the required validation for the controller-routing, TL-ramp and System Setup codec source changes.
 - Runtime controller settings are implemented and host-tested. YM2414 direct/ramp bit and floor half-TL behavior are implemented and host-tested. The typed 27-byte System Setup bulk SysEx parser/builder is implemented and host-tested.
 - Still not integrated: parsed SYS byte 4/10 into engine settings, SYS byte 5 pitch-bend routing, UI menu, System Setup state persistence, and System Parameter Change (parameter 123) firmware semantics.
 - Do not claim current-source Pi validation until `52416396646` (or a later run on the same/newer source head) completes successfully.
