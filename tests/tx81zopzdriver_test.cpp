@@ -141,6 +141,46 @@ int main()
     assert(FindWrite(fixedLowNoteSink, 0x58, 1) == FindWrite(fixedHighNoteSink, 0x58, 1));
     assert(FindWrite(fixedLowNoteSink, 0x28) != FindWrite(fixedHighNoteSink, 0x28));
 
+    // Pitch bend also changes the channel key-code/fraction registers, but
+    // must not alter the fixed-frequency operator's own coarse/range or
+    // fixed-mode enable bit. Exercise both asymmetric MIDI endpoints and
+    // intermediate bends with the maximum documented voice bend range.
+    fixedNoteRaw[47] = 12;
+    CTX81ZVoice fixedBendVoice(fixedNoteRaw);
+    CTX81ZPerformance::TPart fixedBendPart = part;
+    fixedBendPart.NoteShift = 24;
+    fixedBendPart.Detune = 7;
+    fixedBendPart.OutputAssign = 3;
+    static const int16_t fixedBends[] = {-8192, -4096, 0, 4096, 8191};
+    uint8_t fixedCoarse = 0;
+    uint8_t fixedAR = 0;
+    uint8_t fixedWaveFine = 0;
+    for (unsigned bendIndex = 0;
+         bendIndex < sizeof(fixedBends) / sizeof(fixedBends[0]);
+         ++bendIndex)
+    {
+        CTestSink fixedBendSink;
+        CTX81ZOPZDriver fixedBendDriver(&fixedBendSink);
+        assert(fixedBendDriver.ProgramVoice(0, fixedBendVoice, fixedBendPart,
+                                            60, 127, fixedBends[bendIndex]));
+        const uint8_t coarse = FindWrite(fixedBendSink, 0x58, 0);
+        const uint8_t ar = FindWrite(fixedBendSink, 0x98);
+        const uint8_t waveFine = FindWrite(fixedBendSink, 0x58, 1);
+        assert((ar & 0x20) != 0); // Operator remains in fixed-frequency mode.
+        if (bendIndex == 0)
+        {
+            fixedCoarse = coarse;
+            fixedAR = ar;
+            fixedWaveFine = waveFine;
+        }
+        else
+        {
+            assert(coarse == fixedCoarse);
+            assert(ar == fixedAR);
+            assert(waveFine == fixedWaveFine);
+        }
+    }
+
     // The TX81Z OUT-to-TL curve is linear above OUT=20 and becomes
     // progressively steeper below that point.
     uint8_t curveRaw[CTX81ZVoice::DataSize] = {0};
