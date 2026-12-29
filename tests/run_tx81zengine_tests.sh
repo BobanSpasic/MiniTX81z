@@ -40,3 +40,4 @@ ${CXX:-c++} -std=c++11 -Wall -Wextra -Werror \
     "$ROOT/src/tx81zperformance.cpp" \
     "$ROOT/tests/tx81zfirmwareopzkey_test.cpp" -o "${TMPDIR:-/tmp}/tx81zfirmwareopzkey_test"
 "${TMPDIR:-/tmp}/tx81zfirmwareopzkey_test"
+\n${CXX:-c++} -std=c++11 -Wall -Wextra -Werror \\\n    "$ROOT/tests/tx81zfirmwareopzbus_test.cpp" -o "${TMPDIR:-/tmp}/tx81zfirmwareopzbus_test"\n"${TMPDIR:-/tmp}/tx81zfirmwareopzbus_test"\n
