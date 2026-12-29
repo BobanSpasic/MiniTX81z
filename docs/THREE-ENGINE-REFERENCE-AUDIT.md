@@ -845,3 +845,20 @@ A direct reread of the pinned `hi.asm` routines `F_8406`, `F_84EB`, and `F_8787`
 - Sustain routines `F_E78F` and `F_E821` inspect entry status bits and instrument state, and interact with note-engine slots via `F_85FA` / `F_8731`; the current pedal-latch abstraction is not yet a complete firmware model.
 
 The policy implementation and tests were corrected for pivot/replacement behavior. A new exact-head host run is required. Keep this component isolated until status-bit and sustain semantics are modeled faithfully.
+
+
+
+## Mono note identity and sustain: assembly-level refinement (2026-12-29)
+
+Pinned reference: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`.
+
+`F_876B` confirms that mono Note Off matches both pitch and a masked status comparison:
+`(M0058 XOR entryStatus) AND 0x7C == 0`.
+The mask compares bits 2..6 only; bits 0, 1 and 7 do not participate. The current C++ history's pitch + four-bit channel comparison is therefore provisional, not an exact translation. The receive-side construction of `M0058` still needs tracing before assigning meaning to those bits or introducing a replacement status type.
+
+Sustain is more involved than a pedal Boolean:
+- `F_85FA` checks the per-instrument sustain flag at `M0049[instrument]`, bit 7. With sustain clear, `F_8609` clears the slot, sends OPZ key-off, and updates queue/cursor state via `F_8631` and `F_8664`. With sustain set, it marks the slot released-but-sustained by setting status bit 0 and clearing bit 1.
+- Mono history routines `F_E78F` and `F_E821` inspect entry status flags and current instrument state. The latter filters by `M0058 & 0x78`, decrements the mono-history count, and routes through `F_8703` / `F_8731`.
+- `F_8731` invokes `F_8787` to select and restore the surviving priority note. Sustain release therefore interacts with priority restoration and note-engine slot lifecycle; deleting latched entries in a generic loop is not a faithful model.
+
+The isolated `CTX81ZMonoNoteHistory` remains a deliberately simplified policy primitive. Do not wire it into the engine until the receive-side `M0058` encoding, per-entry status transitions, and exact sustain release ordering are established. The corrected pivot revision `5f541b449d10d3b2cffe660480610ab772d13414` passed host runs [52490975525](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52490975525) and [52490983493](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52490983493).
