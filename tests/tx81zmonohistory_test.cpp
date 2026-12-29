@@ -25,9 +25,35 @@ static void TestCompleteStatusContextComparison()
     assert(history.GetCount() == 0);
 }
 
+static void TestDuplicatePitchReleaseOrdering()
+{
+    CTX81ZMonoNoteHistory history;
+    // 0x04 and 0x05 belong to the same 0x7C comparison class. 0x08 is
+    // a distinct class even though the pitch is identical.
+    assert(history.NoteOn(60, 0x04));
+    assert(history.NoteOn(60, 0x08));
+    assert(history.NoteOn(60, 0x05));
+    assert(history.GetCount() == 3);
+
+    // A release in the 0x04 class consumes its oldest matching key-down,
+    // not the intervening entry from another class.
+    assert(history.NoteOff(60, 0x05));
+    assert(history.GetCount() == 2);
+    CTX81ZMonoNoteHistory::TEntry entry;
+    assert(history.GetEntry(0, &entry) && entry.Status == 0x0A);
+    assert(history.GetEntry(1, &entry) && entry.Status == 0x07);
+
+    assert(history.NoteOff(60, 0x04));
+    assert(history.GetCount() == 1);
+    assert(history.GetEntry(0, &entry) && entry.Status == 0x0A);
+    assert(history.NoteOff(60, 0x08));
+    assert(history.GetCount() == 0);
+}
+
 int main()
 {
     TestCompleteStatusContextComparison();
+    TestDuplicatePitchReleaseOrdering();
     CTX81ZMonoNoteHistory a, b;
     uint8_t note = 0;
 
