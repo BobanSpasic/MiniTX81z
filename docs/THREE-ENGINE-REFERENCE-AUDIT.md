@@ -691,3 +691,5 @@ Additional refresh call-site evidence at the same pinned firmware revision:
 - Startup calls `LOAD_INSTRUMENTS` only when the current mode has the Performance bit set (`hi.asm` around lines 317–324).
 - The principal refresh wrapper is `F_B805`; callers include the performance-selection/edit flows around `C_B1AE`, `F_B7C3`-related UI paths, `C_C14B` / `C_C16C`, and voice/performance editor update paths around lines 11767 and 11856.
 - This confirms that live-record refresh is tied to Performance-mode entry and selected Performance/editor transitions, not every generic edit-buffer update. The emulator therefore keeps refresh explicit pending a full mode-transition map.
+
+A further cross-check found that `HI_CALL_0F` also consumes the same `M7774 == 0x1A && M7788 != 0` condition while constructing per-instrument note-limit state (`M00F6`, around lines 2755–2800). This independently corroborates that the second instrument is an active note-routing/edit context, not merely an incidental branch in `F_995A`. It still does not identify a stable public Dual/Split parameter, so the emulator does not expose one based on this evidence alone.
