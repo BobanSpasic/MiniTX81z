@@ -1794,3 +1794,8 @@ The atomic performance OPZ refresh implementation and its regression tests passe
 - Regression tests exercise both two-instrument editor flag regions (slots 0..3 vs 4..7), normal single-mode all-7 flags, invalid output pointers, and the existing transactional invalid-target case.
 - Commits: header `45b64674bb0c0dcb0734419651112b55d53bf83a`, implementation `74ed17e4c31218472c8dc2cc2bc153b04cc32ae3`, regression `344990591dfe956ba886bc3727619af505b2685b`. Exact-head host validation is pending.
 - The boolean is intentionally an explicit input: the software model has not yet derived the exact firmware UI-state values `M7774/M7788` from application state, so callers must not infer it from a generic "two voices" flag.
+
+
+### Eight-slot boundary regression
+
+During review before final validation, corrected the coordinator's output-copy loop to use `CTX81ZFirmwareOPZKey::SlotCount` (8), not `CTX81ZEngine::SlotCount` (32). The latter is the unrelated emulator audio pool size and would overrun the firmware result buffer. Added a guard-byte regression test around the eight-byte output array. This is an important enforced boundary between the firmware's physical eight-slot OPZ map and the software engine's 32 audio channels. Final exact-head workflow is pending.
