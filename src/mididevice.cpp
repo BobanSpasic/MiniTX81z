@@ -375,7 +375,11 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 		if (ucStatus == MIDI_SYSTEM_EXCLUSIVE_BEGIN) {
 			uint8_t ucSysExChannel = (pMessage[2] & 0x0F);
 			for (unsigned nTG = 0; nTG < m_pConfig->GetToneGenerators(); nTG++) {
-				if (m_ChannelMap[nTG] == ucSysExChannel || m_ChannelMap[nTG] == OmniMode || m_pSynthesizer->IsTX81Z(nTG)) {
+				const bool bTX81Z = m_pSynthesizer->IsTX81Z(nTG);
+				const bool bSysExChannelMatch = bTX81Z
+					? m_pSynthesizer->IsTX81ZSysExChannel(nTG, ucSysExChannel)
+					: (m_ChannelMap[nTG] == ucSysExChannel || m_ChannelMap[nTG] == OmniMode);
+				if (bSysExChannelMatch) {
 					LOGNOTE("MIDI-SYSEX: channel: %u, len: %u, TG: %u",m_ChannelMap[nTG],nLength,nTG);
 
 					// Check for TX216/TX816 style performance sysex messages
