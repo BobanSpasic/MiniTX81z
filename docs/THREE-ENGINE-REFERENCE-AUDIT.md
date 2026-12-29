@@ -580,3 +580,10 @@ Equations:
 This is why a raw voice target 128..159 is represented by raw byte 1 = 1 and raw byte 2 = 0..31, but its SysEx wire bytes are byte 1 = 2 and byte 2 = 0..31. The codec tests now cover 0, 127, 128, and 159 and reject invalid packed byte-1 values. The reference is pinned at `raybellis/TX81Z` commit `0e79f4c32c78cc1a2602a201be62350299cad5ad`, `hi.asm` routines `SEND_SYSEX_PCED` and `C_D830`.
 
 This corrects the PCED codec representation only; incoming Program Change behavior remains incomplete.
+
+
+## Absolute Program Change target primitive and routing trace (2026-12-29)
+
+The engine now exposes `ProgramChangeVoiceTarget(partNumber, voiceTarget)`, which selects one part using the TX81Z's absolute flat 0..159 voice index rather than the MiniDexed bank-offset API. It is lock-protected, preserves all other part fields, releases notes on voice change, validates the performance voice budget, and rejects targets >=160. Host tests cover 127, 128, 159, 160, and invalid part indices. Host push run `52478368153` and host PR run `52478375901` both passed.
+
+Firmware `F_995A` builds the Performance-mode channel mask from active parts (`MaxNotes != 0)), including omni parts in every channel. If `PFM_EDIT_ASSIGN` is nonzero, the firmware exits the part scan after the first iteration, so this is a special assignment mode that must not be treated as normal channel matching. In Individual Program Change mode, firmware ignores S1 table values >=0xA0 and applies the absolute voice target to each part selected by `M00DA`. The application still lacks an explicit Single/Performance operating-mode state, so no incoming Program Change behavior has been claimed complete.
