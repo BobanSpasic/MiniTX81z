@@ -612,3 +612,8 @@ The application still lacks an explicit Single/Performance mode state and a glob
 `CTX81ZEngine::ProgramChangeCommonVoiceTarget(0..159)` now loads the selected flat user/ROM voice into the global VCED edit buffer, without changing any of the eight PCED part voice assignments. This matches the firmware `F_B784` Common voice-selection path. Host push run `52479810881` and host PR run `52479819490` passed at code/test head `75f3f4e017f2cd587776ccdfba6ee67946644cf2`.
 
 This remains a primitive, not an incoming MIDI dispatch implementation. Single/Performance operating mode is not yet modelled, and the engine's note path does not yet use the global edit buffer as a Single-mode sound source.
+
+
+## Operating-mode research update (2026-12-29)
+
+Firmware `RX_NOTE_ON/OFF` filters by SYS Note Switch and then iterates the firmware's `M00DA` part mask. `M7772` controls the current operating/UI mode; Program Change accepts only values `0x02` and `0x06`, while note-on has a distinct branch when `M7772 & 3 == 2`. This is not yet safely reducible to a Single/Performance boolean. The C++ engine's NoteOnChannel currently scans the current performance's eight parts and does not render from the global VCED edit buffer. Do not connect S1 table dispatch until mode transitions, M00DA mask construction, and Single-mode note rendering are established.
