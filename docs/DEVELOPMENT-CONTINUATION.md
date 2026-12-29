@@ -1891,3 +1891,13 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - The test verifies that the rejected configuration preserves the previous capacity, count, and logical entry order rather than clearing or partially resetting active queue state.
 - This codifies the current implementation's failure-atomic contract for invalid capacity requests. It does not change production queue code or assert anything about the firmware's hardware queue beyond the model contract.
 - Test commit: `5e727e8b24632996d6d5f8c744cf0e6087ee72b6`. A fresh exact-head host workflow is required before this test is considered validated.
+
+
+### Firmware note-queue slot-ID bounds and reconfiguration failure atomicity — 2026-12-29
+
+- The queue stores doubled identifiers for the eight ordinary firmware slots. The valid even identifier range is therefore 0..14; accepting any other even byte would let the model represent a slot that does not exist in the firmware's eight-slot domain.
+- Tightened `Append` and `Remove` to reject even identifiers above 14. The check is in addition to the existing odd-ID, empty-sentinel, duplicate, capacity, and membership checks.
+- Added regression cases proving that slot ID 16 is rejected by both Append and Remove, while the existing valid 0..14 cases remain covered.
+- Added a separate populated-queue test proving that `Configure(MaxTotalNotes + 1)` fails without changing the queue's configured capacity, count, or order.
+- No hardware queue or audio allocator integration was added. This change constrains the pure firmware queue model to its eight-slot identifier domain.
+- Commits: invalid-reconfiguration test `5e727e8b24632996d6d5f8c744cf0e6087ee72b6`; clarification `86712acb1455c52806c2c9bfceb661a2ece43ec4`; slot-range implementation `30c8c61b21963c66bb4568b69b70c90e7da9a946`; slot-range tests `6e3fdf5acc66b8b14131d925a98ef3b98aebb8a3`. Exact-head host validation is required.
