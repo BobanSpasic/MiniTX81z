@@ -33,6 +33,65 @@ public:
         bool EnableOPZIRQAfter;
     };
 
+    enum EOperationKind
+    {
+        DisableOPZIRQ1,
+        DisableCPUInterrupts,
+        DelayCycles,
+        PollBusy,
+        WriteAddress,
+        WriteData,
+        EnableCPUInterrupts,
+        EnableOPZIRQ1
+    };
+
+    struct TOperation
+    {
+        EOperationKind Kind;
+        uint16_t Value;
+    };
+
+    enum
+    {
+        AddressPort = 0x2000,
+        DataPort = 0x2001,
+        BusyMask = 0x80,
+        MaxOperations = 9
+    };
+
+    // Build the exact ordered transaction skeleton for a future hardware
+    // adapter. This is deliberately a pure plan: no register or GPIO I/O.
+    static bool BuildWriteSequence(EWriteKind kind, uint8_t address,
+                                   uint8_t data, TOperation *operations,
+                                   unsigned capacity, unsigned *operationCount)
+    {
+        if (operations == 0 || operationCount == 0)
+            return false;
+        TOperation staged[MaxOperations];
+        unsigned count = 0;
+        if (kind == KeyOn || kind == KeyOff)
+            staged[count++] = TOperation{DisableOPZIRQ1, 0};
+        else if (kind != RefreshRegister)
+            return false;
+
+        staged[count++] = TOperation{DisableCPUInterrupts, 0};
+        if (kind == KeyOn || kind == KeyOff)
+            staged[count++] = TOperation{DelayCycles, 3};
+        staged[count++] = TOperation{PollBusy, BusyMask};
+        staged[count++] = TOperation{WriteAddress, address};
+        staged[count++] = TOperation{DelayCycles, 4};
+        staged[count++] = TOperation{WriteData, data};
+        staged[count++] = TOperation{EnableCPUInterrupts, 0};
+        if (kind == KeyOff)
+            staged[count++] = TOperation{EnableOPZIRQ1, 0};
+
+        if (capacity < count) return false;
+        for (unsigned i = 0; i < count; ++i)
+            operations[i] = staged[i];
+        *operationCount = count;
+        return true;
+    }
+
     // Values are derived from inc/macros.asm: SPIN3 is documented as 3
     // cycles and SPIN4 as 4 cycles. OPZ_POLL waits while OPZ_DATA bit 7 is set.
     static bool GetProtocol(EWriteKind kind, TProtocol *protocol)
