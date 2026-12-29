@@ -355,3 +355,23 @@ Next EBS work: label `$7D23` / `$7D2B` and the sign/algorithm branches in `F_A68
 - Latest Pi matrix workflow `52411214667` for code/test head `213b5ec68b84486014b980c15e08eefc7750583f`: all five kernel builds passed (Pi 1/2 32-bit; Pi 3/4/5 64-bit). The two build jobs completed successfully; combined-artifact packaging was queued at last check. The later head change `8ed7aca50f2c5a4fa0f128ff65fc851b729644bf` only updated documentation. A duplicate Pi matrix for that docs-only head is running as workflow `52411821072`.
 - A prior host run exposed an accidental removal of the `memcpy(m_Data, temp, DataSize)` commit in `LoadVCED` while updating its comment. The copy was restored in commit `2ed314d5672661f557c4fecb326728c3d847549c`; the subsequent full host run passed. Preserve that final copy operation.
 - The PR remains open and draft, targeting `DX11`; do not merge or retarget without explicit user approval.
+## TX81Z EBS implementation checkpoint — 2026-12-29
+
+Implemented the first firmware-derived dynamic EBS total-level path on `research/three-reference-improvements`:
+- `src/tx81zopzdriver.h/.cpp`: `SetLevel` now accepts live breath and foot values. EBS sensitivity maps through Yamaha's 8-step map; BC EG Bias and Foot Controller Volume use the firmware's `MUL_660` scale; the remaining BC range is multiplied by operator EBS sensitivity and passed through a deterministic integer logarithmic attenuation curve.
+- The 256-byte `D_A82B` ROM curve was not copied. It is described by `floor(256 - 32*log2(x))` for x>=2, with x=0/1 returning 255 and eleven one-step exceptions. A Q24 repeated-squaring integer log routine reproduces the derived function without floating-point math.
+- Foot Controller Volume adds attenuation to carrier operators only. The algorithm mapping agrees with the existing `IsCarrier` mapping and tests cover algorithms 0 and 4.
+- `src/tx81zengine.cpp`: initial EBS TL is applied before key-on; active notes are refreshed on breath CC#2, foot CC#4, channel volume CC#7 and expression CC#11 changes.
+- `tests/tx81zopzdriver_test.cpp`: breath 0/64/127, foot-volume and algorithm/carrier tests.
+- `tests/tx81zengine_test.cpp`: live EBS updates on active notes as breath and foot controllers change.
+
+Important accuracy caveats:
+- Current final conversion rounds the half-TL dynamic offset up. Original firmware's RORA carry is state-dependent on output/effect flags and M7767; exact conditions remain to be decoded.
+- Firmware periodically calls F_A68F and includes a D_A92B change-rate curve. Current implementation updates immediately on MIDI controller changes; smoothing/ramp timing is not yet implemented.
+- Firmware reset writes `$FE` into INST_FOOT, while the engine currently initializes foot to zero. The semantic meaning of this initial value must be confirmed before changing the engine default.
+- TX81Z A.Touch→BC is a system setting that routes aftertouch into the same breath input. The current project still needs a setting for this; don't unconditionally map aftertouch to breath.
+- DX11 ACED2 direct AT EG Bias is separate and remains unimplemented pending DX11-specific evidence.
+
+Validation: host workflow must be checked for the latest EBS implementation commit `270797789f9889de4848024545fe8a9dc4b6f9f4` (driver tests previously passed on the preceding commit; the new engine integration test requires its own run). Pi 1/2/3/4/5 build matrix is also pending for this code.
+
+Next action: check host and Pi CI. If green, decode the F_A68F D_A92B smoothing and final rounding state, investigate `$FE` foot initialization, and add the explicit TX81Z A.Touch→BC configuration path before attempting DX11 direct AT EGBias.
