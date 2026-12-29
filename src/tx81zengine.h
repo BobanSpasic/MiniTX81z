@@ -34,6 +34,7 @@ public:
     bool SetControllerChangeMode(EControllerChangeMode mode, uint8_t globalChannel = 0);
     bool SetPitchBendMode(EControllerChangeMode mode, uint8_t globalChannel = 0);
     bool SetAftertouchToBreath(bool enabled);
+    bool SetNoteSwitch(uint8_t mode);
     bool ApplySystemSetup(const CTX81ZSysEx::TSystemSetup &setup);
     bool SetSustainNotePriority(ESustainNotePriority priority);
     bool SetFingeredPortamentoUses(EFingeredPortamentoUses policy);
@@ -124,6 +125,7 @@ private:
     uint8_t m_GlobalControllerChannel;
     EControllerChangeMode m_PitchBendMode;
     uint8_t m_GlobalPitchBendChannel;
+    uint8_t m_NoteSwitch;
     bool m_AftertouchToBreath;
 };
 
