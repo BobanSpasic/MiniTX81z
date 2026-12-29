@@ -1088,3 +1088,13 @@ Added isolated `src/tx81zfirmwareordinaryslots.h` and `tests/tx81zfirmwareordina
 - Host PR workflow [52504919955](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52504919955) passed on commit `07bcb26ce003e13609a0464b95e53c2673335eb5`. The Engine tests step includes the new ordinary-slot lifecycle test via `tests/run_tx81zengine_tests.sh`.
 - A follow-up transactional-release change is commit `1da530e52791c0dd9f8871e072e4aa9b41f7e7e1`; its exact-head host validation is pending.
 - Pi builds are non-blocking and are not being awaited. No physical TX81Z or Raspberry Pi test is claimed.
+
+
+## OPZ key register mapping and ordinary-slot integration — 2026-12-29
+
+- Pinned firmware source `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`, routines `F_83C0` and `F_8631`: Key On writes `M7913[slot] | 0x40` to register `0x20 + slot`; Key Off writes `M7913[slot] & 0xBF` to the same register.
+- `src/tx81zfirmwareopzkey.h` implements the pure register-write encoding. Its regression suite covers all eight slots, bit preservation, and invalid arguments.
+- `src/tx81zfirmwareordinaryslots.h` now exposes `BuildKeyOnWrite` and `BuildKeyOffWrite`, checking configured-window membership and active-bitmap state before delegating to the encoder. The caller must provide the current `M7913` byte; the model does not synthesize that byte.
+- Tests cover Key On for an active slot, Key Off after immediate Note Off, and Key Off after sustain release, including invalid state/window requests.
+- Host workflow `52505222859` passed exact commit `ff5e3210027699e5fe512aaff46a4571d7c3414a` for the helper and its initial regression suite. The later ordinary-slot integration commits `74615355b4cf39a904d7f9c5423026f89fb5d595` and `7f4d4c388c6986aade1ab70fa175233c7e546367` require their own exact-head CI.
+- Hardware register I/O, `M7913` generation/ownership, OPZ handshake timing, and live audio allocator integration remain explicitly out of scope.
