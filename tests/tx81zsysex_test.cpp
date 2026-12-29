@@ -101,6 +101,32 @@ int main()
     assert(builtLength == sizeof(builtPced));
     assert(CTX81ZSysEx::ParsePerformanceEdit(builtPced, builtLength, rebuiltPced) == CTX81ZSysEx::ResultOK);
     assert(memcmp(pced, rebuiltPced, sizeof(pced)) == 0);
+
+    // PCED packs the voice index's eighth bit into wire byte 1 bit 0.
+    // Exercise both sides of the 127/128 boundary and the five-bank limit.
+    uint8_t rawPced[CTX81ZSysEx::PerformanceEditSize] = {0};
+    const uint8_t voiceTargets[4] = {0, 127, 128, 159};
+    for (unsigned part = 0; part < 4; ++part)
+    {
+        rawPced[part * 12 + 1] = voiceTargets[part] >> 7;
+        rawPced[part * 12 + 2] = voiceTargets[part] & 0x7f;
+    }
+    assert(CTX81ZSysEx::BuildPerformanceEdit(rawPced, 4, builtPced,
+        sizeof(builtPced), &builtLength) == CTX81ZSysEx::ResultOK);
+    assert(builtPced[17] == 0 && builtPced[18] == 0);
+    assert(builtPced[29] == 0 && builtPced[30] == 127);
+    assert(builtPced[41] == 1 && builtPced[42] == 0);
+    assert(builtPced[53] == 1 && builtPced[54] == 31);
+    assert(CTX81ZSysEx::ParsePerformanceEdit(builtPced, builtLength,
+        rebuiltPced) == CTX81ZSysEx::ResultOK);
+    assert(memcmp(rawPced, rebuiltPced, sizeof(rawPced)) == 0);
+
+    // The two-bit wire byte may contain only the shifted raw MSB and target
+    // bit 7. Reject malformed values without committing a partial decode.
+    builtPced[17] = 4;
+    builtPced[126] = CTX81ZSysEx::CalculateChecksum(&builtPced[6], 120);
+    assert(CTX81ZSysEx::ParsePerformanceEdit(builtPced, builtLength,
+        rebuiltPced) == CTX81ZSysEx::ResultDataByte);
     assert(CTX81ZSysEx::BuildVoiceBank(&voices, 0, builtBank, 1, &builtLength) == CTX81ZSysEx::ResultCapacity);
 
     uint8_t aced[CTX81ZSysEx::AdditionalVoiceEditSize];
