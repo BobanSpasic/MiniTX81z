@@ -287,6 +287,7 @@ private:
 	CTX81ZLLEChip *m_pTX81ZChip[CConfig::AllToneGenerators][CTX81ZEngine::ChipCount];
 	CTX81ZEngine *m_pTX81Z[CConfig::AllToneGenerators];
 	uint8_t m_TX81ZBasicReceiveChannel[CConfig::AllToneGenerators];
+	uint8_t m_TX81ZProgramChangeSwitch[CConfig::AllToneGenerators];
 	uint8_t m_TX81ZTransmitChannel[CConfig::AllToneGenerators];
 	uint8_t m_TX81ZControllerChangeSwitch[CConfig::AllToneGenerators];
 	uint8_t m_TX81ZPitchBendSwitch[CConfig::AllToneGenerators];
