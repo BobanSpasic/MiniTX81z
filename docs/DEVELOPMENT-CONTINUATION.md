@@ -2114,3 +2114,15 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - Exact-head host tests and platform build are pending.
 - The preceding mono-path capacity-failure regression passed host tests [52621207717](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52621207717) and platform build [52621207682](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52621207682) on documentation head `c34b3b824c77c7e4c16ddc27f770d41a52d5e874`.
 - PR #2 remains open/draft, targeting `DX11`; no merge or retarget action.
+
+
+### Ordinary sustain-release exact output capacity — 2026-12-29
+
+- Added `TestOrdinaryExactOutputCapacityAndSentinel()` to `tests/tx81zsustainrelease_test.cpp`.
+- The ordinary M7CE3 path is given exactly enough output-index capacity for two sustained records in a four-record scan. The test checks ordered indices, complete status-byte clearing only on sustained records, retained pitch bytes, and an untouched sentinel immediately beyond the declared output capacity.
+- Test commit: `c3aad5c491c3c82eea96931bd571228b69655514`.
+- This is test-only coverage of the isolated F_885F record helper; it does not add firmware integration, OPZ key-off writes, or audio-slot ownership.
+- Host tests and platform build for this commit are pending; do not claim validation until exact-head CI completes.
+- Previous documentation-head host tests [52622085343](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52622085343) and [52622075059](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52622075059) passed on `2056634e93b03340b49f02ccf05f8b0c8fc53bad`; platform build [52622084860](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52622084860) also passed on that exact SHA (32-bit, 64-bit and artifact-combination jobs).
+- The artifact-link workflow [52622071308](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52622071308) failed because its third-party action reported `no pull request` on a `workflow_run` event. This is separate from compilation/test validation and did not fail the build. Investigate event/PR association separately before changing that workflow.
+- PR #2 remains open/draft, targeting `DX11`; no merge or retarget action.
