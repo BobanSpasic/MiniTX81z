@@ -172,6 +172,64 @@ static void TestSustainReleasePreservesKeyDownOrder()
         && (entry.Status & CTX81ZMonoNoteHistory::KeyDownStatusBit) != 0);
 }
 
+static void TestFullHistoryReplacementWithSustainedExtreme()
+{
+    // Ascending history: the highest entry is sustained before capacity
+    // replacement. The current traced policy selects the directional extreme
+    // across the complete history, not only entries still key-down.
+    CTX81ZMonoNoteHistory ascending;
+    for (unsigned note = 40; note <= 47; ++note)
+        assert(ascending.NoteOn(static_cast<uint8_t>(note)));
+    assert(ascending.GetCount() == CTX81ZMonoNoteHistory::Capacity);
+    assert(ascending.HasDirection() && ascending.IsAscending());
+    assert(ascending.SetSustain(true));
+    assert(ascending.NoteOff(47));
+    assert(ascending.GetCount() == CTX81ZMonoNoteHistory::Capacity);
+
+    CTX81ZMonoNoteHistory::TEntry entry;
+    assert(ascending.GetEntry(7, &entry));
+    assert(entry.Note == 47 && !entry.KeyDown && entry.Sustained);
+    assert(ascending.NoteOn(50));
+    assert(ascending.GetCount() == CTX81ZMonoNoteHistory::Capacity);
+    bool foundSustainedExtreme = false;
+    bool foundReplacement = false;
+    for (unsigned i = 0; i < ascending.GetCount(); ++i)
+    {
+        assert(ascending.GetEntry(i, &entry));
+        if (entry.Note == 47) foundSustainedExtreme = true;
+        if (entry.Note == 50 && entry.KeyDown && !entry.Sustained)
+            foundReplacement = true;
+    }
+    assert(!foundSustainedExtreme && foundReplacement);
+    uint8_t priority = 0;
+    assert(ascending.GetPriorityNote(&priority) && priority == 50);
+
+    // Descending history mirrors the case: the lowest entry is sustained
+    // and is the next directional replacement candidate.
+    CTX81ZMonoNoteHistory descending;
+    for (unsigned note = 80; note >= 73; --note)
+        assert(descending.NoteOn(static_cast<uint8_t>(note)));
+    assert(descending.GetCount() == CTX81ZMonoNoteHistory::Capacity);
+    assert(descending.HasDirection() && !descending.IsAscending());
+    assert(descending.SetSustain(true));
+    assert(descending.NoteOff(73));
+    assert(descending.GetEntry(7, &entry));
+    assert(entry.Note == 73 && !entry.KeyDown && entry.Sustained);
+    assert(descending.NoteOn(70));
+    assert(descending.GetCount() == CTX81ZMonoNoteHistory::Capacity);
+    bool foundSustainedLow = false;
+    bool foundDescendingReplacement = false;
+    for (unsigned i = 0; i < descending.GetCount(); ++i)
+    {
+        assert(descending.GetEntry(i, &entry));
+        if (entry.Note == 73) foundSustainedLow = true;
+        if (entry.Note == 70 && entry.KeyDown && !entry.Sustained)
+            foundDescendingReplacement = true;
+    }
+    assert(!foundSustainedLow && foundDescendingReplacement);
+    assert(descending.GetPriorityNote(&priority) && priority == 70);
+}
+
 static void TestSustainLatchIdempotence()
 {
     CTX81ZMonoNoteHistory history;
@@ -320,6 +378,7 @@ int main()
 {
     TestSustainReleasePreservesKeyDownOrder();
     TestSustainLatchIdempotence();
+    TestFullHistoryReplacementWithSustainedExtreme();
     TestSustainThenRetriggerSamePitch();
     TestCompleteRejectedByteDomain();
     TestRejectedEventsPreserveHistory();
