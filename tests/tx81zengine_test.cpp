@@ -1099,6 +1099,21 @@ int main()
     assert(performanceLiveEngine.RefreshPerformanceOPZRegisterData(
         firmwareRegisterValues, &firmwareValidMask));
     assert(firmwareValidMask == 0xff);
+
+    // The engine has a 32-channel audio pool, but this firmware snapshot is
+    // exactly eight physical OPZ slots. Guard bytes detect accidental use of
+    // CTX81ZEngine::SlotCount when copying the eight-byte firmware result.
+    struct TGuardedOPZValues { uint8_t Values[8]; uint8_t Guard[4]; } guardedOPZ;
+    memset(&guardedOPZ, 0, sizeof(guardedOPZ));
+    for (unsigned i = 0; i < sizeof(guardedOPZ.Guard); ++i)
+        guardedOPZ.Guard[i] = 0xa5;
+    uint8_t guardedMask = 0;
+    assert(performanceLiveEngine.RefreshPerformanceOPZRegisterData(
+        guardedOPZ.Values, &guardedMask));
+    assert(guardedMask == 0xff);
+    for (unsigned i = 0; i < sizeof(guardedOPZ.Guard); ++i)
+        assert(guardedOPZ.Guard[i] == 0xa5);
+
     CTX81ZVoice expectedFirmwareVoice(performanceLiveBank.Voice[0]);
     const uint8_t expectedBase = static_cast<uint8_t>(
         (expectedFirmwareVoice.GetFeedback() << 3)
