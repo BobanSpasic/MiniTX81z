@@ -869,5 +869,31 @@ int main()
     assert(!engine.ProgramChangeVoiceTarget(0, 160));
     assert(!engine.ProgramChangeVoiceTarget(CTX81ZEngine::PartCount, 0));
 
+    // Individual mode follows the firmware's active-part channel mask.
+    CTX81ZEngine individualEngine(&sink);
+    CTX81ZPerformance::TPart individualPart;
+    assert(individualEngine.GetPart(1, &individualPart));
+    individualPart.ReceiveChannel = 0;
+    assert(individualEngine.SetPart(1, &individualPart));
+    assert(individualEngine.ProgramChangeIndividualChannel(0, 128));
+    assert(individualEngine.GetPart(0, &individualPart));
+    assert(individualPart.VoiceNumberMSB == 1 && individualPart.VoiceNumber == 0);
+    assert(individualEngine.GetPart(1, &individualPart));
+    assert(individualPart.VoiceNumberMSB == 1 && individualPart.VoiceNumber == 0);
+
+    // PFM_EDIT_ASSIGN stops F_995A's scan after part 0, even if later parts
+    // also match the channel; those parts must not receive the PC target.
+    CTX81ZPerformance::TGlobals individualGlobals;
+    assert(individualEngine.GetGlobals(&individualGlobals));
+    individualGlobals.AssignMode = 1;
+    assert(individualEngine.SetGlobals(&individualGlobals));
+    assert(individualEngine.ProgramChangeIndividualChannel(0, 159));
+    assert(individualEngine.GetPart(0, &individualPart));
+    assert(individualPart.VoiceNumberMSB == 1 && individualPart.VoiceNumber == 31);
+    assert(individualEngine.GetPart(1, &individualPart));
+    assert(individualPart.VoiceNumberMSB == 1 && individualPart.VoiceNumber == 0);
+    assert(!individualEngine.ProgramChangeIndividualChannel(0, 160));
+    assert(!individualEngine.ProgramChangeIndividualChannel(16, 0));
+
     return 0;
 }
