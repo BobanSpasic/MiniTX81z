@@ -363,6 +363,11 @@ int main()
             const uint8_t expectedCode = static_cast<uint8_t>(
                 ((note / 12) << 4) | expectedKeyNibble[note % 12]);
             assert(FindWrite(pitchSink, 0x2a) == expectedCode);
+            // TX81Z output assignment is split across the OPZ channel's
+            // right-output select bit and the key-fraction register's
+            // stereo/mono routing bit. Check all four PCED values.
+            assert((FindWrite(pitchSink, 0x22) & 0x80)
+                   == ((outputAssign & 1) ? 0x80 : 0x00));
             assert(FindWrite(pitchSink, 0x32) == fractionFlag);
         }
     }
