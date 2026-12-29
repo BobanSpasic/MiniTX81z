@@ -1813,3 +1813,19 @@ A follow-up reread of pinned `hi.asm` around `HI_CALL_0F` corrected the first si
 - Corrected `RefreshSingleModeOPZRegisterData` to use those exact 8 or 4+4 allocations and the already-loaded live instrument voice objects 0/1. It does not reload live voices from PCED targets. The caller still supplies the exact editor-state predicate; it is not inferred from an unrelated app flag.
 - Tests now use distinct algorithm/feedback values for live instruments 0 and 1, verify 8×instrument-0 and 4+4 slot data, and prove single-mode refresh still works when a PCED voice target is invalid (whereas the performance coordinator correctly fails).
 - Corrective implementation commit `adbdf11e6d029b37091afa5224cb59f063093697`; tests `07b05c6e4e8335df8d7c7dc019ca98f8e78be620` and `b37c85d5158971d5065a9baff327c0822996e354`. Exact-head host validation pending.
+
+
+## TX81Z OPZ bus handshake protocol reference — 2026-12-29
+
+Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`.
+
+- OPZ address/data ports are `$2000` / `$2001`.
+- `OPZ_POLL` repeatedly tests `OPZ_DATA` bit 7 and waits while busy remains set.
+- `OPZ_OUT_A` writes B to `OPZ_ADDRESS`, executes `SPIN4` (macro comment: 4 cycles), then writes A to `OPZ_DATA`.
+- `OPZ_WAIT` is exactly `OPZ_POLL`.
+- `F_9A41` (cached M7913 refresh) performs `SEI; OPZ_WAIT; OPZ_OUT_A; CLI`.
+- `F_83C0` (Key On) disables IRQ1 at entry, then performs `SEI; SPIN3; OPZ_POLL; OPZ_OUT_A; CLI`. IRQ1 restoration is owned by the surrounding caller path, not this routine.
+- `F_8631` (Key Off) disables IRQ1 at entry, performs the same 3-cycle pre-poll plus busy-poll/write while CPU interrupts are masked, then executes `CLI` and explicitly re-enables IRQ1 before return.
+- Added header-only protocol descriptor `src/tx81zfirmwareopzbus.h` and regression test `tests/tx81zfirmwareopzbus_test.cpp`. It describes the distinct per-operation requirements; it performs no I/O and does not replace the existing register sink.
+- Current `CTX81ZOPZDriver::Write` delegates directly to `CTX81ZRegisterSink::WriteRegister`; it does not itself model the original TX81Z busy poll, timing, or IRQ masking. Do not claim hardware-equivalent bus timing until a dedicated Raspberry Pi OPZ adapter implements these requirements and is verified on hardware.
+- Commits: protocol `4237a8ad440ea45947242288a438dab6da427b65`, tests `423aa744c56f2c1234d727fc8cf20014bdfa0368`, runner `1f0712a3aa87b6b05c5690e8329a9833af705e6a`, runner formatting correction `4d41004246d0aef57019f887f0f48396827c0a07`. Exact-head host validation pending.
