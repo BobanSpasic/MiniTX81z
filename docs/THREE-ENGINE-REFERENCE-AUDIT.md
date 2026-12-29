@@ -332,7 +332,7 @@ Derived arithmetic:
 
 Implementation on `research/three-reference-improvements`:
 - `src/tx81zopzdriver.cpp` now computes EBS and foot-volume attenuation in `SetLevel` using integer arithmetic; no ROM table or floating-point math is used.
-- `src/tx81zengine.cpp` reapplies levels when live CC#2 (breath), CC#4 (foot), CC#7 (volume) or CC#11 (expression) changes, and applies the initial EBS level before key-on.
+- `src/tx81zengine.cpp` reapplies levels when live CC#2 (breath), CC#4 (foot), CC#7 (volume) or CC#11 (expression) changes. Initial EBS levels are now applied before key-on on both the mono-note and polyphonic note-on paths.
 - Driver tests cover zero/half/full breath, foot-volume attenuation and carrier selection for algorithms 0 and 4. Engine tests cover live breath/foot updates while notes are sounding.
 
 Scope and remaining model differences:
