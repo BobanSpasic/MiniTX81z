@@ -120,9 +120,30 @@ static void TestFailedOperationsAreNonMutating()
     AssertOrder(queue, expected, 3);
 }
 
+static void TestInvalidConfigureIsNonMutating()
+{
+    CTX81ZFirmwareNoteQueue queue;
+    assert(queue.Configure(4));
+    assert(queue.Append(0));
+    assert(queue.Append(2));
+    assert(queue.Append(6));
+    assert(queue.EvictOldest(0) == false); // Null output must not alter the wrapped queue.
+
+    const uint8_t before[] = {0, 2, 6};
+    AssertOrder(queue, before, 3);
+    assert(queue.GetCapacity() == 4);
+
+    // An unsupported capacity must not reset a queue that is already in use.
+    assert(!queue.Configure(CTX81ZFirmwareNoteQueue::MaxTotalNotes + 1));
+    assert(queue.GetCapacity() == 4);
+    assert(queue.GetCount() == 3);
+    AssertOrder(queue, before, 3);
+}
+
 int main()
 {
     TestQueueAgainstReferenceModel();
+    TestInvalidConfigureIsNonMutating();
     TestFailedOperationsAreNonMutating();
     CTX81ZFirmwareNoteQueue queue;
     assert(queue.IsEmpty());
