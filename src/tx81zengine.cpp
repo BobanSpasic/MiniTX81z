@@ -18,7 +18,7 @@ CTX81ZEngine::CTX81ZEngine(CTX81ZRegisterSink *sink)
   m_FingeredPortamentoUses(FingeredPhysicalKeysOnly),
   m_ControllerChangeMode(ControllerChangeNormal), m_GlobalControllerChannel(0),
   m_PitchBendMode(ControllerChangeNormal), m_GlobalPitchBendChannel(0),
-  m_AftertouchToBreath(false)
+  m_NoteSwitch(0), m_AftertouchToBreath(false)
 {
     memset(m_VoiceValid, 0, sizeof(m_VoiceValid));
     memset(m_PerformanceValid, 0, sizeof(m_PerformanceValid));
@@ -36,7 +36,7 @@ CTX81ZEngine::CTX81ZEngine(CTX81ZRegisterSink *const sinks[ChipCount])
   m_FingeredPortamentoUses(FingeredPhysicalKeysOnly),
   m_ControllerChangeMode(ControllerChangeNormal), m_GlobalControllerChannel(0),
   m_PitchBendMode(ControllerChangeNormal), m_GlobalPitchBendChannel(0),
-  m_AftertouchToBreath(false)
+  m_NoteSwitch(0), m_AftertouchToBreath(false)
 {
     memset(m_VoiceValid, 0, sizeof(m_VoiceValid));
     memset(m_PerformanceValid, 0, sizeof(m_PerformanceValid));
@@ -919,10 +919,19 @@ bool CTX81ZEngine::SetAftertouchToBreath(bool enabled)
     return true;
 }
 
+bool CTX81ZEngine::SetNoteSwitch(uint8_t mode)
+{
+    if (mode > 2) return false;
+    m_Lock.Acquire();
+    m_NoteSwitch = mode;
+    m_Lock.Release();
+    return true;
+}
+
 bool CTX81ZEngine::ApplySystemSetup(const CTX81ZSysEx::TSystemSetup &setup)
 {
     if (setup.ControllerChangeSwitch > 17 || setup.PitchBendSwitch > 17
-        || setup.AftertouchEnable > 1) return false;
+        || setup.NoteSwitch > 2 || setup.AftertouchEnable > 1) return false;
     const EControllerChangeMode controllerMode = setup.ControllerChangeSwitch == 0
         ? ControllerChangeOff
         : (setup.ControllerChangeSwitch == 1 ? ControllerChangeNormal : ControllerChangeGlobal);
@@ -941,6 +950,7 @@ bool CTX81ZEngine::ApplySystemSetup(const CTX81ZSysEx::TSystemSetup &setup)
     m_PitchBendMode = pitchMode;
     m_GlobalPitchBendChannel = pitchChannel;
     m_AftertouchToBreath = setup.AftertouchEnable != 0;
+    m_NoteSwitch = setup.NoteSwitch;
     m_Lock.Release();
     return true;
 }
@@ -1117,8 +1127,12 @@ unsigned CTX81ZEngine::GetActiveChipCount() const
 
 bool CTX81ZEngine::NoteOnChannel(uint8_t channel, uint8_t note, uint8_t velocity)
 {
-    if (channel > 15) return false;
-    m_Lock.Acquire(); bool handled = false, result = true;
+    if (channel > 15 || note > 127) return false;
+    m_Lock.Acquire();
+    if ((m_NoteSwitch == 1 && (note & 1) == 0)
+        || (m_NoteSwitch == 2 && (note & 1) != 0))
+    { m_Lock.Release(); return false; }
+    bool handled = false, result = true;
     for (unsigned p = 0; p < PartCount; ++p)
     {
         CTX81ZPerformance::TPart part;
@@ -1131,8 +1145,12 @@ bool CTX81ZEngine::NoteOnChannel(uint8_t channel, uint8_t note, uint8_t velocity
 
 bool CTX81ZEngine::NoteOffChannel(uint8_t channel, uint8_t note)
 {
-    if (channel > 15) return false;
-    m_Lock.Acquire(); bool handled = false;
+    if (channel > 15 || note > 127) return false;
+    m_Lock.Acquire();
+    if ((m_NoteSwitch == 1 && (note & 1) == 0)
+        || (m_NoteSwitch == 2 && (note & 1) != 0))
+    { m_Lock.Release(); return false; }
+    bool handled = false;
     for (unsigned p = 0; p < PartCount; ++p)
     {
         CTX81ZPerformance::TPart part;
