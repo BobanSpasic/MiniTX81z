@@ -698,3 +698,15 @@ Implemented the low-level TX81Z System Parameter Change message codec:
 - Reference: TX81Z Owner's Manual, System Exclusive Data Format, page 67: https://www.stanleyhallstudios.co.uk/manuals/docs/yamaha/tx_81z_manual.pdf#page=67
 - This is deliberately only the codec layer. It does not yet apply incoming SYS parameter changes to the application or engine. The next integration must update the correct runtime field and UI, preserve the current bulk receive-gate distinction, and test that SYS byte 7 can re-enable bulk reception through a parameter-change message while bulk SysEx is disabled.
 - CI for this new source head must complete before considering the codec validated. The full Pi kernel and artifact workflow remains a separate gate.
+
+
+## System Parameter Change application routing — 2026-12-29
+
+Integrated the new short System Parameter Change codec into `CMiniDexed::checkSystemExclusive`:
+- System Parameter Change is parsed before the bulk SysEx enable gate, so the short parameter message remains available while bulk SysEx is disabled.
+- Currently implemented SYS indices: 4 (Controller Change Switch), 5 (Pitch Bend Switch), 6 (Note Switch), 7 (Exclusive/bulk SysEx enable), and 10 (Aftertouch Enable / A.Touch→BC).
+- These route through the existing runtime System Setup setter, updating the engine and UI without touching hardware INI or voice/performance patch data.
+- Unsupported SYS indices are rejected explicitly; they are not silently accepted or stored.
+- Any System Parameter Change breaks an in-progress consecutive DX11 ACED2→ACED→VCED receive sequence.
+- Commit: `05e0cfb696ff37dd98e4e39411906f3924244b25`.
+- Host CI must pass for this integration before validation. Remaining SYS indices (Master Tune, Basic Receive Channel, Transmit Channel, Program Change Switch, Memory Protect, Combine, Device ID) need separate semantic work and tests.
