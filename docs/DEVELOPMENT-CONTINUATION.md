@@ -1589,3 +1589,13 @@ Source: `raybellis/TX81Z` pinned commit `0e79f4c32c78cc1a2602a201be62350299cad5a
 - `F_83C0` is also part of note-start bookkeeping: it updates the active-note bitmap `M00EF` for the selected slot and updates the OPZ/instrument mapping. Thus queue membership and active-note state are related but separate pieces of state.
 - This confirms the ordinary queue is not just an unordered set: note start appends the doubled slot identifier at the tail, and `F_8664` removes a particular identifier while compacting the queue and updating both cursors. A faithful C++ implementation must preserve the instrument-local order and wraparound behavior.
 - Remaining to prove: the full lifetime/initialization of the eight per-instrument `M7F09` records, all wraparound corner cases, and how the queue is reconciled when voice limits or allocation policy change.
+
+
+### Queue partition and initialization trace: F_98A1
+- `F_98A1` initializes the ordinary per-instrument queue windows from the eight entries in `M00F6` (the per-instrument MaxNotes counts prepared by the engine setup path).
+- For each instrument with a nonzero count, `M7EF1[instrument]` is the prefix sum of preceding instruments' MaxNotes counts. For a zero-count instrument, the start marker is `0xFF`.
+- `M7EF9[instrument]` is the inclusive final index: start + this instrument's MaxNotes count - 1. Empty instruments retain `0xFF`.
+- In Performance Assign mode, firmware overrides instrument 0's window to cover the combined allocation range: start 0 through total MaxNotes across all eight instruments minus one. This is consistent with Assign using a shared ordinary slot pool rather than a per-part mono-history queue.
+- For every instrument, the routine initializes both saved queue cursors in `M7F09` to `M00E7 + start`; when the start marker is invalid, it uses `M00E7` as the empty cursor base. The two pointers are stored at offsets 0 and $10 within the per-instrument cursor record.
+- This makes the ordinary queue memory a contiguous partition of the note-slot range by MaxNotes allocation, with a special combined window for Assign. It also explains why the release scan uses an instrument-specific inclusive start/end pair.
+- Before coding a software equivalent, verify the setup path that fills `M00F6`, the exact maximum total capacity, and pointer wrap behavior at the ends of the `M00E7` queue storage.
