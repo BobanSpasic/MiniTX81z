@@ -727,3 +727,9 @@ The low-bank firmware data also contains named standard Performance templates SI
 **Conclusion:** The evidence now supports describing this as an explicit second-live-voice editor context whose entry clones the first 110-byte live VCED record into the second. It does not yet establish the public UI label, key split, note priority, activation lifetime, or whether it corresponds to a particular Performance template. Do not expose it as a Dual/Split toggle or add note allocation behavior until deactivation and subsequent edit/commit paths are traced.
 
 Important routines: `F_B931`, `C_B9DE`, `F_B90E`, `F_B1DD`, `C_B339`, `HI_CALL_0F`, and the non-Performance branch of `F_995A`.
+
+
+## Software mirror of firmware second-record clone
+The engine now has `CloneLiveInstrumentVoice(source,destination)`, a lock-protected decoded-object copy primitive corresponding at a high level to the firmware's `F_B90E` 110-byte `VCED` → `VCED+110` copy. It validates both indices, rejects same-slot copies, requires an initialized source, and atomically marks the destination initialized. Regression tests cover successful clone, copied voice name, invalid indices, same-slot rejection, and an uninitialized source.
+
+This is intentionally only the storage-copy primitive. It does not model `M7788`, activate the second instrument in the MIDI note mask, implement key split/priority, or assert a Dual/Split public mode. Those behaviors remain deferred until the editor's exit/clear and note allocation paths are traced.
