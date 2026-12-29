@@ -4,6 +4,7 @@
 #define TX81ZFIRMWAREOPZKEY_H
 
 #include <stdint.h>
+#include "tx81zvoice.h"
 
 class CTX81ZFirmwareOPZKey
 {
@@ -16,31 +17,42 @@ public:
         uint8_t Value;
     };
 
-    // F_95C4: derive each performance slot's M7933 byte from PCED
-    // part-record byte +9. Firmware shifts left once and special-cases 3 -> 7.
-    static bool BuildSlotFlagsFromPCED(uint8_t pcedByte9, uint8_t *flags)
+    // F_95C4: PCED part byte +9 is Output Assign (0..3). For each
+    // allocated performance slot firmware stores (OutputAssign << 1),
+    // with the special value 3 -> 7. This helper is performance-mode only;
+    // single-mode slot flags are initialized by separate firmware paths.
+    static bool BuildSlotFlagsFromOutputAssign(uint8_t outputAssign,
+                                                uint8_t *flags)
     {
-        if (pcedByte9 > 127 || flags == 0) return false;
-        uint8_t value = static_cast<uint8_t>(pcedByte9 << 1);
+        if (outputAssign > 3 || flags == 0) return false;
+        uint8_t value = static_cast<uint8_t>(outputAssign << 1);
         if (value == 0x06) value = static_cast<uint8_t>(value | 0x01);
         *flags = value;
         return true;
     }
 
-    // F_9A41: combine adjacent VCED_PARAMS bytes and M7933 bit 2 into
-    // the cached M7913 register byte. Inputs are the two raw 7-bit voice
-    // parameter bytes at VCED_PARAMS + M0074 and the slot's M7933 flags.
-    static bool BuildM7913Value(uint8_t parameterLow, uint8_t parameterHigh,
+    // F_9A41: VCED_PARAMS +0 is Algorithm (0..7), +1 is Feedback
+    // (0..7). Feedback is shifted three bits and ORed with Algorithm;
+    // M7933 bit 2 contributes bit 7 to the cached M7913 register byte.
+    static bool BuildM7913Value(uint8_t algorithm, uint8_t feedback,
                                 uint8_t slotFlags, uint8_t *value)
     {
-        if (parameterLow > 127 || parameterHigh > 127 || value == 0)
+        if (algorithm > 7 || feedback > 7 || value == 0)
             return false;
-        uint8_t result = static_cast<uint8_t>(
-            (parameterHigh << 3) | parameterLow);
+        uint8_t result = static_cast<uint8_t>((feedback << 3) | algorithm);
         if ((slotFlags & 0x04) != 0)
             result = static_cast<uint8_t>(result | 0x80);
         *value = result;
         return true;
+    }
+
+    // Typed voice overload: uses the native VMEM algorithm and feedback
+    // accessors, which are the packed equivalents of VCED bytes 52 and 53.
+    static bool BuildM7913Value(const CTX81ZVoice &voice, uint8_t slotFlags,
+                                uint8_t *value)
+    {
+        return BuildM7913Value(voice.GetAlgorithm(), voice.GetFeedback(),
+                               slotFlags, value);
     }
 
     // F_83C0: write M7913[slot] | 0x40 to OPZ register 0x20 + slot.
