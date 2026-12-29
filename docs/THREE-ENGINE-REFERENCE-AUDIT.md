@@ -415,3 +415,14 @@ The parser retains this nibble in `TSystemParameterChange::Channel`. The current
 The firmware disassembly has distinct `SYS_MIDBCH` (basic receive channel) and `SYS_MIDTCH` (basic transmit channel) fields. This confirms that the receive/transmit system channels are separate settings. MiniTX81z's existing `m_nMIDIChannel[t]` is used by MiniDexed as a per-tone-generator MIDI input filter and must not be assumed to represent Yamaha's Basic Receive Channel without tracing callback dispatch and performance-mode semantics.
 
 **Do not add a simple `parameterChange.Channel == m_nMIDIChannel[t]` check yet.** First establish how Yamaha's Basic Receive Channel interacts with performance-part receive channels and how MiniDexed assigns incoming SysEx to tone generators. Then model SYS byte 1 and test matching, nonmatching, Omni/disabled states and the bulk-Exclusive-off exception. The current System Parameter Change implementation deliberately supports only SYS bytes 4, 5, 6, 7 and 10; all other indices remain rejected.
+
+
+## Basic Receive Channel dispatch correction — 2026-12-29
+
+Firmware disassembly confirms that `SYSEX_CHK_CHAN` checks the low nibble of Yamaha SysEx channel byte against `SYS_MIDBCH`; `SYS_MIDBCH == 16` accepts all channels. The same routine accepts the Yamaha 0n bulk-data and 1n parameter-change families before comparing the channel. `SYS_MIDBCH` and `SYS_MIDTCH` are distinct RAM symbols for Basic Receive Channel and Transmit Channel.
+
+MiniTX81z previously routed every SysEx message to every TX81Z tone generator because the MiniDexed MIDI dispatch condition included an unconditional TX81Z exception. This was broader than Yamaha behavior. The branch now keeps a per-TG Basic Receive Channel (default raw value 0/channel 1), matches SysEx against it, and treats raw value 16 as Omni. SYS bulk byte 1 and System Parameter Change index 1 update this state; the channel is checked against the old setting before a parameter-change update is accepted.
+
+The Basic Receive Channel is not the same as a performance part's MIDI Receive Channel. Performance note routing remains per part; the new system setting gates SysEx. Single-mode note/program-change behavior remains outside the current TX81Z performance-engine model.
+
+The MIDI System UI had a separate guard defect: the handler returned for parameter indices >=3, leaving Note Switch and Exclusive visible but nonfunctional. The guard now permits all six exposed controls, and Basic Rcv Ch is added as a seventh menu entry. Helper tests cover every legal basic channel against all 16 incoming channels and invalid values. Exact-head host and Pi CI are pending; see the continuation log before treating this change as validated.
