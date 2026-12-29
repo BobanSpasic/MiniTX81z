@@ -818,6 +818,21 @@ int main()
         static_cast<CTX81ZEngine::EControllerChangeMode>(3), 0));
     assert(!routingEngine.SetPitchBendMode(CTX81ZEngine::ControllerChangeGlobal, 16));
     assert(routingEngine.SetControllerChangeMode(CTX81ZEngine::ControllerChangeNormal));
+
+    // Apply the three runtime fields directly from the typed SYS bulk record.
+    CTX81ZSysEx::TSystemSetup runtimeSetup = {};
+    runtimeSetup.ControllerChangeSwitch = 17; // G16
+    runtimeSetup.PitchBendSwitch = 17; // G16
+    runtimeSetup.AftertouchEnable = 1;
+    assert(routingEngine.ApplySystemSetup(runtimeSetup));
+    assert(routingEngine.ControllerChannel(15, 2, 127)); // CC#2 is substituted.
+    assert(routingEngine.ControllerChannel(15, 0xd0, 64)); // AT -> BC on G16.
+    assert(routingEngine.PitchBendChannel(15, -512));
+    assert(!routingEngine.ControllerChannel(14, 7, 64));
+    assert(!routingEngine.PitchBendChannel(14, -512));
+    runtimeSetup.ControllerChangeSwitch = 18;
+    assert(!routingEngine.ApplySystemSetup(runtimeSetup));
+
     assert(routingEngine.AllNotesOff(1));
 
     return 0;
