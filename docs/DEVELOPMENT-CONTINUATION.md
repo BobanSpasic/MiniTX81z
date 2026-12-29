@@ -1002,3 +1002,19 @@ Pinned firmware: `raybellis/TX81Z` commit `0e79f4c32c78cc1a2602a201be62350299cad
 3. Add exact preset-table fixtures from Yamaha's documented data and firmware-derived data only after the index/key mapping is settled.
 4. Integrate a single pitch-offset representation into note-on, pitch bend, PEG and portamento without duplicating pitch math in each path.
 5. Keep all microtuning data out of hardware INI. No real TX81Z audio comparison has been performed.
+
+
+## Microtuning selector trace refinement — 2026-12-29
+
+Firmware trace now resolves the core PCED table-selector values:
+- 0 = User Octave.
+- 1 = User Full.
+- 2..12 = the 11 ROM presets.
+- `HI_CALL_03` sends values below 2 through the user-table path. Values 2..12 are reduced by 2 and passed to `F_969B`; its `DVEC_9703` vector contains 11 preset pointers (`D_9719` .. `D_9809`).
+- `F_890E` indexes User Full by MIDI note when selector=1; otherwise it uses the 12-entry octave working table.
+- The preset path passes the PCED Key value to `F_969B` for root-key transformation. The user-table path bypasses that preset transform; do not apply the Key field to user tables without further evidence.
+- The exact `D_9821` key-transform arithmetic and complete preset-name mapping are still open. No pitch lookup was added in this increment.
+
+### Host result update
+- Host PR run [52477068276](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52477068276) for code commit `d395bc14cd1d6da428cb199b4e79800d61a00198`: **SUCCESS**.
+- The host push run and Pi Build run may still be pending/in progress; neither is a reason to stop the next host-side task. No hardware test has been performed.
