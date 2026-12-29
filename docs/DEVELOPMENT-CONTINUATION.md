@@ -1542,3 +1542,41 @@ Files: `src/tx81zsustainrelease.h`, `tests/tx81zsustainrelease_test.cpp`, and `t
 A follow-up direct trace of `F_885F` found and corrected an operating-mode predicate error in the C++ selector. The firmware first tests `M7772 & 0x04`: if clear, it unconditionally uses ordinary `M7CE3` note slots. If set, `PFM_EDIT_ASSIGN != 0` also forces ordinary `M7CE3`. Only when Performance context is active **and** Assign is off does firmware inspect the selected voice's VCED byte `$3F`; nonzero selects mono history `M7F39`, zero selects ordinary slots.
 
 The previous expression incorrectly allowed a Mono voice to select `M7F39` outside Performance context. Corrected `CTX81ZAllocatorContext::SelectSustainPath` to require all three conditions: Performance context, Assign off, and Mono Mode nonzero. Expanded engine regression coverage for the full context matrix, including a Poly voice. Code commit `507daec`; test commit `744e007`. Exact-head host workflow must pass before further changes. This correction supersedes any earlier prose suggesting Mono Mode alone selects the mono-history path.
+
+
+## 2026-12-29 continuation: allocator selector regression and ordinary sustain-release trace
+
+### Validation correction
+- The firmware-derived selector change in `src/tx81zalloccontext.h` was correct, but two test files still encoded the earlier incorrect rule that Mono Mode selected mono history outside Performance context.
+- `tests/tx81zengine_test.cpp` also contained an invalid-index assertion using index 1, which is a valid live-instrument slot; corrected it to use `CTX81ZEngine::LiveInstrumentCount`.
+- `tests/tx81zalloccontext_test.cpp` now expects `OrdinaryNoteSlots` for both non-Performance Mono Mode cases, regardless of Assign.
+- Fix commits: `35cb119cedb61fb0f30fbb937e6372719311346b` (invalid-index test) and `23c1333a3f4909724e40429d6b0d3cafbd8adea2` (selector test expectations).
+- Exact-head host workflow `52500165728` at `23c1333` completed SUCCESS. SysEx, voice/edit-buffer, extended voice, Performance, OPZ register-driver, engine and LLE wrapper test steps all passed.
+- Earlier failed workflows `52499530505`, `52499507059`, and `52500058183` were superseded by the passing exact-head run. Do not report them as current failures.
+- Pi builds remain non-blocking and were not awaited. No physical TX81Z or Raspberry Pi validation is claimed.
+
+### Ordinary sustain-release path: F_885F
+Source: `raybellis/TX81Z` pinned commit `0e79f4c32c78cc1a2602a201be62350299cad5ad`, `hi.asm`, routine `F_885F` (around source line 1223).
+
+- `F_885F` receives the instrument number in B, saves it in `M00E0`, and compares requested sustain state `M0041[instrument].bit7` with applied engine state `M0049[instrument].bit7`.
+- If there is no transition, it returns without touching note slots.
+- On a transition to pedal-down (requested bit7 set while applied bit7 clear), it synchronizes the applied bit and does not scan/release existing slots.
+- On pedal-up (requested bit7 clear while applied bit7 set), it selects the relevant release path, then synchronizes applied state with requested state.
+- The path selector is:
+  - If `M7772 & 0x04 == 0`, use ordinary `M7CE3` note slots.
+  - If Performance context is active and `PFM_EDIT_ASSIGN != 0`, use ordinary `M7CE3` note slots.
+  - Otherwise inspect selected instrument voice VCED byte `$3F`; zero (Poly) uses ordinary `M7CE3`, nonzero (Mono) uses the separate `M7F39` path.
+  This confirms the C++ selector predicate: Performance context AND Assign off AND Mono Mode is required for the separate mono path.
+- In the ordinary path, `F_87CA` loads per-instrument queue/cursor state from `M7F09` and obtains the history start/end indexes from `M7EF1[instrument]` and `M7EF9[instrument]`. If the range is invalid/uninitialized (negative start or end), it installs an empty range using `M00E7` for both bounds.
+- The scan begins at the start index and advances by one entry until it reaches the end index; the end is inclusive. Each ordinary slot is two bytes at `M7CE3 + 2*index`.
+- Only slots whose second/status byte has bit0 set enter the release operation. For each such slot, firmware sends the OPZ key-off operation, clears the slot status byte, then calls `F_8631` and `F_8664`.
+- `F_8631` clears the note's bit in the active-note bitmap `M00EF`, derives the OPZ voice/key operation from the instrument's `M7913` mapping, and sends it with the OPZ output handshake.
+- `F_8664` removes the corresponding doubled slot identifier from the instrument's circular/ordered queue bounded by `M0077` and `M0079`. It compacts intervening entries as needed, updates the cursor pair `M00E3` / `M00E5`, writes the per-instrument cursor state back to `M7F09`, and marks the vacated queue position with `0xFF`.
+- This is not equivalent to clearing every note-history record or deleting every sustained note in a flat array. Release must coordinate the two-byte slot status, OPZ key-off, active-note bitmap, queue order, queue cursors, and per-instrument saved cursor state.
+- The mono path is separate: it addresses `M7F39 + instrument * (2*M006C)`, clears a matching sustained slot and performs OPZ key-off plus `F_8631`; it does not run the ordinary `F_8664` queue compaction in this routine.
+- The C++ sustain state and pedal-up mask remain a routing/state model only. Do not wire it to the audio allocator until equivalent per-instrument slot records, queue ownership, and both release paths are represented and tested.
+
+### Next implementation/research boundary
+- Continue tracing initialization and mutation of `M7F09`, `M0077`, `M0079`, `M00E3`, and `M00E5`, including the queue insert/remove routines used by note start/stop.
+- Establish exact relationship between ordinary slot index, OPZ voice index, `M00EF` bit, and queue entry encoding before implementing a software slot model.
+- Keep the mono-history sustain release path distinct; its interaction with `F_8787` priority-note restoration and `F_8731` remains a separate unresolved item.
