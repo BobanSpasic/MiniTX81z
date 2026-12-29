@@ -541,7 +541,7 @@ void CMiniDexed::Run (unsigned nCore)
 				assert (nTG < CConfig::AllToneGenerators);
 				if (nTG < m_pConfig->GetToneGenerators())
 				{
-					GenerateTX81ZMono(nTG,m_OutputLevel[nTG],m_nFramesToProcess);
+					GenerateTX81ZStereo(nTG,m_OutputLevelLeft[nTG],m_OutputLevelRight[nTG],m_nFramesToProcess);
 				}
 			}
 		}
@@ -1160,6 +1160,48 @@ void CMiniDexed::GenerateTX81ZMono(unsigned nTG, float32_t *buffer, unsigned fra
     for (unsigned i = 0; i < frames; ++i) buffer[i] *= gain;
 }
 
+#ifdef ARM_ALLOW_MULTI_CORE
+void CMiniDexed::GenerateTX81ZStereo(unsigned nTG, float32_t *left, float32_t *right, unsigned frames)
+{
+    if (nTG >= m_nToneGenerators || left == nullptr || right == nullptr) return;
+    if (m_pTX81Z[nTG])
+        m_pTX81Z[nTG]->AdvancePitchEnvelope(frames, m_pConfig->GetSampleRate());
+
+    const unsigned activeChips = m_pTX81Z[nTG]
+        ? m_pTX81Z[nTG]->GetActiveChipCount() : 0;
+    const float chipMixGain = 1.0f / sqrtf(static_cast<float>(activeChips == 0 ? 1 : activeChips));
+    float chipLeft[128], chipRight[128];
+    unsigned offset = 0;
+    while (offset < frames)
+    {
+        const unsigned count = frames - offset > 128 ? 128 : frames - offset;
+        for (unsigned i = 0; i < count; ++i)
+            left[offset + i] = right[offset + i] = 0.0f;
+
+        for (unsigned chip = 0; chip < CTX81ZEngine::ChipCount; ++chip)
+        {
+            if (m_pTX81ZChip[nTG][chip] == nullptr) continue;
+            m_pTX81ZChip[nTG][chip]->Generate(chipLeft, chipRight, count);
+            for (unsigned i = 0; i < count; ++i)
+            {
+                left[offset + i] += chipLeft[i] * chipMixGain;
+                right[offset + i] += chipRight[i] * chipMixGain;
+            }
+        }
+        offset += count;
+    }
+
+    const float gain = static_cast<float>(m_nVolume[nTG] * m_nExpression[nTG]) / (127.0f * 127.0f);
+    for (unsigned i = 0; i < frames; ++i)
+    {
+        left[i] *= gain;
+        right[i] *= gain;
+        // Retain the mono fold-down for the legacy multi-channel DAC mode.
+        m_OutputLevel[nTG][i] = (left[i] + right[i]) * 0.5f;
+    }
+}
+#endif
+
 #ifndef ARM_ALLOW_MULTI_CORE
 
 void CMiniDexed::ProcessSound (void)
@@ -1237,7 +1279,7 @@ void CMiniDexed::ProcessSound (void)
 		assert (nFrames <= CConfig::MaxChunkSize);
 		for (unsigned i = 0; i < m_pConfig->GetTGsCore1(); i++)
 		{
-			if (m_pTX81ZChip[i][0]) GenerateTX81ZMono(i, m_OutputLevel[i], nFrames);
+			if (m_pTX81ZChip[i][0]) GenerateTX81ZStereo(i, m_OutputLevelLeft[i], m_OutputLevelRight[i], nFrames);
 		}
 
 		// wait for cores 2 and 3 to complete their work
@@ -1310,7 +1352,7 @@ void CMiniDexed::ProcessSound (void)
 
 			for (uint8_t i = 0; i < m_nToneGenerators; i++)
 			{
-				tg_mixer->doAddMix(i,m_OutputLevel[i]);
+				tg_mixer->doAddMixStereo(i,m_OutputLevelLeft[i],m_OutputLevelRight[i]);
 			}
 			// END TG mixing
 
@@ -1326,7 +1368,7 @@ void CMiniDexed::ProcessSound (void)
 
 				for (uint8_t i = 0; i < m_nToneGenerators; i++)
 				{
-					reverb_send_mixer->doAddMix(i,m_OutputLevel[i]);
+					reverb_send_mixer->doAddMixStereo(i,m_OutputLevelLeft[i],m_OutputLevelRight[i]);
 				}
 
 				m_ReverbSpinLock.Acquire ();
