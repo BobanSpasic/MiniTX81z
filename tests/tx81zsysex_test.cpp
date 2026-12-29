@@ -117,22 +117,22 @@ int main()
     const uint8_t voiceTargets[4] = {0, 127, 128, 159};
     for (unsigned part = 0; part < 4; ++part)
     {
-        rawPced[part * 12 + 1] = voiceTargets[part] >> 7;
-        rawPced[part * 12 + 2] = voiceTargets[part] & 0x7f;
+        rawPced[part * 12 + 1] = 0;
+        rawPced[part * 12 + 2] = voiceTargets[part];
     }
     assert(CTX81ZSysEx::BuildPerformanceEdit(rawPced, 4, builtPced,
         sizeof(builtPced), &builtLength) == CTX81ZSysEx::ResultOK);
     assert(builtPced[17] == 0 && builtPced[18] == 0);
     assert(builtPced[29] == 0 && builtPced[30] == 127);
-    assert(builtPced[41] == 2 && builtPced[42] == 0);
-    assert(builtPced[53] == 2 && builtPced[54] == 31);
+    assert(builtPced[41] == 1 && builtPced[42] == 0);
+    assert(builtPced[53] == 1 && builtPced[54] == 31);
     assert(CTX81ZSysEx::ParsePerformanceEdit(builtPced, builtLength,
         rebuiltPced) == CTX81ZSysEx::ResultOK);
     assert(memcmp(rawPced, rebuiltPced, sizeof(rawPced)) == 0);
 
-    // The two-bit wire byte may contain only the shifted raw MSB and target
-    // bit 7. Reject malformed values without committing a partial decode.
-    builtPced[17] = 4;
+    // The packed voice MSB is a single wire bit. Reject values above one
+    // without committing a partial decode.
+    builtPced[17] = 2;
     builtPced[126] = CTX81ZSysEx::CalculateChecksum(&builtPced[6], 120);
     assert(CTX81ZSysEx::ParsePerformanceEdit(builtPced, builtLength,
         rebuiltPced) == CTX81ZSysEx::ResultDataByte);
