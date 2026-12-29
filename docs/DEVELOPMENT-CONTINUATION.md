@@ -372,6 +372,11 @@ Important accuracy caveats:
 - TX81Z A.Touch→BC is a system setting that routes aftertouch into the same breath input. The current project still needs a setting for this; don't unconditionally map aftertouch to breath.
 - DX11 ACED2 direct AT EG Bias is separate and remains unimplemented pending DX11-specific evidence.
 
-Validation: host workflow must be checked for the latest EBS implementation commit `270797789f9889de4848024545fe8a9dc4b6f9f4` (driver tests previously passed on the preceding commit; the new engine integration test requires its own run). Pi 1/2/3/4/5 build matrix is also pending for this code.
+Validation update for the EBS implementation:
+- Host workflow `52413707138` passed all host test groups for code/test head `8ab29ba633449a027659eb8daefb9c0f41063ac5`, including driver EBS tests and live engine CC#2/CC#4 integration.
+- Earlier engine test failures were useful: debug showed the voice's BC EGBias=99, FC Volume=99 and OP1 EBS sensitivity=7, but the polyphonic note-on still programmed base TL only. The first integration patch had added EBS to the mono-note start path but missed the ordinary polyphonic path. Commit `8ab29ba...` adds the same pre-key-on SetLevel call to the polyphonic path; the full host suite then passed.
+- The test fixture uses Yamaha's actual VMEM operator order `{30,10,20,0}`; a previous fixture incorrectly assumed a simple reverse order and has been corrected.
+- Latest Pi matrix workflow `52413712680` for head `8ab29ba...` is running; both 32-bit and 64-bit jobs were still resolving pinned submodules at last check. Do not call the EBS implementation Pi-verified until all Pi 1/2/3/4/5 kernel builds and artifact packaging complete.
+- The additional PR host run `52413712711` is queued; the push host run is already green.
 
 Next action: check host and Pi CI. If green, decode the F_A68F D_A92B smoothing and final rounding state, investigate `$FE` foot initialization, and add the explicit TX81Z A.Touch→BC configuration path before attempting DX11 direct AT EGBias.
