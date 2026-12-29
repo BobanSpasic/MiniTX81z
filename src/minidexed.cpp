@@ -90,6 +90,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 		m_TX81ZPitchBendSwitch[i] = 1;
 		m_TX81ZAftertouchToBreath[i] = 0;
 		m_TX81ZNoteSwitch[i] = 0;
+		m_TX81ZSysExEnable[i] = 1;
 	}
 	for (unsigned i = 0; i < CConfig::AllToneGenerators; i++)
 	{
@@ -801,21 +802,22 @@ bool CMiniDexed::IsTX81Z(unsigned nTG) const
 
 unsigned CMiniDexed::GetTX81ZSystemParameter(unsigned nTG, unsigned parameter) const
 {
-    if (nTG >= m_nToneGenerators || !m_pTX81Z[nTG] || parameter >= 4) return 0;
+    if (nTG >= m_nToneGenerators || !m_pTX81Z[nTG] || parameter >= 5) return 0;
     switch (parameter)
     {
     case 0: return m_TX81ZControllerChangeSwitch[nTG];
     case 1: return m_TX81ZPitchBendSwitch[nTG];
     case 2: return m_TX81ZAftertouchToBreath[nTG];
-    default: return m_TX81ZNoteSwitch[nTG];
+    case 3: return m_TX81ZNoteSwitch[nTG];
+    default: return m_TX81ZSysExEnable[nTG];
     }
 }
 
 bool CMiniDexed::SetTX81ZSystemParameter(unsigned nTG, unsigned parameter, unsigned value)
 {
-    if (nTG >= m_nToneGenerators || !m_pTX81Z[nTG] || parameter >= 4) return false;
+    if (nTG >= m_nToneGenerators || !m_pTX81Z[nTG] || parameter >= 5) return false;
     if ((parameter < 2 && value > 17) || (parameter == 2 && value > 1)
-        || (parameter == 3 && value > 2)) return false;
+        || (parameter == 3 && value > 2) || (parameter == 4 && value > 1)) return false;
 
     bool applied = false;
     if (parameter == 0)
@@ -843,10 +845,15 @@ bool CMiniDexed::SetTX81ZSystemParameter(unsigned nTG, unsigned parameter, unsig
         applied = m_pTX81Z[nTG]->SetAftertouchToBreath(value != 0);
         if (applied) m_TX81ZAftertouchToBreath[nTG] = value;
     }
-    else
+    else if (parameter == 3)
     {
         applied = m_pTX81Z[nTG]->SetNoteSwitch(value);
         if (applied) m_TX81ZNoteSwitch[nTG] = value;
+    }
+    else
+    {
+        m_TX81ZSysExEnable[nTG] = value;
+        applied = true;
     }
     if (applied) m_UI.ParameterChanged();
     return applied;
@@ -1461,7 +1468,7 @@ void CMiniDexed::setAftertouchTarget(uint8_t v,uint8_t t){if(t<m_nToneGenerators
 
 int16_t CMiniDexed::checkSystemExclusive(const uint8_t *p, uint16_t n, uint8_t t)
 {
-    if (t >= m_nToneGenerators || !m_pTX81Z[t]) return -4;
+    if (t >= m_nToneGenerators || !m_pTX81Z[t] || !m_TX81ZSysExEnable[t]) return -4;
     CTX81ZSysEx::TVoiceEditSequence &sequence = m_VoiceEditSequence[t];
 
     CTX81ZSysEx::TSystemSetup systemSetup = {};
@@ -1473,6 +1480,7 @@ int16_t CMiniDexed::checkSystemExclusive(const uint8_t *p, uint16_t n, uint8_t t
         m_TX81ZPitchBendSwitch[t] = systemSetup.PitchBendSwitch;
         m_TX81ZAftertouchToBreath[t] = systemSetup.AftertouchEnable;
         m_TX81ZNoteSwitch[t] = systemSetup.NoteSwitch;
+        m_TX81ZSysExEnable[t] = systemSetup.SysExEnable;
         m_UI.ParameterChanged();
         return 0;
     }
