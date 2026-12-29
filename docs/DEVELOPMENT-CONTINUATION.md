@@ -1853,3 +1853,14 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - New test commit: `0809f59c14da4118842601ddb8e07c6102aedd20`. A fresh host workflow for this commit must pass before this exact head is considered validated.
 - `CTX81ZFirmwareOPZBus` remains a pure transaction planner. It does not poll hardware, write GPIO/register ports, manage IRQ1, or implement a timeout. A future adapter must define bounded busy-poll failure behaviour and preserve the firmware's caller-owned IRQ1 restoration on the Key On path.
 - Do not infer hardware correctness from host tests. Physical TX81Z/Pi validation remains outstanding.
+
+
+## Mono note-release priority result API — 2026-12-29
+
+- Extended the isolated `CTX81ZMonoNoteHistory::NoteOff` helper with an optional `TReleaseResult` output. On a successful release it reports the priority note before and after the release, whether a priority note remains, and whether the selected priority pitch changed.
+- The result is staged and copied to the caller only after a matching note is found and the release is applied. Invalid notes and unmatched Note Off messages leave the caller's result object untouched; regression tests verify this failure-atomicity property.
+- Tests cover releasing a non-priority note (priority remains unchanged) and releasing the final priority note (no priority remains and the priority changed).
+- This is an allocator-facing decision aid only. It does not issue Key Off/Key On, mutate audio slots, or claim to implement firmware's complete `F_8731` restore sequence. Sustain remains the documented simplified placeholder, and the history class remains isolated from MIDI dispatch and the engine.
+- Commits: API `f9b9861e5dfe7164989ee71a5e8216de64f14af1`; tests `0908672a950e59bf57bece80854be9ada8856a72`. Exact-head host validation is pending.
+- The current TX81Z host-test workflow for the preceding OPZ planner head `12d1046c47a4901afb52b8c86cb5166a40408522` passed (workflow [52512323472](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52512323472)); the PR-triggered host run [52512329550](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52512329550) also passed. The separate PR build workflow [52512329575](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52512329575) was still in progress at the last check and is not a host-test substitute.
+- No Pi or physical TX81Z test is claimed. PR #2 remains open/draft on base `DX11`; do not merge or retarget without explicit approval.
