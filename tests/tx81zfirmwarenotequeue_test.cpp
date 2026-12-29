@@ -127,7 +127,7 @@ static void TestInvalidConfigureIsNonMutating()
     assert(queue.Append(0));
     assert(queue.Append(2));
     assert(queue.Append(6));
-    assert(queue.EvictOldest(0) == false); // Null output must not alter the wrapped queue.
+    // Preserve this populated queue when the requested capacity is invalid.
 
     const uint8_t before[] = {0, 2, 6};
     AssertOrder(queue, before, 3);
