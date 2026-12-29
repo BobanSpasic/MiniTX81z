@@ -2080,3 +2080,14 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - Test commit: `495ea5e69df7ea4ce6a127cc70a240c474f398fa`.
 - This is regression coverage for the existing reset implementation; no production code changed. Exact-head host tests and platform build must pass before validation is claimed.
 - PR #2 remains open/draft, targeting `DX11`; no merge or retarget action taken.
+
+
+### Mono note-history read-only query failure atomicity — 2026-12-29
+
+- Added `TestReadOnlyQueryFailurePreservesOutputs()` to `tests/tx81zmonohistory_test.cpp`.
+- Verifies empty-history priority lookup and invalid/out-of-range entry lookups return false without overwriting caller-provided output sentinels.
+- Also checks null output pointers are rejected without changing the history, and a valid priority query still returns the expected note afterward.
+- Test commit: `485dc89427936ab502afa4d3350196b153090787`.
+- This is test-only API-contract coverage; no production implementation changed. Exact-head host tests and platform build are required before validation is claimed.
+- The preceding reset regression passed host workflow [52619322388](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52619322388) and platform build [52619322391](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52619322391) on `495ea5e69df7ea4ce6a127cc70a240c474f398fa`. Documentation-head host run [52619326343](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52619326343) also passed on `f4865accb0d179e5f129882bac7c4600474fb3d2`.
+- PR #2 remains open/draft, targeting `DX11`; no merge or retarget action taken.
