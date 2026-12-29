@@ -266,6 +266,9 @@ private:
 	void LoadPerformanceParameters(void); 
 	void ProcessSound (void);
 	void GenerateTX81ZMono (unsigned nTG, float32_t *buffer, unsigned frames);
+#ifdef ARM_ALLOW_MULTI_CORE
+	void GenerateTX81ZStereo (unsigned nTG, float32_t *left, float32_t *right, unsigned frames);
+#endif
 	const char* GetNetworkDeviceShortName() const;
 
 #ifdef ARM_ALLOW_MULTI_CORE
@@ -357,6 +360,8 @@ private:
 	volatile TCoreStatus m_CoreStatus[CORES];
 	volatile unsigned m_nFramesToProcess;
 	float32_t m_OutputLevel[CConfig::AllToneGenerators][CConfig::MaxChunkSize];
+	float32_t m_OutputLevelLeft[CConfig::AllToneGenerators][CConfig::MaxChunkSize];
+	float32_t m_OutputLevelRight[CConfig::AllToneGenerators][CConfig::MaxChunkSize];
 #endif
 
 	CPerformanceTimer m_GetChunkTimer;
