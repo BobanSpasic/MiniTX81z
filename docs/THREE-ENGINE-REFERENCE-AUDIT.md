@@ -672,3 +672,16 @@ The engine now has an explicit eight-slot live-instrument voice store, separate 
 - Tests cover all eight independent records, uninitialized reads, invalid indices, and isolation from the global edit buffer and Performance part voice assignments.
 
 This is a decoded voice-object storage layer, **not** a byte-for-byte implementation of the firmware's internal 110-byte VCED records and not yet a Single-mode note allocator. The internal 110-byte layout, including derived/runtime fields, still needs a separate mapping before claiming firmware memory-layout equivalence.
+
+### Performance-to-live-record refresh semantics
+
+The firmware trace was extended to `F_B805` / `LOAD_INSTRUMENTS` (`hi.asm`, lines 7380–7412):
+
+- `F_B805` disables the relevant timer interrupt, calls `LOAD_INSTRUMENTS`, then recalculates ranges and refreshes the engine.
+- `LOAD_INSTRUMENTS` iterates all eight instrument indices, reads each raw PCED voice target from part record offset +2, resolves the stored voice through `GET_PVOICE_PTR_B`, resolves the destination live record through `GET_VOICE_PTR_A`, and calls `LOAD_VOICE_X`.
+- `GET_VOICE_PTR_A` computes `VCED + instrument * 110`. `GET_PVOICE_PTR_B` maps targets 0..31 to user voices, 32..159 to ROM voices, and >=160 to the firmware INIT voice.
+- The engine now exposes `RefreshLiveInstrumentVoicesFromPerformance()`, which mirrors the eight-part selection as decoded `CTX81ZVoice` objects. It stages all eight voices before replacing any slot, so a missing bank voice cannot leave a partially refreshed array.
+- This refresh is explicit rather than automatically called from every performance/edit transition. The exact set of firmware call sites and their relationship to all app mode transitions still need to be mapped before automatic synchronization is added.
+- The software refresh requires the referenced voices to be present in the loaded banks; unlike firmware, it currently returns failure rather than synthesizing the INIT voice fallback. This is intentional and transactional.
+
+The eight-slot object store remains a high-level decoded model; it does not claim to reproduce the firmware's complete 110-byte internal record layout or derived fields.
