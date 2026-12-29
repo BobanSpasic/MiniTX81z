@@ -532,8 +532,9 @@ int main()
     ebsRaw[56] = 99;  // Maximum Breath Controller EG Bias range.
     for (unsigned op = 0; op < 4; ++op)
     {
-        ebsRaw[op * 10 + 6] = 0x38; // EBS sensitivity 7, KVS 0.
-        ebsRaw[op * 10 + 7] = 80;   // Output level.
+        const unsigned rawOperatorOffset = (3 - op) * 10;
+        ebsRaw[rawOperatorOffset + 6] = 0x38; // EBS sensitivity 7, KVS 0.
+        ebsRaw[rawOperatorOffset + 7] = 80;   // Output level.
     }
     CTX81ZVoice ebsVoice(ebsRaw);
     CTX81ZPerformance::TPart ebsPart = part;
@@ -572,7 +573,7 @@ int main()
 
     // EBS sensitivity zero disables the BC EG Bias component, but the
     // independent Foot Controller Volume contribution still affects carriers.
-    ebsRaw[6] = 0;
+    ebsRaw[36] = 0;
     CTX81ZVoice noEBSOp1(ebsRaw);
     CTestSink noEBSFootSink;
     CTX81ZOPZDriver noEBSFootDriver(&noEBSFootSink);
