@@ -34,3 +34,7 @@ ${CXX:-c++} -std=c++11 -Wall -Wextra -Werror \
 ${CXX:-c++} -std=c++11 -Wall -Wextra -Werror \
     "$ROOT/tests/tx81zfirmwareordinaryslots_test.cpp" -o "${TMPDIR:-/tmp}/tx81zfirmwareordinaryslots_test"
 "${TMPDIR:-/tmp}/tx81zfirmwareordinaryslots_test"
+
+${CXX:-c++} -std=c++11 -Wall -Wextra -Werror \
+    "$ROOT/tests/tx81zfirmwareopzkey_test.cpp" -o "${TMPDIR:-/tmp}/tx81zfirmwareopzkey_test"
+"${TMPDIR:-/tmp}/tx81zfirmwareopzkey_test"
