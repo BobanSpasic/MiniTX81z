@@ -16,11 +16,13 @@ class CTX81ZMonoNoteHistory
 {
 public:
     static const unsigned Capacity = 8;
+    static const uint8_t NoteStatusMask = 0x7C;
+    static const uint8_t KeyDownStatusBit = 0x02;
 
     struct TEntry
     {
         uint8_t Note;
-        uint8_t Channel;
+        uint8_t Status;
         bool KeyDown;
         bool Sustained;
         uint32_t Age;
@@ -45,9 +47,12 @@ public:
     uint8_t GetPivot() const { return m_Pivot; }
     bool IsSustainEnabled() const { return m_Sustain; }
 
-    bool NoteOn(uint8_t channel, uint8_t note)
+    // statusContext corresponds to the firmware's M0058 value before
+    // NOTE_START adds KeyDownStatusBit to the stored history status.
+    // The normal RX_NOTE_ON path supplies 0x04.
+    bool NoteOn(uint8_t note, uint8_t statusContext = 0x04)
     {
-        if (channel >= 16 || note > 127) return false;
+        if (note > 127 || (statusContext & 0x80)) return false;
         if (m_Count == 1 && !m_DirectionKnown)
         {
             // The first note remains the pivot when the second note
@@ -76,26 +81,35 @@ public:
             if (index >= m_Count) return false;
         }
 
-        TEntry entry = { note, channel, true, false, ++m_Age };
+        TEntry entry = {
+            note,
+            static_cast<uint8_t>(statusContext | KeyDownStatusBit),
+            true,
+            false,
+            ++m_Age
+        };
         m_Entries[index] = entry;
         return true;
     }
 
-    bool NoteOff(uint8_t channel, uint8_t note)
+    bool NoteOff(uint8_t note, uint8_t statusContext = 0x04)
     {
-        if (channel >= 16 || note > 127) return false;
-        int index = FindOldestMatch(channel, note);
+        if (note > 127 || (statusContext & 0x80)) return false;
+        int index = FindOldestMatch(statusContext, note);
         if (index < 0) return false;
         if (m_Sustain)
         {
             m_Entries[index].KeyDown = false;
             m_Entries[index].Sustained = true;
+            m_Entries[index].Status &= static_cast<uint8_t>(~KeyDownStatusBit);
         }
         else
             Remove(static_cast<unsigned>(index));
         return true;
     }
 
+    // Simplified sustain policy retained as a placeholder. Firmware's
+    // F_E78F/F_E821 sequence also changes engine slots and restores priority.
     bool SetSustain(bool enabled)
     {
         if (m_Sustain == enabled) return true;
@@ -111,13 +125,12 @@ public:
         return true;
     }
 
-    bool GetPriorityNote(uint8_t *note, uint8_t *channel = 0) const
+    bool GetPriorityNote(uint8_t *note) const
     {
         if (m_Count == 0 || note == 0) return false;
         unsigned index = FindExtreme(m_DirectionKnown ? m_Ascending : true);
         if (index >= m_Count) return false;
         *note = m_Entries[index].Note;
-        if (channel) *channel = m_Entries[index].Channel;
         return true;
     }
 
@@ -140,11 +153,12 @@ private:
         return best;
     }
 
-    int FindOldestMatch(uint8_t channel, uint8_t note) const
+    int FindOldestMatch(uint8_t statusContext, uint8_t note) const
     {
         int best = -1;
         for (unsigned i = 0; i < m_Count; ++i)
-            if (m_Entries[i].Note == note && m_Entries[i].Channel == channel
+            if (m_Entries[i].Note == note
+                && ((statusContext ^ m_Entries[i].Status) & NoteStatusMask) == 0
                 && m_Entries[i].KeyDown
                 && (best < 0 || m_Entries[i].Age < m_Entries[best].Age))
                 best = static_cast<int>(i);
