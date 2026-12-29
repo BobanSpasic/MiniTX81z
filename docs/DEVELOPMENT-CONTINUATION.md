@@ -410,3 +410,12 @@ The EBS implementation and host tests are green (host workflow `52414032559`, te
 
 
 Additional F_A68F trace detail: the final RORA carry is selected by `M776B` bit 1 and `M7767`. The timer path decrements the three-step `M7767` countdown and skips `F_A68F` while it is nonzero; the exact controller/voice conditions that arm this state still need tracing. Treat current round-up behavior as a deliberate approximation, not a hardware-exact result.
+
+
+## Pi 1–5 validation / artifact packaging status — 2026-12-29
+
+- In workflow `52413914272`, all five kernel compile steps passed: Pi 1 and Pi 2 (32-bit), Pi 3, Pi 4 and Pi 5 (64-bit).
+- The 32-bit job completed and uploaded its artifacts successfully.
+- The 64-bit job failed after all three kernels had compiled, during `Prepare SD card content for 64-bit`: Circle's boot firmware Makefile returned error 8 while downloading/assembling boot firmware. The 64-bit artifact upload and combine job were skipped. This is an SD-card/boot-firmware packaging failure, not a kernel compile failure.
+- The failed 64-bit job was re-run using GitHub Actions job retry. Retry job ID `162134867542` is in progress at last check; it is rebuilding the 64-bit images and retrying packaging. Verify upload and artifact combination before calling the full Pi validation successful.
+- Host workflow `52414032559` passed all groups on test head `6fa51df34e791fc16794a600b0917520f162e200`.
