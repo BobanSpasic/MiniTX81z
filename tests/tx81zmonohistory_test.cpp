@@ -50,8 +50,42 @@ static void TestDuplicatePitchReleaseOrdering()
     assert(history.GetCount() == 0);
 }
 
+static void TestExhaustiveDirectionAndPivotTransitions()
+{
+    for (unsigned first = 0; first <= 127; ++first)
+    {
+        for (unsigned second = 0; second <= 127; ++second)
+        {
+            const bool ascending = second >= first;
+            for (unsigned third = 0; third <= 127; ++third)
+            {
+                CTX81ZMonoNoteHistory history;
+                assert(history.NoteOn(static_cast<uint8_t>(first)));
+                assert(history.NoteOn(static_cast<uint8_t>(second)));
+                assert(history.HasDirection());
+                assert(history.IsAscending() == ascending);
+                assert(history.GetPivot() == first);
+                assert(history.NoteOn(static_cast<uint8_t>(third)));
+                const unsigned expectedPivot = ascending
+                    ? (third < first ? third : first)
+                    : (third > first ? third : first);
+                assert(history.GetPivot() == expectedPivot);
+                uint8_t priority = 0;
+                assert(history.GetPriorityNote(&priority));
+                const unsigned expectedPriority = ascending
+                    ? (first > second ? first : second)
+                    : (first < second ? first : second);
+                const unsigned expectedAfterThird = ascending
+                    ? (expectedPriority > third ? expectedPriority : third)
+                    : (expectedPriority < third ? expectedPriority : third);
+                assert(priority == expectedAfterThird);
+            }
+        }
+    }
+}
 int main()
 {
+    TestExhaustiveDirectionAndPivotTransitions();
     TestCompleteStatusContextComparison();
     TestDuplicatePitchReleaseOrdering();
     CTX81ZMonoNoteHistory a, b;
