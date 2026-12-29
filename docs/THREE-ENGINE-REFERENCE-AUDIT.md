@@ -371,3 +371,8 @@ Integration direction: add a typed TX81Z System Setup data structure and bulk Sy
 ### System Setup runtime integration (2026-12-29)
 
 The TX81Z SYS bulk settings now drive the native engine. Cont. Change (SYS byte 4) and Pitch Bend (byte 5) are independent Off/Normal/Global-G1..G16 routes; A.Touch→BC (byte 10) is applied as a separate switch. Global routing channels are encoded as switch values 2..17 → MIDI channels 0..15. `ApplySystemSetup()` validates and updates all three under one engine lock. Pitch bend is no longer routed unconditionally: it now follows its own switch. The SysEx receive path recognizes the System Setup bulk dump before voice-edit formats and breaks the pending ACED/VCED sequence. Firmware's `RX_AFTERTOUCH` checks both `SYS_AT` and `SYS_COINF`; CC#2 is suppressed by `RX_CC_BREATH` when `SYS_AT` is active. This confirms aftertouch-to-breath is dependent on both the AT enable and controller reception switch, not an independent override.
+
+
+### System Setup UI controls (2026-12-29)
+
+The three verified runtime fields are now editable per tone generator in the encoder UI under MIDI System: Cont. Change, Pitch Bend, and A.Touch→BC. Values are Off/Norm/G1..G16 for the two routing switches, and Off/On for aftertouch conversion. The application retains received settings and applies UI edits immediately to the engine; hardware INI remains unchanged. Other SYS fields are intentionally not exposed until their engine semantics are implemented.
