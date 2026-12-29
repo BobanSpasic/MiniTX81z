@@ -1052,3 +1052,19 @@ This is an explicit-count software abstraction of the firmware's pointer/sentine
 - Code/test head `2b0ca490e9974087f080d2b42e2ac7a9de09d409` passed host PR workflow [52503316955](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52503316955). All listed steps passed, including SysEx, voice/edit-buffer, extended voice, Performance, OPZ register-driver, Engine tests (which run the dedicated queue suite), and LLE wrapper tests.
 - The later documentation-only branch head is `4596a5bad5072427608f324d6b6827d5a6ca8c83`; its push host run [52503358264](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52503358264) and PR host run [52503362273](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52503362273) were queued at this checkpoint. The PR Build run [52503362301](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52503362301) was also queued and is not being awaited.
 - PR #2 remains open and draft, targeting `DX11`. No merge or retarget was performed. No physical Raspberry Pi or TX81Z test is claimed.
+
+
+
+## Ordinary slot search and OPZ ownership trace — 2026-12-29
+
+Pinned source: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`, `hi.asm`.
+
+- The ordinary `M7CE3` table consists of eight two-byte note/status records (`M7CE3` through `M7CF2)); the firmware's reverse scan begins at `M7CF1` and steps by two for eight slots.
+- The queue storage is eight bytes, `M00E7..M00EE`; `M00EF` immediately follows as the active-slot bitmap. Each bitmap bit corresponds to an ordinary slot index.
+- `F_993C` initializes `M7EE9[instrument]` to twice the instrument's first slot index from `M7EF1`, or `0xFF` for an empty window. `NOTE_START` scans from this round-robin cursor through the inclusive slot window, wrapping at the end. It considers a slot free only when both status bit 1 (key-down) and bit 0 (sustain-latched) are clear. After selecting a slot, it advances `M7EE9` to the following slot, wrapping to the window start.
+- When all slots in the window are occupied, `NOTE_START` takes the oldest doubled slot identifier from the queue head, invalidates that queue cell, advances the head, and reuses the identified slot. It then appends the replacement slot ID at the queue tail. In Performance Assign, the window for instrument 0 is the combined allocation range; the note-start scan count is derived from the combined end boundary rather than that part's individual MaxNotes field.
+- `F_83C0` sets the corresponding bit in `M00EF` and performs OPZ key-on by writing `M7913[slot] | 0x40` to register `0x20 + slot`. `F_8631` clears the bitmap bit and performs key-off by writing `M7913[slot] & 0xBF` to the same register. `M7913` is per-slot OPZ register data; the queue, slot status, active bitmap and OPZ key state are distinct state layers.
+
+### Isolated slot-window model
+
+Added `src/tx81zfirmwareslotwindow.h` and `tests/tx81zfirmwareslotwindow_test.cpp`. The model reproduces the round-robin cursor, per-window status-bit scan, full-window oldest-note replacement, and the requirement that the selected victim be a live slot in the configured range. It composes with `CTX81ZFirmwareNoteQueue`, but deliberately leaves slot-record writes, status updates, `M00EF`, `M7913`, OPZ output and audio allocation to the caller. It is not wired into MIDI dispatch or the live engine.
