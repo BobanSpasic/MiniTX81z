@@ -3,6 +3,46 @@
 #include <assert.h>
 #include <stdint.h>
 
+static void CheckValidAllocations(unsigned part, unsigned remaining,
+                                  uint8_t notes[8])
+{
+    if (part == 8)
+    {
+        int8_t actual[8];
+        assert(CTX81ZFirmwareOPZKey::BuildPerformanceSlotPartMap(notes, actual));
+        unsigned slot = 0;
+        for (unsigned owner = 0; owner < 8; ++owner)
+            for (unsigned n = 0; n < notes[owner]; ++n)
+                assert(actual[slot++] == static_cast<int8_t>(owner));
+        while (slot < 8) assert(actual[slot++] == -1);
+        return;
+    }
+    for (unsigned count = 0; count <= remaining; ++count)
+    {
+        notes[part] = static_cast<uint8_t>(count);
+        CheckValidAllocations(part + 1, remaining - count, notes);
+    }
+}
+
+static void CheckOverflowAllocations(unsigned part, unsigned remaining,
+                                     uint8_t notes[8])
+{
+    if (part == 8)
+    {
+        int8_t actual[8];
+        for (unsigned slot = 0; slot < 8; ++slot) actual[slot] = 0x5a;
+        assert(!CTX81ZFirmwareOPZKey::BuildPerformanceSlotPartMap(notes, actual));
+        for (unsigned slot = 0; slot < 8; ++slot) assert(actual[slot] == 0x5a);
+        return;
+    }
+    const unsigned maximum = remaining < 8 ? remaining : 8;
+    for (unsigned count = 0; count <= maximum; ++count)
+    {
+        notes[part] = static_cast<uint8_t>(count);
+        CheckOverflowAllocations(part + 1, remaining - count, notes);
+    }
+}
+
 int main()
 {
     CTX81ZFirmwareOPZKey::TRegisterWrite write;
@@ -65,6 +105,14 @@ int main()
     assert(!CTX81ZFirmwareOPZKey::BuildM7913Value(8, 0, 0, &value));
     assert(!CTX81ZFirmwareOPZKey::BuildM7913Value(0, 8, 0, &value));
     assert(!CTX81ZFirmwareOPZKey::BuildM7913Value(0, 0, 0, 0));
+
+    // Exhaust every eight-part allocation whose total fits the eight
+    // physical OPZ slots, then every per-part-valid allocation totaling nine.
+    // This checks ordering, unallocated tails, cumulative rejection, and
+    // failure atomicity over the complete small allocation state space.
+    uint8_t exhaustiveNotes[8] = {0};
+    CheckValidAllocations(0, 8, exhaustiveNotes);
+    CheckOverflowAllocations(0, 9, exhaustiveNotes);
 
     // HI_CALL_0F slot map: repeat each part index MaxNotes times.
     uint8_t maxNotes[8] = {2, 0, 3, 0, 3, 0, 0, 0};
