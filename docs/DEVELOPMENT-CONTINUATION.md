@@ -1954,3 +1954,16 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - Previous code commit `9ff8493d653328301d3d3bdf3b636fafe952280f` passed host tests [52519394280](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52519394280) and [52519404627](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52519404627). Its platform build [52519404611](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52519404611) remained in progress when this checkpoint was written.
 - PR #2 remains open/draft, targeting `DX11`; no merge or retarget action taken.
 
+
+
+## Mono duplicate-pitch release ordering regression — 2026-12-29
+
+- Added `TestDuplicatePitchReleaseOrdering()` to `tests/tx81zmonohistory_test.cpp`.
+- Three simultaneous instances of the same pitch are inserted, including two Note On status contexts equivalent under the firmware's 0x7C mask and one distinct context.
+- The test verifies Note Off consumes the oldest matching key-down entry, skips an intervening different status class, and leaves the remaining entries intact in order.
+- Test commit: `8b69565682a088664daa4dc372563cea15814acd`.
+- Test-only change; no note-history implementation or allocator wiring changed. Exact-head host tests and platform build are pending.
+- The immediately preceding exhaustive status-context test passed on commit `596d0e7ce42b2f36606fc49ea16710d8706ee388`, host run [52519763987](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52519763987). Its platform build [52519763947](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52519763947) is still in progress.
+- Earlier Pi 4 build jobs for commits `2a78c0dff36b356bb34f83522a995ec0dda9a1a6`, `9ff8493d653328301d3d3bdf3b636fafe952280f`, and `0375692f12310bc1f29b6e3f26a411f17ca4dbb5` have remained in progress unusually long; their status is tracked separately and no success is claimed.
+- PR #2 remains open/draft, targeting `DX11`; no merge or retarget action taken.
+
