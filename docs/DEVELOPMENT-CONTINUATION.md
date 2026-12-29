@@ -1465,3 +1465,12 @@ Added `src/tx81zsustain.h` and `tests/tx81zsustain_test.cpp`.
 - The helper is not wired into `CTX81ZEngine`; the existing Performance `SetSustain(part, enabled)` path is unchanged.
 
 The engine host test runner now compiles and executes the dedicated sustain-state test. Validation for the current branch head is pending. Pi builds remain non-blocking. Continue by modeling the per-instrument slot-status release scan as a separate deterministic policy, then validate how the eight live instrument slots map onto actual audio voice ownership before integrating it.
+
+
+## Live-instrument CC64 routing model (2026-12-29)
+
+The isolated sustain primitive is now owned by `CTX81ZEngine` as eight independent states, one for each `LiveInstrumentCount` slot. New APIs:
+- `ApplyLiveInstrumentSustain(instrumentMask, value, pedalUpMask)`: applies a validated 7-bit CC64 value only to mask-selected live instruments and returns a bitmask of instruments whose applied state transitioned from down to up.
+- `GetLiveInstrumentSustain(instrument, requested, applied)`: reads the requested/applied state for one live instrument.
+
+Regression tests cover mask routing, independent instrument state, pedal-up transition masks, invalid MIDI values, and argument/index validation. The API intentionally does not call `SetSustainUnlocked`, release audio slots, or alter Performance part sustain/history. It is a state/routing boundary for the still-unmodeled firmware live-instrument allocator, not a claim that live instruments are already connected to audio. Exact-head host validation is pending.
