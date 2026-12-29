@@ -653,3 +653,10 @@ Implemented SYS byte 6 Note Switch:
 - Regression tests cover odd-only and even-only acceptance, paired Note Off behavior, and invalid values.
 - Source commits: `7be2ce3ae08f611ff247381c79a6174f4e9cee3b` (API/state), `f264c896f45071214a2cde363a60d96a6d0ddff4` (engine), `738dd8bb67bc9df98432e80242de188621c5b63a` (tests), `2527e1f3026a8e9ffb861dc5fe36c2c1ea33c157` and `2e9d1d0b98d54b520987a6e1b239a8eb1cd5d10c` (application state/integration), `cac97319bde88469c5d2e94f0b9b845fc714e926` (UI).
 - Not yet validated by CI at the time of writing. The UI and application integration require the Pi build; host engine tests must also complete on this head.
+
+
+## TX81Z System Exclusive enable — 2026-12-29
+
+SYS byte 7 (`SYS_SYSAVL`) is now represented in per-tone-generator runtime state and exposed as `MIDI System → Exclusive` (On/Off). Received System Setup bulk dumps update the UI state. When Off, the application's SysEx receive callback rejects further SysEx messages; the UI can re-enable reception locally. The hardware firmware gates bulk-dump receive on `SYS_SYSAVL`; its parameter-change path is separate and does not use the same gate. Our generic parameter-change message codec/handler is not implemented yet, so the current application gate is intentionally conservative and must be narrowed to bulk messages when parameter-change support is added.
+- Source commits: `cb0dda4b6f7790c5aa426ad5cd6751fcd0734a36` (state), `33e11a845c70f16f8741d514489eb2e54af959c0` (receive gate), `f7dbf6a5aa71682ef0d9c6eef22847448372ed59` (UI).
+- CI is pending for this addition.
