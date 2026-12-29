@@ -135,7 +135,7 @@ bool CTX81ZEngine::SetLiveInstrumentVoice(unsigned instrumentNumber, const CTX81
 
 bool CTX81ZEngine::GetLiveInstrumentVoice(unsigned instrumentNumber, CTX81ZVoice *voice) const
 {
-    if (instrumentNumber >= PartCount || voice == 0) return false;
+    if (instrumentNumber >= LiveInstrumentCount || voice == 0) return false;
     CTX81ZEngine *self = const_cast<CTX81ZEngine *>(this);
     self->m_Lock.Acquire();
     const bool result = m_LiveInstrumentVoiceValid[instrumentNumber];
