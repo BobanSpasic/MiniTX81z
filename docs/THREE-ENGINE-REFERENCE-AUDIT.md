@@ -527,3 +527,12 @@ The firmware's reset routine `F_96C4` in `raybellis/TX81Z` commit `0e79f4c32c78c
 Host CI passed on code HEAD `399ba3f228eab22b077a1241ce05e1e8ef1590a6`: push run 52475546355 and PR run 52475553791. Pi matrix run 52475553759 was still in submodule retrieval at the time of this note. The previous S1 table receive integration code HEAD `3516684e324fcb2ea05b9015fbd492ef0ca6143f` has a complete successful Pi 1/2/3/4/5 matrix and combined artifact (run 52474881787).
 
 Important limitation: Program Change Switch state is not yet consulted by the MIDI Program Change receive handler, and the S1 table is not yet used for program lookup. Off/Common/Individual behavior remains unimplemented. Resolve the firmware's Common/Individual mode paths, Single/Performance transitions, `F_D052` voice field semantics and `PFM_EDIT_ASSIGN` handling before implementing it. PR #2 remains open/draft against DX11; no hardware audio/MIDI test has been performed.
+
+
+## Flat Program Change voice index — 2026-12-29
+
+Firmware `GET_PVOICE_PTR_B` in `raybellis/TX81Z` commit `0e79f4c32c78cc1a2602a201be62350299cad5ad` establishes the S1 voice target range as a flat 160-entry index: 0..31 addresses the 32 user voices; 32..159 addresses the 128 ROM presets (subtract 32 to index ROM); >=160 resolves to the INIT voice. Thus the valid S1 voice target range 0..0x9f corresponds exactly to MiniTX81z's five 32-voice banks. The app's combined part index `VoiceNumberMSB * 128 + VoiceNumber` and UI bank/program pair can represent this flat index as `bank=target/32`, `program=target%32`.
+
+Correction/clarification: `GET_VOICE_PTR_A` is the destination pointer for a part's VCED edit buffer (part index × 110), not the voice lookup. `GET_PVOICE_PTR_B` is the voice lookup used by `F_D06A` after `F_D052` writes the table target to PCED part offset +2. MiniTX81z's existing `ProgramChangeChannel(channel, program, bankOffset)` is not equivalent because it applies the part's CC bank state as an offset and accepts only a 0..31 program. A TX81Z-specific absolute flat-target method will be required.
+
+Unresolved compatibility detail: the firmware's PCED sender masks every raw edit-buffer byte with 0x7f, while `F_D052` writes the full 0..159 target to offset +2 and does not directly modify offset +1. Verify how targets 128..159 are serialized into PCED/PMEM and reloaded before deciding how to map them into MiniTX81z's separate VoiceNumberMSB/VoiceNumber fields.
