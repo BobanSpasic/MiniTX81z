@@ -76,6 +76,10 @@ public:
     // Atomically reload live voices, derive firmware slot ownership and build the
     // performance-mode M7913 register snapshot. No OPZ bus writes are performed.
     bool RefreshPerformanceOPZRegisterData(uint8_t registerValues[8], uint8_t *validMask);
+    // Single-mode counterpart. twoInstrumentEditor is the firmware UI-state
+    // predicate (M7774 == 0x1A && M7788 != 0), supplied by the caller.
+    bool RefreshSingleModeOPZRegisterData(bool twoInstrumentEditor,
+                                           uint8_t registerValues[8], uint8_t *validMask);
     bool ExportAdditionalVoiceEdit(uint8_t *acedData) const;
     bool ExportAdditionalVoiceEdit2(uint8_t *aced2Data) const;
     bool ExportAdditionalVoiceEdit3(uint8_t *aced3Data) const;
@@ -132,6 +136,10 @@ private:
     void EndNotesForVoiceUnlocked(unsigned voiceNumber);
     void ReleaseSlotUnlocked(unsigned slotNumber, bool startPitchRelease = false);
     bool GetVoiceUnlocked(unsigned voiceNumber, CTX81ZVoice *voice) const;
+    bool RefreshFirmwareOPZRegisterDataUnlocked(bool performanceMode,
+                                                       bool twoInstrumentEditor,
+                                                       uint8_t registerValues[8],
+                                                       uint8_t *validMask);
     void ProgramGlobalLFOUnlocked();
     CTX81ZOPZDriver m_Driver[ChipCount];
     unsigned m_nChipCount;
