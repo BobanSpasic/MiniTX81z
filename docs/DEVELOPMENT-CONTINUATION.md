@@ -2164,3 +2164,12 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - Test commit: `09255ce119398856c38ba5c4bea476d4867d47d0`. Exact-head host tests and platform build are pending.
 - The preceding failure-atomicity host runs passed: PR [52626604939](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52626604939), push [52626595966](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52626595966), and documentation-head [52626619368](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52626619368). The platform build [52626604818](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52626604818) was still in progress when this entry was added.
 - This remains test-only work; it does not add hardware OPZ I/O or establish physical TX81Z behavior.
+
+
+### OPZ empty-allocation and per-part budget regressions — 2026-12-29
+
+- Added tests for a valid empty performance allocation: all eight parts request zero notes, no voice pointers are supplied, and the register refresh must succeed with a zero valid mask and zero staged values.
+- Added a distinct per-part over-budget case (`MaxNotes = 9`) to complement the existing cumulative-overflow test. The slot-part output must remain unchanged on rejection.
+- Test commit: `9ea7e23e9b604577ed92c03bff789bc8cc00d007`. Exact-head CI is pending.
+- The preceding null-argument test commit `09255ce119398856c38ba5c4bea476d4867d47d0` passed host tests: PR [52627493227](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52627493227), push [52627485773](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52627485773), and docs-head [52627510752](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52627510752). Its platform build [52627493297](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52627493297) was still in progress when this entry was added.
+- This remains isolated helper-level validation; no OPZ hardware I/O, audio-slot allocator integration, or physical TX81Z test is implied.
