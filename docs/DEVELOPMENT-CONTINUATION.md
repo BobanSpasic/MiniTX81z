@@ -1908,3 +1908,12 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - Host workflow [52515982567](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52515982567): **success**. The host-test job completed with no failed steps. It was a pull-request workflow whose PR head was `2c17bac4603fd073027d7c342dc776266d542a0e`; the workflow's merge ref SHA was `6e3fdf5acc66b8b14131d925a98ef3b98aebb8a3`.
 - Platform build workflow [52515982771](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52515982771): **success**. Both 64-bit and 32-bit kernel jobs and the artifact-combination job completed successfully. The 64-bit job includes the Raspberry Pi 4 build step.
 - This confirms CI compilation and host regression coverage for the PR head. It is not a physical Pi boot/audio test and does not validate the OPZ bus against a real TX81Z.
+
+
+### Exhaustive note-queue slot-ID domain test — 2026-12-29
+
+- Added a byte-domain regression over all 256 possible slot identifiers.
+- The only accepted identifiers are the eight even doubled-slot values 0 through 14. Every other byte is tested against both `Append` and `Remove`, with the queue required to remain empty after each rejected operation.
+- The test then appends all eight valid identifiers and verifies the queue reaches its full state.
+- This is test-only hardening; it does not change the queue implementation or claim hardware/audio integration.
+- Test commit: `f3c3e42741ce8e8ff6b33f20923a36e287004ed5`. Exact-head host and platform CI must complete before validation is claimed.
