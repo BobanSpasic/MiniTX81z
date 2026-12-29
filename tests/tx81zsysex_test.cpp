@@ -156,5 +156,45 @@ int main()
     assert(CTX81ZSysEx::ParseEffectGroup(2, builtEffect, builtLength, rebuiltEffect) == CTX81ZSysEx::ResultOK);
     assert(memcmp(effect, rebuiltEffect, sizeof(effect)) == 0);
 
+    // TX81Z System Setup (SYS) uses the LM..8976S0 identifier and 27
+    // parameter bytes. Controller routing and aftertouch are system settings,
+    // not hardware INI settings.
+    CTX81ZSysEx::TSystemSetup system = {};
+    system.MasterTune = 64;
+    system.BasicReceiveChannel = 16; // Omni.
+    system.TransmitChannel = 0;
+    system.ProgramChangeSwitch = 2;
+    system.ControllerChangeSwitch = 17; // G16.
+    system.PitchBendSwitch = 1; // Normal.
+    system.NoteSwitch = 0;
+    system.SysExEnable = 1;
+    system.MemoryProtect = 0;
+    system.Combine = 1;
+    system.AftertouchEnable = 1; // A.Touch->BC.
+    memset(system.DeviceID, 'A', sizeof(system.DeviceID));
+    uint8_t builtSystem[45];
+    assert(CTX81ZSysEx::BuildSystemSetup(&system, 3, builtSystem,
+        sizeof(builtSystem), &builtLength) == CTX81ZSysEx::ResultOK);
+    assert(builtLength == sizeof(builtSystem));
+    assert(builtSystem[2] == 3 && builtSystem[3] == 0x7e);
+    assert(builtSystem[4] == 0 && builtSystem[5] == 0x25);
+    assert(memcmp(&builtSystem[6], "LM..8976S0", 10) == 0);
+    CTX81ZSysEx::TSystemSetup parsedSystem = {};
+    assert(CTX81ZSysEx::ParseSystemSetup(builtSystem, builtLength,
+        &parsedSystem) == CTX81ZSysEx::ResultOK);
+    assert(memcmp(&system, &parsedSystem, sizeof(system)) == 0);
+
+    CTX81ZSysEx::TSystemSetup invalidSystem = system;
+    invalidSystem.ControllerChangeSwitch = 18;
+    assert(CTX81ZSysEx::BuildSystemSetup(&invalidSystem, 0, builtSystem,
+        sizeof(builtSystem), &builtLength) == CTX81ZSysEx::ResultDataByte);
+    std::vector<uint8_t> invalidSystemMessage(builtSystem, builtSystem + sizeof(builtSystem));
+    invalidSystemMessage[20] = 18; // SYS data byte 4: Cont. Change switch.
+    invalidSystemMessage[43] = CTX81ZSysEx::CalculateChecksum(&invalidSystemMessage[6], 37);
+    assert(CTX81ZSysEx::ParseSystemSetup(invalidSystemMessage.data(),
+        invalidSystemMessage.size(), &parsedSystem) == CTX81ZSysEx::ResultDataByte);
+    assert(CTX81ZSysEx::ParseSystemSetup(builtSystem, sizeof(builtSystem) - 1,
+        &parsedSystem) == CTX81ZSysEx::ResultLength);
+
     return 0;
 }
