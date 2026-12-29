@@ -79,6 +79,9 @@ public:
     bool ProgramChangeChannel(uint8_t midiChannel, uint8_t program, unsigned bankOffset = 0);
     // Select one absolute TX81Z flat voice target (0..159) for a specific part.
     bool ProgramChangeVoiceTarget(unsigned partNumber, unsigned voiceTarget);
+    // Apply a table-mapped voice target to the Performance-mode channel mask.
+    // PFM_EDIT_ASSIGN limits the mask scan to the first part, matching firmware.
+    bool ProgramChangeIndividualChannel(uint8_t midiChannel, unsigned voiceTarget);
     bool NoteOff(unsigned partNumber, uint8_t note);
     bool SetSustain(unsigned partNumber, bool enabled);
     bool PitchBend(unsigned partNumber, int16_t value);
