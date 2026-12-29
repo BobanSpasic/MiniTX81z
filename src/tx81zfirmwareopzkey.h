@@ -5,6 +5,7 @@
 
 #include <stdint.h>
 #include "tx81zvoice.h"
+#include "tx81zperformance.h"
 
 class CTX81ZFirmwareOPZKey
 {
@@ -137,6 +138,27 @@ public:
             registerValues[slot] = staged[slot];
         *validMask = mask;
         return true;
+    }
+
+    // Typed overload: derive the hardware refresh plan directly from the
+    // application's validated PCED performance model.
+    static bool BuildPerformanceSlotRegisterData(
+        const CTX81ZPerformance &performance,
+        const CTX81ZVoice *const voices[PerformancePartCount],
+        uint8_t registerValues[SlotCount], uint8_t *validMask)
+    {
+        uint8_t maxNotes[PerformancePartCount];
+        uint8_t outputAssign[PerformancePartCount];
+        for (unsigned part = 0; part < PerformancePartCount; ++part)
+        {
+            CTX81ZPerformance::TPart entry;
+            if (!performance.GetPart(part, &entry)) return false;
+            maxNotes[part] = entry.MaxNotes;
+            outputAssign[part] = entry.OutputAssign;
+        }
+        return BuildPerformanceSlotRegisterData(maxNotes, outputAssign,
+                                                voices, registerValues,
+                                                validMask);
     }
 
     // F_83C0: write M7913[slot] | 0x40 to OPZ register 0x20 + slot.
