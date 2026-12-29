@@ -1190,3 +1190,8 @@ Pinned firmware routines: `HI_CALL_0F`, `F_95C4`, `F_9A1C`, `F_9306`, `F_9A41` i
 - This method does not perform OPZ writes, does not mutate the emulator's 32-channel audio allocator, and does not claim to implement the bus handshake. It produces a firmware-specific eight-slot data snapshot only.
 - Test covers a mixed 2+3+3 MaxNotes allocation, Output Assign values 0/2/3, all eight generated register bytes, and transactional failure when one of the eight PCED voice targets is invalid.
 - Commits: header `e7d8d578e17eb122f656c906af44b77d1263df4f`, implementation `a6e0094cf795344258e3c510333c401e3bc1240a`, regression `3de0031310cb15fca1223af916e6f72aa68259e4`. Exact-head host validation is pending.
+
+
+### Atomic coordinator validation result
+
+The atomic performance OPZ refresh implementation and its regression tests passed the exact code/test commit `3de0031310cb15fca1223af916e6f72aa68259e4` in host push workflow [52509995564](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52509995564). All host steps passed, including SysEx parser, voice/edit-buffer, extended voice, performance, OPZ driver, engine, and LLE wrapper tests. No Pi build was awaited. The documentation-only commits above this tested code head do not alter implementation.
