@@ -1829,3 +1829,15 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - Added header-only protocol descriptor `src/tx81zfirmwareopzbus.h` and regression test `tests/tx81zfirmwareopzbus_test.cpp`. It describes the distinct per-operation requirements; it performs no I/O and does not replace the existing register sink.
 - Current `CTX81ZOPZDriver::Write` delegates directly to `CTX81ZRegisterSink::WriteRegister`; it does not itself model the original TX81Z busy poll, timing, or IRQ masking. Do not claim hardware-equivalent bus timing until a dedicated Raspberry Pi OPZ adapter implements these requirements and is verified on hardware.
 - Commits: protocol `4237a8ad440ea45947242288a438dab6da427b65`, tests `423aa744c56f2c1234d727fc8cf20014bdfa0368`, runner `1f0712a3aa87b6b05c5690e8329a9833af705e6a`, runner formatting correction `4d41004246d0aef57019f887f0f48396827c0a07`. Exact-head host validation pending.
+
+
+### Ordered OPZ bus transaction planner — 2026-12-29
+
+- Extended `CTX81ZFirmwareOPZBus` with a pure `BuildWriteSequence` API. It emits ordered operations for a future Pi hardware adapter without touching registers or GPIO.
+- Refresh-register sequence: CPU IRQ mask → busy poll → address write → 4-cycle delay → data write → CPU IRQ restore.
+- Key On sequence: IRQ1 disable → CPU IRQ mask → 3-cycle pre-poll delay → busy poll → address write → 4-cycle delay → data write → CPU IRQ restore. IRQ1 restoration remains with the caller, matching the firmware routine's ownership.
+- Key Off sequence: same as Key On, then CPU IRQ restore followed by IRQ1 enable, matching `F_8631`.
+- Sequence includes the busy mask (`0x80`) and exact OPZ ports (`0x2000`, `0x2001`). It rejects invalid operation kinds, null outputs, and insufficient capacity without partially writing the caller's operation array.
+- Regression tests assert every operation and payload in all three sequences and test undersized buffers and invalid inputs.
+- This remains a pure timing/ordering plan. It is not wired into `CTX81ZOPZDriver` because that class programs the software YM2414 register abstraction; conflating that with the original firmware's physical OPZ bus would be incorrect.
+- Commits: planner `e52164adc300568ce0615b17abe1c5e812ab3986`, tests `9abc7ef43acd389055b1563a5f39ed405dfe3a9c`. Exact-head host validation pending.
