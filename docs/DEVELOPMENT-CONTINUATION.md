@@ -494,3 +494,27 @@ Next implementation task:
 - Host tests for code/test commit `ca06bc9e6c4f9cc08889040d20a4ba9767a03e87`: **SUCCESS**, run [52415170788](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52415170788).
 - Host tests for the continuation-documentation head `3e830bb2e5705fded5bc95d4b4bd70f951920c33`: **SUCCESS**, run [52415211253](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52415211253).
 - PR-triggered Pi build for code/test commit `ca06bc9` and documentation head `3e830bb` were still running at last check; the separate packaging retry `52413914272` had reached the Pi 3 64-bit kernel build, with SD-card preparation and artifact upload pending.
+
+
+## YM2414 TL ramp-bit implementation — 2026-12-29
+
+The driver now distinguishes direct and ramped total-level register writes:
+
+- `CTX81ZOPZDriver::SetLevel(..., bool ramp = false)` leaves bit 7 clear for initial/direct note programming and sets bit 7 for ramped writes.
+- `ControllerChannel()` uses ramped writes when a live controller changes the active note's total level (CC#2, CC#4, CC#7, CC#11).
+- EBS half-TL contributions now use floor division (`delta >> 1`), matching the TX81Z firmware's `RORA` low-seven-bit result. The carry-in is represented only by TL register bit 7; it is not a rounding increment.
+- Driver tests assert direct versus ramped register bytes and the corrected half-TL midpoint. Engine tests assert that initial note-on writes have bit 7 clear and live controller writes set it.
+
+Commits:
+- `9a47ce708f6ba24aa321ad1ffff55858b56a0d9b` — expose YM2414 TL ramp mode in the driver API.
+- `aed021779288267b4d3d7c0678250eab4c73aff2` — floor half-TL contribution and emit TL ramp bit.
+- `9bb482a804e682a8191e0e10f0261a1caeeca991` — select ramp mode for live engine controller updates.
+- `553c4fcc292458a2cb8e38ed35d433844b47abc9` — driver regression tests for ramp bit and floor conversion.
+- `59ed38fcd5459352cb2966c495b665d18e44d5ec` — engine regression tests for direct note-on and ramped live updates.
+
+Important limitation:
+- This models the register bit correctly, but it does not yet reproduce the firmware's exact three Timer-2 interrupt settling window after note-on or its periodic update cadence. Live controller updates currently select the ramp path immediately. The exact Timer-2 period still needs a source-backed derivation; do not claim bit-exact timing.
+- The controller-routing host test suite passed before this TL-ramp change (run `52415211253` on documentation head `3e830bb`). Host validation for the current TL-ramp code/test head `59ed38f` was queued at the last check (run `52415558369`); the PR-triggered build was also queued (run `52415565198`). Wait for exact-head results before claiming these changes pass.
+- The earlier Pi retry `52413914272` has now completed successfully: 32-bit job, 64-bit job, and Combine Artifacts job all succeeded. It produced non-expired `MiniDexed_164_2026-12-29-ce7d341_32bit` and `MiniDexed_164_2026-12-29-ce7d341_64bit` artifacts. This run tested code head `f41bd02`, before the controller-routing and TL-ramp code changes. A fresh Pi build for the current production-code changes is still required; current PR build run `52415565198` is queued.
+
+Next concrete action: verify host run `52415558369` for exact head `59ed38f`, then verify PR build `52415565198`. If host tests pass, check whether the PR build covers the current source code and update the Pi validation status accordingly. After CI, continue with Timer-2 period/cadence derivation and the three-tick settling model.
