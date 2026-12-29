@@ -1003,6 +1003,24 @@ int main()
         assert(liveName[3] == static_cast<char>('0' + instrument));
     }
 
+    // The firmware's second-instrument editor entry clones live VCED record
+    // zero into record one. Mirror the decoded voice-object copy without
+    // claiming that the application models the raw 110-byte firmware record.
+    CTX81ZVoice clonedLiveVoice;
+    assert(liveVoiceEngine.CloneLiveInstrumentVoice(0, 1));
+    assert(liveVoiceEngine.GetLiveInstrumentVoice(1, &clonedLiveVoice));
+    char clonedLiveName[CTX81ZVoice::NameLength + 1];
+    clonedLiveVoice.GetName(clonedLiveName);
+    assert(clonedLiveName[0] == 'L' && clonedLiveName[1] == 'I'
+           && clonedLiveName[2] == 'V' && clonedLiveName[3] == '0');
+    assert(!liveVoiceEngine.CloneLiveInstrumentVoice(0, 0));
+    assert(!liveVoiceEngine.CloneLiveInstrumentVoice(0, CTX81ZEngine::LiveInstrumentCount));
+    assert(!liveVoiceEngine.CloneLiveInstrumentVoice(CTX81ZEngine::LiveInstrumentCount, 0));
+    assert(!liveVoiceEngine.CloneLiveInstrumentVoice(0, 1 + CTX81ZEngine::LiveInstrumentCount));
+    CTestSink emptyLiveSink;
+    CTX81ZEngine emptyLiveEngine(&emptyLiveSink);
+    assert(!emptyLiveEngine.CloneLiveInstrumentVoice(0, 1));
+
     CTestSink liveSinks[CTX81ZEngine::ChipCount];
     CTX81ZRegisterSink *liveSinkPointers[CTX81ZEngine::ChipCount] = {
         &liveSinks[0], &liveSinks[1], &liveSinks[2], &liveSinks[3]
