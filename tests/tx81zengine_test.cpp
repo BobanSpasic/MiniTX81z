@@ -30,8 +30,9 @@ static void MakeVoice(uint8_t data[CTX81ZVoice::DataSize])
     data[49] = 33; data[50] = 99; data[56] = 99; // FC Volume and BC EG Bias.
     for (unsigned op = 0; op < 4; ++op)
     {
-        data[op * 10 + 6] = 0x38; // EBS sensitivity 7.
-        data[op * 10 + 7] = 80;   // Output level.
+        const unsigned rawOperatorOffset = (3 - op) * 10;
+        data[rawOperatorOffset + 6] = 0x38; // EBS sensitivity 7.
+        data[rawOperatorOffset + 7] = 80;   // Output level.
     }
     memcpy(data + 57, "TESTVOICE ", 10);
 }
