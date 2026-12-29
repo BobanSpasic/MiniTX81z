@@ -1003,3 +1003,7 @@ Pinned reference: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`, `h
 - Consequently, the current C++ pedal-up mask is not yet safe to connect to a generic audio-slot release loop. The software model must first represent slot status, instrument-specific queue ownership, OPZ voice mapping, active-note bitmap and distinct ordinary/mono release paths.
 
 Host validation checkpoint: commit `23c1333a3f4909724e40429d6b0d3cafbd8adea2`; workflow `52500165728` SUCCESS across all host-test stages. This is host validation only, not Pi or physical-hardware validation.
+
+
+### Ordinary queue insertion cross-check
+The ordinary note-start path appends the allocated slot's doubled identifier to the per-instrument queue at `M00E5`. The tail advances and wraps at `M0079` to `M0077`; `M00E3` and `M00E5` are then saved in the per-instrument `M7F09` record. `F_83C0` updates the active-note bitmap `M00EF` and OPZ mapping separately. This pairs with `F_8664`, which removes a specific doubled slot identifier, compacts queue entries, and updates the cursors. The queue therefore has ordered, instrument-local semantics, not merely membership semantics.
