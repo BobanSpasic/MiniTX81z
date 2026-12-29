@@ -352,7 +352,7 @@ bool CTX81ZOPZDriver::SilenceChannel(unsigned channel)
 bool CTX81ZOPZDriver::SetLevel(unsigned channel, const CTX81ZVoice &voice,
                                const CTX81ZPerformance::TPart &part,
                                uint8_t note, uint8_t velocity,
-                               uint8_t breath, uint8_t foot)
+                               uint8_t breath, uint8_t foot, bool ramp)
 {
     if (channel >= 8 || part.Volume > 99 || velocity > 127
         || breath > 127 || foot > 127) return false;
@@ -368,10 +368,14 @@ bool CTX81ZOPZDriver::SetLevel(unsigned channel, const CTX81ZVoice &voice,
         unsigned level = CalculateTotalLevel(op, note, velocity, part.Volume, algorithm, opIndex);
         // Firmware keeps dynamic EBS in half-TL units, adds it to the base
         // level, then rounds when writing the 7-bit YM2414 total-level value.
-        level += (EGBiasAttenuation(op, global, breath, foot,
-                                       IsCarrier(algorithm, opIndex)) + 1u) >> 1;
+        // The firmware's RORA divides the half-TL sum by two (floor).
+        // Its carry-in is emitted as YM2414 TL register bit 7, which selects
+        // the chip's direct versus ramp-accumulator update path.
+        level += EGBiasAttenuation(op, global, breath, foot,
+                                   IsCarrier(algorithm, opIndex)) >> 1;
         if (level > 127) level = 127;
-        if (!Write(static_cast<uint8_t>(0x60 + offset), static_cast<uint8_t>(level))) return false;
+        const uint8_t registerValue = static_cast<uint8_t>(level | (ramp ? 0x80u : 0u));
+        if (!Write(static_cast<uint8_t>(0x60 + offset), registerValue)) return false;
     }
     return true;
 }
