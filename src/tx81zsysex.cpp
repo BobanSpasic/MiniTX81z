@@ -238,6 +238,27 @@ bool CTX81ZSysEx::MatchesBasicReceiveChannel(uint8_t basicReceiveChannel, uint8_
         && (basicReceiveChannel == 16 || basicReceiveChannel == messageChannel);
 }
 
+CTX81ZSysEx::TResult CTX81ZSysEx::ParseProgramChangeTable(
+    const uint8_t *message, size_t length, uint8_t table[ProgramChangeTableSize])
+{
+    if (!table) return ResultNull;
+    static const char magic[11] = "LM  8976S1";
+    const uint8_t *payload = 0;
+    // Ten-byte Yamaha LM identifier followed by 128 pairs: high-bit flag, low 7 bits.
+    TResult result = ValidateBulk(message, length, 0x7e, 266, 0x02, 0x0a,
+        magic, 0, &payload);
+    if (result != ResultOK) return result;
+
+    const uint8_t *packed = payload + 10;
+    for (unsigned i = 0; i < ProgramChangeTableSize; ++i)
+    {
+        const uint8_t highBit = packed[i * 2];
+        if (highBit > 1) return ResultDataByte;
+        table[i] = static_cast<uint8_t>((highBit << 7) | packed[i * 2 + 1]);
+    }
+    return ResultOK;
+}
+
 CTX81ZSysEx::TResult CTX81ZSysEx::ParseSystemParameterChange(
     const uint8_t *message, size_t length, TSystemParameterChange *change)
 {
@@ -333,6 +354,22 @@ CTX81ZSysEx::TResult CTX81ZSysEx::BuildSystemSetup(
         if (data[11 + i] < 32 || data[11 + i] > 127) return ResultDataByte;
     static const char magic[11] = "LM..8976S0";
     return BuildUniversalEdit(magic, data, sizeof(data),
+        channel, message, capacity, written);
+}
+
+CTX81ZSysEx::TResult CTX81ZSysEx::BuildProgramChangeTable(
+    const uint8_t table[ProgramChangeTableSize], uint8_t channel,
+    uint8_t *message, size_t capacity, size_t *written)
+{
+    if (!table) return ResultNull;
+    uint8_t packed[ProgramChangeTableSize * 2];
+    for (unsigned i = 0; i < ProgramChangeTableSize; ++i)
+    {
+        packed[i * 2] = static_cast<uint8_t>((table[i] >> 7) & 1);
+        packed[i * 2 + 1] = static_cast<uint8_t>(table[i] & 0x7f);
+    }
+    static const char magic[11] = "LM  8976S1";
+    return BuildUniversalEdit(magic, packed, sizeof(packed),
         channel, message, capacity, written);
 }
 
