@@ -487,3 +487,18 @@ The application now retains SYS byte 2 in per-TG runtime state, loads it from Sy
 **Coverage warning:** this is not yet full outbound Transmit Channel emulation. The application-level outgoing voice-edit SysEx path is covered, but no integrated Program Change or Control Change transmitter has been wired to this state, and other bulk-dump emission paths must be inventoried before claiming complete coverage. Codec builders accepting a channel argument do not prove that runtime emission paths select the configured channel.
 
 SYS byte 3 Program Change Switch remains research-only. Firmware shows genuinely different Off/Common/Individual paths; the existing app's MIDI Program Change dispatch does not yet implement the common table or firmware's active-part assignment mask. Keep the feature disabled/unimplemented until that behavior is modelled rather than approximated.
+
+
+## Program Change Table S1 codec and firmware semantics — 2026-12-29
+
+Firmware reference pinned to `raybellis/TX81Z` commit `0e79f4c32c78cc1a2602a201be62350299cad5ad` (`hi.asm`, `inc/ram.asm`).
+
+- `PROG_CHANGES` is a 128-byte table at firmware RAM address `$7571`, initialized as identity mapping 0..127.
+- S1 bulk SysEx identifier is `LM  8976S1`. The universal-edit header uses subtype `0x7E`, size fields `0x02 0x0A`, with 10-byte identifier plus 256 packed data bytes (266-byte payload; 274-byte complete message).
+- Each 8-bit entry is encoded as two 7-bit bytes in this order: first byte is the original high-bit flag (0 or 1), second byte is the low seven bits. Decode as `(firstByte << 7) | secondByte`. Firmware sender and receiver routines independently confirm this order.
+- Table values 0..0x9f select voices; 0xa0..0xb7 select performances 0..23; values >=0xb8 are sanitized to zero during firmware initialization.
+- Firmware Program Change Switch is SYS byte 3: Off (0), Common (1), Individual (2). Common applies Basic Receive Channel/Omni filtering and the common table path. Individual in Performance mode uses the channel-to-part assignment mask and applies table-selected voice numbers to selected parts; performance targets are ignored in that mode. Individual falls back to the common path in Single mode.
+- Normal channel-to-part mask construction selects performance parts with `MaxNotes > 0` whose Receive Channel matches the incoming channel, with Omni parts included for all channels. MiniTX81z's current per-part loop matches this normal construction. The special firmware `PFM_EDIT_ASSIGN` branch stops after the first eligible part and is not yet modelled.
+- Individual voice changes flow through `F_D052`, which updates the part's voice-number field in `PFM_EDIT_BUF`, marks the performance edited if changed, and reloads the selected voice. Related selection helpers have additional mode/UI side effects and should not be copied wholesale.
+
+Implementation status at code HEAD `28031198359dec16fa99ba8c460673b35606810b`: S1 parser/builder codec and host tests are present; runtime table storage, incoming S1 dispatch, and Program Change Switch integration are not. The codec round-trip tests cover all 128 entries and malformed marker/checksum/length cases. See `docs/DEVELOPMENT-CONTINUATION.md` for exact CI run state and the next implementation sequence.
