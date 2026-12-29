@@ -1,9 +1,10 @@
 // Firmware-derived ordinary note queue model for TX81Z.
 //
 // The pinned TX81Z firmware limits the sum of the eight PCED MaxNotes fields
-// to eight. Each instrument owns a circular queue window whose capacity is
-// its MaxNotes value; Performance Assign gives instrument 0 the combined
-// window. Queue entries are doubled ordinary-slot identifiers.
+// to eight. The eight queue bytes occupy M00E7..M00EE, immediately before
+// the M00EF active-note bitmap. Each instrument owns a circular queue window
+// whose capacity is its MaxNotes value; Performance Assign gives instrument
+// 0 the combined window. Entries are doubled ordinary-slot identifiers.
 //
 // This class models only the queue bytes/cursors and their ordering. It does
 // not model M7CE3 note records, OPZ writes, active-note bitmaps, or audio slots.
