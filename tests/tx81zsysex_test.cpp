@@ -208,6 +208,43 @@ int main()
     assert(CTX81ZSysEx::ParseSystemSetup(builtSystem, sizeof(builtSystem) - 1,
         &parsedSystem) == CTX81ZSysEx::ResultLength);
 
+    // TX81Z S1 Program Change Table stores 128 8-bit targets in pairs:
+    // one high-bit flag followed by the low seven bits.
+    uint8_t programTable[CTX81ZSysEx::ProgramChangeTableSize];
+    for (unsigned i = 0; i < CTX81ZSysEx::ProgramChangeTableSize; ++i)
+        programTable[i] = static_cast<uint8_t>((i * 37u + 129u) & 0xff);
+    programTable[0] = 0;
+    programTable[1] = 127;
+    programTable[2] = 128;
+    programTable[3] = 159;
+    programTable[4] = 160;
+    programTable[5] = 183;
+    uint8_t builtProgramTable[274];
+    assert(CTX81ZSysEx::BuildProgramChangeTable(programTable, 5,
+        builtProgramTable, sizeof(builtProgramTable), &builtLength) == CTX81ZSysEx::ResultOK);
+    assert(builtLength == sizeof(builtProgramTable));
+    assert(builtProgramTable[2] == 5 && builtProgramTable[3] == 0x7e);
+    assert(builtProgramTable[4] == 0x02 && builtProgramTable[5] == 0x0a);
+    assert(memcmp(&builtProgramTable[6], "LM  8976S1", 10) == 0);
+    uint8_t parsedProgramTable[CTX81ZSysEx::ProgramChangeTableSize] = {};
+    assert(CTX81ZSysEx::ParseProgramChangeTable(builtProgramTable,
+        builtLength, parsedProgramTable) == CTX81ZSysEx::ResultOK);
+    assert(memcmp(programTable, parsedProgramTable, sizeof(programTable)) == 0);
+    std::vector<uint8_t> invalidProgramTable(builtProgramTable,
+        builtProgramTable + sizeof(builtProgramTable));
+    invalidProgramTable[16] = 2; // High-bit marker must be exactly 0 or 1.
+    invalidProgramTable[272] = CTX81ZSysEx::CalculateChecksum(
+        &invalidProgramTable[6], 266);
+    assert(CTX81ZSysEx::ParseProgramChangeTable(invalidProgramTable.data(),
+        invalidProgramTable.size(), parsedProgramTable) == CTX81ZSysEx::ResultDataByte);
+    invalidProgramTable.assign(builtProgramTable,
+        builtProgramTable + sizeof(builtProgramTable));
+    invalidProgramTable[272] ^= 1;
+    assert(CTX81ZSysEx::ParseProgramChangeTable(invalidProgramTable.data(),
+        invalidProgramTable.size(), parsedProgramTable) == CTX81ZSysEx::ResultChecksum);
+    assert(CTX81ZSysEx::ParseProgramChangeTable(builtProgramTable,
+        sizeof(builtProgramTable) - 1, parsedProgramTable) == CTX81ZSysEx::ResultLength);
+
     // Basic Receive Channel accepts only its selected channel, or all channels in Omni.
     for (unsigned basic = 0; basic <= 16; ++basic)
     {
