@@ -32,6 +32,7 @@ public:
     enum EFingeredPortamentoUses { FingeredPhysicalKeysOnly = 0, FingeredSoundingNotes = 1 };
     enum EControllerChangeMode { ControllerChangeOff = 0, ControllerChangeNormal = 1, ControllerChangeGlobal = 2 };
     bool SetControllerChangeMode(EControllerChangeMode mode, uint8_t globalChannel = 0);
+    bool SetPitchBendMode(EControllerChangeMode mode, uint8_t globalChannel = 0);
     bool SetAftertouchToBreath(bool enabled);
     bool SetSustainNotePriority(ESustainNotePriority priority);
     bool SetFingeredPortamentoUses(EFingeredPortamentoUses policy);
@@ -120,6 +121,8 @@ private:
     EFingeredPortamentoUses m_FingeredPortamentoUses;
     EControllerChangeMode m_ControllerChangeMode;
     uint8_t m_GlobalControllerChannel;
+    EControllerChangeMode m_PitchBendMode;
+    uint8_t m_GlobalPitchBendChannel;
     bool m_AftertouchToBreath;
 };
 
