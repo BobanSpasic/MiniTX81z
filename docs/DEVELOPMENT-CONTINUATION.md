@@ -1883,3 +1883,11 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - Continued with a focused negative-path regression: failed `EvictOldest(nullptr)`, out-of-range/null-output `GetAt`, and invalid/missing `Remove` calls must leave the queue contents, count, and order unchanged. Added in `tests/tx81zfirmwarenotequeue_test.cpp`.
 - Follow-on test commit: `daf475e544d63fc6c77a4f836fb99c18eea24bdf`. Fresh exact-head host validation is required.
 - No production queue code changed. PR #2 remains open/draft on base `DX11`; no merge or retarget action taken.
+
+
+### Invalid note-queue reconfiguration atomicity — 2026-12-29
+
+- Added a regression that populates a four-entry queue, then calls `Configure(MaxTotalNotes + 1)`.
+- The test verifies that the rejected configuration preserves the previous capacity, count, and logical entry order rather than clearing or partially resetting active queue state.
+- This codifies the current implementation's failure-atomic contract for invalid capacity requests. It does not change production queue code or assert anything about the firmware's hardware queue beyond the model contract.
+- Test commit: `5e727e8b24632996d6d5f8c744cf0e6087ee72b6`. A fresh exact-head host workflow is required before this test is considered validated.
