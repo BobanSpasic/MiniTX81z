@@ -77,6 +77,8 @@ public:
     bool PitchBendChannel(uint8_t midiChannel, int16_t value);
     bool ControllerChannel(uint8_t midiChannel, uint8_t controller, uint8_t value);
     bool ProgramChangeChannel(uint8_t midiChannel, uint8_t program, unsigned bankOffset = 0);
+    // Select one absolute TX81Z flat voice target (0..159) for a specific part.
+    bool ProgramChangeVoiceTarget(unsigned partNumber, unsigned voiceTarget);
     bool NoteOff(unsigned partNumber, uint8_t note);
     bool SetSustain(unsigned partNumber, bool enabled);
     bool PitchBend(unsigned partNumber, int16_t value);
