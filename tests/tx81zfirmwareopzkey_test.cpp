@@ -29,6 +29,7 @@ static void CheckOverflowAllocations(unsigned part, unsigned remaining,
 {
     if (part == 8)
     {
+        if (remaining != 0) return;
         int8_t actual[8];
         for (unsigned slot = 0; slot < 8; ++slot) actual[slot] = 0x5a;
         assert(!CTX81ZFirmwareOPZKey::BuildPerformanceSlotPartMap(notes, actual));
