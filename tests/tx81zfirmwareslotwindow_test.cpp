@@ -17,14 +17,17 @@ int main()
     assert(window.GetStart() == 2 && window.GetCount() == 3);
     assert(window.GetCursor() == 4);
 
+    // A pre-existing sustain-latched slot is occupied and already in the queue.
+    status[3] = 0x01;
+    assert(queue.Append(6));
+
     // Search begins at the configured start, then advances round-robin.
     assert(window.Allocate(status, queue, &slot, &replaced));
     assert(slot == 2 && !replaced && window.GetCursor() == 6);
     status[2] = 0x02; // key-down
     assert(queue.Append(static_cast<uint8_t>(slot * 2)));
 
-    // Sustain-only status also occupies a slot; unrelated bits do not.
-    status[3] = 0x01;
+    // Unrelated status bits do not occupy a slot; sustain-only does.
     status[4] = 0x80;
     assert(window.Allocate(status, queue, &slot, &replaced));
     assert(slot == 4 && !replaced && window.GetCursor() == 4);
@@ -34,20 +37,20 @@ int main()
     // Cursor wraps to the first slot. Once every slot is occupied, the oldest
     // queue entry is removed and its slot is selected for replacement.
     status[2] = 0x02;
-    status[3] = 0x03;
     assert(window.Allocate(status, queue, &slot, &replaced));
-    assert(slot == 2 && replaced && window.GetCursor() == 6);
-    assert(queue.GetCount() == 1);
-    uint8_t remaining = 0xff;
-    assert(queue.GetAt(0, &remaining) && remaining == 8);
-    status[2] = 0x02;
-    assert(queue.Append(4));
-
-    // Free slot wins over queue eviction, and a full queue with a free slot is
-    // rejected as inconsistent rather than silently dropping an entry.
-    status[3] = 0;
-    assert(!window.Allocate(status, queue, &slot, &replaced));
+    assert(slot == 3 && replaced && window.GetCursor() == 8);
     assert(queue.GetCount() == 2);
+    uint8_t firstRemaining = 0xff, secondRemaining = 0xff;
+    assert(queue.GetAt(0, &firstRemaining) && firstRemaining == 4);
+    assert(queue.GetAt(1, &secondRemaining) && secondRemaining == 8);
+    status[3] = 0x02;
+    assert(queue.Append(6));
+
+    // A full queue with a free slot is rejected as inconsistent rather than
+    // silently dropping an entry.
+    status[2] = 0;
+    assert(!window.Allocate(status, queue, &slot, &replaced));
+    assert(queue.GetCount() == 3);
 
     // Full window with an empty queue is inconsistent and leaves state intact.
     assert(queue.Configure(3));
