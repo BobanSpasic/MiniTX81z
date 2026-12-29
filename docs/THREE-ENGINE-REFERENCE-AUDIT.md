@@ -779,3 +779,15 @@ Keep the non-Performance layered allocator distinct from Performance-part alloca
 5. the alternate `$3F != 0` voice-mode path once its VCED parameter semantics are verified.
 
 The existing decoded live-instrument store and clone API are groundwork only. No layered note allocator has been implemented or wired to MIDI yet.
+
+
+## Mono-mode allocator identity: VCED byte $3F (2026-12-29)
+
+The alternate path is identified as the TX81Z mono-mode path, not an unknown feature:
+- `inc/ram.asm` defines `VCED_POLYMODE = VCED_PARAMS + 11`; `VCED_PARAMS = VCED + 52`, so the field is live VCED byte offset `$3F` (decimal 63).
+- The current voice codec maps VCED data byte 63 to `TGlobal::MonoMode`. This matches firmware `NOTE_START` testing `$3F,X` before branching to `F_8406`.
+- `F_E78F` and `F_E821` are related mono-mode note-release/controller paths.
+- Firmware configures `M006C=8` outside Performance context and `M006C=5` in Performance context. `F_8406` allocates `M006C` entries per instrument in the `M7F39` mono-note history. The current engine's fixed five-entry mono history is consistent with its Performance path, but cannot be reused unchanged for Single mode.
+- Therefore a layered Single-mode mono implementation needs two independent eight-entry mono histories (one per live instrument), in addition to the ordinary poly path's 4+4 active-note budgets.
+
+Priority behavior remains open: `F_84EB` and `F_8787` use per-instrument `M005B` state and note comparisons to choose a history entry. The exact priority/portamento behavior is not yet equivalent to the current software's newest-note restoration. Trace those rules before claiming full MonoMode compatibility.
