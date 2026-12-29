@@ -1190,3 +1190,12 @@ Firmware reference remains pinned to `raybellis/TX81Z` commit `0e79f4c32c78cc1a2
 2. Trace the note path around `M7772 & 3 == 2` and how `M00DA` is set in Single and Performance modes.
 3. Determine the actual Single-mode voice render setup, note allocation limits, and MIDI receive-channel source.
 4. Only then add the app's explicit operating-mode enum and make Single-mode notes render from the global VCED edit buffer.
+
+
+### Additional firmware clarification: mode values are UI/edit states, not a binary mode
+The pinned firmware source shows:
+- `C_B06E` sets `M7772=0`; `F_B084` sets 1; `C_B09E/C_B0C0` set 2; `C_B136` sets 4; `C_B14E` sets 5; `C_B168/C_B179` set 6.
+- `RX_PGM_CHANGE` exits unless `M7772` is exactly 2 or 6. Thus Program Change reception is accepted in those two firmware UI/edit states, not in every state that could be described as “Performance”.
+- The note-on path uses `M7772 & 3` for one special state transition and uses `M00DA` as the actual part-selection mask.
+- Therefore an application-level enum should model meaningful operating modes (Single voice vs Performance) separately from firmware's transient edit/UI state values. It must not directly copy `M7772` as a two-valued mode field.
+- This also confirms why the application should not simply gate Program Change by a guessed Single/Performance flag: firmware's exact acceptance depends on the two permitted UI/edit states.
