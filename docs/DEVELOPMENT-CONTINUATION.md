@@ -2070,3 +2070,13 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - This documents and tests the isolated model's current ordering rule; it is not a claim about unverified audio-slot ownership or physical behavior. No production code changed.
 - Test commit: pending. Exact-head host tests and platform build are required before validation is claimed.
 - PR #2 remains open/draft, targeting `DX11`; no merge or retarget action taken.
+
+
+### Mono note-history complete reset regression — 2026-12-29
+
+- Added `TestResetClearsCompleteHistoryState()` to `tests/tx81zmonohistory_test.cpp`.
+- The test first creates a mixed history containing key-down and sustained entries, then calls `Reset()` and verifies count, direction-known state, direction value, pivot, sustain latch, priority lookup, and entry lookup all return their reset state.
+- It then inserts new notes and verifies the first post-reset note starts a fresh age sequence and the second note establishes direction and priority solely from the new history.
+- Test commit: `495ea5e69df7ea4ce6a127cc70a240c474f398fa`.
+- This is regression coverage for the existing reset implementation; no production code changed. Exact-head host tests and platform build must pass before validation is claimed.
+- PR #2 remains open/draft, targeting `DX11`; no merge or retarget action taken.
