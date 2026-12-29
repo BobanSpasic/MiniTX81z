@@ -660,3 +660,15 @@ A further source check establishes why the existing Performance allocator cannot
 - `M7774` is a broad UI/editor state variable, and `M7788` is a context-dependent editor field/state. Their condition at `F_995A` cannot yet be safely exposed as a simple Dual/Split switch. Trace the transitions that set these fields and their relationship to the relevant edit screen before modeling the second instrument.
 - Consequently, Basic Receive Channel (SYS byte 1) is currently parsed and retained by `CMiniDexed`, but its Single-mode note-routing effect is not yet applied in the engine. Do not apply it globally to Performance-mode note reception, where per-part Receive Channel and the Performance Assign mask are authoritative.
 - Firmware locations: pinned `raybellis/TX81Z` commit `0e79f4c32c78cc1a2602a201be62350299cad5ad`; `inc/ram.asm` VCED definitions, `hi.asm` `F_995A`, `RX_NOTE_ON`, `NOTE_START`, and `GET_VOICE_PTR_A`.
+
+## Live-instrument voice storage foundation (2026-12-29)
+
+The engine now has an explicit eight-slot live-instrument voice store, separate from both `m_EditBufferVoice` and `m_CurrentPerformance`:
+
+- `SetLiveInstrumentVoice(instrument, voice)` validates the supplied decoded voice's global and four operator parameter views, then atomically replaces only the requested live slot.
+- `GetLiveInstrumentVoice(instrument, out)` returns a copy only when that slot has been initialized.
+- Slot indices are 0..7; invalid indices and null output pointers are rejected.
+- The store is intentionally not automatically populated from `LoadVoiceEdit`, Performance PCED, or incoming MIDI. The firmware's live-record lifecycle and its Single/Performance mode transitions still need to be traced before defining those relationships.
+- Tests cover all eight independent records, uninitialized reads, invalid indices, and isolation from the global edit buffer and Performance part voice assignments.
+
+This is a decoded voice-object storage layer, **not** a byte-for-byte implementation of the firmware's internal 110-byte VCED records and not yet a Single-mode note allocator. The internal 110-byte layout, including derived/runtime fields, still needs a separate mapping before claiming firmware memory-layout equivalence.
