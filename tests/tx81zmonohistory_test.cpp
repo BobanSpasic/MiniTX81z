@@ -172,6 +172,77 @@ static void TestSustainReleasePreservesKeyDownOrder()
         && (entry.Status & CTX81ZMonoNoteHistory::KeyDownStatusBit) != 0);
 }
 
+static void TestSustainLatchIdempotence()
+{
+    CTX81ZMonoNoteHistory history;
+    assert(history.NoteOn(60));
+    assert(history.NoteOn(64));
+    assert(history.NoteOn(67));
+
+    // Repeating pedal-up while already up must not alter held notes.
+    CTX81ZMonoNoteHistory::TEntry before[CTX81ZMonoNoteHistory::Capacity];
+    for (unsigned i = 0; i < history.GetCount(); ++i)
+        assert(history.GetEntry(i, &before[i]));
+    uint8_t priorityBefore = 0;
+    assert(history.GetPriorityNote(&priorityBefore));
+    assert(history.SetSustain(false));
+    assert(history.GetCount() == 3);
+    for (unsigned i = 0; i < history.GetCount(); ++i)
+    {
+        CTX81ZMonoNoteHistory::TEntry after;
+        assert(history.GetEntry(i, &after));
+        assert(after.Note == before[i].Note && after.Status == before[i].Status
+            && after.KeyDown == before[i].KeyDown
+            && after.Sustained == before[i].Sustained
+            && after.Age == before[i].Age);
+    }
+
+    assert(history.SetSustain(true));
+    assert(history.NoteOff(60));
+    assert(history.NoteOff(67));
+    assert(history.GetCount() == 3);
+    assert(history.SetSustain(true)); // Duplicate pedal-down is a no-op.
+
+    const unsigned sustainedCount = history.GetCount();
+    CTX81ZMonoNoteHistory::TEntry sustainedBefore[CTX81ZMonoNoteHistory::Capacity];
+    for (unsigned i = 0; i < sustainedCount; ++i)
+        assert(history.GetEntry(i, &sustainedBefore[i]));
+    uint8_t sustainedPriority = 0;
+    assert(history.GetPriorityNote(&sustainedPriority));
+    assert(history.SetSustain(true));
+    assert(history.IsSustainEnabled() && history.GetCount() == sustainedCount);
+    uint8_t sustainedPriorityAfter = 0;
+    assert(history.GetPriorityNote(&sustainedPriorityAfter)
+        && sustainedPriorityAfter == sustainedPriority);
+    for (unsigned i = 0; i < sustainedCount; ++i)
+    {
+        CTX81ZMonoNoteHistory::TEntry after;
+        assert(history.GetEntry(i, &after));
+        assert(after.Note == sustainedBefore[i].Note
+            && after.Status == sustainedBefore[i].Status
+            && after.KeyDown == sustainedBefore[i].KeyDown
+            && after.Sustained == sustainedBefore[i].Sustained
+            && after.Age == sustainedBefore[i].Age);
+    }
+
+    // First pedal-up removes the two sustained entries; another pedal-up
+    // must preserve the remaining key-down record byte-for-byte.
+    assert(history.SetSustain(false));
+    assert(!history.IsSustainEnabled() && history.GetCount() == 1);
+    CTX81ZMonoNoteHistory::TEntry heldBefore;
+    assert(history.GetEntry(0, &heldBefore));
+    assert(heldBefore.Note == 64 && heldBefore.KeyDown && !heldBefore.Sustained);
+    assert(history.SetSustain(false));
+    CTX81ZMonoNoteHistory::TEntry heldAfter;
+    assert(history.GetCount() == 1 && history.GetEntry(0, &heldAfter));
+    assert(heldAfter.Note == heldBefore.Note && heldAfter.Status == heldBefore.Status
+        && heldAfter.KeyDown == heldBefore.KeyDown
+        && heldAfter.Sustained == heldBefore.Sustained
+        && heldAfter.Age == heldBefore.Age);
+    assert(history.GetPriorityNote(&priorityBefore)
+        && priorityBefore == heldBefore.Note);
+}
+
 static void TestSustainThenRetriggerSamePitch()
 {
     CTX81ZMonoNoteHistory history;
@@ -248,6 +319,7 @@ static void TestRejectedEventsPreserveHistory()
 int main()
 {
     TestSustainReleasePreservesKeyDownOrder();
+    TestSustainLatchIdempotence();
     TestSustainThenRetriggerSamePitch();
     TestCompleteRejectedByteDomain();
     TestRejectedEventsPreserveHistory();
