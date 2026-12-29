@@ -60,12 +60,32 @@ public:
     static const unsigned MicroTuningOctaveSize = 24;
     static const unsigned MicroTuningFullSize = 256;
     static const unsigned EffectGroupSize = 55;
+    static const unsigned SystemSetupSize = 27;
+
+    struct TSystemSetup
+    {
+        uint8_t MasterTune;
+        uint8_t BasicReceiveChannel;
+        uint8_t TransmitChannel;
+        uint8_t ProgramChangeSwitch;
+        uint8_t ControllerChangeSwitch;
+        uint8_t PitchBendSwitch;
+        uint8_t NoteSwitch;
+        uint8_t SysExEnable;
+        uint8_t MemoryProtect;
+        uint8_t Combine;
+        uint8_t AftertouchEnable;
+        uint8_t DeviceID[16];
+    };
+
     static TResult ParseMicroTuningOctave(const uint8_t *message, size_t length, uint8_t data[MicroTuningOctaveSize]);
     static TResult ParseMicroTuningFull(const uint8_t *message, size_t length, uint8_t data[MicroTuningFullSize]);
     static TResult ParseEffectGroup(unsigned group, const uint8_t *message, size_t length, uint8_t data[EffectGroupSize]);
+    static TResult ParseSystemSetup(const uint8_t *message, size_t length, TSystemSetup *setup);
     static TResult BuildMicroTuningOctave(const uint8_t data[MicroTuningOctaveSize], uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
     static TResult BuildMicroTuningFull(const uint8_t data[MicroTuningFullSize], uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
     static TResult BuildEffectGroup(unsigned group, const uint8_t data[EffectGroupSize], uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
+    static TResult BuildSystemSetup(const TSystemSetup *setup, uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
     static uint8_t CalculateChecksum(const uint8_t *data, size_t length);
     static bool CheckChecksum(const uint8_t *data, size_t length, uint8_t checksum);
     static TResult BuildVoiceBank(const TVoiceBank *bank, uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
