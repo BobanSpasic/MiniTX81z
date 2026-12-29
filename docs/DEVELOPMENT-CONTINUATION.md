@@ -1967,3 +1967,16 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - Earlier Pi 4 build jobs for commits `2a78c0dff36b356bb34f83522a995ec0dda9a1a6`, `9ff8493d653328301d3d3bdf3b636fafe952280f`, and `0375692f12310bc1f29b6e3f26a411f17ca4dbb5` have remained in progress unusually long; their status is tracked separately and no success is claimed.
 - PR #2 remains open/draft, targeting `DX11`; no merge or retarget action taken.
 
+
+
+## Resume addendum — sustain status-byte coverage (2026-12-29)
+
+- Added `TestCompleteStatusByteDomain()` to `tests/tx81zsustainrelease_test.cpp`.
+- The ordinary-note-slot path is exercised over all 256 possible status bytes in one bounded 256-record input. It verifies the low sustained bit alone selects records, all selected status bytes are cleared completely, note bytes remain unchanged, and returned indices are complete and ordered.
+- The mono-history path is exercised for every possible first-record status byte. It verifies only the first record is considered, later records remain unchanged, and unrelated status bits do not affect the sustained-bit test.
+- Code/test commit: `84c6a7831493b8f96c6f1b38e858f325d6d084d7`.
+- Host test run `52520546941` was queued at the time of this checkpoint; do not claim it passed until checked.
+- No production code changed. This is isolated record-model coverage; it does not establish complete firmware sustain or audio-slot behavior.
+- Latest platform build observed before this test-only commit: `52519900949`, still in progress; 32-bit Pi 1/2 completed successfully and 64-bit Pi 4/5 completed successfully, while Pi 3 64-bit was still running. The branch-head build `52519918530` was also in progress. Neither is a full matrix pass yet.
+- Branch head at this checkpoint: `84c6a7831493b8f96c6f1b38e858f325d6d084d7`.
+- PR #2 remains open and draft, base `DX11`; no PR state or target change.
