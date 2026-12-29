@@ -2060,3 +2060,13 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - Test commit: `827cfb05495f2ba70ce68b7c09a517cddd8c46c4`. Exact-head host tests and platform build are required before validation is claimed.
 - Preceding idempotence regression and docs head passed host tests [52527240931](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52527240931), [52527247491](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52527247491), and [52527259193](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52527259193); platform build [52527247498](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52527247498) also passed.
 - PR #2 remains open/draft, targeting `DX11`; no merge or retarget action taken.
+
+
+### Full-history directional-extreme tie replacement order — 2026-12-29
+
+- Added `TestFullHistoryExtremeTieReplacementOrder()` to `tests/tx81zmonohistory_test.cpp`.
+- Exercises ascending and descending full histories with repeated equal directional extremes, then sustains one matching extreme and inserts a replacement note.
+- Verifies the current selector's strict comparison preserves deterministic first-in-history tie resolution: the first extreme record is overwritten while later same-pitch records remain.
+- This documents and tests the isolated model's current ordering rule; it is not a claim about unverified audio-slot ownership or physical behavior. No production code changed.
+- Test commit: pending. Exact-head host tests and platform build are required before validation is claimed.
+- PR #2 remains open/draft, targeting `DX11`; no merge or retarget action taken.
