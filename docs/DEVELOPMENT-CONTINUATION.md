@@ -1271,3 +1271,12 @@ Pinned firmware remains `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5a
 
 ### Next implementation boundary
 Add an explicit second-live-instrument activation/clone API only after tracing how firmware deactivates the second record and whether the clone operation is transactional with respect to the current voice edit buffer. Keep note allocation and key-range behavior deferred until those paths are understood.
+
+
+### Follow-up: live-instrument clone primitive
+- Added `CloneLiveInstrumentVoice(source,destination)` to `CTX81ZEngine`.
+- The method requires an initialized source, rejects out-of-range and same-slot requests, and copies the decoded voice object plus destination validity atomically under the engine lock.
+- Added tests for successful clone/name equality, invalid source/destination, same-slot rejection, and uninitialized source.
+- This is a high-level decoded-object analogue of firmware `F_B90E` copying 110 bytes from `VCED` to `VCED+110`. It deliberately does not set an active Dual/Split mode, alter MIDI note masks, or claim byte-exact 110-byte VCED storage.
+- Code commits: header `cb8071f`, implementation `183b987`, tests `293e99e`.
+- Latest exact head: `293e99e7ed7e3047f07885a5245f3115b1dcff5f`. CI lookup had not yet returned a run for this head at checkpoint time; do not claim the new test passed until a matching host run completes. Pi builds remain non-blocking.
