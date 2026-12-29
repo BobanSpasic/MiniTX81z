@@ -1486,3 +1486,26 @@ A deeper read of the pinned `hi.asm` refines the CC64 release model:
 - PCED voice-target changes flow through `F_D052` → `F_D06A` → `F_D099` before `GET_PVOICE_PTR_B` / `LOAD_VOICE_X`. The user-interface voice-edit routes `C_C10E` and `C_C125` also call `F_D099`.
 
 Implementation boundary: the new C++ live-instrument sustain state reports pedal-up transitions, but does not yet model either hardware ownership path or the voice-replacement cleanup sequence. Do not automatically reset sustain in `SetLiveInstrumentVoice`, `CloneLiveInstrumentVoice`, or `RefreshLiveInstrumentVoicesFromPerformance` until the app's live-instrument replacement call sites are mapped to firmware `F_D099` and slot ownership is represented. The eight software live voice objects are not yet a proven one-to-one mapping to either `M7CE3` or `M7F39` records.
+
+### Exact F_885F allocator-path predicate (2026-12-29)
+
+Pinned source: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`, `hi.asm`, routine `F_885F`; cross-check: `NOTE_START` and `NOTE_STOP`.
+
+The branch condition is now explicit:
+
+1. If `M7772 & 0x04 == 0` (not in Performance context), inspect the selected live voice's VCED byte `$3F` (`VCED_POLYMODE`).
+2. If Performance context is active and `PFM_EDIT_ASSIGN != 0`, skip the voice-byte test and use the ordinary `M7CE3` path.
+3. Otherwise inspect the selected live voice's `$3F` field.
+4. A zero `$3F` value selects the ordinary `M7CE3` note-slot records. A nonzero value selects the alternate `M7F39` mono-history records.
+
+In compact form, the alternate `M7F39` path is selected exactly when:
+
+`(M7772 & 0x04 == 0 || PFM_EDIT_ASSIGN == 0) && liveVoice.VCED[0x3F] != 0`.
+
+This is the same mode/voice predicate used by `NOTE_START` before it branches to `F_8406`; `NOTE_STOP` uses the corresponding predicate before choosing its release path. Therefore allocator ownership is not determined by a global “Single vs Performance” Boolean alone: Performance Assign can force the ordinary slot path even when the selected voice has Mono Mode enabled.
+
+The two release paths are observably different:
+- Ordinary `M7CE3`: `F_885F` scans the instrument's configured active note range, clears only entries with the sustained status bit, and calls both `F_8631` and `F_8664` to update OPZ key state and the ordinary note queue/cursors.
+- Mono `M7F39`: `F_885F` calculates the per-instrument history base using `M006C`, checks the entry's sustained status, clears that status, and calls `F_8631`. It does not call the ordinary `F_8664` queue compaction path here. Mono-history count and priority restoration are handled by the separate mono helper paths; do not add them to CC64 handling without a proven call edge.
+
+Implementation boundary: the C++ model still lacks the firmware operating/editor context and the two physical record layouts. The existing decoded live-voice objects and requested/applied sustain flags cannot yet safely choose or mutate either allocator. Keep CC64 state tracking isolated until those contexts and slot ownership are represented and tested.
