@@ -1372,3 +1372,15 @@ Pinned source: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`, `hi.a
 - Focused test: `4a280fa3e302cf3e39956b3bcf2b0afeb0fc672b`.
 - Test runner: `322e132727a4fffded53e8c6a2f8d0c847aa869f`.
 - A new exact-head host workflow must pass before treating these tests as validated. Pi builds remain non-blocking and are not awaited. PR #2 remains open/draft on base `DX11`; do not merge or retarget it.
+
+
+### Firmware cross-check correction — pivot and full-history replacement
+
+A direct reread of the pinned `hi.asm` routines `F_8406`, `F_84EB`, and `F_8787` corrected two assumptions in the first policy draft:
+- The direction flag is set by comparing the second note with the first: nondecreasing establishes the zero/ascending flag; decreasing establishes the nonzero/descending flag.
+- The pivot is updated on the counter-direction side, not along the established direction: ascending tracks a lower pivot; descending tracks a higher pivot.
+- When the history is full, `F_84EB` selects and overwrites the same directional extreme that `F_8787` uses for note restoration: highest note in ascending mode, lowest in descending mode. It does **not** replace the opposite extreme.
+- `F_876B` matches Note Off by pitch and masked channel/status bits (`(M0058 XOR entryStatus) AND 0x7C == 0`), so an exact software model should preserve the relevant status bits rather than treating a four-bit channel as the entire identity. The current primitive's channel-only matching remains provisional and is not firmware-exact.
+- Sustain routines `F_E78F` and `F_E821` inspect entry status bits and instrument state, and interact with note-engine slots via `F_85FA` / `F_8731`; the current pedal-latch abstraction is not yet a complete firmware model.
+
+The policy implementation and tests were corrected for pivot/replacement behavior. A new exact-head host run is required. Keep this component isolated until status-bit and sustain semantics are modeled faithfully.
