@@ -119,15 +119,22 @@ bulk-transfer sequence is supported.
 
 - Four independent YM2414-LLE gate-level cores are wrapped by `CTX81ZLLEChip`
   per tone generator. Each core supplies eight hardware channels; the shared
-  allocator routes its 32 note slots across the four cores. Their mono outputs
-  are mixed with active-core loudness compensation before the existing
-  MiniDexed mixer.
+  allocator routes its 32 note slots across the four cores.
+- The Raspberry Pi multi-core runtime now renders both OPZ DAC outputs for each
+  core and preserves them through per-tone-generator stereo buffers. Active
+  cores are summed with the existing loudness compensation.
+- The stereo tone-generator and reverb-send mixers now accept stereo sources.
+  Their pan control acts as a balance control for stereo material: centre
+  preserves both channels, while hard-left/right attenuates the opposite side.
+- The mono fold-down is retained only for the legacy multi-channel DAC path
+  and the non-multi-core fallback. The standard Raspberry Pi 4 stereo path no
+  longer averages the OPZ outputs before mixing.
+- The LLE reset sequence selects the OPZ stereo-capable mode; the existing
+  register programmer supplies the per-channel output assignment. The exact
+  SH1/SH2 channel polarity/order still needs confirmation against a DX11 or
+  authoritative capture.
 - The YMFM OPZ wrapper remains available as an experimental fast backend.
 - CMSIS DSP remains part of the build for audio-mixer support.
-- OPZ output is currently folded to mono per tone generator before the existing
-  MiniDexed pan/reverb mixer. Native TX81Z stereo output assignment is exposed
-  in the performance data/editor but is not yet faithfully preserved in the
-  final audio routing.
 
 ## Known limitations and validation still needed
 
@@ -142,8 +149,10 @@ DX11/TX81Z hardware equivalence.
   instrument.
 - LFO delay and some performance/controller behaviors need further
   implementation and verification.
-- The OPZ stereo output assignment is not yet preserved through the complete
-  audio path.
+- Stereo output routing has been connected through the Raspberry Pi
+  multi-core audio path and has host tests for mixer balance behaviour. The
+  exact SH1/SH2 polarity/order and DX11 output-assignment semantics still need
+  real-instrument or trusted capture validation.
 - Bulk-bank SysEx request/reply and full hardware transfer interoperability
   remain incomplete.
 - Real-chip comparison is still needed for register mapping, envelopes,
