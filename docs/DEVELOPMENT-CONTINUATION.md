@@ -2049,3 +2049,14 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - Test commit: `e06a4749d05c19d00f2d7bbfc3ee2aef5ff47c80`. Exact-head host tests and a platform build are required before validation is claimed.
 - The preceding docs-head host workflow [52526108982](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52526108982) passed on `258409da4af247a3e628acf92b40c4cfa04e1642`.
 - PR #2 remains open/draft, targeting `DX11`; no merge or retarget action taken.
+
+
+### Full mono-history replacement with sustained directional extremes — 2026-12-29
+
+- Added `TestFullHistoryReplacementWithSustainedExtreme()` to `tests/tx81zmonohistory_test.cpp`.
+- Fills an ascending eight-entry history, sustains its highest-pitch entry, then inserts another note. It verifies the current directional-extreme replacement policy selects and replaces that sustained entry while preserving the eight-entry bound and selecting the new note as priority.
+- Repeats the mirrored case for descending history, where the sustained lowest-pitch entry is replaced.
+- This is a regression of the current model policy traced to the firmware's shared directional-extreme selector. It does not establish audio-slot/sustain restoration behavior or physical hardware equivalence; no production code changed.
+- Test commit: `827cfb05495f2ba70ce68b7c09a517cddd8c46c4`. Exact-head host tests and platform build are required before validation is claimed.
+- Preceding idempotence regression and docs head passed host tests [52527240931](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52527240931), [52527247491](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52527247491), and [52527259193](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52527259193); platform build [52527247498](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52527247498) also passed.
+- PR #2 remains open/draft, targeting `DX11`; no merge or retarget action taken.
