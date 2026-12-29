@@ -868,3 +868,38 @@ Integrated the new short System Parameter Change codec into `CMiniDexed::checkSy
 - Keep synth/system/voice/performance parameters out of hardware INI; INI remains hardware/runtime configuration only.
 - Preserve the DX21-compatible VCED base, TX81Z ACED extensions and DX11 ACED2 layer. V50 ACED3 and signed KVS/KLS remain outside the TX81Z/DX11 profile.
 - No physical Raspberry Pi / TX81Z audio or MIDI test has been performed. CI is software/compile validation only.
+
+
+## Runtime S1 Program Change Table receive integration — 2026-12-29
+
+### Exact code checkpoint
+- Code HEAD: `3516684e324fcb2ea05b9015fbd492ef0ca6143f`.
+- Host tests, push run [52474874643](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52474874643): **SUCCESS**.
+- Host tests, PR run [52474881823](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52474881823): **SUCCESS**.
+- Raspberry Pi matrix [52474881787](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52474881787): at documentation time Pi 2 (32-bit) and Pi 3/4/5 (64-bit) builds succeeded; Pi 1 (32-bit) was still in progress. The 64-bit SD-card preparation and upload succeeded. Do not claim the complete matrix/artifact combination until the run concludes.
+- PR #2 remains open and draft, targets `DX11`; do not merge, close or retarget without explicit approval.
+
+### Implemented
+- Added `CTX81ZSysEx::TProgramChangeTable`, an independent runtime table object with 128 entries, identity initialization (0..127), explicit reset, bounded lookup and validated load.
+- `Load()` parses the entire S1 message into a temporary 128-byte array and commits only after `ParseProgramChangeTable()` succeeds. Invalid header/length/data/checksum leaves the active table unchanged.
+- Added one `TProgramChangeTable` instance per tone generator in `CMiniDexed`.
+- Integrated S1 receive dispatch into `checkSystemExclusive()` after the bulk Exclusive gate and before voice/performance bank parsing. A successfully received S1 message breaks any pending ACED2/ACED/VCED sequence. Existing TX81Z SysEx channel filtering remains in force.
+- Host tests cover identity defaults, all 128 loaded entries, reset, out-of-range lookup, null output pointer, successful load and preservation after invalid load.
+- This does **not** yet make incoming Program Change messages use the table. Program Change Switch Off/Common/Individual behavior, SYS byte 3 runtime/UI handling and full mode transitions remain unimplemented.
+
+### Refined firmware trace
+Reference remains `raybellis/TX81Z` commit `0e79f4c32c78cc1a2602a201be62350299cad5ad`, `hi.asm` and `inc/ram.asm`.
+- `RX_PGM_CHANGE` first checks `SYS_PCINF`: 0 ignores Program Change; 1 uses Common; 2 uses Individual.
+- Common path checks the incoming channel against `SYS_MIDBCH` (or Omni), then indexes `PROG_CHANGES`. In Single mode a mapped target >=0xA0 selects a performance; a target below 0xA0 enters the voice/single selection path. In Performance mode, >=0xA0 selects a performance and below 0xA0 enters the voice path.
+- Individual mode falls back to Common when the synth is in Single mode. In Performance mode, targets >=0xA0 are ignored; targets below 0xA0 are applied to each part selected by `M00DA` (the current MIDI channel's mask).
+- `F_995A` builds `M7F89` channel masks from performance parts with nonzero MaxNotes and Receive Channel match/Omni; `M00DA` is loaded from the mask for the incoming channel. The `PFM_EDIT_ASSIGN` flag exits the part scan early; its exact interaction with live MIDI assignment remains a special case to preserve or prove irrelevant.
+- Important unresolved field detail: `F_D052` writes the mapped target to performance part byte offset +2 (commented as voice LSB), marks `PFM_EDITED`, then reloads the part voice. It does not directly write offset +1 (VoiceNumberMSB). Do not assume this maps identically to MiniTX81z's current combined `VoiceNumberMSB * 128 + VoiceNumber` representation. Trace `GET_VOICE_PTR_A`, the performance edit-buffer packing and voice-bank indexing before implementing Individual targets, especially values 128..159.
+- Valid S1 targets remain 0..0x9f for voices and 0xa0..0xb7 for performances 0..23; firmware sanitizes >=0xb8 to zero during table initialization.
+
+### Next steps
+1. Finish/poll Pi workflow 52474881787; verify Pi 1, artifact upload and final combined artifact job.
+2. Add per-TG Program Change Switch state from SYS byte 3, System Setup and System Parameter Change index 3. Confirm firmware reset/default semantics rather than guessing a default. UI changes should reflect 0=Off, 1=Common, 2=Individual.
+3. Trace `GET_VOICE_PTR_A`, `F_8A08`, `F_8A64`, `F_8A81`, `F_D052` and packed PCED/PMEM voice-number fields to settle bank and target mapping. Avoid approximating Single/Performance mode changes.
+4. Implement Common and Individual handling only after the current application has an accurate Single/Performance state model and the per-part assignment mask is proven. Preserve the `PFM_EDIT_ASSIGN` edge case.
+5. Keep all synth/system parameters out of hardware INI; keep the layered VCED/ACED/ACED2 model and V50-only ACED3/KVS/KLS boundaries intact.
+6. No physical Raspberry Pi/TX81Z MIDI/audio test has been performed; CI is compile/host-test validation only.
