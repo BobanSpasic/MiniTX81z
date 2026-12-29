@@ -605,3 +605,10 @@ Firmware trace: `RX_PGM_CHANGE` → `F_8A81` → `F_B784` for Common voice targe
 For Common performance targets 160..183, firmware routes through `F_8A64` → `F_B7C3`: it sends outbound PC program `target + 32 - 160`, loads the selected PMEM performance using `F_AEFF` and `LOAD_PFM_X`, emits PCED, and reloads all eight part instruments. Individual mode in Performance mode ignores performance targets and uses `M00DA`; Individual in Single mode falls back to Common.
 
 The application still lacks an explicit Single/Performance mode state and a global Single-mode VCED selection state. Common mode remains unimplemented until those are added. The SYS Program Change Switch is not a substitute for operating mode.
+
+
+## Common voice-selection primitive
+
+`CTX81ZEngine::ProgramChangeCommonVoiceTarget(0..159)` now loads the selected flat user/ROM voice into the global VCED edit buffer, without changing any of the eight PCED part voice assignments. This matches the firmware `F_B784` Common voice-selection path. Host push run `52479810881` and host PR run `52479819490` passed at code/test head `75f3f4e017f2cd587776ccdfba6ee67946644cf2`.
+
+This remains a primitive, not an incoming MIDI dispatch implementation. Single/Performance operating mode is not yet modelled, and the engine's note path does not yet use the global edit buffer as a Single-mode sound source.
