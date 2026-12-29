@@ -1007,3 +1007,7 @@ Host validation checkpoint: commit `23c1333a3f4909724e40429d6b0d3cafbd8adea2`; w
 
 ### Ordinary queue insertion cross-check
 The ordinary note-start path appends the allocated slot's doubled identifier to the per-instrument queue at `M00E5`. The tail advances and wraps at `M0079` to `M0077`; `M00E3` and `M00E5` are then saved in the per-instrument `M7F09` record. `F_83C0` updates the active-note bitmap `M00EF` and OPZ mapping separately. This pairs with `F_8664`, which removes a specific doubled slot identifier, compacts queue entries, and updates the cursors. The queue therefore has ordered, instrument-local semantics, not merely membership semantics.
+
+
+### F_98A1: ordinary queue partition initialization
+`F_98A1` builds the per-instrument ordinary history windows from the eight `M00F6` MaxNotes counts. Each nonempty instrument receives a contiguous prefix-sum start index in `M7EF1` and an inclusive end index in `M7EF9`; empty instruments receive `0xFF` markers. Performance Assign overrides instrument 0's window to span the combined MaxNotes capacity. It then initializes both per-instrument `M7F09` queue cursors to `M00E7 + start`, or to `M00E7` for an empty range. This establishes contiguous per-instrument queue partitions with a combined shared window in Assign mode.
