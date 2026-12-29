@@ -1199,3 +1199,12 @@ The pinned firmware source shows:
 - The note-on path uses `M7772 & 3` for one special state transition and uses `M00DA` as the actual part-selection mask.
 - Therefore an application-level enum should model meaningful operating modes (Single voice vs Performance) separately from firmware's transient edit/UI state values. It must not directly copy `M7772` as a two-valued mode field.
 - This also confirms why the application should not simply gate Program Change by a guessed Single/Performance flag: firmware's exact acceptance depends on the two permitted UI/edit states.
+
+## 2026-12-29 — Performance Assign-mode MIDI note mask correction
+- Continued the TX81Z firmware audit at pinned reference `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`.
+- Traced firmware `F_995A` (source lines 3466–3532): it constructs the per-channel part masks in `M7F89`, and when `PFM_EDIT_ASSIGN` is nonzero it exits the part scan after the first part iteration, regardless of whether part 0 is active or its receive channel matches. The selected channel mask is then copied to `M00DA`.
+- Traced `RX_NOTE_ON` and `RX_NOTE_OFF` (source lines 10037–10149): both iterate the same `M00DA` mask. Therefore the early-termination behavior affects note-on and note-off routing as well as the previously implemented Individual Program Change path.
+- Updated `CTX81ZEngine::NoteOnChannel` and `NoteOffChannel` to honor the performance `AssignMode` early-stop rule. The behavior is intentionally limited to the existing Performance-part engine; it does not claim to implement the still-unresolved Single-mode/global-VCED note path or all `M7772` UI states.
+- Added regression coverage for two active parts on the same receive channel (only part 0 receives the note in Assign mode), and for a nonmatching part 0 preventing a matching later part from receiving the note.
+- Firmware reference: `hi.asm` at the pinned commit above; see `F_995A`, `F_99DE`, `RX_NOTE_ON`, and `RX_NOTE_OFF`.
+- Validation status: source-level change and regression tests added; host CI will be checked after push. Pi builds are not a blocker and are not being awaited.
