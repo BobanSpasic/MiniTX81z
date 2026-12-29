@@ -1474,3 +1474,15 @@ The isolated sustain primitive is now owned by `CTX81ZEngine` as eight independe
 - `GetLiveInstrumentSustain(instrument, requested, applied)`: reads the requested/applied state for one live instrument.
 
 Regression tests cover mask routing, independent instrument state, pedal-up transition masks, invalid MIDI values, and argument/index validation. The API intentionally does not call `SetSustainUnlocked`, release audio slots, or alter Performance part sustain/history. It is a state/routing boundary for the still-unmodeled firmware live-instrument allocator, not a claim that live instruments are already connected to audio. Exact-head host validation is pending.
+
+
+### Further F_885F context and voice-replacement lifecycle (2026-12-29)
+
+A deeper read of the pinned `hi.asm` refines the CC64 release model:
+- `F_885F` first compares requested bit 7 at `M0041[instrument]` with applied bit 7 at `M0049[instrument]`. If no transition is needed it returns without touching note slots.
+- On a transition it calls `F_87CA`, then chooses between two different hardware ownership paths. The Performance/Assign and instrument-state checks determine whether it scans the per-instrument `M7CE3` slot records (with queue updates through `F_8631` / `F_8664`) or the alternate `M7F39`-based record path (with `M7EF1` lookup and `F_8631`). It is therefore incorrect to model pedal-up as a single unconditional scan over one universal slot array.
+- The routine finally copies requested state into applied state at `M0049[instrument]`.
+- `F_D099` is a second caller of `F_885F`, and its call sequence is important: it clears requested sustain bit 7 in `M0041[instrument]`, invokes `F_885F`, then calls `F_E78F`; for instrument 0 it also invokes `HI_CALL_16`, sets `M0058=0x7C`, and calls `F_E821`. This is a voice-replacement/instrument cleanup path, not the ordinary CC64 dispatch path.
+- PCED voice-target changes flow through `F_D052` → `F_D06A` → `F_D099` before `GET_PVOICE_PTR_B` / `LOAD_VOICE_X`. The user-interface voice-edit routes `C_C10E` and `C_C125` also call `F_D099`.
+
+Implementation boundary: the new C++ live-instrument sustain state reports pedal-up transitions, but does not yet model either hardware ownership path or the voice-replacement cleanup sequence. Do not automatically reset sustain in `SetLiveInstrumentVoice`, `CloneLiveInstrumentVoice`, or `RefreshLiveInstrumentVoicesFromPerformance` until the app's live-instrument replacement call sites are mapped to firmware `F_D099` and slot ownership is represented. The eight software live voice objects are not yet a proven one-to-one mapping to either `M7CE3` or `M7F39` records.
