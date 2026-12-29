@@ -37,5 +37,6 @@ ${CXX:-c++} -std=c++11 -Wall -Wextra -Werror \
 
 ${CXX:-c++} -std=c++11 -Wall -Wextra -Werror \
     "$ROOT/src/tx81zvoice.cpp" "$ROOT/src/tx81zvoiceext.cpp" \
+    "$ROOT/src/tx81zperformance.cpp" \
     "$ROOT/tests/tx81zfirmwareopzkey_test.cpp" -o "${TMPDIR:-/tmp}/tx81zfirmwareopzkey_test"
 "${TMPDIR:-/tmp}/tx81zfirmwareopzkey_test"
