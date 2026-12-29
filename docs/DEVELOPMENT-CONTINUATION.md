@@ -1989,3 +1989,11 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - Fresh host runs for the corrected commit: `52520661081` was in progress and `52520668361` queued at last inspection. Platform build for the corrected commit: `52520668305` queued. Check these exact-SHA runs before claiming validation.
 - An earlier platform build `52519900949` completed successfully on commit `8b69565682a088664daa4dc372563cea15814acd`; this predates the sustain status-byte test addition and does not validate the new test.
 - No production code changed. PR #2 remains open/draft with base `DX11`.
+
+### Sustain status-byte regression validation result
+
+- Corrected code/test commit `924d55f40b4e8e2138dce3d8f542d2a69ddf7dc0` passed the full host-test workflow: run `52520661081` (SUCCESS).
+- This includes SysEx, voice/edit-buffer, extended voice, performance, OPZ register-driver, engine, mono-history, sustain-state, and sustain-release test groups.
+- The separate host attempt `52520668361` and Pi build `52520668305` were still in progress at the latest poll; do not treat the platform matrix as passed yet.
+- Documentation checkpoint follows in commit `f124abb78336ec97172f4142697e997f1d3da21d`; no source behavior changed after the tested code commit.
+- Next action: poll Pi build `52520668305`; after completion, continue with the next isolated correctness audit. Preserve the test-only scope and keep PR #2 open/draft on `DX11`.
