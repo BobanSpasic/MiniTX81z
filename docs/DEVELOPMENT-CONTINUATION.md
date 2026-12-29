@@ -931,3 +931,13 @@ Reference remains `raybellis/TX81Z` commit `0e79f4c32c78cc1a2602a201be62350299ca
 3. Before wiring Common/Individual, resolve `F_D052` / `GET_VOICE_PTR_A` and voice target mapping 0..159 against the app's current part voice fields. Preserve Single/Performance transitions and the `PFM_EDIT_ASSIGN` edge case.
 4. Keep S1 table storage per TG; the table is now loaded but not yet consumed by Program Change.
 5. Hardware INI remains hardware/configuration only. No physical Pi/TX81Z audio or MIDI validation has been performed.
+
+
+## Program Change target index mapping refinement — 2026-12-29
+
+Pinned firmware: `raybellis/TX81Z` commit `0e79f4c32c78cc1a2602a201be62350299cad5ad`, `hi.asm`.
+- `GET_PVOICE_PTR_B` maps a flat voice target: 0..31 -> 32 user voices; 32..159 -> 128 ROM presets (target minus 32); >=160 -> INIT voice. The S1 table's voice range 0..0x9f therefore spans exactly 160 voices.
+- This aligns with MiniTX81z's five 32-voice banks (5 × 32 = 160). The engine's combined part voice index `VoiceNumberMSB * 128 + VoiceNumber` can represent 0..159; the UI bank/program representation is `bank = target / 32`, `program = target % 32`.
+- `GET_VOICE_PTR_A` is not a program-number lookup: it multiplies the part/instrument index by 110 and points into the VCED edit buffer. The actual compact voice lookup for Program Change is `GET_PVOICE_PTR_B`.
+- `F_D052` stores the raw target in PCED part offset +2 and then `F_D06A` calls `GET_PVOICE_PTR_B` with that target to reload the voice. The app's current `ProgramChangeChannel(channel, program, bankOffset)` is not equivalent: it adds a per-part CC bank state and takes only a 0..31 program. A dedicated absolute-target path is needed for TX81Z Individual mode.
+- Remaining wire-format question: `SEND_SYSEX_PCED` iterates the edit buffer and masks each byte with `0x7f`; `F_D052` writes the full 0..159 target to offset +2 without directly changing offset +1. Determine how the firmware's internal byte+2 value is represented in PCED/PMEM dumps for targets 128..159 before changing the application's current two-field representation. Do not discard or silently normalize this distinction.
