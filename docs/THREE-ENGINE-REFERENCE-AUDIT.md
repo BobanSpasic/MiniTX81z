@@ -922,3 +922,12 @@ This is intentionally not a slot allocator. It does not implement the `F_885F` s
 Eight `CTX81ZSustainState` instances are now owned by `CTX81ZEngine`, independent of the eight Performance `TPartState` sustain flags. The caller supplies the firmware-selected live-instrument mask. The engine applies CC64 only to selected instances and returns a pedal-up transition mask for a future note-slot release stage. No audio slot or mono-history entry is changed by this API.
 
 Tests verify selected-mask behavior, independent sustain states, transition masks, 7-bit validation, and invalid API arguments. This is an intermediate state/routing model only; it does not yet implement firmware `F_885F` slot scanning or connect the live-instrument records to the audio allocator.
+
+
+### F_885F context split and F_D099 cleanup sequence
+
+The sustain transition routine is mode/context-sensitive. After detecting a requested/applied mismatch and calling `F_87CA`, `F_885F` selects either the `M7CE3` per-instrument slot-record scan or an alternate `M7F39`-based ownership path. The former clears the slot's sustained status and updates the queue/cursors via `F_8631` and `F_8664`; the latter follows the alternate record path and updates its queue via `F_8631`. Both paths finally synchronize `M0049[instrument]` with requested state in `M0041[instrument]`. A single universal slot-list policy is not faithful.
+
+The separate `F_D099` caller clears requested sustain bit 7, invokes `F_885F`, then `F_E78F`; for instrument zero it additionally calls `HI_CALL_16`, sets `M0058=0x7C`, and calls `F_E821`. PCED target changes reach this cleanup through `F_D052` → `F_D06A` → `F_D099` before voice loading. UI voice edit routes `C_C10E` and `C_C125` also invoke `F_D099`. This cleanup sequence is distinct from ordinary CC64 receive.
+
+The C++ live-instrument sustain state API is intentionally not connected to either hardware slot structure or voice replacement yet. Do not reset it automatically on live voice set/clone/refresh until application replacement call sites and slot ownership are mapped. The software eight-slot decoded-voice store is not proven to correspond one-to-one with the firmware's `M7CE3` or `M7F39` records.
