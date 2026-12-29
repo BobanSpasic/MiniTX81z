@@ -746,3 +746,36 @@ The receive path confirms how the second live record participates:
 - `HI_CALL_0F` builds separate per-instrument note-allocation limits for the selected records. The detailed note-age and voice-stealing algorithm remains to be modeled.
 
 This makes the clone primitive useful groundwork, but it is not sufficient to implement the layered path: the engine still needs explicit second-record active state, independent per-layer allocation limits, and correct release/stealing behavior. Do not reuse Performance-part note ranges in this non-Performance path.
+
+
+## Firmware note allocation for the non-Performance two-live-voice context (2026-12-29)
+
+Pinned source: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`, files `hi.asm` and `inc/ram.asm`.
+
+### Per-instrument note budgets and ranges
+- `HI_CALL_0F` sets `M00F6[0]=8` when only the first live instrument is active.
+- When `M7774=0x1A` and `M7788 != 0`, it sets `M00F6[0]=4` and `M00F6[1]=4`; all other instrument budgets are zero.
+- `F_98A1` converts `M00F6` into contiguous slot ranges. `M7EF1` stores each range's first index; `M7EF9` stores its last index. For the two-live-voice state, instrument 0 receives slots 0..3 and instrument 1 receives slots 4..7. In the one-live-voice state, instrument 0 receives slots 0..7.
+- `F_87CA` restores per-instrument range bounds and queue cursors from `M7F09`. `NOTE_START` scans only that instrument's range, checks per-slot state in `M7CE3`, chooses a hardware voice, writes the note/voice association, and advances the per-instrument queue state.
+- The software consequence is a verified four-note cap per live instrument in the layered context. The firmware uses eight note-table entries overall for these two voices, but this is not evidence that the emulator's shared 32-channel OPZ pool must be reduced to eight physical channels; the 4+4 per-layer caps and the emulator's physical pool are separate constraints.
+
+### Note-off, sustain and reuse
+- `NOTE_STOP` searches only the current instrument's allocated range, so a note-off for one layer does not release a same-pitch note belonging only to the other layer.
+- `F_85FA` consults `M0049[instrument]` bit 7. If sustain is active, it marks the note slot as released-but-sustained (sets status bit 0 and clears bit 1) rather than immediately freeing it.
+- Without sustain, `F_85FA` clears the slot's status, sends the OPZ key-off, and calls `F_8664` to remove the note from the instrument's queue and update its cursors.
+- When `NOTE_START` cannot find a free entry in the instrument's range, it reuses the slot at that instrument's current queue cursor. The implementation therefore needs per-layer queue/cursor state; a single global oldest-note counter is not an exact substitute.
+
+### Alternate voice-mode allocator
+- `NOTE_START` checks the current live VCED record at offset `$3F`; if nonzero, it diverts to `F_8406` instead of the ordinary `M7CE3` queue path.
+- The corresponding release helpers (`F_E78F`, `F_E821`) also branch on the same live-record field and use per-instrument `M7F39` state.
+- The exact decoded parameter represented by this byte and the full `F_8406` note-stack/priority behavior still need to be reconciled with the VCED parameter map. Do not assume the ordinary poly allocator alone is sufficient.
+
+### Software implementation requirements
+Keep the non-Performance layered allocator distinct from Performance-part allocation. Model:
+1. explicit activation of live instruments 0 and 1;
+2. four-note budget per live instrument, with an eight-entry logical note table partitioned 4+4;
+3. per-instrument note identity and independent allocation cursors/queue order;
+4. sustain-deferred note release and correct queue cleanup;
+5. the alternate `$3F != 0` voice-mode path once its VCED parameter semantics are verified.
+
+The existing decoded live-instrument store and clone API are groundwork only. No layered note allocator has been implemented or wired to MIDI yet.
