@@ -973,7 +973,7 @@ int main()
     assert(liveVoiceEngine.ExportVoiceEdit(liveEditBefore));
     CTX81ZPerformance::TPart livePartBefore, livePartAfter;
     assert(liveVoiceEngine.GetPart(0, &livePartBefore));
-    for (unsigned instrument = 0; instrument < CTX81ZEngine::PartCount; ++instrument)
+    for (unsigned instrument = 0; instrument < CTX81ZEngine::LiveInstrumentCount; ++instrument)
     {
         uint8_t liveData[CTX81ZVoice::DataSize];
         MakeVoice(liveData);
@@ -984,7 +984,7 @@ int main()
         liveVoice.SetName(liveName);
         assert(liveVoiceEngine.SetLiveInstrumentVoice(instrument, liveVoice));
     }
-    assert(!liveVoiceEngine.SetLiveInstrumentVoice(CTX81ZEngine::PartCount, editSource));
+    assert(!liveVoiceEngine.SetLiveInstrumentVoice(CTX81ZEngine::LiveInstrumentCount, editSource));
     assert(!liveVoiceEngine.GetLiveInstrumentVoice(0, 0));
     assert(liveVoiceEngine.GetLiveInstrumentVoice(0, &missingLiveVoice));
     uint8_t liveEditAfter[CTX81ZVoice::VCEDSize];
