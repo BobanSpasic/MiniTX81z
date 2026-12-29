@@ -87,6 +87,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	for (unsigned i = 0; i < CConfig::AllToneGenerators; ++i)
 	{
 		m_TX81ZBasicReceiveChannel[i] = 0;
+		m_TX81ZProgramChangeSwitch[i] = 1; // Firmware reset default: Common.
 		m_TX81ZTransmitChannel[i] = 0;
 		m_TX81ZControllerChangeSwitch[i] = 1;
 		m_TX81ZPitchBendSwitch[i] = 1;
@@ -810,12 +811,13 @@ bool CMiniDexed::IsTX81ZSysExChannel(unsigned nTG, uint8_t channel) const
 
 unsigned CMiniDexed::GetTX81ZSystemParameter(unsigned nTG, unsigned parameter) const
 {
-    if (nTG >= m_nToneGenerators || !m_pTX81Z[nTG] || parameter >= 7) return 0;
+    if (nTG >= m_nToneGenerators || !m_pTX81Z[nTG] || parameter >= 8) return 0;
     switch (parameter)
     {
     case 0: return m_TX81ZControllerChangeSwitch[nTG];
     case 5: return m_TX81ZBasicReceiveChannel[nTG];
     case 6: return m_TX81ZTransmitChannel[nTG];
+    case 7: return m_TX81ZProgramChangeSwitch[nTG];
     case 1: return m_TX81ZPitchBendSwitch[nTG];
     case 2: return m_TX81ZAftertouchToBreath[nTG];
     case 3: return m_TX81ZNoteSwitch[nTG];
@@ -825,10 +827,11 @@ unsigned CMiniDexed::GetTX81ZSystemParameter(unsigned nTG, unsigned parameter) c
 
 bool CMiniDexed::SetTX81ZSystemParameter(unsigned nTG, unsigned parameter, unsigned value)
 {
-    if (nTG >= m_nToneGenerators || !m_pTX81Z[nTG] || parameter >= 7) return false;
+    if (nTG >= m_nToneGenerators || !m_pTX81Z[nTG] || parameter >= 8) return false;
     if ((parameter < 2 && value > 17) || (parameter == 2 && value > 1)
         || (parameter == 3 && value > 2) || (parameter == 4 && value > 1)
-        || (parameter == 5 && value > 16) || (parameter == 6 && value > 15)) return false;
+        || (parameter == 5 && value > 16) || (parameter == 6 && value > 15)
+        || (parameter == 7 && value > 2)) return false;
 
     bool applied = false;
     if (parameter == 5)
@@ -870,6 +873,11 @@ bool CMiniDexed::SetTX81ZSystemParameter(unsigned nTG, unsigned parameter, unsig
     {
         applied = m_pTX81Z[nTG]->SetNoteSwitch(value);
         if (applied) m_TX81ZNoteSwitch[nTG] = value;
+    }
+    else if (parameter == 7)
+    {
+        m_TX81ZProgramChangeSwitch[nTG] = static_cast<uint8_t>(value);
+        applied = true;
     }
     else
     {
@@ -1505,6 +1513,7 @@ int16_t CMiniDexed::checkSystemExclusive(const uint8_t *p, uint16_t n, uint8_t t
         {
         case 1:  runtimeParameter = 5; break; // SYS: Basic Receive Channel
         case 2:  runtimeParameter = 6; break; // SYS: Transmit Channel
+        case 3:  runtimeParameter = 7; break; // SYS: Program Change Switch
         case 4:  runtimeParameter = 0; break; // SYS: Controller Change Switch
         case 5:  runtimeParameter = 1; break; // SYS: Pitch Bend Switch
         case 6:  runtimeParameter = 3; break; // SYS: Note Switch
@@ -1525,6 +1534,7 @@ int16_t CMiniDexed::checkSystemExclusive(const uint8_t *p, uint16_t n, uint8_t t
         sequence.BreakSequence();
         if (!m_pTX81Z[t]->ApplySystemSetup(systemSetup)) return -4;
         m_TX81ZBasicReceiveChannel[t] = systemSetup.BasicReceiveChannel;
+        m_TX81ZProgramChangeSwitch[t] = systemSetup.ProgramChangeSwitch;
         m_TX81ZTransmitChannel[t] = systemSetup.TransmitChannel;
         m_TX81ZControllerChangeSwitch[t] = systemSetup.ControllerChangeSwitch;
         m_TX81ZPitchBendSwitch[t] = systemSetup.PitchBendSwitch;
