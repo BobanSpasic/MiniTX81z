@@ -15,7 +15,9 @@ CTX81ZEngine::CTX81ZEngine(CTX81ZRegisterSink *sink)
   m_nChipCount(1), m_AgeCounter(0), m_CurrentPerformanceNumber(-1),
   m_bGlobalLFOProgrammed(false), m_bEditBufferVoiceValid(false),
   m_SustainNotePriority(IncludeSustainedNotes),
-  m_FingeredPortamentoUses(FingeredPhysicalKeysOnly)
+  m_FingeredPortamentoUses(FingeredPhysicalKeysOnly),
+  m_ControllerChangeMode(ControllerChangeNormal), m_GlobalControllerChannel(0),
+  m_AftertouchToBreath(false)
 {
     memset(m_VoiceValid, 0, sizeof(m_VoiceValid));
     memset(m_PerformanceValid, 0, sizeof(m_PerformanceValid));
@@ -30,7 +32,9 @@ CTX81ZEngine::CTX81ZEngine(CTX81ZRegisterSink *const sinks[ChipCount])
   m_nChipCount(ChipCount), m_AgeCounter(0), m_CurrentPerformanceNumber(-1),
   m_bGlobalLFOProgrammed(false), m_bEditBufferVoiceValid(false),
   m_SustainNotePriority(IncludeSustainedNotes),
-  m_FingeredPortamentoUses(FingeredPhysicalKeysOnly)
+  m_FingeredPortamentoUses(FingeredPhysicalKeysOnly),
+  m_ControllerChangeMode(ControllerChangeNormal), m_GlobalControllerChannel(0),
+  m_AftertouchToBreath(false)
 {
     memset(m_VoiceValid, 0, sizeof(m_VoiceValid));
     memset(m_PerformanceValid, 0, sizeof(m_PerformanceValid));
@@ -881,6 +885,26 @@ bool CTX81ZEngine::AllSoundOffUnlocked(unsigned part)
     return true;
 }
 
+bool CTX81ZEngine::SetControllerChangeMode(EControllerChangeMode mode, uint8_t globalChannel)
+{
+    if (mode != ControllerChangeOff && mode != ControllerChangeNormal
+        && mode != ControllerChangeGlobal) return false;
+    if (globalChannel > 15) return false;
+    m_Lock.Acquire();
+    m_ControllerChangeMode = mode;
+    m_GlobalControllerChannel = globalChannel;
+    m_Lock.Release();
+    return true;
+}
+
+bool CTX81ZEngine::SetAftertouchToBreath(bool enabled)
+{
+    m_Lock.Acquire();
+    m_AftertouchToBreath = enabled;
+    m_Lock.Release();
+    return true;
+}
+
 bool CTX81ZEngine::SetController(unsigned part, uint8_t controller, uint8_t value)
 {
     if (part >= PartCount || value > 127) return false;
@@ -1098,51 +1122,70 @@ bool CTX81ZEngine::PitchBendChannel(uint8_t channel, int16_t value)
 bool CTX81ZEngine::ControllerChannel(uint8_t channel, uint8_t controller, uint8_t value)
 {
     if (channel > 15 || value > 127) return false;
-    m_Lock.Acquire(); bool handled = false, result = true;
+    m_Lock.Acquire();
+
+    // The TX81Z system switch can disable ordinary controller reception while
+    // leaving sustain active. Aftertouch-to-breath is a source substitution:
+    // it suppresses CC#2 and maps channel pressure onto the same breath path.
+    if (m_ControllerChangeMode == ControllerChangeOff && controller != 64)
+    { m_Lock.Release(); return false; }
+    const bool aftertouchAsBreath = controller == 0xd0 && m_AftertouchToBreath;
+    const uint8_t effectiveController = aftertouchAsBreath ? 2
+        : (controller == 2 && m_AftertouchToBreath ? 0xff : controller);
+    const bool globalBroadcast = m_ControllerChangeMode == ControllerChangeGlobal
+        && channel == m_GlobalControllerChannel;
+
+    bool handled = false, result = true;
     for (unsigned p = 0; p < PartCount; ++p)
     {
         CTX81ZPerformance::TPart part;
-        if (m_CurrentPerformance.GetPart(p, &part) && part.MaxNotes != 0
-            && (part.ReceiveChannel == channel || part.ReceiveChannel == 16))
+        if (!m_CurrentPerformance.GetPart(p, &part) || part.MaxNotes == 0
+            || (part.ReceiveChannel != channel && part.ReceiveChannel != 16 && !globalBroadcast))
+            continue;
+
+        handled = true;
+        switch (effectiveController)
         {
-            handled = true;
-            switch (controller)
+        case 1: m_PartState[p].ModWheel = value; break;
+        case 7: m_PartState[p].Volume = value; break;
+        case 0: if (value == 0) m_PartState[p].Bank = 0; break;
+        case 32: m_PartState[p].Bank = value < VoiceBankCount ? value : 0; break;
+        case 2: m_PartState[p].Breath = value; break;
+        case 4: m_PartState[p].Foot = value; break;
+        case 11: m_PartState[p].Expression = value; break;
+        case 0xd0: m_PartState[p].Aftertouch = value; break;
+        case 64: result = SetSustainUnlocked(p, value >= 64) && result; break;
+        case 65: m_PartState[p].PortamentoSwitchReceived = true; m_PartState[p].PortamentoSwitch = value >= 64; break;
+        case 120: result = AllSoundOffUnlocked(p) && result; break;
+        case 123: result = AllNotesOffUnlocked(p) && result; break;
+        default: break;
+        }
+
+        for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
+        {
+            if (!m_Slots[slot].Active || m_Slots[slot].Part != p) continue;
+            CTX81ZVoice voice;
+            if (!GetVoiceUnlocked(m_Slots[slot].VoiceNumber, &voice))
+            { result = false; continue; }
+            if (effectiveController == 1 || effectiveController == 2
+                || effectiveController == 4 || effectiveController == 0xd0)
+                result = m_Driver[slot / ChannelsPerChip].SetController(slot % ChannelsPerChip, voice,
+                    m_PartState[p].ModWheel, m_PartState[p].Breath, m_PartState[p].Foot,
+                    m_PartState[p].Aftertouch) && result;
+            if (effectiveController == 2 || effectiveController == 4
+                || effectiveController == 7 || effectiveController == 11)
             {
-            case 1: m_PartState[p].ModWheel = value; break;
-            case 7: m_PartState[p].Volume = value; break;
-            case 0: if (value == 0) m_PartState[p].Bank = 0; break;
-            case 32: m_PartState[p].Bank = value < VoiceBankCount ? value : 0; break;
-            case 2: m_PartState[p].Breath = value; break;
-            case 4: m_PartState[p].Foot = value; break;
-            case 11: m_PartState[p].Expression = value; break;
-            case 0xd0: m_PartState[p].Aftertouch = value; break;
-            case 64: result = SetSustainUnlocked(p, value >= 64) && result; break;
-            case 65: m_PartState[p].PortamentoSwitchReceived = true; m_PartState[p].PortamentoSwitch = value >= 64; break;
-            case 120: result = AllSoundOffUnlocked(p) && result; break;
-            case 123: result = AllNotesOffUnlocked(p) && result; break;
-            default: break;
-            }
-            for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
-            {
-                if (!m_Slots[slot].Active || m_Slots[slot].Part != p) continue;
-                CTX81ZVoice voice;
-                if (!GetVoiceUnlocked(m_Slots[slot].VoiceNumber, &voice)) { result = false; continue; }
-                if (controller == 1 || controller == 2 || controller == 4 || controller == 0xd0)
-                    result = m_Driver[slot / ChannelsPerChip].SetController(slot % ChannelsPerChip, voice, m_PartState[p].ModWheel,
-                        m_PartState[p].Breath, m_PartState[p].Foot, m_PartState[p].Aftertouch) && result;
-                if (controller == 2 || controller == 4 || controller == 7 || controller == 11)
-                {
-                    CTX81ZPerformance::TPart activePart = part;
-                    activePart.Volume = static_cast<uint8_t>((static_cast<unsigned>(part.Volume)
-                        * m_PartState[p].Volume * m_PartState[p].Expression + 8064u) / 16129u);
-                    result = m_Driver[slot / ChannelsPerChip].SetLevel(slot % ChannelsPerChip, voice, activePart,
-                        m_Slots[slot].Note, m_Slots[slot].Velocity,
-                        m_PartState[p].Breath, m_PartState[p].Foot) && result;
-                }
+                CTX81ZPerformance::TPart activePart = part;
+                activePart.Volume = static_cast<uint8_t>((static_cast<unsigned>(part.Volume)
+                    * m_PartState[p].Volume * m_PartState[p].Expression + 8064u) / 16129u);
+                result = m_Driver[slot / ChannelsPerChip].SetLevel(slot % ChannelsPerChip, voice,
+                    activePart, m_Slots[slot].Note, m_Slots[slot].Velocity,
+                    m_PartState[p].Breath, m_PartState[p].Foot) && result;
             }
         }
     }
-    m_Lock.Release(); return handled && result;
+    m_Lock.Release();
+    return handled && result;
 }
 
 bool CTX81ZEngine::ProgramChangeChannel(uint8_t channel, uint8_t program, unsigned bankOffset)
