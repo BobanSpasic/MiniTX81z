@@ -5,7 +5,7 @@ Active integration target: `DX11`
 Work branch: `feature/audio-effects-correctness`  
 Pull request: [#3](https://github.com/BobanSpasic/MiniTX81z/pull/3) — open; host tests and Pi build were queued at the time of this checkpoint.  
 Base head: `d0ff1e1c6c2f06afc196403379f3fdadb3157f35`  
-Work head: `f0670a2010311722fc4c21e38f519c59665a6fc0`
+Work head: `d7e3615571762cf35fd5a848153fbe4fad7b3cc1`
 
 ## Architecture clarification
 
@@ -16,8 +16,9 @@ The runtime currently constructs four `CTX81ZLLEChip` instances per tone generat
 ## Effects defects addressed in PR #3
 
 - `AudioEffectPlateReverb::doReverb()` returned immediately on bypass without writing its wet output buffers. The audio mixer still adds those buffers to the dry mix, so bypass could inject uninitialized stack contents. The bypass path now clears both wet output buffers.
-- The plate reverb's LFO phase increment used `(UINT32_MAX + 1)` in 32-bit unsigned arithmetic. That expression wrapped to zero, so both modulation LFOs remained stationary. The increment is now calculated using a 64-bit floating-point phase range before conversion to `uint32_t`.
-- Added a host regression test for zero wet output on bypass and included it in the host-test workflow.
+- The plate reverb's LFO phase increment used `(UINT32_MAX + 1)` in 32-bit unsigned arithmetic, which wrapped to zero. The first correction exposed a second issue: the increment formula was inverted. It now uses `2^32 * LFO_frequency / sample_rate`, calculated in double precision before conversion to `uint32_t`.
+- Cosine-table interpolation for both LFOs used the 8-bit table index as the interpolation fraction. It now uses the lower 24 bits of the phase accumulator, matching the sine interpolation path.
+- Added host regression coverage for zero wet output on bypass and exact nonzero LFO phase increments at 48 kHz; the new test is included in the host-test workflow.
 - PR #3 CI was pending when this checkpoint was written. Do not mark the change validated until the host test and Raspberry Pi 4 build for the PR head have completed successfully.
 
 ## Next sound/effects work
