@@ -92,5 +92,29 @@ int main()
     assert(!CTX81ZFirmwareOPZBus::BuildWriteSequence(
         CTX81ZFirmwareOPZBus::RefreshRegister, 0, 0,
         operations, CTX81ZFirmwareOPZBus::MaxOperations, 0));
+    // Failed builds must be transactional: neither the caller's operation
+    // buffer nor its count is partially modified on insufficient capacity.
+    for (unsigned i = 0; i < CTX81ZFirmwareOPZBus::MaxOperations; ++i)
+    {
+        operations[i].Kind = CTX81ZFirmwareOPZBus::DelayCycles;
+        operations[i].Value = static_cast<uint16_t>(0x5000 + i);
+    }
+    count = 0x1234;
+    assert(!CTX81ZFirmwareOPZBus::BuildWriteSequence(
+        CTX81ZFirmwareOPZBus::KeyOff, 0x27, 0x01,
+        operations, 8, &count));
+    assert(count == 0x1234);
+    for (unsigned i = 0; i < CTX81ZFirmwareOPZBus::MaxOperations; ++i)
+    {
+        assert(operations[i].Kind == CTX81ZFirmwareOPZBus::DelayCycles);
+        assert(operations[i].Value == 0x5000 + i);
+    }
+
+    // Invalid operation kinds also leave both output objects untouched.
+    assert(!CTX81ZFirmwareOPZBus::BuildWriteSequence(
+        static_cast<CTX81ZFirmwareOPZBus::EWriteKind>(99),
+        0, 0, operations, CTX81ZFirmwareOPZBus::MaxOperations, &count));
+    assert(count == 0x1234);
+    assert(operations[0].Value == 0x5000);
     return 0;
 }
