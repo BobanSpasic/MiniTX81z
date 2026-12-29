@@ -1042,3 +1042,13 @@ Pinned firmware source: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5a
 Added `src/tx81zfirmwarenotequeue.h` and `tests/tx81zfirmwarenotequeue_test.cpp`. `CTX81ZFirmwareNoteQueue` models a per-instrument ring window with the firmware's eight-note total budget, doubled slot identifiers, append, oldest-entry eviction, arbitrary removal/compaction, and wraparound. The test runner now compiles and runs this dedicated suite.
 
 This is an explicit-count software abstraction of the firmware's pointer/sentinel queue. It does not emulate raw RAM addresses, the `M7CE3` slot allocator, OPZ writes, active-note bitmap updates, or live audio slots, and it is not wired into MIDI dispatch or audio allocation. Do not treat it as a complete firmware allocator.
+
+
+
+## Corrected allocator predicate and ordinary queue model — validation checkpoint
+
+- Corrected selector code: `src/tx81zalloccontext.h`, predicate `(!performanceContext || !assignMode) && monoMode != 0`. Regression tests now cover Mono and Poly voices in all Performance/Assign combinations.
+- Added isolated `CTX81ZFirmwareNoteQueue` with tests for empty/full windows, oldest-entry eviction, head/middle/tail removal, wraparound compaction, invalid identifiers, and the eight-note budget. The runner compiles it as part of `tests/run_tx81zengine_tests.sh`.
+- Code/test head `2b0ca490e9974087f080d2b42e2ac7a9de09d409` passed host PR workflow [52503316955](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52503316955). All listed steps passed, including SysEx, voice/edit-buffer, extended voice, Performance, OPZ register-driver, Engine tests (which run the dedicated queue suite), and LLE wrapper tests.
+- The later documentation-only branch head is `4596a5bad5072427608f324d6b6827d5a6ca8c83`; its push host run [52503358264](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52503358264) and PR host run [52503362273](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52503362273) were queued at this checkpoint. The PR Build run [52503362301](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52503362301) was also queued and is not being awaited.
+- PR #2 remains open and draft, targeting `DX11`. No merge or retarget was performed. No physical Raspberry Pi or TX81Z test is claimed.
