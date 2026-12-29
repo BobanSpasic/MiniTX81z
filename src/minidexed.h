@@ -21,6 +21,7 @@
 #define _minidexed_h
 
 #include "tx81zengine.h"
+#include "tx81zsysex.h"
 #include "tx81zlle.h"
 #include "config.h"
 #include "userinterface.h"
@@ -105,6 +106,7 @@ public:
 	void setPitchbend (int16_t value, unsigned nTG);
 	void setPitchbendMIDI (int16_t value, unsigned nTG, uint8_t channel);
 	bool IsTX81Z (unsigned nTG) const;
+	const CTX81ZSysEx::TUserMicroTuning *GetTX81ZUserMicroTuning(unsigned nTG) const;
 	bool IsTX81ZSysExChannel(unsigned nTG, uint8_t channel) const;
 	unsigned GetTX81ZSystemParameter(unsigned nTG, unsigned parameter) const;
 	bool SetTX81ZSystemParameter(unsigned nTG, unsigned parameter, unsigned value);
@@ -297,6 +299,7 @@ private:
 	unsigned m_nTX81ZBankSlot[CConfig::AllToneGenerators];
 	CTX81ZSysEx::TVoiceEditSequence m_VoiceEditSequence[CConfig::AllToneGenerators];
 	CTX81ZSysEx::TProgramChangeTable m_TX81ZProgramChangeTable[CConfig::AllToneGenerators];
+	CTX81ZSysEx::TUserMicroTuning m_TX81ZUserMicroTuning[CConfig::AllToneGenerators];
 
 	unsigned m_nVoiceBankID[CConfig::AllToneGenerators];
 	unsigned m_nVoiceBankIDMSB[CConfig::AllToneGenerators];
