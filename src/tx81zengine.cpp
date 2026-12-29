@@ -222,18 +222,15 @@ bool CTX81ZEngine::GetLiveInstrumentSustainPath(unsigned instrumentNumber,
     return valid;
 }
 
-bool CTX81ZEngine::RefreshPerformanceOPZRegisterData(
+bool CTX81ZEngine::RefreshFirmwareOPZRegisterDataUnlocked(
+    bool performanceMode, bool twoInstrumentEditor,
     uint8_t registerValues[8], uint8_t *validMask)
 {
-    if (registerValues == 0 || validMask == 0) return false;
-
     CTX81ZVoice candidate[LiveInstrumentCount];
     const CTX81ZVoice *voicePointers[LiveInstrumentCount];
     uint8_t stagedValues[8];
     uint8_t stagedMask = 0;
-
-    m_Lock.Acquire();
-    bool result = true;
+    uint8_t maxNotes[LiveInstrumentCount];
 
     // Resolve every PCED target first, matching LOAD_INSTRUMENTS. The OPZ
     // register snapshot is derived from this same locked PCED/voice snapshot.
@@ -241,37 +238,53 @@ bool CTX81ZEngine::RefreshPerformanceOPZRegisterData(
     {
         CTX81ZPerformance::TPart part;
         if (!m_CurrentPerformance.GetPart(instrument, &part))
-        {
-            result = false;
-            break;
-        }
+            return false;
+        maxNotes[instrument] = part.MaxNotes;
         const unsigned target =
             static_cast<unsigned>(part.VoiceNumberMSB) * 128u + part.VoiceNumber;
         if (!GetVoiceUnlocked(target, &candidate[instrument]))
-        {
-            result = false;
-            break;
-        }
+            return false;
         voicePointers[instrument] = &candidate[instrument];
     }
 
-    if (result)
-        result = CTX81ZFirmwareOPZKey::BuildPerformanceSlotRegisterData(
-            m_CurrentPerformance, voicePointers, stagedValues, &stagedMask);
+    bool result = performanceMode
+        ? CTX81ZFirmwareOPZKey::BuildPerformanceSlotRegisterData(
+            m_CurrentPerformance, voicePointers, stagedValues, &stagedMask)
+        : CTX81ZFirmwareOPZKey::BuildSingleModeSlotRegisterData(
+            maxNotes, voicePointers, twoInstrumentEditor,
+            stagedValues, &stagedMask);
+    if (!result) return false;
 
-    if (result)
+    // Commit the live voice store and caller's register snapshot together.
+    for (unsigned instrument = 0; instrument < LiveInstrumentCount; ++instrument)
     {
-        // Commit the live voice store and caller's register snapshot together.
-        for (unsigned instrument = 0; instrument < LiveInstrumentCount; ++instrument)
-        {
-            m_LiveInstrumentVoice[instrument] = candidate[instrument];
-            m_LiveInstrumentVoiceValid[instrument] = true;
-        }
-        for (unsigned slot = 0; slot < SlotCount; ++slot)
-            registerValues[slot] = stagedValues[slot];
-        *validMask = stagedMask;
+        m_LiveInstrumentVoice[instrument] = candidate[instrument];
+        m_LiveInstrumentVoiceValid[instrument] = true;
     }
+    for (unsigned slot = 0; slot < SlotCount; ++slot)
+        registerValues[slot] = stagedValues[slot];
+    *validMask = stagedMask;
+    return true;
+}
 
+bool CTX81ZEngine::RefreshPerformanceOPZRegisterData(
+    uint8_t registerValues[8], uint8_t *validMask)
+{
+    if (registerValues == 0 || validMask == 0) return false;
+    m_Lock.Acquire();
+    const bool result = RefreshFirmwareOPZRegisterDataUnlocked(
+        true, false, registerValues, validMask);
+    m_Lock.Release();
+    return result;
+}
+
+bool CTX81ZEngine::RefreshSingleModeOPZRegisterData(
+    bool twoInstrumentEditor, uint8_t registerValues[8], uint8_t *validMask)
+{
+    if (registerValues == 0 || validMask == 0) return false;
+    m_Lock.Acquire();
+    const bool result = RefreshFirmwareOPZRegisterDataUnlocked(
+        false, twoInstrumentEditor, registerValues, validMask);
     m_Lock.Release();
     return result;
 }
