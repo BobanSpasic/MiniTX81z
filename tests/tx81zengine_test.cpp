@@ -909,6 +909,41 @@ int main()
     assert(!individualEngine.ProgramChangeIndividualChannel(0, 160));
     assert(!individualEngine.ProgramChangeIndividualChannel(16, 0));
 
+    // Performance Assign mode's PFM_EDIT_ASSIGN flag also constrains the
+    // firmware-generated M00DA note mask to the first part. This applies to
+    // both Note On and Note Off, not just Individual Program Change.
+    CTestSink assignNoteSink;
+    CTX81ZEngine assignNoteEngine(&assignNoteSink);
+    assert(assignNoteEngine.LoadVoiceBank(0, voiceBank));
+    CTX81ZPerformance assignNotePerformance = performance;
+    assert(assignNotePerformance.GetPart(1, &part));
+    part.MaxNotes = 2;
+    part.ReceiveChannel = 0;
+    assert(assignNotePerformance.SetPart(1, &part));
+    CTX81ZPerformance::TGlobals assignNoteGlobals;
+    assert(assignNotePerformance.GetGlobals(&assignNoteGlobals));
+    assignNoteGlobals.AssignMode = 1;
+    assert(assignNotePerformance.SetGlobals(&assignNoteGlobals));
+    uint8_t assignNotePced[CTX81ZPerformance::DataSize];
+    assert(assignNotePerformance.ExportPCED(assignNotePced));
+    assert(assignNoteEngine.LoadPerformanceEdit(assignNotePced));
+    assert(assignNoteEngine.NoteOnChannel(0, 60, 100));
+    assert(assignNoteEngine.GetActiveVoiceCount() == 1); // Part 1 is excluded by the mask.
+    assert(assignNoteEngine.NoteOffChannel(0, 60));
+    assert(assignNoteEngine.GetActiveVoiceCount() == 0);
+
+    // The scan stops after part 0 even when it does not match the incoming
+    // channel; a matching later part must not receive the note.
+    assert(assignNotePerformance.GetPart(0, &part));
+    part.ReceiveChannel = 1;
+    assert(assignNotePerformance.SetPart(0, &part));
+    assert(assignNotePerformance.ExportPCED(assignNotePced));
+    assert(assignNoteEngine.LoadPerformanceEdit(assignNotePced));
+    assert(!assignNoteEngine.NoteOnChannel(0, 60, 100));
+    assert(assignNoteEngine.GetActiveVoiceCount() == 0);
+    assert(assignNoteEngine.NoteOnChannel(1, 60, 100));
+    assert(assignNoteEngine.NoteOffChannel(1, 60));
+
     // Common-mode voice selection updates the global VCED edit buffer only;
     // the performance part assignments remain untouched.
     CTestSink commonSink;
