@@ -1468,9 +1468,33 @@ void CMiniDexed::setAftertouchTarget(uint8_t v,uint8_t t){if(t<m_nToneGenerators
 
 int16_t CMiniDexed::checkSystemExclusive(const uint8_t *p, uint16_t n, uint8_t t)
 {
-    if (t >= m_nToneGenerators || !m_pTX81Z[t] || !m_TX81ZSysExEnable[t]) return -4;
-    CTX81ZSysEx::TVoiceEditSequence &sequence = m_VoiceEditSequence[t];
+    if (t >= m_nToneGenerators || !m_pTX81Z[t]) return -4;
 
+    // Yamaha System Parameter Change is a short, checksum-free message and
+    // remains receivable when bulk SysEx reception (SYS byte 7) is disabled.
+    CTX81ZSysEx::TSystemParameterChange parameterChange = {};
+    if (CTX81ZSysEx::ParseSystemParameterChange(p, n, &parameterChange)
+        == CTX81ZSysEx::ResultOK)
+    {
+        CTX81ZSysEx::TVoiceEditSequence &parameterSequence = m_VoiceEditSequence[t];
+        parameterSequence.BreakSequence();
+        unsigned runtimeParameter;
+        switch (parameterChange.Parameter)
+        {
+        case 4:  runtimeParameter = 0; break; // SYS: Controller Change Switch
+        case 5:  runtimeParameter = 1; break; // SYS: Pitch Bend Switch
+        case 6:  runtimeParameter = 3; break; // SYS: Note Switch
+        case 7:  runtimeParameter = 4; break; // SYS: Exclusive enable
+        case 10: runtimeParameter = 2; break; // SYS: Aftertouch -> Breath
+        default: return -4; // Other SYS bytes are not yet implemented.
+        }
+        return SetTX81ZSystemParameter(t, runtimeParameter, parameterChange.Data) ? 0 : -4;
+    }
+
+    // All other recognized/unrecognized bulk and edit dumps obey SYS byte 7.
+    if (!m_TX81ZSysExEnable[t]) return -4;
+
+    CTX81ZSysEx::TVoiceEditSequence &sequence = m_VoiceEditSequence[t];
     CTX81ZSysEx::TSystemSetup systemSetup = {};
     if (CTX81ZSysEx::ParseSystemSetup(p, n, &systemSetup) == CTX81ZSysEx::ResultOK)
     {
