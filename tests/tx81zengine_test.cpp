@@ -742,5 +742,65 @@ int main()
     channelAllSoundOffEngine.AdvancePitchEnvelope(2400, 48000);
     assert(channelAllSoundOffSink.Writes.size() == writesAfterChannelAllSoundOff);
 
+    // TX81Z system controller routing: G1-G16 broadcasts a selected
+    // controller channel to every enabled Performance part. A.Touch->BC
+    // substitutes channel pressure for CC#2 and suppresses ordinary CC#2.
+    CTestSink routingSink;
+    CTX81ZEngine routingEngine(&routingSink);
+    assert(routingEngine.LoadVoiceBank(0, voiceBank));
+    CTX81ZPerformance routingPerformance = performance;
+    CTX81ZPerformance::TPart routingPart;
+    assert(routingPerformance.GetPart(1, &routingPart));
+    routingPart.MaxNotes = 1;
+    routingPart.VoiceNumberMSB = 0;
+    routingPart.VoiceNumber = 0;
+    routingPart.ReceiveChannel = 1;
+    routingPart.LowNote = 0;
+    routingPart.HighNote = 127;
+    routingPart.OutputAssign = 3;
+    assert(routingPerformance.SetPart(1, &routingPart));
+    uint8_t routingPced[CTX81ZPerformance::DataSize];
+    assert(routingPerformance.ExportPCED(routingPced));
+    assert(routingEngine.LoadPerformanceEdit(routingPced));
+    assert(routingEngine.SetControllerChangeMode(CTX81ZEngine::ControllerChangeGlobal, 15));
+    assert(routingEngine.SetAftertouchToBreath(true));
+    assert(routingEngine.ControllerChannel(0, 4, 0));
+    assert(routingEngine.ControllerChannel(1, 4, 0));
+    assert(routingEngine.NoteOnChannel(0, 60, 100));
+    assert(routingEngine.NoteOnChannel(1, 64, 100));
+    assert(routingEngine.GetActiveVoiceCount() == 2);
+    const uint8_t part0DryLevel = LastRegisterData(routingSink, 0x78);
+    const uint8_t part1DryLevel = LastRegisterData(routingSink, 0x79);
+    assert(routingEngine.ControllerChannel(15, 2, 127)); // Ignored while A.Touch->BC is on.
+    assert(LastRegisterData(routingSink, 0x78) == part0DryLevel);
+    assert(LastRegisterData(routingSink, 0x79) == part1DryLevel);
+    assert(routingEngine.ControllerChannel(15, 0xd0, 127)); // Global aftertouch becomes global breath.
+    assert(LastRegisterData(routingSink, 0x78) == 32);
+    assert(LastRegisterData(routingSink, 0x79) == 32);
+
+    // Normal mode routes CCs only to parts whose receive channel matches.
+    assert(routingEngine.SetAftertouchToBreath(false));
+    assert(routingEngine.SetControllerChangeMode(CTX81ZEngine::ControllerChangeNormal));
+    assert(routingEngine.ControllerChannel(0, 2, 0));
+    assert(LastRegisterData(routingSink, 0x78) == 127);
+    assert(LastRegisterData(routingSink, 0x79) == 32);
+
+    // Off mode suppresses ordinary controllers but retains sustain reception.
+    assert(routingEngine.SetControllerChangeMode(CTX81ZEngine::ControllerChangeOff));
+    assert(!routingEngine.ControllerChannel(0, 2, 127));
+    assert(LastRegisterData(routingSink, 0x78) == 127);
+    assert(routingEngine.ControllerChannel(0, 64, 127));
+    assert(routingEngine.NoteOffChannel(0, 60));
+    assert(routingEngine.GetActiveVoiceCount() == 2); // Sustain keeps part 0 allocated.
+    assert(routingEngine.ControllerChannel(0, 64, 0));
+    assert(routingEngine.GetActiveVoiceCount() == 1);
+
+    // Reject invalid runtime system-setting values without changing the mode.
+    assert(!routingEngine.SetControllerChangeMode(
+        static_cast<CTX81ZEngine::EControllerChangeMode>(3), 0));
+    assert(!routingEngine.SetControllerChangeMode(CTX81ZEngine::ControllerChangeGlobal, 16));
+    assert(routingEngine.SetControllerChangeMode(CTX81ZEngine::ControllerChangeNormal));
+    assert(routingEngine.AllNotesOff(1));
+
     return 0;
 }
