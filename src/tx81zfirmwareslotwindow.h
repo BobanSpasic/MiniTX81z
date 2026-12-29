@@ -76,7 +76,7 @@ public:
             if (!queue.GetAt(0, &oldest) || (oldest & 1) != 0)
                 return false;
             const unsigned victim = oldest / 2;
-            if (victim < m_Start || victim > end || !queue.IsFull())
+            if (victim < m_Start || victim > end || !queue.IsFull()\n                || (statusBySlot[victim] & 0x03) == 0)
                 return false;
             uint8_t removed = CTX81ZFirmwareNoteQueue::EmptyEntry;
             if (!queue.EvictOldest(&removed) || removed != oldest)
