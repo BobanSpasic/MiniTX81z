@@ -1220,3 +1220,31 @@ The pinned firmware source shows:
 - Further firmware call-site audit: startup invokes `LOAD_INSTRUMENTS` only when the Performance-mode bit is set; runtime refreshes are routed through `F_B805` from selected Performance/editor transitions. The emulator deliberately keeps refresh explicit until those transitions are represented. Both one-chip and four-chip engine constructors now initialize live-slot validity, with a regression test for the four-chip constructor.
 - Cross-check: `HI_CALL_0F` uses the same `M7774==0x1A && M7788!=0` condition when building per-instrument note-limit state. This supports the second-instrument routing interpretation but still does not justify exposing a user-facing Dual/Split flag.
 - Added an all-or-nothing refresh regression: if a later PCED target references an unloaded voice bank, refresh fails and preserves the previously loaded live slots. Added four-chip constructor initialization coverage for the new slot-validity array.
+
+
+## Resume checkpoint — firmware UI-state dispatch audit (2026-12-29)
+
+Pinned source: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`, `hi.asm`.
+
+### New confirmed findings
+- `M7772` is not a binary Single/Performance mode flag. It is a multi-valued firmware UI/editor state used as an index into several dispatch tables.
+- `F_AF7B` masks `M7772` to three bits, normalizes selected values, and dispatches through a 30-entry key/action table. The state-setting handlers include `C_B06E` (0), `F_B084` (1), `C_B09E` / `C_B0C0` (2), `C_B136` (4), `C_B14E` (5), and `C_B168` / `C_B179` (6).
+- Separate SysEx/editor dispatchers `F_DDD7`, `F_DE08`, `F_DE39`, and `F_DE65` also mask and index `M7772`. Their tables route different commands depending on the current UI/editor state. This is direct evidence that the variable is a shared UI/action context, not a clean synth operating-mode enum.
+- The bit-2 test (`M7772 & 0x04`) remains a meaningful Performance-context discriminator in note/controller paths, but values 4, 5, and 6 are distinct UI states within that context. Values 0, 1, and 2 are distinct states in the non-Performance context.
+- Incoming `RX_PGM_CHANGE` still accepts only exact state values 2 and 6. Do not replace this gate with a generic test of bit 2 or a guessed Single/Performance boolean.
+- The state handlers themselves perform different work: for example, `C_B179` saves the live VCED record and conditionally invokes `F_B805` to reload Performance instruments; `C_B168` enters state 6 without that save/reload sequence. Thus even state 6 is not sufficient context to infer every editor transition's side effects.
+
+### Implementation decision
+- No code change: the application must not mirror `M7772` as a binary operating-mode flag or assume all state-6 entries refresh live instrument voices.
+- Keep the explicit live-instrument store and explicit Performance refresh API. Do not wire automatic refresh, Single-mode note allocation, or S1 Program Change dispatch from these state numbers alone.
+
+### Next research action
+Trace the call paths into the state handlers in `F_AF7B` and identify the user-facing key/menu action and editor ownership associated with states 2 and 6. Then trace the exact contexts that set `M7774=0x1A` and nonzero `M7788`, including the second-instrument path. Only after those relationships are established should a higher-level Single/Performance mode model be introduced.
+
+### Validation and repository state
+- Current branch code head before this documentation update: `a007c04bbb2d3fafa6720937a715f8cbabc74709`.
+- Exact-head host push workflow `52482921793`: SUCCESS.
+- Exact-head PR host workflow `52482926124`: SUCCESS.
+- PR Pi build `52482926199`: IN_PROGRESS when checked; deliberately not awaited.
+- This checkpoint changes documentation only; no production source or tests were changed.
+- PR #2 remains open and draft, base `DX11`; no merge/retarget action taken.
