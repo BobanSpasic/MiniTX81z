@@ -40,6 +40,7 @@ CTX81ZEngine::CTX81ZEngine(CTX81ZRegisterSink *const sinks[ChipCount])
   m_NoteSwitch(0), m_AftertouchToBreath(false)
 {
     memset(m_VoiceValid, 0, sizeof(m_VoiceValid));
+    memset(m_LiveInstrumentVoiceValid, 0, sizeof(m_LiveInstrumentVoiceValid));
     memset(m_PerformanceValid, 0, sizeof(m_PerformanceValid));
     memset(m_PartState, 0, sizeof(m_PartState));
     for (unsigned i = 0; i < PartCount; ++i) { m_PartState[i].Expression = 127; m_PartState[i].Volume = 127; m_PartState[i].Bank = 0; }
