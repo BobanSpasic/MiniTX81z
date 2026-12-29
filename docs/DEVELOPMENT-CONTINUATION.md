@@ -2029,3 +2029,12 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - Exact-head host workflows [52524897748](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52524897748) and [52524907378](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52524907378) were queued at this checkpoint; validation is pending.
 - The preceding sustain-release ordering test passed host workflows [52524408732](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52524408732) and [52524398236](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52524398236) on `bacd9e5fb138f52d04d7ebc1fbc69f3fb9f65acc`. The Pi/platform build [52524408716](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52524408716) was still in progress.
 - This remains a regression of the simplified isolated mono-history policy, not full firmware sustain restoration or audio-slot integration. PR #2 remains open/draft, base `DX11`; no merge or retarget action.
+
+
+### Validation result — sustain retrigger regression — 2026-12-29
+
+- The first host run [52524897748](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52524897748) failed because the test function had been added but was not yet called from `main()`; the compiler correctly rejected it under `-Werror=unused-function`. No runtime assertion failed.
+- Commit `5bdd2e85d868905380ccf46a97fa3cd575adc650` registers the test in `main()`. Exact-head host workflows [52524907378](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52524907378), [52524933524](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52524933524), and [52524943290](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52524943290) passed.
+- Exact branch/documentation-head host workflow [52524943290](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52524943290) and platform build [52524943448](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52524943448) both passed on `b98a1196b8c551dab3a5ab6dc97943d4f2c96d00`. The platform build matrix completed successfully.
+- The test now verifies that a new Note On of a pitch already held by a sustained instance survives pedal-up as an independent key-down record, and that a subsequent Note Off releases it.
+- This remains a regression for the simplified isolated mono-history model. It does not establish full firmware sustain restoration or audio-slot integration. PR #2 remains open/draft, base `DX11`.
