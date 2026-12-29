@@ -199,6 +199,39 @@ CTX81ZSysEx::TResult CTX81ZSysEx::ParseEffectGroup(
     return result;
 }
 
+CTX81ZSysEx::TResult CTX81ZSysEx::ParseSystemSetup(
+    const uint8_t *message, size_t length, TSystemSetup *setup)
+{
+    if (!setup) return ResultNull;
+    static const char magic[11] = "LM..8976S0";
+    const uint8_t *payload = 0;
+    TResult result = ValidateBulk(message, length, 0x7e, SystemSetupSize + 10,
+        0x00, 0x25, magic, 0, &payload);
+    if (result != ResultOK) return result;
+
+    const uint8_t *data = payload + 10;
+    if (data[1] > 16 || data[2] > 15 || data[3] > 2
+        || data[4] > 17 || data[5] > 17 || data[6] > 2
+        || data[7] > 1 || data[8] > 1 || data[9] > 1 || data[10] > 1)
+        return ResultDataByte;
+    for (unsigned i = 0; i < 16; ++i)
+        if (data[11 + i] < 32) return ResultDataByte;
+
+    setup->MasterTune = data[0];
+    setup->BasicReceiveChannel = data[1];
+    setup->TransmitChannel = data[2];
+    setup->ProgramChangeSwitch = data[3];
+    setup->ControllerChangeSwitch = data[4];
+    setup->PitchBendSwitch = data[5];
+    setup->NoteSwitch = data[6];
+    setup->SysExEnable = data[7];
+    setup->MemoryProtect = data[8];
+    setup->Combine = data[9];
+    setup->AftertouchEnable = data[10];
+    memcpy(setup->DeviceID, data + 11, sizeof(setup->DeviceID));
+    return ResultOK;
+}
+
 CTX81ZSysEx::TResult CTX81ZSysEx::BuildMicroTuningOctave(
     const uint8_t data[MicroTuningOctaveSize], uint8_t channel,
     uint8_t *message, size_t capacity, size_t *written)
@@ -228,6 +261,37 @@ CTX81ZSysEx::TResult CTX81ZSysEx::BuildEffectGroup(
         channel, message, capacity, written);
 }
 
+
+CTX81ZSysEx::TResult CTX81ZSysEx::BuildSystemSetup(
+    const TSystemSetup *setup, uint8_t channel,
+    uint8_t *message, size_t capacity, size_t *written)
+{
+    if (!setup) return ResultNull;
+    if (setup->BasicReceiveChannel > 16 || setup->TransmitChannel > 15
+        || setup->ProgramChangeSwitch > 2 || setup->ControllerChangeSwitch > 17
+        || setup->PitchBendSwitch > 17 || setup->NoteSwitch > 2
+        || setup->SysExEnable > 1 || setup->MemoryProtect > 1
+        || setup->Combine > 1 || setup->AftertouchEnable > 1)
+        return ResultDataByte;
+    uint8_t data[SystemSetupSize];
+    data[0] = setup->MasterTune;
+    data[1] = setup->BasicReceiveChannel;
+    data[2] = setup->TransmitChannel;
+    data[3] = setup->ProgramChangeSwitch;
+    data[4] = setup->ControllerChangeSwitch;
+    data[5] = setup->PitchBendSwitch;
+    data[6] = setup->NoteSwitch;
+    data[7] = setup->SysExEnable;
+    data[8] = setup->MemoryProtect;
+    data[9] = setup->Combine;
+    data[10] = setup->AftertouchEnable;
+    memcpy(data + 11, setup->DeviceID, sizeof(setup->DeviceID));
+    for (unsigned i = 0; i < 16; ++i)
+        if (data[11 + i] < 32 || data[11 + i] > 127) return ResultDataByte;
+    static const char magic[11] = "LM..8976S0";
+    return BuildUniversalEdit(magic, data, sizeof(data),
+        channel, message, capacity, written);
+}
 
 static CTX81ZSysEx::TResult BuildMessage(
     uint8_t channel, uint8_t format, uint8_t sizeHigh, uint8_t sizeLow,
