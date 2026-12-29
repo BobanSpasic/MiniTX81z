@@ -1098,3 +1098,16 @@ Added isolated `src/tx81zfirmwareordinaryslots.h` and `tests/tx81zfirmwareordina
 - Tests cover Key On for an active slot, Key Off after immediate Note Off, and Key Off after sustain release, including invalid state/window requests.
 - Host workflow `52505222859` passed exact commit `ff5e3210027699e5fe512aaff46a4571d7c3414a` for the helper and its initial regression suite. The later ordinary-slot integration commits `74615355b4cf39a904d7f9c5423026f89fb5d595` and `7f4d4c388c6986aade1ab70fa175233c7e546367` require their own exact-head CI.
 - Hardware register I/O, `M7913` generation/ownership, OPZ handshake timing, and live audio allocator integration remain explicitly out of scope.
+
+
+## M7913 slot-register source trace — 2026-12-29
+
+Pinned source: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`, `hi.asm`.
+
+- The only direct RAM write to the `M7913` table in this source is in `F_9A41`. It selects the per-instrument voice parameter block using `VCED_PARAMS + M0074`, combines the low parameter byte with the adjacent parameter byte shifted left three bits, then ORs bit 7 when `M7933[slot]` bit 2 is set. The result is stored in `M7913[slot]` and immediately written to OPZ register `0x20 + slot`.
+- `F_9306` and `F_9582` establish `M0074` as the 110-byte VCED voice-record offset for the current instrument. `M0076` is the global OPZ slot index; `F_9A41` increments it as it generates the register data for the instrument's allocated slots. The slot count comes from the instrument's `M00F6` MaxNotes allocation.
+- `F_83C0` and `F_8631` later read the stored `M7913[slot]` byte and set/clear bit 6 for Key On/Key Off, using register address `0x20 + slot`. Thus `M7913` is not an arbitrary caller-provided voice value: it is cached per-slot OPZ register data generated from the assigned voice's `VCED_PARAMS` and per-slot `M7933` flag.
+- `M7933` is also populated/updated by other firmware routines, including `F_95C4` and performance/voice refresh paths. Its bit-2 provenance and all refresh/invalidation paths still need a complete trace before the C++ model can derive `M7913` itself.
+- The C++ integration intentionally continues to accept `M7913` as an explicit input. It must not calculate this byte from a decoded `CTX81ZVoice` until the exact `VCED_PARAMS` offsets, adjacent-byte packing, `M7933` semantics, and refresh ordering are independently mapped and tested.
+- The ordinary-slot integration code/test commits are `74615355b4cf39a904d7f9c5423026f89fb5d595` and `7f4d4c388c6986aade1ab70fa175233c7e546367`. Exact final documentation HEAD `191bdbe577e4f0dd2ff90ed7cfcda5d63ce89ac5` passed host workflow [52505922954](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52505922954); all host groups passed, including Engine tests and LLE wrapper tests.
+- Next: trace `M7933` bit-2 writers and the full `F_9A41` refresh call graph; only then consider a voice-derived `M7913` builder. Do not connect hardware OPZ output or live audio allocation yet.
