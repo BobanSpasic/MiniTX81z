@@ -317,3 +317,28 @@ Implementation implications:
 - A faithful implementation needs the dynamic BC EG Bias value, the EBS sensitivity mapping, the nonlinear attenuation curve, the separate FC-volume contribution and the operator TL update timing.
 - DX11 ACED2's direct AT EG Bias is not present in this TX81Z firmware disassembly. Treat it as a separate DX11 extension and establish how it combines with the TX81Z-style BC path from DX11 firmware or hardware evidence.
 - Next reverse-engineering target: fully label the `$7D23` and `$7D2B` intermediate values and the sign/algorithm conditions in `F_A68F`; then design host tests for zero/full breath, EBS 0/7, BC EG Bias 0/99, FC volume interaction and controller updates while notes are held.
+## TX81Z EBS execution model — implementation status
+
+The TX81Z firmware disassembly (`raybellis/TX81Z/hi.asm`, routines `F_9D68`, `F_A100`, `F_A110`, `F_A68F`) has now been traced far enough to implement the breath/foot contribution to operator total level without embedding Yamaha's 256-byte ROM curve.
+
+Derived arithmetic:
+- EBS sensitivity 0..7 maps through the firmware's eight-value sensitivity scale `[0,37,73,110,146,183,219,255]`.
+- VCED Breath Controller EG Bias and Foot Controller Volume each map through `MUL_660`: `range = floor(parameter * 660 / 256)`.
+- The controller bytes are doubled by the firmware before multiplication. The remaining BC range is `range - floor(range * 2 * breath / 256)`.
+- The ROM attenuation curve is `floor(256 - 32*log2(x))` for input `x >= 2`, with `x=0/1` returning 255. Only eleven one-step input corrections differ from that rule; the implementation calculates the logarithm using deterministic Q24 integer repeated-squaring and applies those corrections. The ROM table itself is not copied.
+- EBS attenuation is `curve(255 - floor(sensitivity * remainingBCrange / 256))`.
+- Foot Controller Volume adds `floor(footRange * 2 * foot / 256)` to carrier operators only. The algorithm/carrier selection agrees with the existing operator map and is tested for algorithms 0 and 4.
+- The firmware stores dynamic level contributions in half-TL units, adds them to the base TL, saturates and rounds to the YM2414 7-bit level. Current code uses round-up (`(delta+1)/2`) as the default. The original routine has a state-dependent final carry/rounding branch associated with output/effect state; exact reproduction of that branch remains open.
+
+Implementation on `research/three-reference-improvements`:
+- `src/tx81zopzdriver.cpp` now computes EBS and foot-volume attenuation in `SetLevel` using integer arithmetic; no ROM table or floating-point math is used.
+- `src/tx81zengine.cpp` reapplies levels when live CC#2 (breath), CC#4 (foot), CC#7 (volume) or CC#11 (expression) changes, and applies the initial EBS level before key-on.
+- Driver tests cover zero/half/full breath, foot-volume attenuation and carrier selection for algorithms 0 and 4. Engine tests cover live breath/foot updates while notes are sounding.
+
+Scope and remaining model differences:
+- This implements the TX81Z BC EG Bias + EBS path. The TX81Z system option A.Touch→BC routes aftertouch into the same breath-controller input; the project still needs an explicit system/configuration setting for that routing. The TX81Z manual describes the option; see the MIDI Control section in the owner manual.
+- DX11 ACED2 AT EG Bias is a separate direct-aftertouch extension and is not yet combined with BC EGBias. Do not silently route DX11 aftertouch through TX81Z's A.Touch→BC behavior.
+- The TX81Z firmware calls the dynamic update routine periodically and during note handling. MiniTX81z currently refreshes the calculated TL on MIDI controller changes and note-on; firmware slew/ramp timing still needs a separate trace and possible audio-time update implementation.
+- The firmware's foot-controller initial value and the final carry/rounding mode need further confirmation against the device. Current engine state starts foot at zero; the firmware's reset path writes `$FE` to its foot-controller buffer. Do not treat that default mismatch as resolved.
+
+Next steps: finish the F_A68F smoothing/periodic-update trace; determine the firmware's initial foot-controller semantics and output-state rounding branch; add an explicit TX81Z A.Touch→BC setting; then research the DX11 ACED2 direct AT EG Bias path independently. Hardware captures remain the best validation for the final TL rounding and live response timing.
