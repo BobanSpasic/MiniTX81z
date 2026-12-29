@@ -693,3 +693,20 @@ Additional refresh call-site evidence at the same pinned firmware revision:
 - This confirms that live-record refresh is tied to Performance-mode entry and selected Performance/editor transitions, not every generic edit-buffer update. The emulator therefore keeps refresh explicit pending a full mode-transition map.
 
 A further cross-check found that `HI_CALL_0F` also consumes the same `M7774 == 0x1A && M7788 != 0` condition while constructing per-instrument note-limit state (`M00F6`, around lines 2755–2800). This independently corroborates that the second instrument is an active note-routing/edit context, not merely an incidental branch in `F_995A`. It still does not identify a stable public Dual/Split parameter, so the emulator does not expose one based on this evidence alone.
+
+
+## Firmware UI/editor state is a dispatch context, not a binary mode (2026-12-29)
+
+At pinned `raybellis/TX81Z` commit `0e79f4c32c78cc1a2602a201be62350299cad5ad`, further cross-references show that `M7772` is a shared UI/editor state:
+
+- `F_AF7B` masks the value to three bits, normalizes selected values, and dispatches through a key/action jump table. State setters include `C_B06E` (0), `F_B084` (1), `C_B09E` / `C_B0C0` (2), `C_B136` (4), `C_B14E` (5), and `C_B168` / `C_B179` (6).
+- The SysEx/editor dispatch routines `F_DDD7`, `F_DE08`, `F_DE39`, and `F_DE65` independently mask and dispatch on the same state. The associated tables accept or route commands differently for different values. This confirms the state is used as a UI/action context beyond MIDI note handling.
+- Bit 2 (`M7772 & 0x04`) is used as a Performance-context test in the MIDI note/controller paths, but values 4, 5, and 6 are separate states inside that context. Values 0, 1, and 2 are separate states in the non-Performance context.
+- `RX_PGM_CHANGE` checks exact values 2 and 6, not simply bit 2. It is therefore incorrect to accept Program Change in every state whose bit 2 is set or to use a binary mode enum as a direct replacement.
+- State 6 has multiple entry paths with different side effects. `C_B168` enters state 6 after `F_B1C6`; `C_B179` enters state 6, saves the live VCED record, and conditionally invokes `F_B805` to reload Performance instruments. Do not infer that every transition into state 6 refreshes live instruments.
+
+Consequences:
+- Keep the application's eventual operating-mode enum separate from firmware's `M7772` state.
+- Do not auto-refresh live instrument voices solely because the state becomes 6.
+- Do not implement Single-mode MIDI note allocation or Program Change acceptance from a guessed boolean until the state-entry paths and their editor ownership are mapped.
+- Next: trace the key/menu callers for state 2 and state 6, then trace the conditions that set `M7774=0x1A` and nonzero `M7788` to identify the second live-instrument context.
