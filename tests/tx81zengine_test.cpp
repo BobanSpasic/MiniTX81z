@@ -1130,21 +1130,33 @@ int main()
     for (unsigned slot = 0; slot < 8; ++slot)
         assert(firmwareRegisterValues[slot] == expectedFirmwareValues[slot]);
 
-    // Single-mode refresh uses the same atomic voice reload and MaxNotes
-    // ownership map, but its M7933 flags come from the UI-state predicate,
-    // never from PCED Output Assign.
+    // Single-mode firmware allocation comes directly from HI_CALL_0F:
+    // 8 slots for instrument 0, or 4+4 for instruments 0 and 1. It uses
+    // live instrument records and must not depend on PCED MaxNotes/targets.
+    uint8_t singleVoiceRaw[CTX81ZVoice::DataSize];
+    memcpy(singleVoiceRaw, performanceLiveBank.Voice[1], sizeof(singleVoiceRaw));
+    singleVoiceRaw[40] = static_cast<uint8_t>((2u << 3) | 3u); // Feedback 2, Algorithm 3.
+    CTX81ZVoice singleVoice0(performanceLiveBank.Voice[0]);
+    CTX81ZVoice singleVoice1(singleVoiceRaw);
+    assert(performanceLiveEngine.SetLiveInstrumentVoice(0, singleVoice0));
+    assert(performanceLiveEngine.SetLiveInstrumentVoice(1, singleVoice1));
+    const uint8_t singleBase0 = static_cast<uint8_t>(
+        (singleVoice0.GetFeedback() << 3) | singleVoice0.GetAlgorithm());
+    const uint8_t singleBase1 = static_cast<uint8_t>(
+        (singleVoice1.GetFeedback() << 3) | singleVoice1.GetAlgorithm());
+
     assert(performanceLiveEngine.RefreshSingleModeOPZRegisterData(
         true, firmwareRegisterValues, &firmwareValidMask));
     assert(firmwareValidMask == 0xff);
     for (unsigned slot = 0; slot < 4; ++slot)
-        assert(firmwareRegisterValues[slot] == expectedBase);
+        assert(firmwareRegisterValues[slot] == singleBase0);
     for (unsigned slot = 4; slot < 8; ++slot)
-        assert(firmwareRegisterValues[slot] == static_cast<uint8_t>(expectedBase | 0x80));
+        assert(firmwareRegisterValues[slot] == static_cast<uint8_t>(singleBase1 | 0x80));
     assert(performanceLiveEngine.RefreshSingleModeOPZRegisterData(
         false, firmwareRegisterValues, &firmwareValidMask));
     assert(firmwareValidMask == 0xff);
     for (unsigned slot = 0; slot < 8; ++slot)
-        assert(firmwareRegisterValues[slot] == static_cast<uint8_t>(expectedBase | 0x80));
+        assert(firmwareRegisterValues[slot] == static_cast<uint8_t>(singleBase0 | 0x80));
     assert(!performanceLiveEngine.RefreshSingleModeOPZRegisterData(
         true, 0, &firmwareValidMask));
     assert(!performanceLiveEngine.RefreshSingleModeOPZRegisterData(
