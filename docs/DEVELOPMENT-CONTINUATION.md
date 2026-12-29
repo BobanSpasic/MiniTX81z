@@ -1018,3 +1018,36 @@ Firmware trace now resolves the core PCED table-selector values:
 ### Host result update
 - Host PR run [52477068276](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52477068276) for code commit `d395bc14cd1d6da428cb199b4e79800d61a00198`: **SUCCESS**.
 - The host push run and Pi Build run may still be pending/in progress; neither is a reason to stop the next host-side task. No hardware test has been performed.
+
+
+## Resume checkpoint — PCED SysEx voice-index packing corrected (2026-12-29)
+
+### Firmware trace
+- Reference: `raybellis/TX81Z` commit `0e79f4c32c78cc1a2602a201be62350299cad5ad`, `hi.asm`.
+- `SEND_SYSEX_PCED` serializes each of the eight 12-byte part records by rotating the part's byte 2 MSB into byte 1 bit 0, while shifting byte 1 left. The wire representation is therefore:
+  - `wire[part*12+1] = (raw[part*12+1] << 1) | (raw[part*12+2] >> 7)`
+  - `wire[part*12+2] = raw[part*12+2] & 0x7f`
+- Firmware receive post-processing routine `C_D830` performs the inverse:
+  - `raw[part*12+1] = wire[part*12+1] >> 1`
+  - `raw[part*12+2] = wire[part*12+2] | ((wire[part*12+1] & 1) << 7)`
+- The raw PCED model's two voice-number fields are thus a one-bit MSB and an eight-bit LSB. This is the representation used by `GET_PVOICE_PTR_B`: targets 0..31 are user voices, 32..159 are ROM presets, and >=160 resolves to INIT voice. The Program Change Table S1 voice targets 0..159 align with the five 32-voice banks.
+- This resolves the previous uncertainty about how targets 128..159 survive PCED SysEx serialization. It does not by itself implement incoming Program Change routing.
+
+### Code change
+- `src/tx81zsysex.cpp`: `ParsePerformanceEdit` now unpacks the two voice-number fields after validating the bulk message; malformed packed MSB values are rejected transactionally.
+- `BuildPerformanceEdit` now packs the raw two-field voice index into the Yamaha 7-bit wire representation before building the message.
+- `tests/tx81zsysex_test.cpp`: added exact round-trip and wire-byte assertions for targets 0, 127, 128, and 159, plus malformed packed-byte rejection.
+- This fixes the codec boundary rather than changing `CTX81ZPerformance`'s raw internal representation.
+
+### Exact branch state
+- Branch: `research/three-reference-improvements`.
+- Code commits: `04840d2133cab9468f070d8a376708a24ebe1e52` (codec) and `72af37d79991eaf0024c918b1fd5a4ad7ef66b86` (tests).
+- Host/Pi CI for this increment must be checked against the latest branch head before treating it as validated.
+- PR #2 remains open/draft, unmerged, and based on `DX11`; do not change its state or target.
+- No physical Pi/TX81Z MIDI or audio testing has been performed.
+
+### Next
+1. Run/check host tests on the exact latest branch head; do not wait for Pi builds to continue source work.
+2. Inspect PCED/PMEM fixture round trips for all eight parts and voice targets 0..159, including part voice target 128..159.
+3. Then implement a TX81Z-specific absolute flat-target voice selection API; do not reuse the existing MiniDexed bank-offset Program Change handler.
+4. Continue to model Single/Performance mode and Individual part assignment mask separately. Do not claim Common/Individual behavior complete until those transitions are represented.
