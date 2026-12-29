@@ -381,3 +381,8 @@ The three verified runtime fields are now editable per tone generator in the enc
 ### Cont. Change Off exceptions (firmware refinement, 2026-12-29)
 
 The firmware's `RX_CTL_CHANGE` handler checks CC64 Sustain, CC123 All Notes Off, CC126 Mono On and CC127 Poly On before checking `SYS_COINF`; these four messages bypass the controller-off gate. CC120 All Sound Off is not in the exception list. The engine now preserves these four messages when Cont. Change is Off and suppresses CC120/ordinary controllers. CC126/127 are recognized in the performance engine but their `VCED_POLYMODE` effect is not yet emulated.
+
+
+### SYS byte 6 — Note Switch
+
+The service manual defines SYS byte 6 as Note On/Off switch: 0=All, 1=Odd, 2=Even. The engine now filters both Note On and Note Off by note-number parity, and the runtime/UI setting is available per tone generator. The filter is applied only to MIDI-channel note entry points; direct internal part-level note calls remain unaffected. This is intended to reproduce the TX81Z's system-level MIDI input filter.
