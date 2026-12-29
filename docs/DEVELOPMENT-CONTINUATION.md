@@ -1314,3 +1314,10 @@ The alternate allocator is now identified precisely:
 - The non-Performance layered case has two separate mono histories (one for each live instrument), each with eight note-history entries. This is distinct from the standard poly allocator's 4+4 hardware-note budgets.
 
 The exact mono note-priority selection is still under investigation. `F_84EB` and `F_8787` select history entries using per-instrument `M005B` state and note comparisons; do not assume the current software's last-note priority is an exact match for all TX81Z mono/portamento modes.
+
+### Mono note priority refinement
+- In `F_8406`, the second held note establishes a per-instrument direction flag in `M005B`: it is set when the second note is at or above the first note, and cleared when it is below. The accompanying `M005B+8` byte tracks the directional pivot.
+- Subsequent note-ons update that pivot only while continuing in the established direction. The direction is not simply recalculated from the most recent pair on every event.
+- `F_8787` chooses the note to restore after a release: direction flag set selects the highest held note; cleared selects the lowest held note.
+- When the mono history is full, `F_84EB` selects the opposite extreme for replacement (flag set selects the lowest; cleared selects the highest). This preserves the priority extreme while discarding the opposite end.
+- This is a direction-sensitive high/low priority policy, not the software engine's current unconditional newest-note restoration. It is now a concrete requirement for the two independent eight-entry Single-mode mono histories.
