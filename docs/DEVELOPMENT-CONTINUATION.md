@@ -763,8 +763,8 @@ Integrated the new short System Parameter Change codec into `CMiniDexed::checkSy
 
 ### Commits and validation state
 - Code commits: `4f4f0d777ff5009b1e34a01389f9301e6f497e25` (matcher API), `bb683e4f281193797d01d2f1d34c749a76349d88` (matcher implementation), `dc899f67c30a85166d6c4b87f9110b961ed2ec70` (matcher tests), `919da3f2baf5477ce7967b2d1d7c89a4b670b989` (application API/state), `c94a23a93921b790ed5ff4a76258f0beeb8834d5` (runtime and receive-gate integration), `74bf2ff8779ba231b3747fbc825b8ee2a3972cf1` (SysEx dispatch), `b0acf18ace29d53649975416605e3d16079f0ac6` (UI and Basic Rcv Ch item), `501d21b4a3e87cab618475c8e94e11cf8c601687` (safe display formatting), `f2f4b4d13626f685c6207aec999384ae9b3ffac9` (truncated SysEx guard).
-- Host workflow [52423302381](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52423302381) for the latest code head `f2f4b4d`: **queued** at checkpoint.
-- Pi build workflow [52423302380](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52423302380) for the same head: **queued** at checkpoint (32-bit and 64-bit jobs).
+- Host workflow [52423302381](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52423302381) for the latest code head `f2f4b4d`: **SUCCESS**. All eight host test groups completed, including the new Basic Receive Channel matcher tests.
+- Pi build workflow [52423302380](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52423302380) for the same head: **in progress** at latest check. The 64-bit job is still retrieving submodules; the 32-bit job is queued.
 - Earlier host workflow [52423244613](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52423244613), triggered before the final display and short-message-guard commits, was **in progress**. Do not use it as exact-head validation.
 - No pass claim for the new Basic Receive Channel implementation or UI correction until exact-head host CI and Pi CI complete.
 
