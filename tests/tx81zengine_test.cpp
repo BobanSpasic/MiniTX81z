@@ -831,12 +831,25 @@ int main()
     runtimeSetup.ControllerChangeSwitch = 17; // G16
     runtimeSetup.PitchBendSwitch = 17; // G16
     runtimeSetup.AftertouchEnable = 1;
+    runtimeSetup.NoteSwitch = 1; // Odd notes only.
     assert(routingEngine.ApplySystemSetup(runtimeSetup));
     assert(routingEngine.ControllerChannel(15, 2, 127)); // CC#2 is substituted.
     assert(routingEngine.ControllerChannel(15, 0xd0, 64)); // AT -> BC on G16.
     assert(routingEngine.PitchBendChannel(15, -512));
     assert(!routingEngine.ControllerChannel(14, 7, 64));
     assert(!routingEngine.PitchBendChannel(14, -512));
+    assert(!routingEngine.NoteOnChannel(0, 60, 100));
+    assert(routingEngine.NoteOnChannel(0, 61, 100));
+    assert(routingEngine.NoteOffChannel(0, 61));
+
+    runtimeSetup.NoteSwitch = 2; // Even notes only.
+    assert(routingEngine.ApplySystemSetup(runtimeSetup));
+    assert(!routingEngine.NoteOnChannel(0, 61, 100));
+    assert(routingEngine.NoteOnChannel(0, 60, 100));
+    assert(routingEngine.NoteOffChannel(0, 60));
+    runtimeSetup.NoteSwitch = 3;
+    assert(!routingEngine.ApplySystemSetup(runtimeSetup));
+    runtimeSetup.NoteSwitch = 0;
     runtimeSetup.ControllerChangeSwitch = 18;
     assert(!routingEngine.ApplySystemSetup(runtimeSetup));
 
