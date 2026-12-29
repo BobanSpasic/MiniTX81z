@@ -1384,3 +1384,27 @@ A direct reread of the pinned `hi.asm` routines `F_8406`, `F_84EB`, and `F_8787`
 - Sustain routines `F_E78F` and `F_E821` inspect entry status bits and instrument state, and interact with note-engine slots via `F_85FA` / `F_8731`; the current pedal-latch abstraction is not yet a complete firmware model.
 
 The policy implementation and tests were corrected for pivot/replacement behavior. A new exact-head host run is required. Keep this component isolated until status-bit and sustain semantics are modeled faithfully.
+
+
+
+## Firmware status identity and sustain follow-up — 2026-12-29
+
+Pinned primary source: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`, `hi.asm` routines `F_876B`, `F_85FA`, `F_8609`, `F_8731`, `F_E78F`, and `F_E821`; RAM layout in `inc/ram.asm`.
+
+### Exact Note Off identity comparison
+- `F_876B` scans the current instrument's mono-history records, comparing the note byte to `NOTE_NUMBER_STOP`.
+- For a pitch match, it XORs the incoming/current `M0058) status value with the record's second byte, masks with `0x7C`, and accepts only when the masked result is zero.
+- Thus the firmware identity comparison is specifically pitch plus status bits 2..6. It does not compare every bit of the stored status byte: bits 0, 1 and 7 are excluded by the mask.
+- The existing C++ primitive stores a four-bit channel and compares channel plus pitch. That remains an approximation. Before replacing it, trace the receive-side construction of `M0058` and document which MIDI status/channel fields are represented in bits 2..6. Do not simply widen the channel field to a raw MIDI status byte without proving the encoding.
+
+### Sustain is per-instrument and per-entry, not just a pedal latch
+- In the ordinary note-slot path, `F_85FA` checks `M0049[instrument]` bit 7. If clear, it follows `F_8609`: clears the slot status, performs OPZ key-off, and updates the instrument queue through `F_8631` / `F_8664`. If set, it sets status bit 0 and clears bit 1 in the note slot, retaining a released-but-sustained slot.
+- The mono-history helpers use different data structures and release paths. `F_E78F` scans history entries whose second-byte masked value equals `0x04), then routes matching entries through `F_85FA`; `F_E821` scans entries carrying bit `0x04), applies an additional mask comparison with `M0058 & 0x78), decrements the active history count, and uses `F_8703` / `F_8731` to stop or restore notes.
+- `F_8731` calls `F_8787` to select the surviving priority note and updates the mono engine's current note/pitch state. Sustain release therefore participates in priority restoration, not merely removal of a Boolean latch.
+- These routines establish that a single global `SetSustain(false)` loop deleting every sustained history item is not yet a firmware-faithful implementation. The software model must preserve the relevant entry flags and the ordering of note-slot stop, history removal, and priority restoration. The exact mapping from MIDI CC64 transitions into these helpers still needs to be traced before coding.
+
+### Current implementation and next gate
+- Commit `5f541b449d10d3b2cffe660480610ab772d13414` corrected the pivot initialization and passed both exact-head host workflows: push run [52490975525](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52490975525) and PR run [52490983493](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52490983493).
+- The isolated `CTX81ZMonoNoteHistory` still uses channel-only identity and simplified sustain-latching. It must not be described as firmware-exact and is not connected to the engine/audio allocator.
+- Next: trace the MIDI receive dispatch and source assignments for `M0058`, then derive a named status-identity type and explicit sustain transition model from the assembly. Add tests for the mask `0x7C` and the mono release/restoration sequence. Keep this separate from Performance's five-entry mono path.
+- The Pi build for this revision was still running when this note was written; it is non-blocking and is not claimed as passed.
