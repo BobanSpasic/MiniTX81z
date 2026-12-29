@@ -58,6 +58,8 @@ public:
     bool ExportVoiceForPart(unsigned partNumber, uint8_t *vcedData) const;
     // Firmware's eight live VCED instrument records are separate from Performance parts.
     bool SetLiveInstrumentVoice(unsigned instrumentNumber, const CTX81ZVoice &voice);
+    // Copy one initialized live voice object into another live slot (firmware F_B90E analogue).
+    bool CloneLiveInstrumentVoice(unsigned sourceInstrument, unsigned destinationInstrument);
     bool GetLiveInstrumentVoice(unsigned instrumentNumber, CTX81ZVoice *voice) const;
     // Mirrors firmware LOAD_INSTRUMENTS: refresh all eight slots from current PCED targets.
     bool RefreshLiveInstrumentVoicesFromPerformance();
