@@ -518,3 +518,11 @@ Important limitation:
 - The earlier Pi retry `52413914272` has now completed successfully: 32-bit job, 64-bit job, and Combine Artifacts job all succeeded. It produced non-expired `MiniDexed_164_2026-12-29-ce7d341_32bit` and `MiniDexed_164_2026-12-29-ce7d341_64bit` artifacts. This run tested code head `f41bd02`, before the controller-routing and TL-ramp code changes. A fresh Pi build for the current production-code changes is still required; current PR build run `52415565198` is queued.
 
 Next concrete action: verify host run `52415558369` for exact head `59ed38f`, then verify PR build `52415565198`. If host tests pass, check whether the PR build covers the current source code and update the Pi validation status accordingly. After CI, continue with Timer-2 period/cadence derivation and the three-tick settling model.
+
+
+### Floor-conversion test correction — 2026-12-29
+
+- First exact-head host run `52415565079` failed only in `OPZ register-driver tests`, at `tests/tx81zopzdriver_test.cpp:559`. The initial revised test used breath=64, which yields an even EBS half-TL value (32); floor and round-up both produce 16, so the expected value 34 was invalid and did not distinguish the algorithms.
+- Corrected the test to use breath=50. With BC range 255, doubled breath 100, reduction 99, remaining range 156, sensitivity 255, and curve index 100, the firmware curve returns 43 half-TL units. Floor division gives 21, so base TL 19 becomes 40; round-up would incorrectly produce 41.
+- Correction commit: `2bb666e91fa11ba493f0c7e1b0652af19e48baf9` (`Exercise odd half-TL value in floor conversion test`).
+- Exact-head host run `52415740876` was queued at the last check. Recheck this run before claiming the ramp/floor tests pass. The failed run did not reach the engine tests because the driver-test script stopped first.
