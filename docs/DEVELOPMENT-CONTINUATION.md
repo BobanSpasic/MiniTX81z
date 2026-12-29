@@ -578,7 +578,7 @@ Implemented a typed `CTX81ZSysEx::TSystemSetup` and codec:
 - Current production-code Pi build workflow `52416188091` was queued at last check. The earlier completed Pi artifact run `52413914272` remains the only completed 32/64-bit Pi matrix and predates these latest source changes.
 
 
-## Current continuation checkpoint — 2026-12-29 00:xx UTC
+## Current continuation checkpoint — 2026-12-29
 
 This section supersedes earlier "queued" status notes above where a later result is now available.
 
