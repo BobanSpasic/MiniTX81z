@@ -448,3 +448,31 @@ Reference source: `raybellis/TX81Z`, pinned commit `0e79f4c32c78cc1a2602a201be62
 - Value 2 takes a distinct branch before that Basic Receive Channel comparison. It checks per-channel program-change state and the active part/assignment mask, then iterates selected parts and applies the stored program selection to them. This is materially different from value 1; do not implement both as the same per-part program-change action.
 - This trace establishes distinct firmware paths but does not yet fully establish the user-facing Com/Ind semantics or every mode transition. Do not expose or implement SYS byte 3 until the branch behavior is reconciled with the Owner's Manual's Off/Com/Ind descriptions and MiniTX81z's performance assignment model.
 - No source behavior was changed in this audit. Next: trace `F_D052`, `F_C95A`, `F_C972`, `F_8A08`, `F_8A64`, and `F_8A81`, then model SYS byte 2 transmit-channel effects across outgoing MIDI and SysEx paths. Keep the settings in runtime/UI, never hardware INI.
+
+
+## Firmware trace — Program Change modes and transmit-channel coverage (2026-12-29)
+
+Reference: `raybellis/TX81Z` commit `0e79f4c32c78cc1a2602a201be62350299cad5ad`, principally `hi.asm` and `inc/ram.asm`; Owner's Manual System Setup, pp.25–26: https://audioschematics.dk/wp-content/uploads/media/manuals/instruments/tx_81z_manual.pdf#page=26.
+
+### Program Change Switch (SYS byte 3)
+
+The Owner's Manual defines the values as Off, Common and Individual, which correspond to firmware `SYS_PCINF` values 0, 1 and 2:
+
+- **Off (0):** ignore incoming Program Change.
+- **Common (1):** the incoming Program Change is checked against the Basic Receive Channel (`SYS_MIDBCH`, with Omni accepted), then looked up in the common Program Change Table. In Single mode, the table selects a voice or performance. In Performance mode, a mapped voice/performance can change the overall selection, including switching to Single mode for a voice selection.
+- **Individual (2):** the firmware takes a distinct path before the Basic Receive Channel check. In Performance mode it uses the current part/assignment mask (`M00DA`) and applies the table's voice selection separately to selected instruments. Performance-number entries are ignored in this mode while already in Performance mode, as stated in the Owner's Manual. In Single mode it falls back to the common path.
+
+The assembly supports this distinction: `RX_PGM_CHANGE` branches on `SYS_PCINF`; the Individual path iterates the active assignment mask and calls `F_D052`. `F_D052` updates the selected part's voice-number field in `PFM_EDIT_BUF`, marks the performance edited when it changes, and reloads the part's voice. The Common path checks `SYS_MIDBCH`/Omni and follows the common table-selection path. This is now sufficient to identify the user-facing semantics; it is not sufficient to port the original front-panel selection machinery wholesale. The `F_8A08`, `F_8A64`, `F_8A81`, `F_C95A`, and `F_C972` helpers also manage mode-dependent selection/refresh state and should not be copied without further isolation.
+
+### Transmit Channel (SYS byte 2)
+
+`SYS_MIDTCH` is a 0..15 channel index (MIDI channels 1..16 in the UI). The pinned firmware uses it in these transmit paths:
+
+- Program Change status byte: `SYS_MIDTCH | 0xC0` in `MIDI_SEND_PGM_CNG`.
+- Control Change status byte: `SYS_MIDTCH | 0xB0` in `MIDI_SEND_CC`.
+- Yamaha SysEx channel/header byte in the SCED/VCED, PMEM, PCED, MCOCT/MCRTE, and SYS bulk transmit routines.
+- System Setup dumps transmit the Transmit Channel value in the Yamaha channel/header position and include all SYS parameter bytes in the payload.
+
+The outgoing Program Change helper also suppresses transmission when Program Change Switch is Off, when Exclusive is enabled, or while the internal `M00CC` receive/edit guard is active. Control Change output has its own Cont. Change switch behavior and special-message exceptions. Therefore a future runtime Transmit Channel implementation must route all Yamaha-generated MIDI and SysEx headers through one per-TG channel source; changing only Program Change output would be incomplete. It must not alter the incoming MIDI hardware mapping or Basic Receive Channel.
+
+No runtime code was changed in this research checkpoint. Next implementation step: locate every MiniTX81z outgoing MIDI status and Yamaha SysEx header construction point, introduce a narrowly scoped per-TG TX81Z Transmit Channel accessor, and add host tests for channel values 1..16 across Program Change, Control Change and representative SysEx output paths. Then expose SYS byte 2 as runtime/UI state and verify bulk System Setup load plus System Parameter Change routing. Keep it out of hardware INI and voice/performance payloads.
