@@ -1115,6 +1115,26 @@ int main()
     for (unsigned slot = 0; slot < 8; ++slot)
         assert(firmwareRegisterValues[slot] == expectedFirmwareValues[slot]);
 
+    // Single-mode refresh uses the same atomic voice reload and MaxNotes
+    // ownership map, but its M7933 flags come from the UI-state predicate,
+    // never from PCED Output Assign.
+    assert(performanceLiveEngine.RefreshSingleModeOPZRegisterData(
+        true, firmwareRegisterValues, &firmwareValidMask));
+    assert(firmwareValidMask == 0xff);
+    for (unsigned slot = 0; slot < 4; ++slot)
+        assert(firmwareRegisterValues[slot] == expectedBase);
+    for (unsigned slot = 4; slot < 8; ++slot)
+        assert(firmwareRegisterValues[slot] == static_cast<uint8_t>(expectedBase | 0x80));
+    assert(performanceLiveEngine.RefreshSingleModeOPZRegisterData(
+        false, firmwareRegisterValues, &firmwareValidMask));
+    assert(firmwareValidMask == 0xff);
+    for (unsigned slot = 0; slot < 8; ++slot)
+        assert(firmwareRegisterValues[slot] == static_cast<uint8_t>(expectedBase | 0x80));
+    assert(!performanceLiveEngine.RefreshSingleModeOPZRegisterData(
+        true, 0, &firmwareValidMask));
+    assert(!performanceLiveEngine.RefreshSingleModeOPZRegisterData(
+        true, firmwareRegisterValues, 0));
+
     for (unsigned instrument = 0; instrument < CTX81ZEngine::LiveInstrumentCount; ++instrument)
     {
         CTX81ZVoice liveVoice;
