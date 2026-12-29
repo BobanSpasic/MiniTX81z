@@ -234,6 +234,10 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 		// LOGERR("MIDI message is shorter than 2 bytes!");
 		return;
 	}
+	if (pMessage[0] == MIDI_SYSTEM_EXCLUSIVE_BEGIN && nLength < 3)
+	{
+		return; // SysEx routing requires the Yamaha channel/device byte.
+	}
 
 	m_MIDISpinLock.Acquire ();
 
