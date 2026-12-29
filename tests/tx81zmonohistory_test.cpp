@@ -459,6 +459,34 @@ static void TestResetClearsCompleteHistoryState()
     assert(history.GetPriorityNote(&priority) && priority == 65);
 }
 
+
+static void TestReadOnlyQueryFailurePreservesOutputs()
+{
+    CTX81ZMonoNoteHistory history;
+    uint8_t priority = 0xA5;
+    CTX81ZMonoNoteHistory::TEntry entry = {91, 0x5A, true, true, 0x12345678};
+    assert(!history.GetPriorityNote(&priority));
+    assert(priority == 0xA5);
+    assert(!history.GetEntry(0, &entry));
+    assert(entry.Note == 91 && entry.Status == 0x5A
+        && entry.KeyDown && entry.Sustained && entry.Age == 0x12345678);
+
+    assert(history.NoteOn(60));
+    assert(history.NoteOn(64));
+    assert(!history.GetEntry(CTX81ZMonoNoteHistory::Capacity, &entry));
+    assert(entry.Note == 91 && entry.Status == 0x5A
+        && entry.KeyDown && entry.Sustained && entry.Age == 0x12345678);
+    assert(!history.GetEntry(history.GetCount(), &entry));
+    assert(entry.Note == 91 && entry.Status == 0x5A
+        && entry.KeyDown && entry.Sustained && entry.Age == 0x12345678);
+
+    assert(!history.GetPriorityNote(0));
+    assert(history.GetPriorityNote(&priority) && priority == 64);
+    assert(!history.GetEntry(0, 0));
+    assert(!history.GetEntry(1, 0));
+    assert(history.GetCount() == 2);
+}
+
 int main()
 {
     TestSustainReleasePreservesKeyDownOrder();
@@ -466,6 +494,7 @@ int main()
     TestFullHistoryReplacementWithSustainedExtreme();
     TestFullHistoryExtremeTieReplacementOrder();
     TestResetClearsCompleteHistoryState();
+    TestReadOnlyQueryFailurePreservesOutputs();
     TestSustainThenRetriggerSamePitch();
     TestCompleteRejectedByteDomain();
     TestRejectedEventsPreserveHistory();
