@@ -1,4 +1,5 @@
 #include "../src/tx81zfirmwareopzkey.h"
+#include "../src/tx81zperformance.h"
 #include <assert.h>
 #include <stdint.h>
 
@@ -107,6 +108,24 @@ int main()
             | ((expectedFlags[slot] & 0x04) ? 0x80 : 0));
         assert(registerValues[slot] == expected);
     }
+
+    // Typed overload reads MaxNotes and OutputAssign from PCED parts.
+    CTX81ZPerformance performance;
+    for (unsigned part = 0; part < 8; ++part)
+    {
+        CTX81ZPerformance::TPart entry;
+        assert(performance.GetPart(part, &entry));
+        entry.MaxNotes = maxNotes[part];
+        entry.OutputAssign = outputAssign[part];
+        assert(performance.SetPart(part, &entry));
+    }
+    uint8_t typedRegisterValues[8] = {0};
+    uint8_t typedValidMask = 0;
+    assert(CTX81ZFirmwareOPZKey::BuildPerformanceSlotRegisterData(
+        performance, voicePointers, typedRegisterValues, &typedValidMask));
+    assert(typedValidMask == validMask);
+    for (unsigned slot = 0; slot < 8; ++slot)
+        assert(typedRegisterValues[slot] == registerValues[slot]);
 
     // Unallocated OPZ slots fall back to part zero for M7933 flags, but
     // are not refreshed by F_9A41 and therefore remain absent in the mask.
