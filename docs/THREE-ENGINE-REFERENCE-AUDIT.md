@@ -436,3 +436,15 @@ The MIDI System UI had a separate guard defect: the handler returned for paramet
 - This validates compilation and host regression coverage for Basic Receive Channel matching, per-TG SysEx dispatch, runtime SYS byte 1, and the MIDI System UI guard correction. It does not establish audio equivalence or physical MIDI/audio behavior on the user's Pi and TX81Z.
 - Next priority: trace and implement the remaining System Setup fields one at a time, beginning with Transmit Channel and Program Change Switch only after confirming firmware behavior. Preserve the distinction between Basic Receive Channel, performance-part receive channels, and MiniDexed's hardware MIDI input mapping. Add focused application-level tests around the SysEx dispatch seam if possible.
 - Do not change hardware INI semantics; do not merge or retarget PR #2. PR #2 remains open/draft against `DX11`.
+
+
+## Follow-on firmware trace — Transmit Channel and Program Change Switch (2026-12-29)
+
+Reference source: `raybellis/TX81Z`, pinned commit `0e79f4c32c78cc1a2602a201be62350299cad5ad`, files `inc/ram.asm` and `hi.asm`.
+
+- `SYS_MIDTCH` is explicitly labelled Transmit Channel in `inc/ram.asm`; firmware masks it to 0..15 during system-parameter validation. MIDI transmit routines use it as the channel nibble for Program Change, Control Change, and multiple outgoing Yamaha SysEx headers. This is not the Basic Receive Channel and must not be conflated with MiniDexed's incoming MIDI channel mapping.
+- `SYS_PCINF` is Program Change Switch, with valid values 0..2 (from `T_PARAM_RANGE`). Firmware reset sanitization clamps values >=3 to Off.
+- In `RX_PGM_CHANGE`, value 0 exits immediately. Value 1 follows the common path: it requires the incoming channel to match `SYS_MIDBCH` (or Omni), then uses the stored per-channel `PROG_CHANGES` entry and current mode/assignment state to invoke program-change handling.
+- Value 2 takes a distinct branch before that Basic Receive Channel comparison. It checks per-channel program-change state and the active part/assignment mask, then iterates selected parts and applies the stored program selection to them. This is materially different from value 1; do not implement both as the same per-part program-change action.
+- This trace establishes distinct firmware paths but does not yet fully establish the user-facing Com/Ind semantics or every mode transition. Do not expose or implement SYS byte 3 until the branch behavior is reconciled with the Owner's Manual's Off/Com/Ind descriptions and MiniTX81z's performance assignment model.
+- No source behavior was changed in this audit. Next: trace `F_D052`, `F_C95A`, `F_C972`, `F_8A08`, `F_8A64`, and `F_8A81`, then model SYS byte 2 transmit-channel effects across outgoing MIDI and SysEx paths. Keep the settings in runtime/UI, never hardware INI.
