@@ -534,3 +534,25 @@ Next concrete action: verify host run `52415558369` for exact head `59ed38f`, th
 - Corrected the two-part global-routing test to compare TL using `data & 0x7F` and separately assert bit 7 is set after live ramped updates. This keeps the test sensitive to both the TL target and the ramp-mode flag.
 - Correction commit: `d4b2e7050cb7e9440550bcd5c1a4f62a2f7abe55`.
 - Re-run host tests on the new head before treating the EBS/ramp/controller suite as accepted.
+
+
+## TX81Z System Setup SysEx field map — 2026-12-29
+
+The TX81Z service manual's System Setup Bulk Data Format (SYS, 27 data bytes after the 10-byte ASCII header) provides the authoritative field positions for the runtime settings:
+- byte 0: master tune
+- byte 1: basic receive channel
+- byte 2: transmit channel
+- byte 3: program-change switch
+- byte 4: controller-change switch; 0=off, 1=normal, 2..17=G1..G16
+- byte 5: pitch-bend switch; same 0/off, 1/normal, 2..17/G1..G16 encoding
+- byte 6: note switch
+- byte 7: SysEx enable
+- byte 8: memory protect
+- byte 9: combine
+- byte 10: AT (aftertouch) enable, 0..1; this corresponds to firmware `SYS_AT` and the TX81Z A.Touch→BC behavior already traced.
+- bytes 11..26: 16-character device ID.
+
+The bulk dump header is `LM..8976S0`, with 10 header bytes plus 27 data bytes (37-byte payload; 45-byte complete message including framing). The service manual also defines System Parameter Change as Yamaha group 4/subgroup 0/parameter 123, and Effect Parameter Change as parameter 124; that single-byte parameter-change payload must not be confused with the 27-byte System Setup bulk record. Its exact field-selection/bit semantics still need firmware tracing.
+
+This gives us a clean next integration boundary: persist/load System Setup in the TX81Z SYS data model and feed bytes 4 and 10 into the runtime controller-routing setters. Keep this model out of the hardware INI. Also implement byte 5 independently for pitch-bend routing; it is not covered by the current controller-change API.
+Source: Yamaha TX81Z Service Manual, System Exclusive Data Format / System Setup Bulk Data Format (page 25 in the printed manual): https://mgregory22.me/tx81z/files/Yamaha_TX81Z_ServiceManual.pdf
