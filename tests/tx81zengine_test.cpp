@@ -992,7 +992,7 @@ int main()
     assert(pathEngine.SetLiveInstrumentVoice(1, polyLiveVoice));
     assert(pathEngine.GetLiveInstrumentSustainPath(1, true, false, &sustainPath));
     assert(sustainPath == CTX81ZAllocatorContext::OrdinaryNoteSlots);
-    assert(!pathEngine.GetLiveInstrumentSustainPath(1, true, false, &sustainPath));
+    assert(!pathEngine.GetLiveInstrumentSustainPath(CTX81ZEngine::LiveInstrumentCount, true, false, &sustainPath));
     assert(!pathEngine.GetLiveInstrumentSustainPath(0, true, false, 0));
 
     // The eight firmware live-instrument voice records are distinct from both
