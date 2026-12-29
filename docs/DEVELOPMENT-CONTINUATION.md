@@ -576,3 +576,22 @@ Implemented a typed `CTX81ZSysEx::TSystemSetup` and codec:
 - Host workflow `52416182312` for code/test head `ed6fccb55e6c47ee34063f890c647d2c9a944772` completed **SUCCESS**. This includes the new System Setup parse/build round-trip tests, invalid-field rejection, the controller-routing suite, and the YM2414 ramp/floor tests.
 - The later commits through `4a1d4b6c23a2351d9d3a11b34891bbbd0761f114` changed documentation only. Exact latest-head host workflow `52416286113` was queued at last check.
 - Current production-code Pi build workflow `52416188091` was queued at last check. The earlier completed Pi artifact run `52413914272` remains the only completed 32/64-bit Pi matrix and predates these latest source changes.
+
+
+## Current continuation checkpoint — 2026-12-29 00:xx UTC
+
+This section supersedes earlier "queued" status notes above where a later result is now available.
+
+- Branch: `research/three-reference-improvements`
+- Latest branch head: `69fc95855d6a8d5cb89cbcdcfd401374c2a94ee8`
+- PR #2: open, draft, not merged. Keep it that way unless explicitly authorized.
+- Host tests:
+  - Code/test head `ed6fccb55e6c47ee34063f890c647d2c9a944772`: SUCCESS, push run `52416182312` and PR run `52416187976`.
+  - Documentation head `4a1d4b6c23a2351d9d3a11b34891bbbd0761f114`: SUCCESS, PR run `52416286113`.
+  - Latest docs-only head `69fc95855d6a8d5cb89cbcdcfd401374c2a94ee8`: host run `52416396670` queued at last check.
+- Pi:
+  - Earlier run `52413914272`: SUCCESS for 32-bit, 64-bit and artifact combination, but it tested older source head `f41bd02).
+  - Current-source PR build `52416396646`: queued at last check. This is the required validation for the controller-routing, TL-ramp and System Setup codec source changes.
+- Runtime controller settings are implemented and host-tested. YM2414 direct/ramp bit and floor half-TL behavior are implemented and host-tested. The typed 27-byte System Setup bulk SysEx parser/builder is implemented and host-tested.
+- Still not integrated: parsed SYS byte 4/10 into engine settings, SYS byte 5 pitch-bend routing, UI menu, System Setup state persistence, and System Parameter Change (parameter 123) firmware semantics.
+- Do not claim current-source Pi validation until `52416396646` (or a later run on the same/newer source head) completes successfully.
