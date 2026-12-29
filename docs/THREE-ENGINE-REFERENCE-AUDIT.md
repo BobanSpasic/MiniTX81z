@@ -938,13 +938,16 @@ Pinned source: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`, `hi.a
 
 The branch condition is:
 
-1. If `M7772 & 0x04 == 0` (not in Performance context), use ordinary `M7CE3` note slots without inspecting the voice's Mono Mode byte.
-2. If Performance context is active and `PFM_EDIT_ASSIGN != 0`, also use ordinary `M7CE3` slots without inspecting the voice byte.
-3. Only when Performance context is active **and** Assign is off, inspect the selected live voice's VCED byte `$3F` (`VCED_POLYMODE`): zero selects ordinary `M7CE3`; nonzero selects alternate `M7F39` mono history.
+1. If `M7772 & 0x04 == 0` (not in Performance context), inspect the selected live voice's VCED byte `$3F` (`VCED_POLYMODE`).
+2. If Performance context is active and `PFM_EDIT_ASSIGN != 0`, bypass the voice-byte test and use ordinary `M7CE3` slots.
+3. Otherwise (Performance context active, Assign off), inspect the same voice byte.
+4. When the voice-byte test is reached, zero selects ordinary `M7CE3`; nonzero selects alternate `M7F39` mono history.
 
 In compact form, the alternate `M7F39` path is selected exactly when:
 
-`((M7772 & 0x04) != 0) && (PFM_EDIT_ASSIGN == 0) && (liveVoice.VCED[0x3F] != 0)`.
+`((M7772 & 0x04) == 0 || PFM_EDIT_ASSIGN == 0) && (liveVoice.VCED[0x3F] != 0)`.
+
+Thus a Mono voice uses `M7F39` in non-Performance context and in Performance context with Assign off. Performance Assign forces ordinary `M7CE3` slots; Poly voices always use ordinary slots.
 
 This is the same mode/voice predicate used by `NOTE_START` before it branches to `F_8406`; `NOTE_STOP` uses the corresponding predicate before choosing its release path. Therefore allocator ownership is not determined by a global “Single vs Performance” Boolean alone: Performance Assign can force the ordinary slot path even when the selected voice has Mono Mode enabled.
 
@@ -981,11 +984,11 @@ Tests cover multiple sustained entries in the ordinary range, the mono path's fi
 
 Files: `src/tx81zsustainrelease.h`, `tests/tx81zsustainrelease_test.cpp`, and `tests/run_tx81zengine_tests.sh`. Commits: `9d2fcb1`, `04a8833`, `4f8893f`. Exact-head host validation for `4f8893fc938575eade80bb3df7b6e217e605cba9` must be checked before further code changes. Pi builds remain non-blocking. PR #2 remains draft and targets `DX11`.
 
-## Sustain-path predicate correction — 2026-12-29
+## Sustain-path predicate audit correction — 2026-12-29
 
-A follow-up direct trace of `F_885F` found and corrected an operating-mode predicate error in the C++ selector. The firmware first tests `M7772 & 0x04`: if clear, it unconditionally uses ordinary `M7CE3` note slots. If set, `PFM_EDIT_ASSIGN != 0` also forces ordinary `M7CE3`. Only when Performance context is active **and** Assign is off does firmware inspect the selected voice's VCED byte `$3F`; nonzero selects mono history `M7F39`, zero selects ordinary slots.
+The previous subsection recorded an incorrect interpretation of the branch order. A second direct reread of the pinned assembly at `NOTE_START`, `NOTE_STOP`, and `F_885F` shows that the voice-byte test is reached when either Performance context is off, or Performance context is on with Assign off. The only branch that bypasses the voice-byte test is Performance context with Assign active.
 
-The previous expression incorrectly allowed a Mono voice to select `M7F39` outside Performance context. Corrected `CTX81ZAllocatorContext::SelectSustainPath` to require all three conditions: Performance context, Assign off, and Mono Mode nonzero. Expanded engine regression coverage for the full context matrix, including a Poly voice. Code commit `507daec`; test commit `744e007`. Exact-head host workflow must pass before further changes. This correction supersedes any earlier prose suggesting Mono Mode alone selects the mono-history path.
+Therefore the earlier claim that non-Performance Mono voices always use ordinary slots was wrong. The earlier C++ predicate requiring Performance context was also wrong. The corrected selector is `(!performanceContext || !assignMode) && monoMode != 0`; tests now expect Mono history for Mono voices outside Performance context, regardless of the Assign flag, and in Performance context when Assign is off. Performance Assign forces ordinary slots. The latest code and test corrections are commits `0a6e7be`, `14821ab`, and `f3f2897`; exact-head CI is pending.
 
 
 ## 2026-12-29: F_885F ordinary sustain-release audit
@@ -993,7 +996,7 @@ The previous expression incorrectly allowed a Mono voice to select `M7F39` outsi
 Pinned reference: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`, `hi.asm`, `F_885F`, `F_87CA`, `F_8631`, and `F_8664`.
 
 - `F_885F` compares requested sustain (`M0041[instrument].bit7`) and applied sustain (`M0049[instrument].bit7`). No transition means no slot changes. Pedal-down only synchronizes state; pedal-up performs release processing.
-- Path selection is Performance context required, Assign off required, then voice VCED byte `$3F` nonzero for mono. Outside Performance, or in Assign, or with a Poly voice, the ordinary `M7CE3` path is selected.
+- Path selection checks VCED byte `$3F` for Mono when Performance context is off, and also when Performance context is on with Assign off. Performance context with Assign active bypasses that test and forces ordinary `M7CE3`; Poly voices use ordinary slots in either context.
 - `F_87CA` loads the per-instrument queue boundaries and cursors. `M7EF1[instrument]` is the first ordinary history index and `M7EF9[instrument]` is the inclusive final index. Empty/uninitialized state is represented by invalid/negative boundary values and normalized to the `M00E7` empty pointer.
 - Ordinary history records are two bytes at `M7CE3 + 2*index`. The scan is inclusive from first through last. A status-byte bit0 marks a released/sustained slot eligible for pedal-up processing.
 - For each eligible slot, firmware performs OPZ key-off, clears the status byte, calls `F_8631` to clear the active-note bitmap and send the mapped OPZ operation, then calls `F_8664` to remove the doubled slot identifier from the per-instrument queue and maintain its cursors/saved state.
