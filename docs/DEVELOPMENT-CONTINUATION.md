@@ -1408,3 +1408,22 @@ Pinned primary source: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad
 - The isolated `CTX81ZMonoNoteHistory` still uses channel-only identity and simplified sustain-latching. It must not be described as firmware-exact and is not connected to the engine/audio allocator.
 - Next: trace the MIDI receive dispatch and source assignments for `M0058`, then derive a named status-identity type and explicit sustain transition model from the assembly. Add tests for the mask `0x7C` and the mono release/restoration sequence. Keep this separate from Performance's five-entry mono path.
 - The Pi build for this revision was still running when this note was written; it is non-blocking and is not claimed as passed.
+
+
+
+## Correction: mono history status is not MIDI channel identity (2026-12-29)
+
+A follow-up trace through `RX_NOTE_ON` and `RX_NOTE_OFF` corrects the earlier interpretation of `F_876B`:
+- Both normal MIDI paths set `M0058 = 0x04) immediately before calling the note engine. `NOTE_START` stores the history entry status as `0x02 OR M0058`, i.e. `0x06`; `NOTE_STOP` compares the incoming context `0x04) against the stored status using mask `0x7C`. The difference is the key-down flag at bit 1, which the comparison intentionally ignores.
+- MIDI channel selection happens earlier. The MIDI command's channel nibble is converted into the per-channel mask `M00DA`; the receive loop invokes `NOTE_START` / `NOTE_STOP` once for each selected instrument. Each mono history is already scoped to that instrument. The two-byte mono-history entry does **not** store the MIDI channel.
+- The `0x7C) comparison is therefore a note-source/status-class comparison, not a channel comparison. It permits the key-down flag (bit 1) to differ between Note On and Note Off while requiring the remaining masked context bits to match. Other firmware-generated note sources may use different `M0058` contexts; the ordinary MIDI path is definitively `0x04).
+- This supersedes the earlier statement that `F_876B` preserves MIDI channel/status bits in each history record. Do not model channel as part of the mono-history entry identity. Keep channel routing in the upstream `M00DA` dispatch layer.
+
+The isolated C++ primitive was corrected accordingly:
+- Entry now stores a status byte rather than a MIDI channel.
+- Note On stores `statusContext | 0x02`; Note Off matches `(statusContext XOR entry.Status) & 0x7C == 0`.
+- Default status context is `0x04`, matching normal RX Note On/Off.
+- Tests cover the bit-1 difference, a different masked status class, and a bit-0 difference ignored by the firmware mask.
+- Sustain remains a simplified placeholder and is explicitly not firmware-equivalent.
+
+The exact-head host test for this correction is pending. Do not integrate this primitive into the audio allocator until the test passes and the mono sustain path is modeled.
