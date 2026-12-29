@@ -832,3 +832,39 @@ Integrated the new short System Parameter Change codec into `CMiniDexed::checkSy
 - SYS byte 3 Program Change Switch (Off/Common/Individual) remains unimplemented. Firmware/manual research is recorded in the audit document. The existing app's Program Change dispatch and performance model do not yet reproduce the Common Program Change Table and Individual part-assignment behavior; do not map the three modes onto the current per-part handler as a shortcut.
 - Next: map all application-originated outbound MIDI/SysEx calls and distinguish user-originated MIDI forwarding from Yamaha-generated TX81Z messages. Add a small per-TG TX channel accessor at the appropriate TX81Z serialization boundary, with tests for each real emission path. Then add runtime/application-level tests for SYS bulk loading and System Parameter Change index 2 (not just codec round trips). Continue the Program Change Switch work only after modelling Single/Performance mode and assignment-mask semantics.
 - PR #2 remains open and draft against `DX11`; do not merge or retarget without explicit instruction.
+
+
+## Overnight resume checkpoint — Program Change Table S1 codec (2026-12-29)
+
+### Exact repository state
+- Branch: `research/three-reference-improvements`.
+- Code HEAD: `28031198359dec16fa99ba8c460673b35606810b` (`test: cover TX81Z Program Change Table SysEx codec`).
+- Host test workflow [52427599887](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52427599887): **SUCCESS** on this exact HEAD.
+- Raspberry Pi build workflow [52427599899](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52427599899): **IN PROGRESS** at checkpoint. The 32-bit Pi 1/2 job completed successfully and uploaded artifacts. In the 64-bit job, Pi 5 and Pi 4 builds completed successfully; Pi 3 build was still in progress, and SD-card preparation / 64-bit artifact upload had not yet run. Recheck the workflow before treating the matrix as passed.
+- PR [#2](https://github.com/BobanSpasic/MiniTX81z/pull/2) remains **open and draft**, targeting `DX11`; do not merge, close, or retarget without explicit approval.
+
+### Implemented in this code checkpoint
+- Added `ProgramChangeTableSize = 128` and typed `ParseProgramChangeTable()` / `BuildProgramChangeTable()` codec helpers in `src/tx81zsysex.h/.cpp`.
+- Implemented TX81Z S1 universal-edit bulk format using identifier `LM  8976S1`, subtype `0x7E`, size bytes `0x02 0x0A`, and 128 entries packed as two 7-bit bytes: high-bit flag (0/1) followed by low seven bits; decode as `(first << 7) | second`.
+- Added codec tests for all 128 entries, values across the 0x7f/0x80 and voice/performance boundaries (including 0x9f, 0xa0 and 0xb7), patterned round-trip data, malformed high-bit markers, checksum failure and truncation.
+- This is **codec-only groundwork**. The S1 table is not yet stored in per-TG runtime state, dispatched from incoming SysEx, or used by Program Change handling. Program Change Switch SYS byte 3 is not implemented.
+
+### Firmware research captured for next session
+- Reference: `raybellis/TX81Z` commit `0e79f4c32c78cc1a2602a201be62350299cad5ad`, principally `hi.asm` and `inc/ram.asm`.
+- `PROG_CHANGES` is a 128-byte table initialized to identity 0..127. S1 transports each 8-bit table entry as the high-bit flag then low-seven-bit value.
+- Valid table values: 0..0x9f select voice targets; 0xa0..0xb7 select performance numbers 0..23. Values >=0xb8 are sanitized to zero by firmware initialization.
+- Program Change Switch SYS byte 3: Off=0, Common=1, Individual=2. Common checks Basic Receive Channel/Omni and uses the table; Individual uses the active performance part-assignment mask and applies voice targets to selected parts. In Performance mode, performance-number targets are ignored in Individual mode. Single-mode transitions still need to be mapped against the current app model before runtime implementation.
+- The current app's per-part iteration by `MaxNotes > 0` and Receive Channel/Omni matches the normal channel-to-part mask construction. The firmware's special `PFM_EDIT_ASSIGN` case (stop after first eligible part) still needs investigation; do not claim full mask equivalence.
+- Firmware's Individual path uses `F_D052` to update a part's voice-number field, mark the performance edited, and reload that voice. Avoid transplanting mode/UI helpers (`F_8A08`, `F_8A64`, `F_8A81`, `F_C95A`, `F_C972`) without isolating their side effects.
+
+### Next actions on resume
+1. Poll Pi workflow `52427599899` until complete; confirm Pi 3, 64-bit artifact preparation/upload and final workflow conclusion. Inspect logs if any step fails.
+2. Then update the documentation checkpoint if the final CI result changes the status, and verify the new docs commit / CI as appropriate.
+3. Add per-TG 128-entry Program Change Table runtime storage with identity default 0..127; test isolation/defaults and S1 SysEx load path. Honor the existing Exclusive/bulk receive gate and pending ACED/VCED sequence-reset rules.
+4. Trace `PFM_EDIT_ASSIGN`, table indexing/bank semantics, and Single/Performance mode transitions before implementing SYS byte 3 Off/Common/Individual. Do not approximate Common with the current per-part handler.
+5. Continue auditing all outbound TX81Z MIDI/SysEx paths: the current Transmit Channel implementation covers the existing voice-edit SysEx export path only, not every generated message.
+
+### Boundaries
+- Keep synth/system/voice/performance parameters out of hardware INI; INI remains hardware/runtime configuration only.
+- Preserve the DX21-compatible VCED base, TX81Z ACED extensions and DX11 ACED2 layer. V50 ACED3 and signed KVS/KLS remain outside the TX81Z/DX11 profile.
+- No physical Raspberry Pi / TX81Z audio or MIDI test has been performed. CI is software/compile validation only.
