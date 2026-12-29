@@ -70,7 +70,7 @@ public:
     // the tail, including when the logical queue wraps around its window.
     bool Remove(uint8_t doubledSlotId)
     {
-        if (m_Count == 0 || doubledSlotId == EmptyEntry) return false;
+        if (m_Count == 0 || doubledSlotId == EmptyEntry || (doubledSlotId & 1) != 0) return false;
 
         unsigned offset = 0;
         unsigned index = m_Head;
