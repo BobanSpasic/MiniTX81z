@@ -383,4 +383,16 @@ Next action: check host and Pi CI. If green, decode the F_A68F D_A92B smoothing 
 
 ## Foot-controller reset alignment — 2026-12-29
 
-The firmware routine `F_C832` resets `INST_FOOT` to `$FE` (the controller value is doubled, so this represents CC#4 value 127). Both `CTX81ZEngine` constructors now initialise each part's `Foot` controller to 127. This removes the known power-on default mismatch. The exact reset triggers during program/part changes remain to be confirmed. Validation for code commit `f41bd02af6a5769b52f72ffb7697dc1fb19cdbda` is pending; host and Pi workflows must be checked before declaring this final.
+The firmware routine `F_C832` resets `INST_FOOT` to `$FE` (the controller value is doubled, so this represents CC#4 value 127). Both `CTX81ZEngine` constructors now initialise each part's `Foot` controller to 127. This removes the known power-on default mismatch. The exact reset triggers during program/part changes remain to be confirmed. Validation update:
+- Host workflow `52414032559` passed all test groups for test head `6fa51df34e791fc16794a600b0917520f162e200`, including the explicit firmware-default-foot assertion and live EBS controller tests.
+- The code commit containing the foot-default change is `f41bd02af6a5769b52f72ffb7697dc1fb19cdbda`; the later commit `6fa51df...` adds tests only.
+- Pi matrix workflow `52413914272` for code head `f41bd02...` is still running. Pi 1/2 32-bit and Pi 3/4/5 64-bit results are not final yet; check all five builds and artifact packaging.
+
+
+## EBS integration validation — 2026-12-29
+
+The host test suite is green after fixing the polyphonic note-on path and aligning the default foot controller:
+- Host workflow `52414032559` passed all groups on test head `6fa51df34e791fc16794a600b0917520f162e200`.
+- The test now verifies the default foot value of 127 (firmware `$FE` doubled representation), then explicitly moves CC#4 to zero and checks the independent BC EGBias response to CC#2.
+- Both mono and poly note-on paths apply EBS before key-on. Live CC#2/CC#4 changes update active notes. CC#7/CC#11 recompute the base+EBS total level.
+- Pi matrix `52413914272` is still in progress for code head `f41bd02af6a5769b52f72ffb7697dc1fb19cdbda`; do not mark Pi verified until Pi1/2/3/4/5 and artifact combination succeed.
