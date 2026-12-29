@@ -61,6 +61,8 @@ public:
     static const unsigned MicroTuningFullSize = 256;
     static const unsigned EffectGroupSize = 55;
     static const unsigned SystemSetupSize = 27;
+    // TX81Z Program Change Table (S1): 128 8-bit entries, packed as two 7-bit bytes each.
+    static const unsigned ProgramChangeTableSize = 128;
 
     struct TSystemSetup
     {
@@ -82,6 +84,8 @@ public:
     static TResult ParseMicroTuningFull(const uint8_t *message, size_t length, uint8_t data[MicroTuningFullSize]);
     static TResult ParseEffectGroup(unsigned group, const uint8_t *message, size_t length, uint8_t data[EffectGroupSize]);
     static TResult ParseSystemSetup(const uint8_t *message, size_t length, TSystemSetup *setup);
+    static TResult ParseProgramChangeTable(const uint8_t *message, size_t length, uint8_t table[ProgramChangeTableSize]);
+    static TResult BuildProgramChangeTable(const uint8_t table[ProgramChangeTableSize], uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
     // TX81Z Basic Receive Channel: 0..15 selects one MIDI channel; 16 is Omni.
     static bool MatchesBasicReceiveChannel(uint8_t basicReceiveChannel, uint8_t messageChannel);
     // TX81Z group 4/subgroup 0, parameter 123: one SYS byte per message.
