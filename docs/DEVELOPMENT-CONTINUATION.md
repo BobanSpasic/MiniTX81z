@@ -368,7 +368,7 @@ Implemented the first firmware-derived dynamic EBS total-level path on `research
 Important accuracy caveats:
 - Current final conversion rounds the half-TL dynamic offset up. Original firmware's RORA carry is state-dependent on output/effect flags and M7767; exact conditions remain to be decoded.
 - Firmware periodically calls F_A68F and includes a D_A92B change-rate curve. Current implementation updates immediately on MIDI controller changes; smoothing/ramp timing is not yet implemented.
-- Firmware reset writes `$FE` into INST_FOOT, while the engine currently initializes foot to zero. The semantic meaning of this initial value must be confirmed before changing the engine default.
+- Firmware reset writes `$FE` into INST_FOOT (the doubled CC#4 value 254, corresponding to MIDI foot value 127). Both engine constructors now initialise `Foot=127` to match this. The test explicitly sends CC#4=0 before its first note to isolate the BC EGBias path. Whether firmware repeats this reset on every program/part change remains open.
 - TX81Z A.Touch→BC is a system setting that routes aftertouch into the same breath input. The current project still needs a setting for this; don't unconditionally map aftertouch to breath.
 - DX11 ACED2 direct AT EG Bias is separate and remains unimplemented pending DX11-specific evidence.
 
@@ -380,3 +380,7 @@ Validation update for the EBS implementation:
 - The additional PR host run `52413712711` is queued; the push host run is already green.
 
 Next action: check host and Pi CI. If green, decode the F_A68F D_A92B smoothing and final rounding state, investigate `$FE` foot initialization, and add the explicit TX81Z A.Touch→BC configuration path before attempting DX11 direct AT EGBias.
+
+## Foot-controller reset alignment — 2026-12-29
+
+The firmware routine `F_C832` resets `INST_FOOT` to `$FE` (the controller value is doubled, so this represents CC#4 value 127). Both `CTX81ZEngine` constructors now initialise each part's `Foot` controller to 127. This removes the known power-on default mismatch. The exact reset triggers during program/part changes remain to be confirmed. Validation for code commit `f41bd02af6a5769b52f72ffb7697dc1fb19cdbda` is pending; host and Pi workflows must be checked before declaring this final.
