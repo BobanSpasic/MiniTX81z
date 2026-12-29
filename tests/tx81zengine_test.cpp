@@ -980,7 +980,7 @@ int main()
     assert(!liveVoiceEngine.SetLiveInstrumentVoice(CTX81ZEngine::PartCount, editSource));
     assert(!liveVoiceEngine.GetLiveInstrumentVoice(0, 0));
     CTX81ZVoice missingLiveVoice;
-    assert(!liveVoiceEngine.GetLiveInstrumentVoice(0, &missingLiveVoice) == false);
+    assert(liveVoiceEngine.GetLiveInstrumentVoice(0, &missingLiveVoice));
     for (unsigned instrument = 0; instrument < CTX81ZEngine::PartCount; ++instrument)
     {
         CTX81ZVoice liveVoice;
