@@ -328,7 +328,7 @@ Derived arithmetic:
 - The ROM attenuation curve is `floor(256 - 32*log2(x))` for input `x >= 2`, with `x=0/1` returning 255. Only eleven one-step input corrections differ from that rule; the implementation calculates the logarithm using deterministic Q24 integer repeated-squaring and applies those corrections. The ROM table itself is not copied.
 - EBS attenuation is `curve(255 - floor(sensitivity * remainingBCrange / 256))`.
 - Foot Controller Volume adds `floor(footRange * 2 * foot / 256)` to carrier operators only. The algorithm/carrier selection agrees with the existing operator map and is tested for algorithms 0 and 4.
-- The firmware stores dynamic level contributions in half-TL units, adds them to the base TL, saturates and rounds to the YM2414 7-bit level. Current code uses round-up (`(delta+1)/2`) as the default. The original routine has a state-dependent final carry/rounding branch associated with output/effect state; exact reproduction of that branch remains open.
+- The firmware stores dynamic level contributions in half-TL units, adds them to the base TL, saturates and rounds to the YM2414 7-bit level. Current code uses round-up (`(delta+1)/2`) as the default. The original routine selects the RORA carry from `M776B` bit 1 and the `M7767` countdown state; the timer path decrements that countdown and temporarily skips `F_A68F`. The exact timing/conditions for entering and leaving this state remain open.
 
 Implementation on `research/three-reference-improvements`:
 - `src/tx81zopzdriver.cpp` now computes EBS and foot-volume attenuation in `SetLevel` using integer arithmetic; no ROM table or floating-point math is used.
