@@ -1901,3 +1901,10 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - Added a separate populated-queue test proving that `Configure(MaxTotalNotes + 1)` fails without changing the queue's configured capacity, count, or order.
 - No hardware queue or audio allocator integration was added. This change constrains the pure firmware queue model to its eight-slot identifier domain.
 - Commits: invalid-reconfiguration test `5e727e8b24632996d6d5f8c744cf0e6087ee72b6`; clarification `86712acb1455c52806c2c9bfceb661a2ece43ec4`; slot-range implementation `30c8c61b21963c66bb4568b69b70c90e7da9a946`; slot-range tests `6e3fdf5acc66b8b14131d925a98ef3b98aebb8a3`. Exact-head host validation is required.
+
+
+### Validation result — slot-ID bounds and invalid reconfiguration — 2026-12-29
+
+- Host workflow [52515982567](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52515982567): **success**. The host-test job completed with no failed steps. It was a pull-request workflow whose PR head was `2c17bac4603fd073027d7c342dc776266d542a0e`; the workflow's merge ref SHA was `6e3fdf5acc66b8b14131d925a98ef3b98aebb8a3`.
+- Platform build workflow [52515982771](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52515982771): **success**. Both 64-bit and 32-bit kernel jobs and the artifact-combination job completed successfully. The 64-bit job includes the Raspberry Pi 4 build step.
+- This confirms CI compilation and host regression coverage for the PR head. It is not a physical Pi boot/audio test and does not validate the OPZ bus against a real TX81Z.
