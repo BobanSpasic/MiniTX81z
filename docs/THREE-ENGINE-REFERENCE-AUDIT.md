@@ -908,3 +908,10 @@ A complete call-site search of the pinned `hi.asm` establishes:
 - Therefore the direct CC64 path updates per-instrument requested/applied sustain state and releases latched note-engine slots. It does not directly delete mono-history entries or call the mono priority restoration routines.
 
 Keep the CC64 slot-state transition and mono-history maintenance as distinct mechanisms. Any coupling between them must be established from an actual call path; do not infer it from the fact that both operate on notes for the same instrument.
+
+
+### Isolated software primitive: CC64 state only
+
+`src/tx81zsustain.h` now contains `CTX81ZSustainState`, one instance per instrument. It tracks requested and applied sustain state, uses the firmware's threshold of 64, and reports only the transition kind. Tests cover values 0, 63, 64, and 127, repeated values, invalid values above 127, reset behavior, and independence between two instrument instances.
+
+This is intentionally not a slot allocator. It does not implement the `F_885F` scan of sustained note slots, does not alter mono-history entries, and is not connected to the Performance part sustain path. The host runner includes this dedicated test; exact-head validation is pending.
