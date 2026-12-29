@@ -94,9 +94,41 @@ static void TestMonoPathCapacityFailureIsAtomic()
     assert(mono[2].Note == 76 && mono[2].Status == 0x00);
 }
 
+
+static void TestNoReleaseNeedsNoIndexCapacity()
+{
+    CTX81ZSustainRelease::TRecord ordinary[] = {
+        {48, 0x00}, {50, 0x02}, {52, 0x80}
+    };
+    CTX81ZSustainRelease::TRecord mono[] = {
+        {60, 0x00}, {62, 0x01}
+    };
+    CTX81ZSustainRelease::TResult result = {0xcccc, true};
+
+    // No sustained ordinary records: zero output capacity is sufficient.
+    assert(CTX81ZSustainRelease::Release(
+        ordinary, 3, CTX81ZSustainRelease::OrdinaryNoteSlots,
+        0, 0, &result));
+    assert(result.ReleasedCount == 0 && !result.OrdinaryQueueUpdateRequired);
+    assert(ordinary[0].Status == 0x00 && ordinary[1].Status == 0x02
+        && ordinary[2].Status == 0x80);
+
+    // Mono path examines only its first record. A sustained later record
+    // must not create an output requirement or trigger a mutation.
+    result.ReleasedCount = 0xcccc;
+    result.OrdinaryQueueUpdateRequired = true;
+    assert(CTX81ZSustainRelease::Release(
+        mono, 2, CTX81ZSustainRelease::MonoNoteHistory,
+        0, 0, &result));
+    assert(result.ReleasedCount == 0 && !result.OrdinaryQueueUpdateRequired);
+    assert(mono[0].Note == 60 && mono[0].Status == 0x00);
+    assert(mono[1].Note == 62 && mono[1].Status == 0x01);
+}
+
 int main()
 {
     TestCompleteStatusByteDomain();
+    TestNoReleaseNeedsNoIndexCapacity();
     TestMonoPathCapacityFailureIsAtomic();
     // Ordinary M7CE3: scan the bounded instrument range, clear every
     // sustained status byte, retain pitches, and request ordinary queue work.
