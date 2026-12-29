@@ -629,3 +629,14 @@ The application now retains the three runtime System Setup values per tone gener
 - Host workflow `52417651197` completed SUCCESS for source head `49a85ce1dc7f629d7d07479a97e8bf6c4fbf7cde`, covering the runtime System Setup integration and the new menu implementation.
 - Later branch commits through `fc5231de88ab731ae02360bf32ac1a35329b9e95` are documentation-only.
 - PR host workflow `52417642200` and current-source Pi build `52417642169` remained queued at the last check. Earlier Pi runs were still in progress/queued due to the long matrix backlog; do not treat Pi validation as complete.
+
+
+## Controller-Off special-message correction — 2026-12-29
+
+A deeper firmware trace refined the earlier "sustain remains" shorthand:
+- `RX_CTL_CHANGE` explicitly bypasses the `SYS_COINF` off check for Sustain (CC64), All Notes Off (CC123), Mono On (CC126), and Poly On (CC127).
+- Ordinary controllers are discarded when `SYS_COINF=0`; the jump table maps CC123/126/127 to dedicated handlers. All Sound Off (CC120) is not in the bypass list and remains discarded.
+- Engine Off-mode filter now preserves CC64, CC123, CC126 and CC127, while CC120 and ordinary controls are rejected.
+- Regression tests verify CC123 still releases notes, CC120 is suppressed, and CC126/127 are accepted in the TX81Z performance runtime.
+- Source commits: `0f0b245e5952dee8e9b97aedba228944a3eb3d09` (engine) and `a6ae0a828331fae3de238fd390c350afee3c56df` (tests).
+- The Mono/Poly messages are recognized but their firmware-side VCED_POLYMODE behavior is not yet modeled in the engine; this remains an explicit fidelity item.
