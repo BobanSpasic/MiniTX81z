@@ -165,6 +165,40 @@ bool CTX81ZEngine::GetLiveInstrumentVoice(unsigned instrumentNumber, CTX81ZVoice
     return result;
 }
 
+bool CTX81ZEngine::ApplyLiveInstrumentSustain(uint8_t instrumentMask, uint8_t value, uint8_t *pedalUpMask)
+{
+    if (value > 127 || pedalUpMask == 0) return false;
+    m_Lock.Acquire();
+    uint8_t releasedMask = 0;
+    for (unsigned instrument = 0; instrument < LiveInstrumentCount; ++instrument)
+    {
+        if ((instrumentMask & (1u << instrument)) == 0) continue;
+        const CTX81ZSustainState::ETransition transition =
+            m_LiveInstrumentSustain[instrument].ApplyMidiCC64(value);
+        if (transition == CTX81ZSustainState::InvalidValue)
+        {
+            m_Lock.Release();
+            return false;
+        }
+        if (transition == CTX81ZSustainState::PedalUp)
+            releasedMask |= static_cast<uint8_t>(1u << instrument);
+    }
+    *pedalUpMask = releasedMask;
+    m_Lock.Release();
+    return true;
+}
+
+bool CTX81ZEngine::GetLiveInstrumentSustain(unsigned instrumentNumber, bool *requested, bool *applied) const
+{
+    if (instrumentNumber >= LiveInstrumentCount || requested == 0 || applied == 0) return false;
+    CTX81ZEngine *self = const_cast<CTX81ZEngine *>(this);
+    self->m_Lock.Acquire();
+    *requested = m_LiveInstrumentSustain[instrumentNumber].IsRequested();
+    *applied = m_LiveInstrumentSustain[instrumentNumber].IsApplied();
+    self->m_Lock.Release();
+    return true;
+}
+
 bool CTX81ZEngine::RefreshLiveInstrumentVoicesFromPerformance()
 {
     CTX81ZVoice candidate[LiveInstrumentCount];
