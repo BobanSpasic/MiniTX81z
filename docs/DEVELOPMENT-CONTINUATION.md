@@ -903,3 +903,31 @@ Reference remains `raybellis/TX81Z` commit `0e79f4c32c78cc1a2602a201be62350299ca
 4. Implement Common and Individual handling only after the current application has an accurate Single/Performance state model and the per-part assignment mask is proven. Preserve the `PFM_EDIT_ASSIGN` edge case.
 5. Keep all synth/system parameters out of hardware INI; keep the layered VCED/ACED/ACED2 model and V50-only ACED3/KVS/KLS boundaries intact.
 6. No physical Raspberry Pi/TX81Z MIDI/audio test has been performed; CI is compile/host-test validation only.
+
+
+## Program Change Switch state/UI integration — 2026-12-29
+
+### Validation of prior S1 receive checkpoint
+- Raspberry Pi build [52474881787](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52474881787) completed **SUCCESS** on code HEAD `3516684e324fcb2ea05b9015fbd492ef0ca6143f`.
+- Confirmed Pi 1/2 32-bit, Pi 3/4/5 64-bit, SD-card preparation, both artifact uploads and combined ZIP all succeeded.
+
+### Current code checkpoint
+- Current code HEAD: `399ba3f228eab22b077a1241ce05e1e8ef1590a6`.
+- Host tests passed on push run 52475546355 and PR run 52475553791.
+- Pi build run 52475553759 was in progress at the latest check, with both jobs still retrieving pinned submodules; no compile result yet for this code head.
+- PR #2 remains open and draft against `DX11`; do not merge, close or retarget without explicit approval.
+
+### Implemented in this increment
+- Added per-TG `m_TX81ZProgramChangeSwitch` state.
+- Firmware initialization trace `F_96C4` in `raybellis/TX81Z` commit `0e79f4c32c78cc1a2602a201be62350299cad5ad` explicitly sets `SYS_PCINF=1`; runtime default is therefore Common, not a guess.
+- System Setup dumps copy SYS byte 3 into runtime state.
+- Yamaha System Parameter Change index 3 now maps to the Program Change Switch state and validates values 0..2, even when bulk SysEx reception is disabled.
+- MIDI System menu now exposes `Prog Change` with Off / Com / Ind choices.
+- This is state, SysEx and UI support only. The actual incoming Program Change path still does not consult this switch or use the loaded S1 table. Do not claim Off/Common/Individual behavior is implemented yet.
+
+### Next actions
+1. Poll Pi build 52475553759; validate all Pi 1/2/3/4/5 targets and combined artifact.
+2. Trace the application MIDI Program Change dispatch in `src/mididevice.cpp` and replace the current MiniDexed-wide config/performance-channel gate for native TX81Z only when the correct firmware behavior can be represented without breaking non-TX81Z tone generators.
+3. Before wiring Common/Individual, resolve `F_D052` / `GET_VOICE_PTR_A` and voice target mapping 0..159 against the app's current part voice fields. Preserve Single/Performance transitions and the `PFM_EDIT_ASSIGN` edge case.
+4. Keep S1 table storage per TG; the table is now loaded but not yet consumed by Program Change.
+5. Hardware INI remains hardware/configuration only. No physical Pi/TX81Z audio or MIDI validation has been performed.
