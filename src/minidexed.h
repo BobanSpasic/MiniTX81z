@@ -105,6 +105,8 @@ public:
 	void setPitchbend (int16_t value, unsigned nTG);
 	void setPitchbendMIDI (int16_t value, unsigned nTG, uint8_t channel);
 	bool IsTX81Z (unsigned nTG) const;
+	unsigned GetTX81ZSystemParameter(unsigned nTG, unsigned parameter) const;
+	bool SetTX81ZSystemParameter(unsigned nTG, unsigned parameter, unsigned value);
 	void ControllersRefresh (unsigned nTG);
 
 	void setFootController (uint8_t value, unsigned nTG);
@@ -283,6 +285,9 @@ private:
 
 	CTX81ZLLEChip *m_pTX81ZChip[CConfig::AllToneGenerators][CTX81ZEngine::ChipCount];
 	CTX81ZEngine *m_pTX81Z[CConfig::AllToneGenerators];
+	uint8_t m_TX81ZControllerChangeSwitch[CConfig::AllToneGenerators];
+	uint8_t m_TX81ZPitchBendSwitch[CConfig::AllToneGenerators];
+	uint8_t m_TX81ZAftertouchToBreath[CConfig::AllToneGenerators];
 	unsigned m_nTX81ZBankSlot[CConfig::AllToneGenerators];
 	CTX81ZSysEx::TVoiceEditSequence m_VoiceEditSequence[CConfig::AllToneGenerators];
 
