@@ -2155,3 +2155,12 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - Test commit: `3f3af301b6030088c2d8fac4e1e3a4bd52f2f7e4`. Exact-head host tests and platform build are pending; do not claim validation until CI completes.
 - Previous sustain CC64 reverse-domain host tests [52625734454](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52625734454) and [52625726530](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52625726530), plus platform build [52625734449](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52625734449), all passed on `942d01db69e3181e2786f52bd743743cf2a21371`.
 - This adds no production behavior and does not validate hardware OPZ writes or physical TX81Z operation. PR #2 remains open/draft, targeting `DX11`; no merge or retarget action.
+
+
+### OPZ key/register builder null-argument regression — 2026-12-29
+
+- Extended `tests/tx81zfirmwareopzkey_test.cpp` with a null-argument matrix for performance slot maps/flags, generic slot-register data, single-mode slot-register data, and performance slot-register data.
+- The tests verify rejection for each required null input/output pointer and confirm caller-owned arrays and valid masks remain unchanged where outputs are available.
+- Test commit: `09255ce119398856c38ba5c4bea476d4867d47d0`. Exact-head host tests and platform build are pending.
+- The preceding failure-atomicity host runs passed: PR [52626604939](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52626604939), push [52626595966](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52626595966), and documentation-head [52626619368](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52626619368). The platform build [52626604818](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52626604818) was still in progress when this entry was added.
+- This remains test-only work; it does not add hardware OPZ I/O or establish physical TX81Z behavior.
