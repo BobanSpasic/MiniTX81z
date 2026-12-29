@@ -98,9 +98,32 @@ static void TestQueueAgainstReferenceModel()
     }
 }
 
+
+static void TestFailedOperationsAreNonMutating()
+{
+    CTX81ZFirmwareNoteQueue queue;
+    assert(queue.Configure(3));
+    assert(queue.Append(0));
+    assert(queue.Append(4));
+    assert(queue.Append(6));
+
+    uint8_t value = 0xa5;
+    assert(!queue.EvictOldest(0));
+    assert(!queue.GetAt(3, &value));
+    assert(value == 0xa5);
+    assert(!queue.GetAt(0, 0));
+    assert(!queue.Remove(2));
+    assert(!queue.Remove(5));
+    assert(queue.GetCount() == 3 && queue.IsFull());
+
+    const uint8_t expected[] = {0, 4, 6};
+    AssertOrder(queue, expected, 3);
+}
+
 int main()
 {
     TestQueueAgainstReferenceModel();
+    TestFailedOperationsAreNonMutating();
     CTX81ZFirmwareNoteQueue queue;
     assert(queue.IsEmpty());
     assert(!queue.Append(0));
