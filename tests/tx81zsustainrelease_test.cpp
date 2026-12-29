@@ -57,6 +57,7 @@ static void TestCompleteStatusByteDomain()
 
 int main()
 {
+    TestCompleteStatusByteDomain();
     // Ordinary M7CE3: scan the bounded instrument range, clear every
     // sustained status byte, retain pitches, and request ordinary queue work.
     CTX81ZSustainRelease::TRecord ordinary[] = {
