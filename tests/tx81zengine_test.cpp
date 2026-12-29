@@ -782,6 +782,17 @@ int main()
     assert((LastRegisterData(routingSink, 0x78) & 0x80) != 0);
     assert((LastRegisterData(routingSink, 0x79) & 0x80) != 0);
 
+    // Pitch Bend has its own System Setup routing switch, independent of CC routing.
+    assert(routingEngine.SetPitchBendMode(CTX81ZEngine::ControllerChangeGlobal, 15));
+    assert(routingEngine.PitchBendChannel(15, -1024)); // Global channel reaches both parts.
+    assert(!routingEngine.PitchBendChannel(14, -1024));
+    assert(routingEngine.SetPitchBendMode(CTX81ZEngine::ControllerChangeNormal));
+    assert(routingEngine.PitchBendChannel(0, 1024));
+    assert(!routingEngine.PitchBendChannel(15, 1024));
+    assert(routingEngine.SetPitchBendMode(CTX81ZEngine::ControllerChangeOff));
+    assert(!routingEngine.PitchBendChannel(0, 0));
+    assert(routingEngine.SetPitchBendMode(CTX81ZEngine::ControllerChangeNormal));
+
     // Normal mode routes CCs only to parts whose receive channel matches.
     assert(routingEngine.SetAftertouchToBreath(false));
     assert(routingEngine.SetControllerChangeMode(CTX81ZEngine::ControllerChangeNormal));
@@ -803,6 +814,9 @@ int main()
     assert(!routingEngine.SetControllerChangeMode(
         static_cast<CTX81ZEngine::EControllerChangeMode>(3), 0));
     assert(!routingEngine.SetControllerChangeMode(CTX81ZEngine::ControllerChangeGlobal, 16));
+    assert(!routingEngine.SetPitchBendMode(
+        static_cast<CTX81ZEngine::EControllerChangeMode>(3), 0));
+    assert(!routingEngine.SetPitchBendMode(CTX81ZEngine::ControllerChangeGlobal, 16));
     assert(routingEngine.SetControllerChangeMode(CTX81ZEngine::ControllerChangeNormal));
     assert(routingEngine.AllNotesOff(1));
 
