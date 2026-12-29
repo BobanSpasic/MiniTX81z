@@ -1980,3 +1980,12 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - Latest platform build observed before this test-only commit: `52519900949`, still in progress; 32-bit Pi 1/2 completed successfully and 64-bit Pi 4/5 completed successfully, while Pi 3 64-bit was still running. The branch-head build `52519918530` was also in progress. Neither is a full matrix pass yet.
 - Branch head at this checkpoint: `84c6a7831493b8f96c6f1b38e858f325d6d084d7`.
 - PR #2 remains open and draft, base `DX11`; no PR state or target change.
+
+### Sustain status-byte test harness correction
+
+- First CI attempt for the new exhaustive test failed at compile time, not due to a test assertion: `TestCompleteStatusByteDomain()` was defined but not called, and `-Werror=unused-function` correctly rejected it.
+- Corrected the test entry point in commit `924d55f40b4e8e2138dce3d8f542d2a69ddf7dc0` by invoking the exhaustive test from `main()`.
+- The failing run was `52520554632` (and duplicate PR attempt `52520546941`); all earlier test groups passed, and the engine-test step failed only on the unused static test function warning.
+- Fresh host runs for the corrected commit: `52520661081` was in progress and `52520668361` queued at last inspection. Platform build for the corrected commit: `52520668305` queued. Check these exact-SHA runs before claiming validation.
+- An earlier platform build `52519900949` completed successfully on commit `8b69565682a088664daa4dc372563cea15814acd`; this predates the sustain status-byte test addition and does not validate the new test.
+- No production code changed. PR #2 remains open/draft with base `DX11`.
