@@ -1841,3 +1841,15 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - Regression tests assert every operation and payload in all three sequences and test undersized buffers and invalid inputs.
 - This remains a pure timing/ordering plan. It is not wired into `CTX81ZOPZDriver` because that class programs the software YM2414 register abstraction; conflating that with the original firmware's physical OPZ bus would be incorrect.
 - Commits: planner `e52164adc300568ce0615b17abe1c5e812ab3986`, tests `9abc7ef43acd389055b1563a5f39ed405dfe3a9c`. Exact-head host validation pending.
+
+
+## Continuation checkpoint — OPZ bus planner validation and failure atomicity (2026-12-29)
+
+- Branch at start of this checkpoint: `17e5b5feb1f3214404e6e00925eba9a53c703dff`.
+- Exact-head host workflow [52511494826](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52511494826): **success**. It validates the branch head before the additional test-only commit in this checkpoint.
+- The preceding planner workflow [52511436125](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52511436125) also completed successfully, but its tested SHA was `e52164adc300568ce0615b17abe1c5e812ab3986`, not the later branch head.
+- Added regression assertions in `tests/tx81zfirmwareopzbus_test.cpp` proving that an insufficient operation-buffer capacity leaves both the caller's operation array and operation-count output unchanged. Invalid operation kinds are also checked for output preservation.
+- This is a test-hardening change only; no OPZ bus timing or firmware behaviour was changed.
+- New test commit: `0809f59c14da4118842601ddb8e07c6102aedd20`. A fresh host workflow for this commit must pass before this exact head is considered validated.
+- `CTX81ZFirmwareOPZBus` remains a pure transaction planner. It does not poll hardware, write GPIO/register ports, manage IRQ1, or implement a timeout. A future adapter must define bounded busy-poll failure behaviour and preserve the firmware's caller-owned IRQ1 restoration on the Key On path.
+- Do not infer hardware correctness from host tests. Physical TX81Z/Pi validation remains outstanding.
