@@ -332,5 +332,41 @@ int main()
         singlePartOverBudget, slotParts));
     for (unsigned slot = 0; slot < 8; ++slot) assert(slotParts[slot] == 6);
 
+    // Exhaust the complete byte domain for key-state writes. Regardless
+    // of cached register contents, only bit 6 may change for every slot.
+    for (unsigned slot = 0; slot < CTX81ZFirmwareOPZKey::SlotCount; ++slot)
+    {
+        for (unsigned raw = 0; raw <= 0xff; ++raw)
+        {
+            const uint8_t original = static_cast<uint8_t>(raw);
+            assert(CTX81ZFirmwareOPZKey::BuildKeyOn(slot, original, &write));
+            assert(write.Address == 0x20 + slot);
+            assert(write.Value == static_cast<uint8_t>(original | 0x40));
+            assert(CTX81ZFirmwareOPZKey::BuildKeyOff(slot, original, &write));
+            assert(write.Address == 0x20 + slot);
+            assert(write.Value == static_cast<uint8_t>(original & 0xbf));
+        }
+    }
+
+    // Invalid scalar domains are rejected across their full byte ranges,
+    // preserving the caller's output sentinel on every failure.
+    for (unsigned invalid = 4; invalid <= 0xff; ++invalid)
+    {
+        flags = 0xa5;
+        assert(!CTX81ZFirmwareOPZKey::BuildSlotFlagsFromOutputAssign(
+            static_cast<uint8_t>(invalid), &flags));
+        assert(flags == 0xa5);
+    }
+    for (unsigned invalid = 8; invalid <= 0xff; ++invalid)
+    {
+        value = 0x5a;
+        assert(!CTX81ZFirmwareOPZKey::BuildM7913Value(
+            static_cast<uint8_t>(invalid), 0, 0, &value));
+        assert(value == 0x5a);
+        assert(!CTX81ZFirmwareOPZKey::BuildM7913Value(
+            0, static_cast<uint8_t>(invalid), 0, &value));
+        assert(value == 0x5a);
+    }
+
     return 0;
 }
