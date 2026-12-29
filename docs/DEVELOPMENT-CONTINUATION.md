@@ -1284,8 +1284,7 @@ Add an explicit second-live-instrument activation/clone API only after tracing h
 
 ### Further note-routing confirmation for the two-live-voice context
 - `RX_NOTE_ON` iterates every set bit in `M00DA` and calls `NOTE_START` once for each selected instrument index.
-- `F_995A` builds the non-Performance `M00DA` mask from Basic Receive Channel/Omni. When `M7774=0x1A` and `M7788
-e0`, it adds instrument bit 1 after bit 0; otherwise only instrument bit 0 is selected.
+- `F_995A` builds the non-Performance `M00DA` mask from Basic Receive Channel/Omni. When `M7774=0x1A` and `M7788 != 0`, it adds instrument bit 1 after bit 0; otherwise only instrument bit 0 is selected.
 - `NOTE_START` uses the instrument index to address that instrument's 110-byte live VCED record through `GET_VOICE_PTR_A`.
 - `TEST_NOTE_LIMIT` applies PCED per-part low/high-note filtering only when the Performance bit (`M7772 & 4`) is set. In the non-Performance two-live-voice path it does not apply Performance part note-range filtering. Thus the firmware dispatches the incoming note to both selected live instruments; this is a layered two-voice path, not evidence of a split-key implementation.
 - `HI_CALL_0F` constructs per-instrument note-allocation limits for the two selected records; the second-record state changes the allocation layout. The full note-age/voice-stealing behavior is still firmware-specific and not yet ported.
