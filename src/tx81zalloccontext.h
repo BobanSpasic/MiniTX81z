@@ -26,7 +26,7 @@ public:
                                    bool assignMode,
                                    uint8_t monoMode)
     {
-        if ((!performanceContext || !assignMode) && monoMode != 0)
+        if (performanceContext && !assignMode && monoMode != 0)
             return MonoNoteHistory;
         return OrdinaryNoteSlots;
     }
