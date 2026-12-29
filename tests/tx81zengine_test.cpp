@@ -881,6 +881,20 @@ int main()
     assert(individualEngine.GetPart(1, &individualPart));
     assert(individualPart.VoiceNumberMSB == 1 && individualPart.VoiceNumber == 0);
 
+    // Omni parts participate in every channel's mask; inactive parts do not.
+    assert(individualEngine.GetPart(2, &individualPart));
+    individualPart.ReceiveChannel = 16;
+    assert(individualEngine.SetPart(2, &individualPart));
+    assert(individualEngine.GetPart(3, &individualPart));
+    individualPart.MaxNotes = 0;
+    individualPart.ReceiveChannel = 15;
+    assert(individualEngine.SetPart(3, &individualPart));
+    assert(individualEngine.ProgramChangeIndividualChannel(15, 127));
+    assert(individualEngine.GetPart(2, &individualPart));
+    assert(individualPart.VoiceNumberMSB == 0 && individualPart.VoiceNumber == 127);
+    assert(individualEngine.GetPart(3, &individualPart));
+    assert(individualPart.VoiceNumberMSB == 0 && individualPart.VoiceNumber == 3);
+
     // PFM_EDIT_ASSIGN stops F_995A's scan after part 0, even if later parts
     // also match the channel; those parts must not receive the PC target.
     CTX81ZPerformance::TGlobals individualGlobals;
