@@ -391,3 +391,10 @@ The service manual defines SYS byte 6 as Note On/Off switch: 0=All, 1=Odd, 2=Eve
 ### SYS byte 7 — Exclusive On/Off
 
 SYS byte 7 is `SYS_SYSAVL`, the System Exclusive enable switch. The application retains it and exposes it as MIDI System → Exclusive. When disabled, the current receive callback rejects SysEx. Firmware analysis distinguishes the bulk-data receive gate from parameter-change handling; once parameter-change SysEx is supported, the application must allow that path to change SYS_SYSAVL even while bulk SysEx is disabled.
+
+
+### TX81Z System Parameter Change message codec (2026-12-29)
+
+The TX81Z Owner's Manual, System Exclusive Data Format (p. 67), defines System Parameter Change as `F0 43 1n 20 7B k d F7`: group 4/subgroup 0, selector 123 for System Parameter, one parameter index byte and one 7-bit data byte. This message has no checksum. The SYS parameter index addresses one of the 27 bytes in the System Setup record.
+
+The codec now exposes typed parse/build helpers and validates the complete framing, channel nibble, selector, index range (0..26), and 7-bit data. Host tests exercise all 16 MIDI channels and all 27 SYS parameter indices, plus malformed and out-of-range inputs. Application routing is intentionally not part of this codec commit; it remains to be integrated with the System Setup runtime/UI state. In particular, SYS byte 7 must be allowed to turn Exclusive back on even when bulk SysEx reception is disabled, so the receive gate must distinguish this short parameter-change format from bulk messages.
