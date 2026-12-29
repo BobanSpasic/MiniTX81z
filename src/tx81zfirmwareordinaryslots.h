@@ -5,6 +5,7 @@
 
 #include <stdint.h>
 #include "tx81zfirmwareslotwindow.h"
+#include "tx81zfirmwareopzkey.h"
 
 // Models one instrument's ordinary note-slot window. OPZ writes are exposed as
 // active-bitmap transitions; hardware register mapping/output remains external.
@@ -135,6 +136,33 @@ public:
         m_ActiveBitmap = static_cast<uint8_t>(m_ActiveBitmap & ~mask);
         *releasedMask = mask;
         return true;
+    }
+
+    // Build the firmware OPZ key-on write only for a slot currently marked
+    // active by NOTE_START. M7913 is supplied by the caller because its
+    // per-slot register-data generation/ownership is a separate traced layer.
+    bool BuildKeyOnWrite(unsigned slot, uint8_t m7913Value,
+                         CTX81ZFirmwareOPZKey::TRegisterWrite *write) const
+    {
+        if (slot >= MaxSlots
+            || slot < m_Window.GetStart()
+            || slot >= m_Window.GetStart() + m_Window.GetCount()
+            || (m_ActiveBitmap & (1u << slot)) == 0)
+            return false;
+        return CTX81ZFirmwareOPZKey::BuildKeyOn(slot, m7913Value, write);
+    }
+
+    // Build key-off only after the ordinary slot lifecycle has cleared its
+    // active bit (immediate Note Off or ordinary sustain pedal-up).
+    bool BuildKeyOffWrite(unsigned slot, uint8_t m7913Value,
+                          CTX81ZFirmwareOPZKey::TRegisterWrite *write) const
+    {
+        if (slot >= MaxSlots
+            || slot < m_Window.GetStart()
+            || slot >= m_Window.GetStart() + m_Window.GetCount()
+            || (m_ActiveBitmap & (1u << slot)) != 0)
+            return false;
+        return CTX81ZFirmwareOPZKey::BuildKeyOff(slot, m7913Value, write);
     }
 
     bool GetSlot(unsigned slot, TSlot *entry) const
