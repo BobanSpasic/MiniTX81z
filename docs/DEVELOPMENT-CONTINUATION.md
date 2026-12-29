@@ -2102,3 +2102,15 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - This is test-only coverage of the isolated record helper. It does not establish OPZ key-off writes, queue-pointer behavior, audio-slot ownership, or complete firmware sustain restoration.
 - Exact-head host tests and platform build are pending; do not claim validation until their runs for this commit complete.
 - PR #2 remains open/draft, targeting `DX11`; no merge or retarget action.
+
+
+### Sustain-release zero-output-capacity no-op boundary — 2026-12-29
+
+- Added `TestNoReleaseNeedsNoIndexCapacity()` to `tests/tx81zsustainrelease_test.cpp`.
+- Verifies the ordinary path succeeds with a null index pointer and zero capacity when no records are sustained, leaving all record bytes unchanged and reporting no ordinary queue update.
+- Verifies the mono path also succeeds with zero capacity when its first record is not sustained, even if a later record has the sustained bit; the mono path must not inspect or mutate that later record.
+- Test commit: `505c63b1f8359ee33c4a984d072e4b668a5f0c91`.
+- This is test-only coverage of the isolated record helper; no firmware integration or audio-slot behavior changed.
+- Exact-head host tests and platform build are pending.
+- The preceding mono-path capacity-failure regression passed host tests [52621207717](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52621207717) and platform build [52621207682](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52621207682) on documentation head `c34b3b824c77c7e4c16ddc27f770d41a52d5e874`.
+- PR #2 remains open/draft, targeting `DX11`; no merge or retarget action.
