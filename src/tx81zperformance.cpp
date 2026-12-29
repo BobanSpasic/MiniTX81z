@@ -50,7 +50,10 @@ bool CTX81ZPerformance::ValidateGlobals(const TGlobals &g)
 
 void CTX81ZPerformance::DecodePart(const uint8_t *d, TPart *p)
 {
-    p->MaxNotes = d[0]; p->VoiceNumberMSB = d[1]; p->VoiceNumber = d[2];
+    p->MaxNotes = d[0];
+    // The PCED voice target is one raw 0..159 byte at offset +2. Its high
+    // bit is exposed as the separate VoiceNumberMSB field in the model.
+    p->VoiceNumberMSB = d[2] >> 7; p->VoiceNumber = d[2] & 0x7f;
     p->ReceiveChannel = d[3]; p->LowNote = d[4]; p->HighNote = d[5];
     p->Detune = d[6]; p->NoteShift = d[7]; p->Volume = d[8];
     p->OutputAssign = d[9]; p->LFOSelect = d[10]; p->MicroTuneEnable = d[11];
@@ -58,7 +61,8 @@ void CTX81ZPerformance::DecodePart(const uint8_t *d, TPart *p)
 
 void CTX81ZPerformance::EncodePart(const TPart &p, uint8_t *d)
 {
-    d[0] = p.MaxNotes; d[1] = p.VoiceNumberMSB; d[2] = p.VoiceNumber;
+    d[0] = p.MaxNotes; d[1] = 0;
+    d[2] = static_cast<uint8_t>((p.VoiceNumberMSB << 7) | p.VoiceNumber);
     d[3] = p.ReceiveChannel; d[4] = p.LowNote; d[5] = p.HighNote;
     d[6] = p.Detune; d[7] = p.NoteShift; d[8] = p.Volume;
     d[9] = p.OutputAssign; d[10] = p.LFOSelect; d[11] = p.MicroTuneEnable;
@@ -67,7 +71,26 @@ void CTX81ZPerformance::EncodePart(const TPart &p, uint8_t *d)
 bool CTX81ZPerformance::LoadPCED(const uint8_t data[DataSize])
 {
     if (data == 0) return false;
-    for (unsigned i = 0; i < DataSize; ++i)
+    // PCED's internal representation stores the complete 0..159 voice
+    // target in each part's byte +2. Byte +1 is clamped to zero by firmware.
+    for (unsigned part = 0; part < PartCount; ++part)
+    {
+        const unsigned offset = part * ParametersPerPart;
+        for (unsigned field = 0; field < ParametersPerPart; ++field)
+        {
+            const uint8_t value = data[offset + field];
+            if (field == 1)
+            {
+                if (value != 0) return false;
+            }
+            else if (field == 2)
+            {
+                if (value > 159) return false;
+            }
+            else if (value & 0x80) return false;
+        }
+    }
+    for (unsigned i = GlobalOffset; i < DataSize; ++i)
         if (data[i] & 0x80) return false;
 
     unsigned totalMaxNotes = 0;
@@ -140,8 +163,9 @@ bool CTX81ZPerformance::LoadPMEM(const uint8_t data[PerformanceMemorySize])
         for (unsigned i = 0; i < 8; ++i) if (src[i] & 0x80) return false;
         if (src[5] & 0x70) return false; // Reserved upper bits in packed DETUNE byte.
         dst[0] = src[0] & 0x0f;
-        dst[1] = (src[0] >> 4) & 0x01;
-        dst[2] = src[1] & 0x7f;
+        dst[1] = 0;
+        dst[2] = static_cast<uint8_t>(((src[0] >> 4) & 0x01) << 7)
+            | (src[1] & 0x7f);
         dst[3] = src[2] & 0x1f;
         dst[4] = src[3] & 0x7f;
         dst[5] = src[4] & 0x7f;
