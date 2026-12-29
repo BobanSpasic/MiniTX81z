@@ -200,5 +200,60 @@ int main()
     assert(CTX81ZSysEx::ParseSystemSetup(builtSystem, sizeof(builtSystem) - 1,
         &parsedSystem) == CTX81ZSysEx::ResultLength);
 
+    // TX81Z System Parameter Change is a short, checksum-free message:
+    // F0 43 1n 20 7B k d F7. Parameter 123 selects SYS and k is SYS byte 0..26.
+    uint8_t parameterChangeMessage[8];
+    size_t parameterChangeLength = 0;
+    for (unsigned channel = 0; channel < 16; ++channel)
+    {
+        for (unsigned parameter = 0; parameter < CTX81ZSysEx::SystemSetupSize; ++parameter)
+        {
+            const uint8_t value = static_cast<uint8_t>((parameter * 3u) & 0x7f);
+            assert(CTX81ZSysEx::BuildSystemParameterChange(
+                static_cast<uint8_t>(channel), static_cast<uint8_t>(parameter), value,
+                parameterChangeMessage, sizeof(parameterChangeMessage),
+                &parameterChangeLength) == CTX81ZSysEx::ResultOK);
+            assert(parameterChangeLength == sizeof(parameterChangeMessage));
+            assert(parameterChangeMessage[0] == 0xf0 && parameterChangeMessage[1] == 0x43);
+            assert(parameterChangeMessage[2] == static_cast<uint8_t>(0x10 | channel));
+            assert(parameterChangeMessage[3] == 0x20 && parameterChangeMessage[4] == 0x7b);
+            assert(parameterChangeMessage[5] == parameter && parameterChangeMessage[6] == value);
+            assert(parameterChangeMessage[7] == 0xf7);
+            CTX81ZSysEx::TSystemParameterChange parsedChange = {};
+            assert(CTX81ZSysEx::ParseSystemParameterChange(
+                parameterChangeMessage, parameterChangeLength, &parsedChange)
+                == CTX81ZSysEx::ResultOK);
+            assert(parsedChange.Channel == channel);
+            assert(parsedChange.Parameter == parameter);
+            assert(parsedChange.Data == value);
+        }
+    }
+    assert(CTX81ZSysEx::BuildSystemParameterChange(0, 0, 0,
+        parameterChangeMessage, sizeof(parameterChangeMessage) - 1,
+        &parameterChangeLength) == CTX81ZSysEx::ResultCapacity);
+    assert(CTX81ZSysEx::BuildSystemParameterChange(0, 27, 0,
+        parameterChangeMessage, sizeof(parameterChangeMessage),
+        &parameterChangeLength) == CTX81ZSysEx::ResultDataByte);
+    assert(CTX81ZSysEx::BuildSystemParameterChange(0, 0, 0x80,
+        parameterChangeMessage, sizeof(parameterChangeMessage),
+        &parameterChangeLength) == CTX81ZSysEx::ResultDataByte);
+    CTX81ZSysEx::TSystemParameterChange parsedChange = {};
+    assert(CTX81ZSysEx::ParseSystemParameterChange(
+        parameterChangeMessage, 7, &parsedChange) == CTX81ZSysEx::ResultLength);
+    uint8_t malformedParameterChange[8] = {0xf0, 0x43, 0x10, 0x21, 0x7b, 0, 0, 0xf7};
+    assert(CTX81ZSysEx::ParseSystemParameterChange(
+        malformedParameterChange, sizeof(malformedParameterChange), &parsedChange)
+        == CTX81ZSysEx::ResultHeader);
+    malformedParameterChange[3] = 0x20;
+    malformedParameterChange[5] = 27;
+    assert(CTX81ZSysEx::ParseSystemParameterChange(
+        malformedParameterChange, sizeof(malformedParameterChange), &parsedChange)
+        == CTX81ZSysEx::ResultDataByte);
+    malformedParameterChange[5] = 0;
+    malformedParameterChange[6] = 0x80;
+    assert(CTX81ZSysEx::ParseSystemParameterChange(
+        malformedParameterChange, sizeof(malformedParameterChange), &parsedChange)
+        == CTX81ZSysEx::ResultDataByte);
+
     return 0;
 }
