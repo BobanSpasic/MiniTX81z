@@ -16,17 +16,31 @@
 #include "tx81zopzdriver.h"
 #include "tx81zsysex.h"
 #include "tx81zperformance.h"
+#include "tx81zsustain.h"
+#include "tx81zalloccontext.h"
 
 class CTX81ZEngine
 {
 public:
     static const unsigned PartCount = 8;
+    static const unsigned LiveInstrumentCount = 8;
     static const unsigned VoiceBankCount = 5;
     static const unsigned VoicesPerBank = 32;
     static const unsigned ChipCount = 4;
     static const unsigned ChannelsPerChip = 8;
     static const unsigned SlotCount = ChipCount * ChannelsPerChip;
     static const unsigned PerformanceCount = 32;
+
+    enum ESustainNotePriority { PhysicalKeysOnly = 0, IncludeSustainedNotes = 1 };
+    enum EFingeredPortamentoUses { FingeredPhysicalKeysOnly = 0, FingeredSoundingNotes = 1 };
+    enum EControllerChangeMode { ControllerChangeOff = 0, ControllerChangeNormal = 1, ControllerChangeGlobal = 2 };
+    bool SetControllerChangeMode(EControllerChangeMode mode, uint8_t globalChannel = 0);
+    bool SetPitchBendMode(EControllerChangeMode mode, uint8_t globalChannel = 0);
+    bool SetAftertouchToBreath(bool enabled);
+    bool SetNoteSwitch(uint8_t mode);
+    bool ApplySystemSetup(const CTX81ZSysEx::TSystemSetup &setup);
+    bool SetSustainNotePriority(ESustainNotePriority priority);
+    bool SetFingeredPortamentoUses(EFingeredPortamentoUses policy);
 
     explicit CTX81ZEngine(CTX81ZRegisterSink *sink);
     explicit CTX81ZEngine(CTX81ZRegisterSink *const sinks[ChipCount]);
@@ -36,11 +50,36 @@ public:
     bool LoadPerformanceEdit(const uint8_t *pcedData);
     bool ExportPerformanceEdit(uint8_t *pcedData) const;
     bool LoadVoiceEdit(const uint8_t *vcedData);
+    // Atomically apply a VCED group and Yamaha's optional supplementary-group resets.
+    bool LoadVoiceEditWithReset(const uint8_t *vcedData, bool resetACED, bool resetACED2);
     bool LoadAdditionalVoiceEdit(const uint8_t *acedData);
+    bool LoadAdditionalVoiceEditWithReset(const uint8_t *acedData, bool resetACED2);
     bool LoadAdditionalVoiceEdit2(const uint8_t *aced2Data);
     bool LoadAdditionalVoiceEdit3(const uint8_t *aced3Data);
     bool ExportVoiceEdit(uint8_t *vcedData) const;
     bool ExportVoiceForPart(unsigned partNumber, uint8_t *vcedData) const;
+    // Firmware's eight live VCED instrument records are separate from Performance parts.
+    bool SetLiveInstrumentVoice(unsigned instrumentNumber, const CTX81ZVoice &voice);
+    // Copy one initialized live voice object into another live slot (firmware F_B90E analogue).
+    bool CloneLiveInstrumentVoice(unsigned sourceInstrument, unsigned destinationInstrument);
+    bool GetLiveInstrumentVoice(unsigned instrumentNumber, CTX81ZVoice *voice) const;
+    // Apply CC64 to a firmware-selected live-instrument mask. Returns instruments
+    // whose sustain state transitioned up; slot release remains a separate step.
+    bool ApplyLiveInstrumentSustain(uint8_t instrumentMask, uint8_t value, uint8_t *pedalUpMask);
+    bool GetLiveInstrumentSustain(unsigned instrumentNumber, bool *requested, bool *applied) const;
+    // Select firmware CC64 release path using caller-supplied operating context
+    // and the selected live voice Mono Mode parameter.
+    bool GetLiveInstrumentSustainPath(unsigned instrumentNumber, bool performanceContext,
+                                      bool assignMode, CTX81ZAllocatorContext::EPath *path) const;
+    // Mirrors firmware LOAD_INSTRUMENTS: refresh all eight slots from current PCED targets.
+    bool RefreshLiveInstrumentVoicesFromPerformance();
+    // Atomically reload live voices, derive firmware slot ownership and build the
+    // performance-mode M7913 register snapshot. No OPZ bus writes are performed.
+    bool RefreshPerformanceOPZRegisterData(uint8_t registerValues[8], uint8_t *validMask);
+    // Single-mode counterpart. twoInstrumentEditor is the firmware UI-state
+    // predicate (M7774 == 0x1A && M7788 != 0), supplied by the caller.
+    bool RefreshSingleModeOPZRegisterData(bool twoInstrumentEditor,
+                                           uint8_t registerValues[8], uint8_t *validMask);
     bool ExportAdditionalVoiceEdit(uint8_t *acedData) const;
     bool ExportAdditionalVoiceEdit2(uint8_t *aced2Data) const;
     bool ExportAdditionalVoiceEdit3(uint8_t *aced3Data) const;
@@ -63,6 +102,14 @@ public:
     bool PitchBendChannel(uint8_t midiChannel, int16_t value);
     bool ControllerChannel(uint8_t midiChannel, uint8_t controller, uint8_t value);
     bool ProgramChangeChannel(uint8_t midiChannel, uint8_t program, unsigned bankOffset = 0);
+    // Select one absolute TX81Z flat voice target (0..159) for a specific part.
+    bool ProgramChangeVoiceTarget(unsigned partNumber, unsigned voiceTarget);
+    // Load one absolute target into the global VCED edit buffer (Common mode).
+    // Does not rewrite any of the eight performance part assignments.
+    bool ProgramChangeCommonVoiceTarget(unsigned voiceTarget);
+    // Apply a table-mapped voice target to the Performance-mode channel mask.
+    // PFM_EDIT_ASSIGN limits the mask scan to the first part, matching firmware.
+    bool ProgramChangeIndividualChannel(uint8_t midiChannel, unsigned voiceTarget);
     bool NoteOff(unsigned partNumber, uint8_t note);
     bool SetSustain(unsigned partNumber, bool enabled);
     bool PitchBend(unsigned partNumber, int16_t value);
@@ -73,16 +120,26 @@ public:
     // Advance software PEG state from the audio-generation path.
     void AdvancePitchEnvelope(uint32_t frames, uint32_t sampleRate);
 private:
-    struct TPartState { bool Sustain; int16_t PitchBend; uint8_t ModWheel, Breath, Foot, Aftertouch, Expression, Volume, Bank; };
-    struct TSlot { bool Active, KeyDown, Sustained; uint8_t Part, Note, Velocity, VoiceNumber; uint32_t Age, PitchEGElapsedFrames; uint8_t PitchEGStage; int16_t PitchEGOffset; };
+    static const unsigned MonoNoteStackSize = 5;
+    struct TMonoNote { uint8_t Note, Velocity; bool KeyDown, Sustained; uint32_t Age; };
+    struct TPartState { bool Sustain, HasLastNote, PortamentoSwitchReceived, PortamentoSwitch; uint8_t LastNote; int16_t PitchBend; uint8_t ModWheel, Breath, Foot, Aftertouch, Expression, Volume, Bank; uint8_t MonoNoteCount; TMonoNote MonoNotes[MonoNoteStackSize]; };
+    struct TSlot { bool Active, KeyDown, Sustained, PitchEGRelease, PortamentoActive; uint8_t Part, Note, Velocity, VoiceNumber; uint32_t Age, MonoNoteAge, PitchEGElapsedFrames, PortamentoElapsedFrames, PortamentoDurationFrames, PortamentoDurationMs; uint8_t PitchEGStage, PitchEGCurrentLevel; int16_t PitchEGOffset, PortamentoStartOffset, PortamentoOffset; };
     bool NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t velocity);
+    bool StartMonoNoteUnlocked(unsigned partNumber, uint8_t note, uint8_t velocity, int slot, uint32_t noteAge);
+    bool RestoreMonoNoteUnlocked(unsigned partNumber);
     bool NoteOffUnlocked(unsigned partNumber, uint8_t note);
     bool SetSustainUnlocked(unsigned partNumber, bool enabled);
     bool PitchBendUnlocked(unsigned partNumber, int16_t value);
     bool AllNotesOffUnlocked(unsigned partNumber);
+    bool AllSoundOffUnlocked(unsigned partNumber);
     void ClearSlotsUnlocked();
-    void ReleaseSlotUnlocked(unsigned slotNumber);
+    void EndNotesForVoiceUnlocked(unsigned voiceNumber);
+    void ReleaseSlotUnlocked(unsigned slotNumber, bool startPitchRelease = false);
     bool GetVoiceUnlocked(unsigned voiceNumber, CTX81ZVoice *voice) const;
+    bool RefreshFirmwareOPZRegisterDataUnlocked(bool performanceMode,
+                                                       bool twoInstrumentEditor,
+                                                       uint8_t registerValues[8],
+                                                       uint8_t *validMask);
     void ProgramGlobalLFOUnlocked();
     CTX81ZOPZDriver m_Driver[ChipCount];
     unsigned m_nChipCount;
@@ -93,12 +150,23 @@ private:
     bool m_PerformanceValid[PerformanceCount];
     CTX81ZPerformance m_CurrentPerformance;
     CTX81ZVoice m_EditBufferVoice;
+    CTX81ZVoice m_LiveInstrumentVoice[LiveInstrumentCount];
+    bool m_LiveInstrumentVoiceValid[LiveInstrumentCount];
+    CTX81ZSustainState m_LiveInstrumentSustain[LiveInstrumentCount];
     TPartState m_PartState[PartCount];
     TSlot m_Slots[SlotCount];
     uint32_t m_AgeCounter;
     int m_CurrentPerformanceNumber;
     bool m_bGlobalLFOProgrammed;
     bool m_bEditBufferVoiceValid;
+    ESustainNotePriority m_SustainNotePriority;
+    EFingeredPortamentoUses m_FingeredPortamentoUses;
+    EControllerChangeMode m_ControllerChangeMode;
+    uint8_t m_GlobalControllerChannel;
+    EControllerChangeMode m_PitchBendMode;
+    uint8_t m_GlobalPitchBendChannel;
+    uint8_t m_NoteSwitch;
+    bool m_AftertouchToBreath;
 };
 
 #endif // _tx81zengine_h

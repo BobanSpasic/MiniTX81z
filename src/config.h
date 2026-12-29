@@ -84,6 +84,10 @@ public:
 
 	void Load (void);
 	
+	// Runtime engine compatibility policy (not voice/performance patch data)
+	unsigned GetSustainNotePriority (void) const;
+	unsigned GetFingeredPortamentoUses (void) const;
+
 	// Tone generators
 	unsigned GetToneGenerators (void) const;
 	unsigned GetTGsCore1 (void) const;
@@ -247,6 +251,8 @@ private:
 	CPropertiesFatFsFile m_Properties;
 	
 	unsigned m_nToneGenerators;
+	unsigned m_nSustainNotePriority;
+	unsigned m_nFingeredPortamentoUses;
 	
 	bool m_bUSBGadget;
 	unsigned m_nUSBGadgetPin;

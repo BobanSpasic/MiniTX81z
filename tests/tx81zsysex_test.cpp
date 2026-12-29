@@ -38,6 +38,15 @@ int main()
 
     uint8_t pced[CTX81ZSysEx::PerformanceEditSize];
     std::vector<uint8_t> performanceEdit = MakeMessage(0x7e, 120, "LM  8976PE");
+    // Replace the helper's generic incrementing payload with valid PCED
+    // parameter bytes; preserve byte 0 = 10 for the header-offset assertion.
+    performanceEdit[16] = 10;
+    for (unsigned part = 0; part < 8; ++part)
+    {
+        performanceEdit[16 + part * 12 + 1] = 0;
+        performanceEdit[16 + part * 12 + 2] = 0;
+    }
+    performanceEdit[126] = CTX81ZSysEx::CalculateChecksum(&performanceEdit[6], 120);
     assert(CTX81ZSysEx::ParsePerformanceEdit(performanceEdit.data(), performanceEdit.size(), pced) == CTX81ZSysEx::ResultOK);
     assert(pced[0] == 10); // The 10-byte LM header is not part of the PCED parameter array.
 
@@ -71,6 +80,14 @@ int main()
     uint8_t builtVced[101];
     assert(CTX81ZSysEx::BuildVoiceEdit(vced, 2, builtVced, sizeof(builtVced), &builtLength) == CTX81ZSysEx::ResultOK);
     assert(builtLength == sizeof(builtVced));
+    // TX81Z Transmit Channel is the channel nibble in outgoing voice SysEx,
+    // independent of the MiniDexed input-channel map.
+    for (uint8_t txChannel = 0; txChannel < 16; ++txChannel)
+    {
+        assert(CTX81ZSysEx::BuildVoiceEdit(vced, txChannel, builtVced,
+            sizeof(builtVced), &builtLength) == CTX81ZSysEx::ResultOK);
+        assert(builtVced[2] == txChannel);
+    }
     uint8_t rebuiltVced[CTX81ZSysEx::VoiceEditSize];
     assert(CTX81ZSysEx::ParseVoiceEdit(builtVced, builtLength, rebuiltVced) == CTX81ZSysEx::ResultOK);
     assert(memcmp(vced, rebuiltVced, sizeof(vced)) == 0);
@@ -93,6 +110,32 @@ int main()
     assert(builtLength == sizeof(builtPced));
     assert(CTX81ZSysEx::ParsePerformanceEdit(builtPced, builtLength, rebuiltPced) == CTX81ZSysEx::ResultOK);
     assert(memcmp(pced, rebuiltPced, sizeof(pced)) == 0);
+
+    // PCED packs the voice index's eighth bit into wire byte 1 bit 0.
+    // Exercise both sides of the 127/128 boundary and the five-bank limit.
+    uint8_t rawPced[CTX81ZSysEx::PerformanceEditSize] = {0};
+    const uint8_t voiceTargets[4] = {0, 127, 128, 159};
+    for (unsigned part = 0; part < 4; ++part)
+    {
+        rawPced[part * 12 + 1] = 0;
+        rawPced[part * 12 + 2] = voiceTargets[part];
+    }
+    assert(CTX81ZSysEx::BuildPerformanceEdit(rawPced, 4, builtPced,
+        sizeof(builtPced), &builtLength) == CTX81ZSysEx::ResultOK);
+    assert(builtPced[17] == 0 && builtPced[18] == 0);
+    assert(builtPced[29] == 0 && builtPced[30] == 127);
+    assert(builtPced[41] == 1 && builtPced[42] == 0);
+    assert(builtPced[53] == 1 && builtPced[54] == 31);
+    assert(CTX81ZSysEx::ParsePerformanceEdit(builtPced, builtLength,
+        rebuiltPced) == CTX81ZSysEx::ResultOK);
+    assert(memcmp(rawPced, rebuiltPced, sizeof(rawPced)) == 0);
+
+    // The packed voice MSB is a single wire bit. Reject values above one
+    // without committing a partial decode.
+    builtPced[17] = 2;
+    builtPced[126] = CTX81ZSysEx::CalculateChecksum(&builtPced[6], 120);
+    assert(CTX81ZSysEx::ParsePerformanceEdit(builtPced, builtLength,
+        rebuiltPced) == CTX81ZSysEx::ResultDataByte);
     assert(CTX81ZSysEx::BuildVoiceBank(&voices, 0, builtBank, 1, &builtLength) == CTX81ZSysEx::ResultCapacity);
 
     uint8_t aced[CTX81ZSysEx::AdditionalVoiceEditSize];
@@ -121,8 +164,61 @@ int main()
     std::vector<uint8_t> effectMessage = MakeMessage(0x7e, 65, "LM  8976S4");
     assert(CTX81ZSysEx::ParseMicroTuningOctave(octaveMessage.data(), octaveMessage.size(), octave) == CTX81ZSysEx::ResultOK);
     assert(CTX81ZSysEx::ParseMicroTuningFull(fullMessage.data(), fullMessage.size(), full) == CTX81ZSysEx::ResultOK);
+
+    // Per-TG user table storage is transactional and exposes the firmware's
+    // two-byte entry representation without prematurely interpreting presets.
+    CTX81ZSysEx::TUserMicroTuning userMicroTuning;
+    CTX81ZSysEx::TUserMicroTuning::TEntry tuningEntry = {};
+    assert(!userMicroTuning.IsOctaveLoaded() && !userMicroTuning.IsFullLoaded());
+    assert(!userMicroTuning.GetOctaveEntry(0, &tuningEntry));
+    assert(userMicroTuning.LoadOctave(octaveMessage.data(), octaveMessage.size()));
+    assert(userMicroTuning.IsOctaveLoaded() && !userMicroTuning.IsFullLoaded());
+    assert(userMicroTuning.GetOctaveEntry(0, &tuningEntry));
+    assert(tuningEntry.EncodedSemitone == octave[0] && tuningEntry.Fraction == octave[1]);
+    assert(userMicroTuning.GetOctaveEntry(11, &tuningEntry));
+    assert(tuningEntry.EncodedSemitone == octave[22] && tuningEntry.Fraction == octave[23]);
+    assert(!userMicroTuning.GetOctaveEntry(12, &tuningEntry));
+    std::vector<uint8_t> badOctaveMessage = octaveMessage;
+    badOctaveMessage[badOctaveMessage.size() - 2] ^= 1;
+    assert(!userMicroTuning.LoadOctave(badOctaveMessage.data(), badOctaveMessage.size()));
+    assert(userMicroTuning.GetOctaveEntry(0, &tuningEntry));
+    assert(tuningEntry.EncodedSemitone == octave[0] && tuningEntry.Fraction == octave[1]);
+
+    assert(userMicroTuning.LoadFull(fullMessage.data(), fullMessage.size()));
+    assert(userMicroTuning.IsFullLoaded());
+    assert(userMicroTuning.GetFullEntry(0, &tuningEntry));
+    assert(tuningEntry.EncodedSemitone == full[0] && tuningEntry.Fraction == full[1]);
+    assert(userMicroTuning.GetFullEntry(127, &tuningEntry));
+    assert(tuningEntry.EncodedSemitone == full[254] && tuningEntry.Fraction == full[255]);
+    assert(!userMicroTuning.GetFullEntry(128, &tuningEntry));
+    std::vector<uint8_t> badFullMessage = fullMessage;
+    badFullMessage[badFullMessage.size() - 2] ^= 1;
+    assert(!userMicroTuning.LoadFull(badFullMessage.data(), badFullMessage.size()));
+    assert(userMicroTuning.GetFullEntry(127, &tuningEntry));
+    assert(tuningEntry.EncodedSemitone == full[254] && tuningEntry.Fraction == full[255]);
+    userMicroTuning.Reset();
+    assert(!userMicroTuning.IsOctaveLoaded() && !userMicroTuning.IsFullLoaded());
     assert(CTX81ZSysEx::ParseEffectGroup(2, effectMessage.data(), effectMessage.size(), effect) == CTX81ZSysEx::ResultOK);
     assert(CTX81ZSysEx::ParseEffectGroup(4, effectMessage.data(), effectMessage.size(), effect) == CTX81ZSysEx::ResultHeader);
+
+    // Yamaha DX11 bulk reception semantics: groups are retained only when
+    // their required predecessors were received consecutively.
+    CTX81ZSysEx::TVoiceEditSequence sequence;
+    CTX81ZSysEx::TVoiceEditReset reset = sequence.ReceiveVCED();
+    assert(reset.ClearACED && reset.ClearACED2); // VCED alone.
+    sequence.ReceiveACED2();
+    reset = sequence.ReceiveACED();
+    assert(!reset.ClearACED && !reset.ClearACED2); // ACED2 -> ACED.
+    reset = sequence.ReceiveVCED();
+    assert(!reset.ClearACED && !reset.ClearACED2); // ACED2 -> ACED -> VCED.
+    reset = sequence.ReceiveACED();
+    assert(reset.ClearACED2); // ACED alone initializes ACED2.
+    reset = sequence.ReceiveVCED();
+    assert(!reset.ClearACED && reset.ClearACED2); // ACED -> VCED.
+    sequence.ReceiveACED2();
+    sequence.BreakSequence(); // An unrelated SysEx interrupts the sequence.
+    reset = sequence.ReceiveVCED();
+    assert(reset.ClearACED && reset.ClearACED2);
     uint8_t builtOctave[42], builtFull[274], builtEffect[73], rebuiltOctave[24], rebuiltFull[256], rebuiltEffect[55];
     assert(CTX81ZSysEx::BuildMicroTuningOctave(octave, 0, builtOctave, sizeof(builtOctave), &builtLength) == CTX81ZSysEx::ResultOK);
     assert(builtLength == sizeof(builtOctave));
@@ -136,6 +232,180 @@ int main()
     assert(builtLength == sizeof(builtEffect));
     assert(CTX81ZSysEx::ParseEffectGroup(2, builtEffect, builtLength, rebuiltEffect) == CTX81ZSysEx::ResultOK);
     assert(memcmp(effect, rebuiltEffect, sizeof(effect)) == 0);
+
+    // TX81Z System Setup (SYS) uses the LM..8976S0 identifier and 27
+    // parameter bytes. Controller routing and aftertouch are system settings,
+    // not hardware INI settings.
+    CTX81ZSysEx::TSystemSetup system = {};
+    system.MasterTune = 64;
+    system.BasicReceiveChannel = 16; // Omni.
+    system.TransmitChannel = 0;
+    system.ProgramChangeSwitch = 2;
+    system.ControllerChangeSwitch = 17; // G16.
+    system.PitchBendSwitch = 1; // Normal.
+    system.NoteSwitch = 2; // Even notes only.
+    system.SysExEnable = 1;
+    system.MemoryProtect = 0;
+    system.Combine = 1;
+    system.AftertouchEnable = 1; // A.Touch->BC.
+    memset(system.DeviceID, 'A', sizeof(system.DeviceID));
+    uint8_t builtSystem[45];
+    assert(CTX81ZSysEx::BuildSystemSetup(&system, 3, builtSystem,
+        sizeof(builtSystem), &builtLength) == CTX81ZSysEx::ResultOK);
+    assert(builtLength == sizeof(builtSystem));
+    assert(builtSystem[2] == 3 && builtSystem[3] == 0x7e);
+    assert(builtSystem[4] == 0 && builtSystem[5] == 0x25);
+    assert(memcmp(&builtSystem[6], "LM..8976S0", 10) == 0);
+    CTX81ZSysEx::TSystemSetup parsedSystem = {};
+    assert(CTX81ZSysEx::ParseSystemSetup(builtSystem, builtLength,
+        &parsedSystem) == CTX81ZSysEx::ResultOK);
+    assert(memcmp(&system, &parsedSystem, sizeof(system)) == 0);
+
+    CTX81ZSysEx::TSystemSetup invalidSystem = system;
+    invalidSystem.ControllerChangeSwitch = 18;
+    assert(CTX81ZSysEx::BuildSystemSetup(&invalidSystem, 0, builtSystem,
+        sizeof(builtSystem), &builtLength) == CTX81ZSysEx::ResultDataByte);
+    invalidSystem = system;
+    invalidSystem.NoteSwitch = 3;
+    assert(CTX81ZSysEx::BuildSystemSetup(&invalidSystem, 0, builtSystem,
+        sizeof(builtSystem), &builtLength) == CTX81ZSysEx::ResultDataByte);
+    std::vector<uint8_t> invalidSystemMessage(builtSystem, builtSystem + sizeof(builtSystem));
+    invalidSystemMessage[20] = 18; // SYS data byte 4: Cont. Change switch.
+    invalidSystemMessage[43] = CTX81ZSysEx::CalculateChecksum(&invalidSystemMessage[6], 37);
+    assert(CTX81ZSysEx::ParseSystemSetup(invalidSystemMessage.data(),
+        invalidSystemMessage.size(), &parsedSystem) == CTX81ZSysEx::ResultDataByte);
+    assert(CTX81ZSysEx::ParseSystemSetup(builtSystem, sizeof(builtSystem) - 1,
+        &parsedSystem) == CTX81ZSysEx::ResultLength);
+
+    // TX81Z S1 Program Change Table stores 128 8-bit targets in pairs:
+    // one high-bit flag followed by the low seven bits.
+    uint8_t programTable[CTX81ZSysEx::ProgramChangeTableSize];
+    for (unsigned i = 0; i < CTX81ZSysEx::ProgramChangeTableSize; ++i)
+        programTable[i] = static_cast<uint8_t>((i * 37u + 129u) & 0xff);
+    programTable[0] = 0;
+    programTable[1] = 127;
+    programTable[2] = 128;
+    programTable[3] = 159;
+    programTable[4] = 160;
+    programTable[5] = 183;
+    uint8_t builtProgramTable[274];
+    assert(CTX81ZSysEx::BuildProgramChangeTable(programTable, 5,
+        builtProgramTable, sizeof(builtProgramTable), &builtLength) == CTX81ZSysEx::ResultOK);
+    assert(builtLength == sizeof(builtProgramTable));
+    assert(builtProgramTable[2] == 5 && builtProgramTable[3] == 0x7e);
+    assert(builtProgramTable[4] == 0x02 && builtProgramTable[5] == 0x0a);
+    assert(memcmp(&builtProgramTable[6], "LM  8976S1", 10) == 0);
+    uint8_t parsedProgramTable[CTX81ZSysEx::ProgramChangeTableSize] = {};
+    assert(CTX81ZSysEx::ParseProgramChangeTable(builtProgramTable,
+        builtLength, parsedProgramTable) == CTX81ZSysEx::ResultOK);
+    assert(memcmp(programTable, parsedProgramTable, sizeof(programTable)) == 0);
+    std::vector<uint8_t> invalidProgramTable(builtProgramTable,
+        builtProgramTable + sizeof(builtProgramTable));
+    invalidProgramTable[16] = 2; // High-bit marker must be exactly 0 or 1.
+    invalidProgramTable[272] = CTX81ZSysEx::CalculateChecksum(
+        &invalidProgramTable[6], 266);
+    assert(CTX81ZSysEx::ParseProgramChangeTable(invalidProgramTable.data(),
+        invalidProgramTable.size(), parsedProgramTable) == CTX81ZSysEx::ResultDataByte);
+    invalidProgramTable.assign(builtProgramTable,
+        builtProgramTable + sizeof(builtProgramTable));
+    invalidProgramTable[272] ^= 1;
+    assert(CTX81ZSysEx::ParseProgramChangeTable(invalidProgramTable.data(),
+        invalidProgramTable.size(), parsedProgramTable) == CTX81ZSysEx::ResultChecksum);
+    assert(CTX81ZSysEx::ParseProgramChangeTable(builtProgramTable,
+        sizeof(builtProgramTable) - 1, parsedProgramTable) == CTX81ZSysEx::ResultLength);
+
+    // Runtime copies start as identity maps and commit valid S1 dumps atomically.
+    CTX81ZSysEx::TProgramChangeTable runtimeTable;
+    uint8_t runtimeTarget = 0xff;
+    for (unsigned i = 0; i < CTX81ZSysEx::ProgramChangeTableSize; ++i)
+    {
+        assert(runtimeTable.Get(i, &runtimeTarget));
+        assert(runtimeTarget == i);
+    }
+    assert(!runtimeTable.Get(128, &runtimeTarget));
+    assert(!runtimeTable.Get(0, 0));
+    assert(runtimeTable.Load(builtProgramTable, builtLength));
+    for (unsigned i = 0; i < CTX81ZSysEx::ProgramChangeTableSize; ++i)
+    {
+        assert(runtimeTable.Get(i, &runtimeTarget));
+        assert(runtimeTarget == programTable[i]);
+    }
+    assert(!runtimeTable.Load(invalidProgramTable.data(), invalidProgramTable.size()));
+    for (unsigned i = 0; i < CTX81ZSysEx::ProgramChangeTableSize; ++i)
+    {
+        assert(runtimeTable.Get(i, &runtimeTarget));
+        assert(runtimeTarget == programTable[i]); // Invalid load left prior table intact.
+    }
+    runtimeTable.Reset();
+    assert(runtimeTable.Get(127, &runtimeTarget) && runtimeTarget == 127);
+
+    // Basic Receive Channel accepts only its selected channel, or all channels in Omni.
+    for (unsigned basic = 0; basic <= 16; ++basic)
+    {
+        for (unsigned channel = 0; channel < 16; ++channel)
+        {
+            assert(CTX81ZSysEx::MatchesBasicReceiveChannel(
+                static_cast<uint8_t>(basic), static_cast<uint8_t>(channel))
+                == (basic == 16 || basic == channel));
+        }
+    }
+    assert(!CTX81ZSysEx::MatchesBasicReceiveChannel(17, 0));
+    assert(!CTX81ZSysEx::MatchesBasicReceiveChannel(0, 16));
+
+    // TX81Z System Parameter Change is a short, checksum-free message:
+    // F0 43 1n 20 7B k d F7. Parameter 123 selects SYS and k is SYS byte 0..26.
+    uint8_t parameterChangeMessage[8];
+    size_t parameterChangeLength = 0;
+    for (unsigned channel = 0; channel < 16; ++channel)
+    {
+        for (unsigned parameter = 0; parameter < CTX81ZSysEx::SystemSetupSize; ++parameter)
+        {
+            const uint8_t value = static_cast<uint8_t>((parameter * 3u) & 0x7f);
+            assert(CTX81ZSysEx::BuildSystemParameterChange(
+                static_cast<uint8_t>(channel), static_cast<uint8_t>(parameter), value,
+                parameterChangeMessage, sizeof(parameterChangeMessage),
+                &parameterChangeLength) == CTX81ZSysEx::ResultOK);
+            assert(parameterChangeLength == sizeof(parameterChangeMessage));
+            assert(parameterChangeMessage[0] == 0xf0 && parameterChangeMessage[1] == 0x43);
+            assert(parameterChangeMessage[2] == static_cast<uint8_t>(0x10 | channel));
+            assert(parameterChangeMessage[3] == 0x20 && parameterChangeMessage[4] == 0x7b);
+            assert(parameterChangeMessage[5] == parameter && parameterChangeMessage[6] == value);
+            assert(parameterChangeMessage[7] == 0xf7);
+            CTX81ZSysEx::TSystemParameterChange parsedChange = {};
+            assert(CTX81ZSysEx::ParseSystemParameterChange(
+                parameterChangeMessage, parameterChangeLength, &parsedChange)
+                == CTX81ZSysEx::ResultOK);
+            assert(parsedChange.Channel == channel);
+            assert(parsedChange.Parameter == parameter);
+            assert(parsedChange.Data == value);
+        }
+    }
+    assert(CTX81ZSysEx::BuildSystemParameterChange(0, 0, 0,
+        parameterChangeMessage, sizeof(parameterChangeMessage) - 1,
+        &parameterChangeLength) == CTX81ZSysEx::ResultCapacity);
+    assert(CTX81ZSysEx::BuildSystemParameterChange(0, 27, 0,
+        parameterChangeMessage, sizeof(parameterChangeMessage),
+        &parameterChangeLength) == CTX81ZSysEx::ResultDataByte);
+    assert(CTX81ZSysEx::BuildSystemParameterChange(0, 0, 0x80,
+        parameterChangeMessage, sizeof(parameterChangeMessage),
+        &parameterChangeLength) == CTX81ZSysEx::ResultDataByte);
+    CTX81ZSysEx::TSystemParameterChange parsedChange = {};
+    assert(CTX81ZSysEx::ParseSystemParameterChange(
+        parameterChangeMessage, 7, &parsedChange) == CTX81ZSysEx::ResultLength);
+    uint8_t malformedParameterChange[8] = {0xf0, 0x43, 0x10, 0x21, 0x7b, 0, 0, 0xf7};
+    assert(CTX81ZSysEx::ParseSystemParameterChange(
+        malformedParameterChange, sizeof(malformedParameterChange), &parsedChange)
+        == CTX81ZSysEx::ResultHeader);
+    malformedParameterChange[3] = 0x20;
+    malformedParameterChange[5] = 27;
+    assert(CTX81ZSysEx::ParseSystemParameterChange(
+        malformedParameterChange, sizeof(malformedParameterChange), &parsedChange)
+        == CTX81ZSysEx::ResultDataByte);
+    malformedParameterChange[5] = 0;
+    malformedParameterChange[6] = 0x80;
+    assert(CTX81ZSysEx::ParseSystemParameterChange(
+        malformedParameterChange, sizeof(malformedParameterChange), &parsedChange)
+        == CTX81ZSysEx::ResultDataByte);
 
     return 0;
 }

@@ -48,34 +48,515 @@ int main()
     assert(sink.Writes[0].Address == 0x08 && sink.Writes[0].Data == 3);
     assert(FindWrite(sink, 0x23) == 0xad); // SY, right output, feedback and algorithm.
     assert(FindWrite(sink, 0x3b) == 0x31); // PMS=3, AMS=1.
-    assert(FindWrite(sink, 0x5b) == 0x3d); // OP1 fixed range/frequency.
-    assert(FindWrite(sink, 0x7b) == 0x00);
+    assert(FindWrite(sink, 0x5b) == 0x3b); // CRS=45 uses upper four bits in fixed mode.
+    assert(FindWrite(sink, 0x7b) == 13); // Algorithm 6 adds 13 TL steps to OP1.
     assert(FindWrite(sink, 0x9b) == 0xaa);
     assert(FindWrite(sink, 0xbb) == 0x8b);
-    assert(FindWrite(sink, 0xdb) == 0x8c);
+    assert(FindWrite(sink, 0xdb) == 0x0c); // Corrected CRS=45 decodes to DT2=0.
     assert(FindWrite(sink, 0xfb) == 0xed);
     assert(FindWrite(sink, 0x5b, 1) == 0xf3);
     assert(FindWrite(sink, 0xdb, 1) == 0xa7);
     assert(FindWrite(sink, 0x2b) == 0x50);
     assert(FindWrite(sink, 0x33) == 0x01);
-    // ACED2 sign flags reverse the direction of keyboard level scaling,
-    // while the VMEM KVS sign bit reverses velocity attenuation.
+
+
+    // Yamaha DET=0..6 maps to the chip's DT1 encoding with 3 as neutral.
+    static const uint8_t expectedDT1[7] = {7, 6, 5, 0, 1, 2, 3};
+    for (unsigned detune = 0; detune < 7; ++detune)
+    {
+        uint8_t detuneRaw[CTX81ZVoice::DataSize] = {0};
+        detuneRaw[39] = static_cast<uint8_t>(detune);
+        CTX81ZVoice detuneVoice(detuneRaw);
+        CTestSink detuneSink;
+        CTX81ZOPZDriver detuneDriver(&detuneSink);
+        assert(detuneDriver.ProgramVoice(0, detuneVoice, part, 60, 127));
+        assert(FindWrite(detuneSink, 0x58) == static_cast<uint8_t>(expectedDT1[detune] << 4));
+    }
+
+
+
+    uint8_t ratioRegisterRaw[CTX81ZVoice::DataSize] = {0};
+    ratioRegisterRaw[38] = 45; // OP1 ratio 15.00
+    ratioRegisterRaw[39] = 3;  // DET=3 (neutral)
+    CTX81ZVoice ratioRegisterVoice(ratioRegisterRaw);
+    CTestSink ratioRegisterSink;
+    CTX81ZOPZDriver ratioRegisterDriver(&ratioRegisterSink);
+    assert(ratioRegisterDriver.ProgramVoice(0, ratioRegisterVoice, part, 60, 127));
+    assert(FindWrite(ratioRegisterSink, 0x58) == 0x0f);
+
+    // ACED FIN (RATIO) is an additional four-bit ratio component layered
+    // over the base VCED CRS value. Verify both operator-frequency writes
+    // for every coarse VCED code and every ACED fine value.
+    for (unsigned coarseRatio = 0; coarseRatio < 64; ++coarseRatio)
+    {
+        for (unsigned fineRatio = 0; fineRatio < 16; ++fineRatio)
+        {
+            uint8_t ratioFineRaw[CTX81ZVoice::DataSize] = {0};
+            ratioFineRaw[38] = static_cast<uint8_t>(coarseRatio); // OP1 VCED CRS
+            ratioFineRaw[39] = 3; // Neutral operator DET
+            ratioFineRaw[80] = static_cast<uint8_t>(fineRatio); // OP1 ACED FIN
+            CTX81ZVoice ratioFineVoice(ratioFineRaw);
+            CTX81ZVoice::TOperator ratioOperator;
+            assert(ratioFineVoice.GetOperator(0, &ratioOperator));
+            CTestSink ratioFineSink;
+            CTX81ZOPZDriver ratioFineDriver(&ratioFineSink);
+            assert(ratioFineDriver.ProgramVoice(0, ratioFineVoice, part, 60, 127));
+            assert(FindWrite(ratioFineSink, 0x58, 0) == ratioOperator.Multiple);
+            assert(FindWrite(ratioFineSink, 0x58, 1)
+                == static_cast<uint8_t>(0x80 | fineRatio));
+        }
+    }
+
+    // In fixed-frequency mode CRS uses the upper four bits of the 0..63
+    // parameter; the bottom two bits are ignored by the TX81Z.
+    for (unsigned frequency = 0; frequency < 64; ++frequency)
+    {
+        uint8_t fixedRaw[CTX81ZVoice::DataSize] = {0};
+        fixedRaw[38] = static_cast<uint8_t>(frequency); // OP1 CRS(FIX)
+        fixedRaw[79] = 0x2b; // OP1 fixed mode, range 3 (2 kHz range)
+        CTX81ZVoice fixedVoice(fixedRaw);
+        CTestSink fixedSink;
+        CTX81ZOPZDriver fixedDriver(&fixedSink);
+        assert(fixedDriver.ProgramVoice(0, fixedVoice, part, 60, 127));
+        assert(FindWrite(fixedSink, 0x58) == static_cast<uint8_t>(0x30 | (frequency >> 2)));
+    }
+
+    // Fixed-frequency operator pitch is selected by its own operator
+    // frequency/range registers. The YM2414-LLE reference backend's
+    // frequency generator uses its fixed-mode path (FNUM=1200 and the
+    // operator range field) rather than the channel key-code block.
+    // Channel key-code registers are still programmed for the channel, but
+    // changing the MIDI note must not rewrite the fixed operator frequency.
+    uint8_t fixedNoteRaw[CTX81ZVoice::DataSize] = {0};
+    fixedNoteRaw[38] = 36; // OP1 CRS(FIX)
+    fixedNoteRaw[79] = 0x2b; // OP1 fixed mode, range 3
+    CTX81ZVoice fixedNoteVoice(fixedNoteRaw);
+    CTestSink fixedLowNoteSink;
+    CTX81ZOPZDriver fixedLowNoteDriver(&fixedLowNoteSink);
+    assert(fixedLowNoteDriver.ProgramVoice(0, fixedNoteVoice, part, 24, 127));
+    CTestSink fixedHighNoteSink;
+    CTX81ZOPZDriver fixedHighNoteDriver(&fixedHighNoteSink);
+    assert(fixedHighNoteDriver.ProgramVoice(0, fixedNoteVoice, part, 84, 127));
+    assert(FindWrite(fixedLowNoteSink, 0x58) == FindWrite(fixedHighNoteSink, 0x58));
+    assert(FindWrite(fixedLowNoteSink, 0x58, 1) == FindWrite(fixedHighNoteSink, 0x58, 1));
+    assert(FindWrite(fixedLowNoteSink, 0x28) != FindWrite(fixedHighNoteSink, 0x28));
+
+    // Pitch bend also changes the channel key-code/fraction registers, but
+    // must not alter the fixed-frequency operator's own coarse/range or
+    // fixed-mode enable bit. Exercise both asymmetric MIDI endpoints and
+    // intermediate bends with the maximum documented voice bend range.
+    fixedNoteRaw[47] = 12;
+    CTX81ZVoice fixedBendVoice(fixedNoteRaw);
+    CTX81ZPerformance::TPart fixedBendPart = part;
+    fixedBendPart.NoteShift = 24;
+    fixedBendPart.Detune = 7;
+    fixedBendPart.OutputAssign = 3;
+    static const int16_t fixedBends[] = {-8192, -4096, 0, 4096, 8191};
+    uint8_t fixedCoarse = 0;
+    uint8_t fixedAR = 0;
+    uint8_t fixedWaveFine = 0;
+    for (unsigned bendIndex = 0;
+         bendIndex < sizeof(fixedBends) / sizeof(fixedBends[0]);
+         ++bendIndex)
+    {
+        CTestSink fixedBendSink;
+        CTX81ZOPZDriver fixedBendDriver(&fixedBendSink);
+        assert(fixedBendDriver.ProgramVoice(0, fixedBendVoice, fixedBendPart,
+                                            60, 127, fixedBends[bendIndex]));
+        const uint8_t coarse = FindWrite(fixedBendSink, 0x58, 0);
+        const uint8_t ar = FindWrite(fixedBendSink, 0x98);
+        const uint8_t waveFine = FindWrite(fixedBendSink, 0x58, 1);
+        assert((ar & 0x20) != 0); // Operator remains in fixed-frequency mode.
+        if (bendIndex == 0)
+        {
+            fixedCoarse = coarse;
+            fixedAR = ar;
+            fixedWaveFine = waveFine;
+        }
+        else
+        {
+            assert(coarse == fixedCoarse);
+            assert(ar == fixedAR);
+            assert(waveFine == fixedWaveFine);
+        }
+    }
+
+    // The TX81Z OUT-to-TL curve is linear above OUT=20 and becomes
+    // progressively steeper below that point.
+    uint8_t curveRaw[CTX81ZVoice::DataSize] = {0};
+    curveRaw[7] = 99;  // OP4
+    curveRaw[17] = 20; // OP2
+    curveRaw[27] = 19; // OP3
+    curveRaw[37] = 0;  // OP1
+    CTX81ZVoice curveVoice(curveRaw);
+    CTestSink curveSink;
+    CTX81ZOPZDriver curveDriver(&curveSink);
+    assert(curveDriver.ProgramVoice(0, curveVoice, part, 60, 127));
+    assert(FindWrite(curveSink, 0x78) == 127);
+    assert(FindWrite(curveSink, 0x70) == 79);
+    assert(FindWrite(curveSink, 0x68) == 81);
+    assert(FindWrite(curveSink, 0x60) == 0);
+
+    // Algorithm-dependent TL offsets and carrier-only part-volume scaling.
+    static const uint8_t expectedOffsets[8][4] = {
+        {0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0},
+        {8, 0, 8, 0}, {13, 13, 13, 0}, {13, 13, 13, 0}, {16, 16, 16, 16}
+    };
+    for (unsigned algorithm = 0; algorithm < 8; ++algorithm)
+    {
+        uint8_t algorithmRaw[CTX81ZVoice::DataSize] = {0};
+        algorithmRaw[7] = algorithmRaw[17] = algorithmRaw[27] = algorithmRaw[37] = 99;
+        algorithmRaw[40] = static_cast<uint8_t>(algorithm);
+        CTX81ZVoice algorithmVoice(algorithmRaw);
+        CTestSink algorithmSink;
+        CTX81ZOPZDriver algorithmDriver(&algorithmSink);
+        assert(algorithmDriver.ProgramVoice(0, algorithmVoice, part, 60, 127));
+        assert(FindWrite(algorithmSink, 0x78) == expectedOffsets[algorithm][0]);
+        assert(FindWrite(algorithmSink, 0x70) == expectedOffsets[algorithm][1]);
+        assert(FindWrite(algorithmSink, 0x68) == expectedOffsets[algorithm][2]);
+        assert(FindWrite(algorithmSink, 0x60) == expectedOffsets[algorithm][3]);
+    }
+
+    uint8_t volumeRaw[CTX81ZVoice::DataSize] = {0};
+    volumeRaw[7] = volumeRaw[17] = volumeRaw[27] = volumeRaw[37] = 99;
+    CTX81ZVoice volumeVoice(volumeRaw);
+    CTX81ZPerformance::TPart mutedPart = part;
+    mutedPart.Volume = 0;
+    CTestSink volumeSink;
+    CTX81ZOPZDriver volumeDriver(&volumeSink);
+    assert(volumeDriver.ProgramVoice(0, volumeVoice, mutedPart, 60, 127));
+    assert(FindWrite(volumeSink, 0x78) == 127); // OP1 is the only carrier in algorithm 1.
+    assert(FindWrite(volumeSink, 0x70) == 0);
+    assert(FindWrite(volumeSink, 0x68) == 0);
+    assert(FindWrite(volumeSink, 0x60) == 0);
+
+
+    // TX81Z measured KVS attenuation (interpolated between published anchors).
+    uint8_t kvsRaw[CTX81ZVoice::DataSize] = {0};
+    kvsRaw[36] = 7;  // OP1 KVS=7
+    kvsRaw[37] = 99; // OUT=99
+    CTX81ZVoice kvsVoice(kvsRaw);
+    CTestSink kvsLowSink;
+    CTX81ZOPZDriver kvsLowDriver(&kvsLowSink);
+    assert(kvsLowDriver.ProgramVoice(0, kvsVoice, part, 60, 1));
+    assert(FindWrite(kvsLowSink, 0x78) == 84);
+    CTestSink kvsMidSink;
+    CTX81ZOPZDriver kvsMidDriver(&kvsMidSink);
+    assert(kvsMidDriver.ProgramVoice(0, kvsVoice, part, 60, 49));
+    assert(FindWrite(kvsMidSink, 0x78) == 28);
+    CTestSink kvsHighSink;
+    CTX81ZOPZDriver kvsHighDriver(&kvsHighSink);
+    assert(kvsHighDriver.ProgramVoice(0, kvsVoice, part, 60, 127));
+    assert(FindWrite(kvsHighSink, 0x78) == 0);
+
+    kvsRaw[36] = 1; // KVS=1
+    CTX81ZVoice kvsOneVoice(kvsRaw);
+    CTestSink kvsOneSink;
+    CTX81ZOPZDriver kvsOneDriver(&kvsOneSink);
+    assert(kvsOneDriver.ProgramVoice(0, kvsOneVoice, part, 60, 1));
+    assert(FindWrite(kvsOneSink, 0x78) == 18);
+
+    // High VMEM byte-9 bits are reserved in DX11/TX81Z and must not be
+    // interpreted as negative KVS/LS flags (those belong to another profile).
+    kvsRaw[36] = 7;
+    kvsRaw[37] = 0;
+    kvsRaw[39] = 0x20;
+    CTX81ZVoice negativeKvsVoice(kvsRaw);
+    CTX81ZVoice::TOperator invalidSignedOperator;
+    assert(!negativeKvsVoice.GetOperator(0, &invalidSignedOperator));
+
+
+    // TX81Z measured key-level scaling is asymmetric: its reference point
+    // is around MIDI note 30, not note 60.
+    uint8_t klsRaw[CTX81ZVoice::DataSize] = {0};
+    klsRaw[35] = 99; // OP1 LS=99
+    klsRaw[37] = 99; // OUT=99
+    CTX81ZVoice klsVoice(klsRaw);
+    CTestSink klsLowSink;
+    CTX81ZOPZDriver klsLowDriver(&klsLowSink);
+    assert(klsLowDriver.ProgramVoice(0, klsVoice, part, 30, 127));
+    assert(FindWrite(klsLowSink, 0x78) == 0);
+    CTestSink klsMiddleSink;
+    CTX81ZOPZDriver klsMiddleDriver(&klsMiddleSink);
+    assert(klsMiddleDriver.ProgramVoice(0, klsVoice, part, 60, 127));
+    assert(FindWrite(klsMiddleSink, 0x78) == 7);
+    CTestSink klsHighSink;
+    CTX81ZOPZDriver klsHighDriver(&klsHighSink);
+    assert(klsHighDriver.ProgramVoice(0, klsVoice, part, 108, 127));
+    assert(FindWrite(klsHighSink, 0x78) == 127);
+
+    klsRaw[35] = 75;
+    CTX81ZVoice kls75Voice(klsRaw);
+    CTestSink kls75Sink;
+    CTX81ZOPZDriver kls75Driver(&kls75Sink);
+    assert(kls75Driver.ProgramVoice(0, kls75Voice, part, 60, 127));
+    assert(FindWrite(kls75Sink, 0x78) == 6);
+    assert(kls75Driver.ProgramVoice(0, kls75Voice, part, 108, 127));
+    assert(FindWrite(kls75Sink, 0x78, 1) == 96);
+
+    klsRaw[35] = 50;
+    CTX81ZVoice kls50Voice(klsRaw);
+    CTestSink kls50Sink;
+    CTX81ZOPZDriver kls50Driver(&kls50Sink);
+    assert(kls50Driver.ProgramVoice(0, kls50Voice, part, 60, 127));
+    assert(FindWrite(kls50Sink, 0x78) == 4);
+
+    klsRaw[35] = 25;
+    CTX81ZVoice kls25Voice(klsRaw);
+    CTestSink kls25Sink;
+    CTX81ZOPZDriver kls25Driver(&kls25Sink);
+    assert(kls25Driver.ProgramVoice(0, kls25Voice, part, 60, 127));
+    assert(FindWrite(kls25Sink, 0x78) == 2);
+
+    klsRaw[35] = 0;
+    CTX81ZVoice klsZeroVoice(klsRaw);
+    CTestSink klsZeroSink;
+    CTX81ZOPZDriver klsZeroDriver(&klsZeroSink);
+    assert(klsZeroDriver.ProgramVoice(0, klsZeroVoice, part, 108, 127));
+    assert(FindWrite(klsZeroSink, 0x78) == 0);
+
+    // DX11/TX81Z does not define negative key-level or key-velocity flags.
+    klsRaw[35] = 99;
+    klsRaw[37] = 0;
+    klsRaw[39] = 0x40;
+    CTX81ZVoice negativeKlsVoice(klsRaw);
+    assert(!negativeKlsVoice.GetOperator(0, &invalidSignedOperator));
+
     uint8_t signedRaw[CTX81ZVoice::DataSize] = {0};
     signedRaw[35] = 99; // OP1 level scaling
-    signedRaw[36] = 7;  // OP1 positive KVS magnitude
+    signedRaw[36] = 7;  // OP1 KVS
     signedRaw[37] = 99; // OP1 output level
     CTX81ZVoice positiveVoice(signedRaw);
     CTestSink positiveSink;
     CTX81ZOPZDriver positiveDriver(&positiveSink);
     assert(positiveDriver.ProgramVoice(3, positiveVoice, part, 72, 0));
-    assert(FindWrite(positiveSink, 0x7b) == 127);
+    assert(FindWrite(positiveSink, 0x7b) == 100); // KVS=7 (84) + KLS=99 at note 72 (16).
 
-    signedRaw[39] = 0x60; // negative KVS and negative level-scaling flags
+    signedRaw[39] = 0x60; // reserved DX11/TX81Z VMEM bits
     CTX81ZVoice negativeVoice(signedRaw);
-    CTestSink negativeSink;
-    CTX81ZOPZDriver negativeDriver(&negativeSink);
-    assert(negativeDriver.ProgramVoice(3, negativeVoice, part, 72, 0));
-    assert(FindWrite(negativeSink, 0x7b) == 0);
+    assert(!negativeVoice.GetOperator(0, &invalidSignedOperator));
+
+
+    // OPZ key-code conversion: cover every supported semitone rather than
+    // checking only the middle-C example above. Voice transpose and part
+    // note shift are both at their neutral value (24).
+    static const uint8_t expectedKeyNibble[12] =
+        {0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14};
+    uint8_t pitchRaw[CTX81ZVoice::DataSize] = {0};
+    pitchRaw[46] = 24; // Neutral voice transpose.
+    pitchRaw[47] = 0;  // No pitch-bend range for the semitone sweep.
+    CTX81ZVoice pitchVoice(pitchRaw);
+    for (unsigned outputAssign = 0; outputAssign < 4; ++outputAssign)
+    {
+        CTX81ZPerformance::TPart pitchPart = part;
+        pitchPart.NoteShift = 24; // Neutral part note shift.
+        pitchPart.Detune = 7;     // Neutral part detune.
+        pitchPart.OutputAssign = static_cast<uint8_t>(outputAssign);
+        const uint8_t fractionFlag =
+            (((outputAssign >> 1) & 1) == (outputAssign & 1)) ? 1 : 0;
+        for (unsigned note = 0; note <= 95; ++note)
+        {
+            CTestSink pitchSink;
+            CTX81ZOPZDriver pitchDriver(&pitchSink);
+            assert(pitchDriver.ProgramVoice(2, pitchVoice, pitchPart,
+                                            static_cast<uint8_t>(note), 127));
+            const uint8_t expectedCode = static_cast<uint8_t>(
+                ((note / 12) << 4) | expectedKeyNibble[note % 12]);
+            assert(FindWrite(pitchSink, 0x2a) == expectedCode);
+            // TX81Z output assignment is split across the OPZ channel's
+            // right-output select bit and the key-fraction register's
+            // stereo/mono routing bit. Check all four PCED values.
+            assert((FindWrite(pitchSink, 0x22) & 0x80)
+                   == ((outputAssign & 1) ? 0x80 : 0x00));
+            assert(FindWrite(pitchSink, 0x32) == fractionFlag);
+        }
+    }
+
+    // Notes outside the YM2414's 0..95 key-code range clamp at both ends.
+    for (unsigned noteIndex = 0; noteIndex < 2; ++noteIndex)
+    {
+        CTestSink clampSink;
+        CTX81ZOPZDriver clampDriver(&clampSink);
+        const uint8_t note = noteIndex == 0 ? 0 : 127;
+        CTX81ZPerformance::TPart clampPart = part;
+        clampPart.NoteShift = 24;
+        clampPart.Detune = 7;
+        assert(clampDriver.ProgramVoice(1, pitchVoice, clampPart, note, 127));
+        assert(FindWrite(clampSink, 0x29) ==
+               static_cast<uint8_t>(noteIndex == 0 ? 0x00 : 0x7e));
+    }
+
+    // The fractional register carries pitch-bend fractions, and bend limits
+    // are asymmetric in MIDI (-8192..8191). A one-semitone bend range makes
+    // the half-range values an exact half semitone.
+    pitchRaw[47] = 1;
+    CTX81ZVoice bendVoice(pitchRaw);
+    CTX81ZPerformance::TPart bendPart = part;
+    bendPart.NoteShift = 24;
+    bendPart.Detune = 7;
+    bendPart.OutputAssign = 3;
+    CTestSink bendUpSink;
+    CTX81ZOPZDriver bendUpDriver(&bendUpSink);
+    assert(bendUpDriver.ProgramVoice(0, bendVoice, bendPart, 60, 127, 4096));
+    assert(FindWrite(bendUpSink, 0x28) == 0x50);
+    assert(FindWrite(bendUpSink, 0x30) == 0x81); // +1/2 semitone.
+    CTestSink bendDownSink;
+    CTX81ZOPZDriver bendDownDriver(&bendDownSink);
+    assert(bendDownDriver.ProgramVoice(0, bendVoice, bendPart, 60, 127, -4096));
+    assert(FindWrite(bendDownSink, 0x28) == 0x4e);
+    assert(FindWrite(bendDownSink, 0x30) == 0x81); // -1/2 semitone.
+    CTestSink bendMaxSink;
+    CTX81ZOPZDriver bendMaxDriver(&bendMaxSink);
+    assert(bendMaxDriver.ProgramVoice(0, bendVoice, bendPart, 60, 127, 32767));
+    assert(FindWrite(bendMaxSink, 0x28) == 0x50);
+    assert(FindWrite(bendMaxSink, 0x30) == 0xfd); // Input clamps to +8191.
+    CTestSink bendMinSink;
+    CTX81ZOPZDriver bendMinDriver(&bendMinSink);
+    assert(bendMinDriver.ProgramVoice(0, bendVoice, bendPart, 60, 127, -32768));
+    assert(FindWrite(bendMinSink, 0x28) == 0x4e);
+    assert(FindWrite(bendMinSink, 0x30) == 0x01); // Input clamps to -8192.
+
+    // Yamaha documents the voice pitch-bend range as 0..12 semitones.
+    // Exercise both asymmetric MIDI endpoints for every documented setting.
+    for (unsigned range = 0; range <= 12; ++range)
+    {
+        uint8_t rangeRaw[CTX81ZVoice::DataSize] = {0};
+        rangeRaw[46] = 24;
+        rangeRaw[47] = static_cast<uint8_t>(range);
+        CTX81ZVoice rangeVoice(rangeRaw);
+        CTX81ZPerformance::TPart rangePart = part;
+        rangePart.NoteShift = 24;
+        rangePart.Detune = 7;
+        rangePart.OutputAssign = 3;
+
+        CTestSink upSink;
+        CTX81ZOPZDriver upDriver(&upSink);
+        assert(upDriver.ProgramVoice(0, rangeVoice, rangePart, 60, 127, 8191));
+        const unsigned upNote = range == 0 ? 60 : 60 + range - 1;
+        const uint8_t upCode = static_cast<uint8_t>(
+            ((upNote / 12) << 4) | expectedKeyNibble[upNote % 12]);
+        assert(FindWrite(upSink, 0x28) == upCode);
+        assert(FindWrite(upSink, 0x30) == static_cast<uint8_t>(range == 0 ? 0x01 : 0xfd));
+
+        CTestSink downSink;
+        CTX81ZOPZDriver downDriver(&downSink);
+        assert(downDriver.ProgramVoice(0, rangeVoice, rangePart, 60, 127, -8192));
+        const unsigned downNote = 60 - range;
+        const uint8_t downCode = static_cast<uint8_t>(
+            ((downNote / 12) << 4) | expectedKeyNibble[downNote % 12]);
+        assert(FindWrite(downSink, 0x28) == downCode);
+        assert(FindWrite(downSink, 0x30) == 0x01);
+    }
+
+    // The documented voice transpose and performance note-shift ranges are
+    // each 0..48 with centre 24. Sweep them independently around MIDI note 60.
+    for (unsigned transpose = 0; transpose <= 48; ++transpose)
+    {
+        uint8_t transposeRaw[CTX81ZVoice::DataSize] = {0};
+        transposeRaw[46] = static_cast<uint8_t>(transpose);
+        CTX81ZVoice transposeVoice(transposeRaw);
+        CTX81ZPerformance::TPart transposePart = part;
+        transposePart.NoteShift = 24;
+        transposePart.Detune = 7;
+        transposePart.OutputAssign = 3;
+        CTestSink transposeSink;
+        CTX81ZOPZDriver transposeDriver(&transposeSink);
+        assert(transposeDriver.ProgramVoice(0, transposeVoice, transposePart, 60, 127));
+        const unsigned expectedNote = 60 + transpose - 24;
+        const uint8_t expectedCode = static_cast<uint8_t>(
+            ((expectedNote / 12) << 4) | expectedKeyNibble[expectedNote % 12]);
+        assert(FindWrite(transposeSink, 0x28) == expectedCode);
+        assert(FindWrite(transposeSink, 0x30) == 0x01);
+    }
+    for (unsigned noteShift = 0; noteShift <= 48; ++noteShift)
+    {
+        CTX81ZPerformance::TPart shiftPart = part;
+        shiftPart.NoteShift = static_cast<uint8_t>(noteShift);
+        shiftPart.Detune = 7;
+        shiftPart.OutputAssign = 3;
+        CTestSink shiftSink;
+        CTX81ZOPZDriver shiftDriver(&shiftSink);
+        assert(shiftDriver.ProgramVoice(0, pitchVoice, shiftPart, 60, 127));
+        const unsigned expectedNote = 60 + noteShift - 24;
+        const uint8_t expectedCode = static_cast<uint8_t>(
+            ((expectedNote / 12) << 4) | expectedKeyNibble[expectedNote % 12]);
+        assert(FindWrite(shiftSink, 0x28) == expectedCode);
+        assert(FindWrite(shiftSink, 0x30) == 0x01);
+    }
+
+    // Combined minimum/maximum transposition must clamp before encoding.
+    uint8_t extremeRaw[CTX81ZVoice::DataSize] = {0};
+    extremeRaw[46] = 0;
+    CTX81ZVoice lowExtremeVoice(extremeRaw);
+    CTX81ZPerformance::TPart lowExtremePart = part;
+    lowExtremePart.NoteShift = 0;
+    lowExtremePart.Detune = 7;
+    lowExtremePart.OutputAssign = 3;
+    CTestSink lowExtremeSink;
+    CTX81ZOPZDriver lowExtremeDriver(&lowExtremeSink);
+    assert(lowExtremeDriver.ProgramVoice(0, lowExtremeVoice, lowExtremePart, 0, 127));
+    assert(FindWrite(lowExtremeSink, 0x28) == 0x00);
+    assert(FindWrite(lowExtremeSink, 0x30) == 0x01);
+
+    extremeRaw[46] = 48;
+    CTX81ZVoice highExtremeVoice(extremeRaw);
+    CTX81ZPerformance::TPart highExtremePart = part;
+    highExtremePart.NoteShift = 48;
+    highExtremePart.Detune = 7;
+    highExtremePart.OutputAssign = 3;
+    CTestSink highExtremeSink;
+    CTX81ZOPZDriver highExtremeDriver(&highExtremeSink);
+    assert(highExtremeDriver.ProgramVoice(0, highExtremeVoice, highExtremePart, 127, 127));
+    assert(FindWrite(highExtremeSink, 0x28) == 0x7e);
+    assert(FindWrite(highExtremeSink, 0x30) == 0xfd);
+
+    // Part detune spans the full decoded 0..14 range around centre 7.
+    for (unsigned detune = 0; detune <= 14; ++detune)
+    {
+        CTestSink detunePitchSink;
+        CTX81ZOPZDriver detunePitchDriver(&detunePitchSink);
+        CTX81ZPerformance::TPart detunePart = part;
+        detunePart.NoteShift = 24;
+        detunePart.Detune = static_cast<uint8_t>(detune);
+        detunePart.OutputAssign = 3;
+        assert(detunePitchDriver.ProgramVoice(0, pitchVoice, detunePart, 60, 127));
+        const int frequency = 60 * 128 + (static_cast<int>(detune) - 7) * 8;
+        const uint8_t expectedCode = static_cast<uint8_t>(
+            (((static_cast<unsigned>(frequency) >> 7) / 12) << 4)
+            | expectedKeyNibble[(static_cast<unsigned>(frequency) >> 7) % 12]);
+        const uint8_t expectedFraction = static_cast<uint8_t>(
+            ((frequency << 1) & 0xfc) | 1);
+        assert(FindWrite(detunePitchSink, 0x28) == expectedCode);
+        assert(FindWrite(detunePitchSink, 0x30) == expectedFraction);
+    }
+
+    // Voice transpose and part note shift are independent additive offsets.
+    for (unsigned transpose = 0; transpose <= 48; transpose += 24)
+    {
+        for (unsigned noteShift = 0; noteShift <= 48; noteShift += 24)
+        {
+            uint8_t transposeRaw[CTX81ZVoice::DataSize] = {0};
+            transposeRaw[46] = static_cast<uint8_t>(transpose);
+            CTX81ZVoice transposeVoice(transposeRaw);
+            CTX81ZPerformance::TPart transposePart = part;
+            transposePart.NoteShift = static_cast<uint8_t>(noteShift);
+            transposePart.Detune = 7;
+            transposePart.OutputAssign = 3;
+            CTestSink transposeSink;
+            CTX81ZOPZDriver transposeDriver(&transposeSink);
+            assert(transposeDriver.ProgramVoice(0, transposeVoice, transposePart,
+                                                60, 127));
+            unsigned expectedNote = static_cast<unsigned>(
+                60 + static_cast<int>(transpose) - 24
+                   + static_cast<int>(noteShift) - 24);
+            if (expectedNote > 95) expectedNote = 95;
+            const uint8_t expectedCode = static_cast<uint8_t>(
+                ((expectedNote / 12) << 4) | expectedKeyNibble[expectedNote % 12]);
+            assert(FindWrite(transposeSink, 0x28) == expectedCode);
+            const uint8_t expectedFraction = static_cast<uint8_t>(expectedNote == 95 ? 0xfd : 0x01);
+            assert(FindWrite(transposeSink, 0x30) == expectedFraction);
+        }
+    }
 
     assert(driver.KeyOn(3));
     assert(sink.Writes.back().Address == 0x08 && sink.Writes.back().Data == 0x7b);
@@ -87,6 +568,65 @@ int main()
     assert(FindWrite(sink, 0x7b) != 0xff);
     assert(driver.SetController(3, voice, 127, 0, 0, 0));
     assert(FindWrite(sink, 0x19) != 0xff);
+
+    // TX81Z EBS is a live total-level contribution driven by Breath EG Bias
+    // and EBS sensitivity. Foot Controller Volume adds attenuation to carriers.
+    uint8_t ebsRaw[CTX81ZVoice::DataSize] = {0};
+    ebsRaw[40] = 0;   // Algorithm 0: OP1 is the only carrier.
+    ebsRaw[50] = 99;  // Maximum Foot Controller Volume range.
+    ebsRaw[56] = 99;  // Maximum Breath Controller EG Bias range.
+    for (unsigned op = 0; op < 4; ++op)
+    {
+        const unsigned rawOperatorOffset = (3 - op) * 10;
+        ebsRaw[rawOperatorOffset + 6] = 0x38; // EBS sensitivity 7, KVS 0.
+        ebsRaw[rawOperatorOffset + 7] = 80;   // Output level.
+    }
+    CTX81ZVoice ebsVoice(ebsRaw);
+    CTX81ZPerformance::TPart ebsPart = part;
+    ebsPart.Volume = 99;
+    ebsPart.OutputAssign = 3;
+
+    CTestSink noBreathSink;
+    CTX81ZOPZDriver noBreathDriver(&noBreathSink);
+    assert(noBreathDriver.SetLevel(0, ebsVoice, ebsPart, 60, 127, 0, 0));
+    assert(FindWrite(noBreathSink, 0x78) == 127); // Full EBS attenuation.
+
+    CTestSink fullBreathSink;
+    CTX81ZOPZDriver fullBreathDriver(&fullBreathSink);
+    assert(fullBreathDriver.SetLevel(0, ebsVoice, ebsPart, 60, 127, 127, 0));
+    assert(FindWrite(fullBreathSink, 0x78) == 19); // Direct write: bit 7 clear.
+    assert(fullBreathDriver.SetLevel(0, ebsVoice, ebsPart, 60, 127, 127, 0, true));
+    assert(FindWrite(fullBreathSink, 0x78, 1) == 0x93); // Ramp write: same TL target, bit 7 set.
+
+    CTestSink halfBreathSink;
+    CTX81ZOPZDriver halfBreathDriver(&halfBreathSink);
+    assert(halfBreathDriver.SetLevel(0, ebsVoice, ebsPart, 60, 127, 50, 0));
+    assert(FindWrite(halfBreathSink, 0x78) == 40); // Odd half-TL contribution is floored, not rounded up.
+
+    CTestSink footSink;
+    CTX81ZOPZDriver footDriver(&footSink);
+    assert(footDriver.SetLevel(0, ebsVoice, ebsPart, 60, 127, 127, 127));
+    assert(FindWrite(footSink, 0x78) == 127); // Foot attenuation applies to OP1.
+    assert(FindWrite(footSink, 0x70) == 19);  // Not applied to non-carrier OP2.
+
+    ebsRaw[40] = 4; // Algorithm 4: OP1 and OP3 are carriers.
+    CTX81ZVoice ebsAlgorithm4(ebsRaw);
+    CTestSink algorithm4Sink;
+    CTX81ZOPZDriver algorithm4Driver(&algorithm4Sink);
+    assert(algorithm4Driver.SetLevel(0, ebsAlgorithm4, ebsPart, 60, 127, 127, 127));
+    assert(FindWrite(algorithm4Sink, 0x78) == 127); // OP1 carrier.
+    assert(FindWrite(algorithm4Sink, 0x68) == 127); // OP3 carrier.
+    assert(FindWrite(algorithm4Sink, 0x70) == 19);  // OP2 is not a carrier.
+
+    // EBS sensitivity zero disables the BC EG Bias component, but the
+    // independent Foot Controller Volume contribution still affects carriers.
+    ebsRaw[36] = 0;
+    CTX81ZVoice noEBSOp1(ebsRaw);
+    CTestSink noEBSFootSink;
+    CTX81ZOPZDriver noEBSFootDriver(&noEBSFootSink);
+    assert(noEBSFootDriver.SetLevel(0, noEBSOp1, ebsPart, 60, 127, 127, 127));
+    assert(FindWrite(noEBSFootSink, 0x78) == 127);
+    assert(FindWrite(noEBSFootSink, 0x70) == 19);
 
     sink.Writes.clear();
     assert(driver.ProgramGlobalLFO(voice));

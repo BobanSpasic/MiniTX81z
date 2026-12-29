@@ -26,31 +26,19 @@ bool CTX81ZVoiceExt::LoadACED2(uint8_t voice[VoiceSize], const uint8_t data[ACED
 {
     if (!voice || !Is7Bit(data, ACED2Size)) return false;
     if (data[0] > 99 || data[1] > 99 || data[2] > 100 || data[3] > 99) return false;
-    for (unsigned i = 4; i < 8; ++i) if (data[i] > 1) return false;
-    if (data[8] > 15 || data[9] > 99) return false;
 
-    memcpy(voice + 84, data, 4);
-    static const unsigned extensionOffsets[4] = {73, 75, 77, 79}; // OP4, OP2, OP3, OP1
-    static const unsigned signOffsets[4] = {9, 19, 29, 39};
-    for (unsigned i = 0; i < 4; ++i)
-    {
-        voice[extensionOffsets[i]] = static_cast<uint8_t>((voice[extensionOffsets[i]] & 0x3f) | (data[4 + i] << 6));
-        voice[signOffsets[i]] = static_cast<uint8_t>((voice[signOffsets[i]] & 0xbf) | (((data[8] >> i) & 1) << 6));
-    }
+    // DX11 defines ACED2 bytes 0..3 only. Preserve bytes 4..9 as reserved;
+    // they must not alter the ACED or VMEM operator fields.
+    memcpy(voice + 84, data, ACED2Size);
     return true;
 }
 
 bool CTX81ZVoiceExt::ExportACED2(const uint8_t voice[VoiceSize], uint8_t data[ACED2Size])
 {
     if (!voice || !data || !Is7Bit(voice, VoiceSize)) return false;
-    memcpy(data, voice + 84, 4);
-    static const unsigned extensionOffsets[4] = {73, 75, 77, 79};
-    static const unsigned signOffsets[4] = {9, 19, 29, 39};
-    for (unsigned i = 0; i < 4; ++i) data[4 + i] = (voice[extensionOffsets[i]] >> 6) & 1;
-    data[8] = 0;
-    for (unsigned i = 0; i < 4; ++i) data[8] |= static_cast<uint8_t>(((voice[signOffsets[i]] >> 6) & 1) << i);
-    data[9] = 0; // Reserved byte in the DX11 ACED2 edit group.
-    return data[0] <= 99 && data[1] <= 99 && data[2] <= 100 && data[3] <= 99;
+    memcpy(data, voice + 84, ACED2Size);
+    return Is7Bit(data, ACED2Size)
+        && data[0] <= 99 && data[1] <= 99 && data[2] <= 100 && data[3] <= 99;
 }
 
 bool CTX81ZVoiceExt::LoadACED3(uint8_t voice[VoiceSize], const uint8_t data[ACED3Size])
@@ -80,8 +68,7 @@ bool CTX81ZVoiceExt::GetACED2(const uint8_t voice[VoiceSize], TACED2 *r)
     if (!ExportACED2(voice, data)) return false;
     r->AftertouchPitch=data[0]; r->AftertouchAmplitude=data[1];
     r->AftertouchPitchBias=data[2]; r->AftertouchEGBias=data[3];
-    for (unsigned i=0;i<4;++i) r->FixedRangeMode[i]=data[4+i];
-    r->LevelScalingSign=data[8]; r->Reserved=data[9];
+    memcpy(r->Reserved, data + 4, sizeof(r->Reserved));
     return true;
 }
 

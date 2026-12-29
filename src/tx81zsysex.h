@@ -60,12 +60,43 @@ public:
     static const unsigned MicroTuningOctaveSize = 24;
     static const unsigned MicroTuningFullSize = 256;
     static const unsigned EffectGroupSize = 55;
+    static const unsigned SystemSetupSize = 27;
+    // TX81Z Program Change Table (S1): 128 8-bit entries, packed as two 7-bit bytes each.
+    static const unsigned ProgramChangeTableSize = 128;
+
+    struct TSystemSetup
+    {
+        uint8_t MasterTune;
+        uint8_t BasicReceiveChannel;
+        uint8_t TransmitChannel;
+        uint8_t ProgramChangeSwitch;
+        uint8_t ControllerChangeSwitch;
+        uint8_t PitchBendSwitch;
+        uint8_t NoteSwitch;
+        uint8_t SysExEnable;
+        uint8_t MemoryProtect;
+        uint8_t Combine;
+        uint8_t AftertouchEnable;
+        uint8_t DeviceID[16];
+    };
+
     static TResult ParseMicroTuningOctave(const uint8_t *message, size_t length, uint8_t data[MicroTuningOctaveSize]);
     static TResult ParseMicroTuningFull(const uint8_t *message, size_t length, uint8_t data[MicroTuningFullSize]);
     static TResult ParseEffectGroup(unsigned group, const uint8_t *message, size_t length, uint8_t data[EffectGroupSize]);
+    static TResult ParseSystemSetup(const uint8_t *message, size_t length, TSystemSetup *setup);
+    static TResult ParseProgramChangeTable(const uint8_t *message, size_t length, uint8_t table[ProgramChangeTableSize]);
+    static TResult BuildProgramChangeTable(const uint8_t table[ProgramChangeTableSize], uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
+    // TX81Z Basic Receive Channel: 0..15 selects one MIDI channel; 16 is Omni.
+    static bool MatchesBasicReceiveChannel(uint8_t basicReceiveChannel, uint8_t messageChannel);
+    // TX81Z group 4/subgroup 0, parameter 123: one SYS byte per message.
+    struct TSystemParameterChange { uint8_t Channel; uint8_t Parameter; uint8_t Data; };
+    static TResult ParseSystemParameterChange(const uint8_t *message, size_t length, TSystemParameterChange *change);
+    static TResult BuildSystemParameterChange(uint8_t channel, uint8_t parameter, uint8_t data,
+                                              uint8_t *message, size_t capacity, size_t *written);
     static TResult BuildMicroTuningOctave(const uint8_t data[MicroTuningOctaveSize], uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
     static TResult BuildMicroTuningFull(const uint8_t data[MicroTuningFullSize], uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
     static TResult BuildEffectGroup(unsigned group, const uint8_t data[EffectGroupSize], uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
+    static TResult BuildSystemSetup(const TSystemSetup *setup, uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
     static uint8_t CalculateChecksum(const uint8_t *data, size_t length);
     static bool CheckChecksum(const uint8_t *data, size_t length, uint8_t checksum);
     static TResult BuildVoiceBank(const TVoiceBank *bank, uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
@@ -74,6 +105,71 @@ public:
     static TResult BuildPerformanceEdit(const uint8_t *performance110, uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
     static TResult BuildUniversalEdit(const char *magic10, const uint8_t *parameters, size_t parameterLength,
                                       uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
+
+    // Per-tone-generator runtime copy of the TX81Z S1 Program Change Table.
+    // Construction/reset follows firmware identity initialization (0..127).
+    class TProgramChangeTable
+    {
+    public:
+        TProgramChangeTable();
+        void Reset();
+        // Parse into a temporary buffer first; invalid SysEx never changes live entries.
+        bool Load(const uint8_t *message, size_t length);
+        bool Get(unsigned program, uint8_t *target) const;
+    private:
+        uint8_t m_Entries[ProgramChangeTableSize];
+    };
+
+    // Per-tone-generator copies of the two user microtuning memories.
+    // Each entry is the firmware's two-byte target-pitch representation:
+    // encoded semitone byte (biased by 0x0D) plus a raw six-bit fraction byte.
+    // The SysEx receiver preserves the payload; semantic normalization is
+    // deliberately deferred until the complete table-selection path is traced.
+    class TUserMicroTuning
+    {
+    public:
+        struct TEntry { uint8_t EncodedSemitone; uint8_t Fraction; };
+        TUserMicroTuning();
+        void Reset();
+        bool LoadOctave(const uint8_t *message, size_t length);
+        bool LoadFull(const uint8_t *message, size_t length);
+        bool IsOctaveLoaded() const { return m_OctaveLoaded; }
+        bool IsFullLoaded() const { return m_FullLoaded; }
+        bool GetOctaveEntry(unsigned key, TEntry *entry) const;
+        bool GetFullEntry(unsigned key, TEntry *entry) const;
+    private:
+        uint8_t m_Octave[MicroTuningOctaveSize];
+        uint8_t m_Full[MicroTuningFullSize];
+        bool m_OctaveLoaded;
+        bool m_FullLoaded;
+    };
+
+    // Yamaha DX11 receive semantics for consecutive ACED2 -> ACED -> VCED groups.
+    // Any intervening unrelated SysEx message must call BreakSequence().
+    struct TVoiceEditReset { bool ClearACED; bool ClearACED2; };
+    class TVoiceEditSequence
+    {
+    public:
+        TVoiceEditSequence() : m_State(StateNone) {}
+        void BreakSequence() { m_State = StateNone; }
+        void ReceiveACED2() { m_State = StateACED2; }
+        TVoiceEditReset ReceiveACED()
+        {
+            const bool keepACED2 = m_State == StateACED2;
+            m_State = keepACED2 ? StateACED2ACED : StateACED;
+            return { false, !keepACED2 };
+        }
+        TVoiceEditReset ReceiveVCED()
+        {
+            const bool keepACED = m_State == StateACED || m_State == StateACED2ACED;
+            const bool keepACED2 = m_State == StateACED2ACED;
+            BreakSequence();
+            return { !keepACED, !keepACED2 };
+        }
+    private:
+        enum EState { StateNone, StateACED2, StateACED, StateACED2ACED };
+        EState m_State;
+    };
 
 private:
     static TResult ValidateBulk(const uint8_t *message, size_t length, uint8_t format,

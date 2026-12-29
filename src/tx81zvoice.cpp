@@ -33,12 +33,10 @@ bool CTX81ZVoice::LoadVCED(const uint8_t *data)
     for (unsigned i = 0; i < VCEDSize; ++i) if (data[i] & 0x80) return false;
     uint8_t temp[DataSize];
     // A VCED dump does not contain the supplementary ACED/ACED2/ACED3
-    // groups. Preserve those fields when replacing the main edit buffer.
+    // groups. Preserve those independently transferred groups here; Yamaha's
+    // standalone/combined dump reset rules are handled by the SysEx receiver.
     memcpy(temp, m_Data, DataSize);
     static const uint8_t operatorOffsets[4] = { 0, 10, 20, 30 }; // OP4, OP2, OP3, OP1
-    uint8_t levelScalingSigns[4];
-    for (unsigned op = 0; op < 4; ++op)
-        levelScalingSigns[op] = static_cast<uint8_t>(temp[operatorOffsets[op] + 9] & 0x40);
     memset(temp, 0, 73);
     for (unsigned op = 0; op < 4; ++op)
     {
@@ -47,13 +45,13 @@ bool CTX81ZVoice::LoadVCED(const uint8_t *data)
         if (src[0] > 31 || src[1] > 31 || src[2] > 31
             || src[3] > 15 || src[4] > 15 || src[5] > 99
             || src[6] > 3 || src[7] > 7 || src[8] > 1
-            || src[9] > 14 || src[10] > 99 || src[11] > 63 || src[12] > 6)
+            || src[9] > 7 || src[10] > 99 || src[11] > 63 || src[12] > 6)
             return false;
         dst[0] = src[0]; dst[1] = src[1]; dst[2] = src[2];
         dst[3] = src[3]; dst[4] = src[4]; dst[5] = src[5];
         dst[7] = src[10]; dst[8] = src[11];
-        dst[9] = static_cast<uint8_t>(levelScalingSigns[op] | ((src[9] > 7 ? 1u : 0u) << 5) | (src[6] << 3) | src[12]);
-        dst[6] = static_cast<uint8_t>((src[8] << 6) | (src[7] << 3) | (src[9] > 7 ? (15 - src[9]) : src[9]));
+        dst[9] = static_cast<uint8_t>((src[6] << 3) | src[12]);
+        dst[6] = static_cast<uint8_t>((src[8] << 6) | (src[7] << 3) | src[9]);
     }
     if (data[52] > 7 || data[53] > 7 || data[54] > 99 || data[55] > 99
         || data[56] > 99 || data[57] > 99 || data[58] > 1 || data[59] > 3
@@ -80,7 +78,9 @@ bool CTX81ZVoice::LoadVCED(const uint8_t *data)
     // DX11 extends the common VCED payload with its six PEG parameters.
     for (unsigned i = 87; i < 93; ++i) if (data[i] > 99) return false;
     memcpy(temp + 67, data + 87, 6);
-    memcpy(m_Data, temp, DataSize); // VCED reception resets the ACED edit buffer.
+    memcpy(m_Data, temp, DataSize);
+    // Replace the base VCED fields while preserving supplementary groups.
+    // Yamaha's standalone/combined ACED reset rules are applied atomically by the SysEx receiver.
     return true;
 }
 
@@ -96,7 +96,7 @@ bool CTX81ZVoice::ExportVCED(uint8_t *data) const
         dst[0] = src[0] & 0x1f; dst[1] = src[1] & 0x1f; dst[2] = src[2] & 0x1f;
         dst[3] = src[3] & 0x0f; dst[4] = src[4] & 0x0f; dst[5] = src[5];
         dst[6] = (src[9] >> 3) & 0x03; dst[7] = (src[6] >> 3) & 0x07;
-        dst[8] = (src[6] >> 6) & 0x01; dst[9] = ((src[9] >> 5) & 1) ? static_cast<uint8_t>(15 - (src[6] & 0x07)) : static_cast<uint8_t>(src[6] & 0x07);
+        dst[8] = (src[6] >> 6) & 0x01; dst[9] = src[6] & 0x07;
         dst[10] = src[7]; dst[11] = src[8] & 0x3f; dst[12] = src[9] & 0x07;
     }
     data[52] = m_Data[40] & 0x07; data[53] = (m_Data[40] >> 3) & 0x07;
@@ -127,7 +127,7 @@ bool CTX81ZVoice::LoadACED(const uint8_t *data)
         const uint8_t *src = data + op * 5;
         if (src[0] > 1 || src[1] > 7 || src[2] > 15 || src[3] > 7 || src[4] > 3)
             return false;
-        temp[extensionOffsets[op]] = static_cast<uint8_t>((temp[extensionOffsets[op]] & 0x40) | (src[4] << 4) | (src[0] << 3) | src[1]);
+        temp[extensionOffsets[op]] = static_cast<uint8_t>((src[4] << 4) | (src[0] << 3) | src[1]);
         temp[extensionOffsets[op] + 1] = static_cast<uint8_t>((src[3] << 4) | src[2]);
     }
     if (data[20] > 7 || data[21] > 99 || data[22] > 99) return false;
@@ -221,7 +221,9 @@ bool CTX81ZVoice::GetOperatorExtension(unsigned operatorNumber, TOperatorExtensi
     if (offset < 0 || extension == 0) return false;
     const uint8_t first = m_Data[offset];
     const uint8_t second = m_Data[offset + 1];
-    extension->FixedFrequencyRangeMode = (first >> 6) & 1;
+    // Bits 6..7 are reserved in the DX11 ACED operator byte.
+    if (first & 0xc0) return false;
+    extension->FixedFrequencyRangeMode = 0;
     extension->EGShift = (first >> 4) & 0x03;
     extension->FixedFrequency = (first >> 3) & 0x01;
     extension->FixedFrequencyRange = first & 0x07;
@@ -239,7 +241,7 @@ bool CTX81ZVoice::GetOperator(unsigned operatorNumber, TOperator *result) const
         return false;
     if ((raw[0] & 0x60) || (raw[1] & 0x60) || (raw[2] & 0x60)
         || (raw[3] & 0x70) || (raw[4] & 0x70)
-        || (raw[8] & 0x40))
+        || (raw[8] & 0x40) || (raw[9] & 0xe0))
         return false;
 
     result->AttackRate = raw[0] & 0x1f;
@@ -248,18 +250,33 @@ bool CTX81ZVoice::GetOperator(unsigned operatorNumber, TOperator *result) const
     result->ReleaseRate = raw[3] & 0x0f;
     result->Decay1Level = raw[4] & 0x0f;
     result->LevelScaling = raw[5] & 0x7f;
-    result->LevelScalingNegative = (raw[9] >> 6) & 1;
+    // Negative KVS and negative LS are not part of the DX11/TX81Z VMEM
+    // format. The corresponding high bits are rejected above as reserved.
+    result->LevelScalingNegative = 0;
     result->AmplitudeModulationEnable = (raw[6] >> 6) & 0x01;
     result->EGBiasSensitivity = (raw[6] >> 3) & 0x07;
-    result->KeyVelocitySensitivity = ((raw[9] >> 5) & 1) ? static_cast<uint8_t>(15 - (raw[6] & 0x07)) : static_cast<uint8_t>(raw[6] & 0x07);
-    result->KeyVelocitySensitivitySigned = ((raw[9] >> 5) & 1)
-        ? -static_cast<int8_t>(raw[6] & 0x07) : static_cast<int8_t>(raw[6] & 0x07);
+    result->KeyVelocitySensitivity = raw[6] & 0x07;
+    result->KeyVelocitySensitivitySigned = static_cast<int8_t>(raw[6] & 0x07);
     result->OutputLevel = raw[7] & 0x7f;
     result->CoarseFrequency = raw[8] & 0x3f;
     result->RateScaling = (raw[9] >> 3) & 0x03;
     result->Detune = raw[9] & 0x07;
-    result->Multiple = result->CoarseFrequency & 0x0f;
-    result->Detune2 = (result->CoarseFrequency >> 4) & 0x03;
+    // TX81Z coarse ratio values are ordered by resulting frequency, not
+    // stored as a direct MULT/DT2 bit pair. This table is derived by sorting
+    // MULT={0.5,1..15} x DT2={1,sqrt(2),pi/2,sqrt(3)}.
+    static const uint8_t ratioMap[64] = {
+        0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+        0x08, 0x09, 0x0c, 0x0a, 0x0b, 0x10, 0x0d, 0x0e,
+        0x14, 0x0f, 0x11, 0x18, 0x12, 0x13, 0x1c, 0x15,
+        0x16, 0x20, 0x19, 0x17, 0x24, 0x1a, 0x1d, 0x28,
+        0x1b, 0x1e, 0x2c, 0x21, 0x30, 0x1f, 0x22, 0x25,
+        0x34, 0x23, 0x38, 0x26, 0x29, 0x3c, 0x2d, 0x27,
+        0x2a, 0x31, 0x2e, 0x2b, 0x35, 0x32, 0x2f, 0x39,
+        0x36, 0x33, 0x3d, 0x3a, 0x37, 0x3e, 0x3b, 0x3f
+    };
+    const uint8_t ratio = ratioMap[result->CoarseFrequency];
+    result->Multiple = ratio >> 2;
+    result->Detune2 = ratio & 0x03;
 
     return result->LevelScaling <= 99 && result->OutputLevel <= 99
         && result->Detune <= 6 && result->Extension.FixedFrequencyRange <= 7;
@@ -308,7 +325,7 @@ bool CTX81ZVoice::GetOperatorParameter(unsigned op,unsigned p,uint8_t *v) const
     switch(p){
     case 0:*v=m_Data[o]&31;break; case 1:*v=m_Data[o+1]&31;break; case 2:*v=m_Data[o+2]&31;break;
     case 3:*v=m_Data[o+3]&15;break; case 4:*v=m_Data[o+4]&15;break; case 5:*v=m_Data[o+5]&127;break;
-    case 6:*v=(m_Data[o+6]>>6)&1;break; case 7:*v=(m_Data[o+6]>>3)&7;break; case 8:*v=((m_Data[o+9]>>5)&1)?static_cast<uint8_t>(15-(m_Data[o+6]&7)):static_cast<uint8_t>(m_Data[o+6]&7);break;
+    case 6:*v=(m_Data[o+6]>>6)&1;break; case 7:*v=(m_Data[o+6]>>3)&7;break; case 8:*v=m_Data[o+6]&7;break;
     case 9:*v=m_Data[o+7]&127;break; case 10:*v=m_Data[o+8]&15;break; case 11:*v=(m_Data[o+8]>>4)&3;break;
     case 12:*v=(m_Data[o+9]>>3)&3;break; case 13:*v=m_Data[o+9]&7;break;
     case 14:*v=(m_Data[x]>>4)&3;break; case 15:*v=(m_Data[x]>>3)&1;break; case 16:*v=m_Data[x]&7;break;
@@ -318,7 +335,7 @@ bool CTX81ZVoice::GetOperatorParameter(unsigned op,unsigned p,uint8_t *v) const
 }
 bool CTX81ZVoice::SetOperatorParameter(unsigned op,unsigned p,uint8_t v)
 {
-    static const uint8_t mx[19]={31,31,31,15,15,99,1,7,14,99,15,3,3,6,3,1,7,7,15};
+    static const uint8_t mx[19]={31,31,31,15,15,99,1,7,7,99,15,3,3,6,3,1,7,7,15};
     if(op>=OperatorCount||p>=19||v>mx[p])return false;
     const int o=OperatorOffset(op),x=ExtensionOffset(op);
     switch(p){
@@ -326,7 +343,7 @@ bool CTX81ZVoice::SetOperatorParameter(unsigned op,unsigned p,uint8_t v)
     case 3:m_Data[o+3]=v;break; case 4:m_Data[o+4]=v;break; case 5:m_Data[o+5]=v;break;
     case 6:m_Data[o+6]=(m_Data[o+6]&0x3f)|(v<<6);break;
     case 7:m_Data[o+6]=(m_Data[o+6]&0xc7)|(v<<3);break;
-    case 8:m_Data[o+6]=(m_Data[o+6]&0xf8)|(v>7?static_cast<uint8_t>(15-v):v); m_Data[o+9]=(m_Data[o+9]&0xdf)|(v>7?0x20:0); break; case 9:m_Data[o+7]=v;break;
+    case 8:m_Data[o+6]=(m_Data[o+6]&0xf8)|v; m_Data[o+9]&=0x1f; break; case 9:m_Data[o+7]=v;break;
     case 10:m_Data[o+8]=(m_Data[o+8]&0x30)|v;break;
     case 11:m_Data[o+8]=(m_Data[o+8]&0x0f)|(v<<4);break;
     case 12:m_Data[o+9]=(m_Data[o+9]&0xe7)|(v<<3);break;

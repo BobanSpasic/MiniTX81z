@@ -27,9 +27,9 @@ public:
         uint8_t AftertouchAmplitude;
         uint8_t AftertouchPitchBias;
         uint8_t AftertouchEGBias;
-        uint8_t FixedRangeMode[4]; // OP4, OP2, OP3, OP1
-        uint8_t LevelScalingSign;  // bit 0..3: OP4, OP2, OP3, OP1
-        uint8_t Reserved;
+        // DX11 defines only the first four ACED2 parameters. Bytes 4..9
+        // are reserved and are preserved verbatim for lossless round-trips.
+        uint8_t Reserved[6];
     };
 
     struct TACED3

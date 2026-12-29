@@ -5,6 +5,24 @@
 
 int main()
 {
+    // The firmware labels live VCED byte 63 (VCED_PARAMS + 11) as
+    // VCED_POLYMODE. The public VCED codec exposes this bit as MonoMode.
+    uint8_t monoVCED[CTX81ZVoice::VCEDSize] = {};
+    memset(monoVCED + 77, ' ', 10); // VCED voice name must be printable.
+    monoVCED[63] = 1;
+    CTX81ZVoice monoVoice;
+    assert(monoVoice.LoadVCED(monoVCED));
+    CTX81ZVoice::TGlobal monoGlobal;
+    assert(monoVoice.GetGlobalParameters(&monoGlobal));
+    assert(monoGlobal.MonoMode == 1);
+    uint8_t monoRoundTrip[CTX81ZVoice::VCEDSize];
+    assert(monoVoice.ExportVCED(monoRoundTrip));
+    assert(monoRoundTrip[63] == 1);
+    monoVCED[63] = 0;
+    assert(monoVoice.LoadVCED(monoVCED));
+    assert(monoVoice.GetGlobalParameters(&monoGlobal));
+    assert(monoGlobal.MonoMode == 0);
+
     uint8_t data[CTX81ZVoice::DataSize] = {0};
     memcpy(data + 57, "TEST VOICE", 10);
     data[40] = 0x6d;
@@ -31,6 +49,8 @@ int main()
     assert(global.ChorusEnable == 1 && global.MonoMode == 1);
     assert(global.PortamentoEnable == 1 && global.PortamentoMode == 1);
     assert(global.PortamentoTime == 33 && global.FootControllerVolume == 34);
+    assert(global.BreathControllerPitch == 37 && global.BreathControllerAmplitude == 38);
+    assert(global.BreathPitchBias == 39 && global.BreathEGBias == 40);
     assert(global.PitchEnvelope[0] == 1 && global.PitchEnvelope[5] == 6);
     assert(global.ReverbRate == 7 && global.FootControllerPitch == 88);
     assert(voice.GetReverbRate() == 7 && voice.GetFootControllerPitch() == 88);
@@ -52,8 +72,29 @@ int main()
     assert(decoded.AmplitudeModulationEnable == 1);
     assert(decoded.EGBiasSensitivity == 5 && decoded.KeyVelocitySensitivity == 6);
     assert(decoded.OutputLevel == 88 && decoded.CoarseFrequency == 45);
-    assert(decoded.Multiple == 13 && decoded.Detune2 == 2);
+    assert(decoded.Multiple == 15 && decoded.Detune2 == 0); // F=45 is ratio 15.00.
     assert(decoded.RateScaling == 2 && decoded.Detune == 4);
+    static const uint8_t expectedRatioMap[64] = {
+        0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+        0x08, 0x09, 0x0c, 0x0a, 0x0b, 0x10, 0x0d, 0x0e,
+        0x14, 0x0f, 0x11, 0x18, 0x12, 0x13, 0x1c, 0x15,
+        0x16, 0x20, 0x19, 0x17, 0x24, 0x1a, 0x1d, 0x28,
+        0x1b, 0x1e, 0x2c, 0x21, 0x30, 0x1f, 0x22, 0x25,
+        0x34, 0x23, 0x38, 0x26, 0x29, 0x3c, 0x2d, 0x27,
+        0x2a, 0x31, 0x2e, 0x2b, 0x35, 0x32, 0x2f, 0x39,
+        0x36, 0x33, 0x3d, 0x3a, 0x37, 0x3e, 0x3b, 0x3f
+    };
+    for (unsigned frequency = 0; frequency < 64; ++frequency)
+    {
+        uint8_t ratioData[CTX81ZVoice::DataSize] = {0};
+        ratioData[38] = static_cast<uint8_t>(frequency); // OP1 CRS (RATIO)
+        CTX81ZVoice ratioVoice(ratioData);
+        CTX81ZVoice::TOperator ratioOp;
+        assert(ratioVoice.GetOperator(0, &ratioOp));
+        assert(ratioOp.Multiple == (expectedRatioMap[frequency] >> 2));
+        assert(ratioOp.Detune2 == (expectedRatioMap[frequency] & 3));
+    }
+
     data[0] = 0x80;
     assert(!voice.Load(data));
     voice.GetName(name);
@@ -97,16 +138,18 @@ int main()
     CTX81ZVoice::TGlobal editGlobal;
     assert(editVoice.GetGlobalParameters(&editGlobal));
     assert(editGlobal.Sync == 1 && editGlobal.PortamentoMode == 1);
+    assert(editGlobal.BreathControllerPitch == 37 && editGlobal.BreathControllerAmplitude == 38);
+    assert(editGlobal.BreathPitchBias == 39 && editGlobal.BreathEGBias == 40);
     assert(editGlobal.ChorusEnable == 1 && editGlobal.MonoMode == 1);
     assert(editGlobal.PitchEnvelope[0] == 91 && editGlobal.PitchEnvelope[5] == 43);
-    // Negative DX11/V50 key-velocity sensitivity uses the packed sign bit.
+    // DX11/TX81Z KVS is 0..7. Values 8..14 are not valid VCED data.
     uint8_t negativeKvs[CTX81ZVoice::VCEDSize];
     memcpy(negativeKvs, vced, sizeof(vced));
-    negativeKvs[9] = 10; // Encoded negative KVS value (DX11/V50 range 8..14).
-    assert(editVoice.LoadVCED(negativeKvs));
-    assert(editVoice.GetOperator(3, &editOp) && editOp.KeyVelocitySensitivity == 10);
-    assert(editOp.KeyVelocitySensitivitySigned == -5);
-    assert(editVoice.ExportVCED(exportedVced) && exportedVced[9] == 10);
+    negativeKvs[9] = 10;
+    assert(!editVoice.LoadVCED(negativeKvs));
+    assert(editVoice.GetOperator(3, &editOp) && editOp.KeyVelocitySensitivity == 4);
+    assert(editOp.KeyVelocitySensitivitySigned == 4);
+    assert(editVoice.ExportVCED(exportedVced) && exportedVced[9] == 4);
     uint8_t invalidPeg[CTX81ZVoice::VCEDSize];
     memcpy(invalidPeg, vced, sizeof(vced)); invalidPeg[90] = 100;
     assert(!editVoice.LoadVCED(invalidPeg));
@@ -135,10 +178,10 @@ int main()
     assert(editVoice.LoadACED2(aced2));
     uint8_t exportedAced2[CTX81ZVoiceExt::ACED2Size];
     assert(editVoice.ExportACED2(exportedAced2));
-    assert(memcmp(aced2, exportedAced2, 9) == 0 && exportedAced2[9] == 0);
+    assert(memcmp(aced2, exportedAced2, 10) == 0);
     assert(editVoice.GetOperator(1, &editOp));
     assert(editOp.Extension.FixedFrequencyRangeMode == 0);
-    assert(editOp.LevelScalingNegative == 1);
+    assert(editOp.LevelScalingNegative == 0);
     uint8_t aced3[CTX81ZVoiceExt::ACED3Size] = {12, 50, 90, 1, 75, 88, 77};
     aced3[7] = 2;
     aced3[8] = 123;
@@ -147,31 +190,19 @@ int main()
     assert(editVoice.ExportACED3(exportedAced3));
     assert(memcmp(aced3, exportedAced3, 7) == 0);
     for (unsigned i = 7; i < 20; ++i) assert(exportedAced3[i] == 0);
-    uint8_t delay[2] = {1, 1}, delayOut[2];
-    assert(editVoice.LoadDelay(delay) && editVoice.ExportDelay(delayOut));
-    assert(memcmp(delay, delayOut, 2) == 0);
-    uint8_t efeds[3] = {5, 40, 99}, efedsOut[3];
-    assert(editVoice.LoadEFEDS(efeds) && editVoice.ExportEFEDS(efedsOut));
-    assert(memcmp(efeds, efedsOut, 3) == 0);
-
-    // Loading a VCED core must preserve independently transferred extension
-    // groups, rather than silently zeroing the AMEM/AMEM3 data.
+    // Loading a VCED core must preserve independently transferred DX11
+    // extension groups rather than silently zeroing ACED/ACED2/ACED3 data.
     uint8_t retainedAced[CTX81ZVoice::ACEDSize], retainedAcedAfter[CTX81ZVoice::ACEDSize];
     uint8_t retainedAced2[CTX81ZVoiceExt::ACED2Size], retainedAced2After[CTX81ZVoiceExt::ACED2Size];
     uint8_t retainedAced3[CTX81ZVoiceExt::ACED3Size], retainedAced3After[CTX81ZVoiceExt::ACED3Size];
-    uint8_t retainedDelay[2], retainedDelayAfter[2], retainedEFEDS[3], retainedEFEDSAfter[3];
     assert(editVoice.ExportACED(retainedAced) && editVoice.ExportACED2(retainedAced2));
-    assert(editVoice.ExportACED3(retainedAced3) && editVoice.ExportDelay(retainedDelay));
-    assert(editVoice.ExportEFEDS(retainedEFEDS));
+    assert(editVoice.ExportACED3(retainedAced3));
     assert(editVoice.LoadVCED(vced));
     assert(editVoice.ExportACED(retainedAcedAfter) && editVoice.ExportACED2(retainedAced2After));
-    assert(editVoice.ExportACED3(retainedAced3After) && editVoice.ExportDelay(retainedDelayAfter));
-    assert(editVoice.ExportEFEDS(retainedEFEDSAfter));
+    assert(editVoice.ExportACED3(retainedAced3After));
     assert(memcmp(retainedAced, retainedAcedAfter, sizeof(retainedAced)) == 0);
     assert(memcmp(retainedAced2, retainedAced2After, sizeof(retainedAced2)) == 0);
     assert(memcmp(retainedAced3, retainedAced3After, sizeof(retainedAced3)) == 0);
-    assert(memcmp(retainedDelay, retainedDelayAfter, sizeof(retainedDelay)) == 0);
-    assert(memcmp(retainedEFEDS, retainedEFEDSAfter, sizeof(retainedEFEDS)) == 0);
 
     uint8_t invalidAced[CTX81ZVoice::ACEDSize];
     memcpy(invalidAced, aced, sizeof(aced)); invalidAced[0] = 2;

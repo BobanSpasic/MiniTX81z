@@ -1,6 +1,7 @@
 #include "../src/tx81zengine.h"
 #include <assert.h>
 #include <string.h>
+#include <stdio.h>
 #include <vector>
 
 class CTestSink : public CTX81ZRegisterSink
@@ -12,13 +13,27 @@ public:
     { TWrite w = { address, data }; Writes.push_back(w); return true; }
 };
 
+static uint8_t LastRegisterData(const CTestSink &sink, uint8_t address)
+{
+    for (size_t i = sink.Writes.size(); i > 0; --i)
+        if (sink.Writes[i - 1].Address == address)
+            return sink.Writes[i - 1].Data;
+    return 0xff;
+}
+
 static void MakeVoice(uint8_t data[CTX81ZVoice::DataSize])
 {
     memset(data, 0, CTX81ZVoice::DataSize);
     data[40] = 0x2d; data[41] = 44; data[42] = 55;
     data[43] = 66; data[44] = 77; data[45] = 0x35;
-    data[46] = 24; data[47] = 2; data[48] = 0x1f;
-    data[49] = 33; data[50] = 34;
+    data[46] = 24; data[47] = 2; data[48] = 0x15; // Valid Poly mode, sustain enabled, portamento disabled.
+    data[49] = 33; data[50] = 99; data[56] = 99; // FC Volume and BC EG Bias.
+    for (unsigned op = 0; op < 4; ++op)
+    {
+        const unsigned rawOperatorOffset = (3 - op) * 10;
+        data[rawOperatorOffset + 6] = 0x38; // EBS sensitivity 7.
+        data[rawOperatorOffset + 7] = 80;   // Output level.
+    }
     memcpy(data + 57, "TESTVOICE ", 10);
 }
 
@@ -26,6 +41,39 @@ int main()
 {
     CTestSink sink;
     CTX81ZEngine engine(&sink);
+
+    // Exercise atomic Yamaha VCED/ACED/ACED2 group updates independently
+    // from the MIDI parser's consecutive-message state machine.
+    uint8_t compactVoice[CTX81ZVoice::DataSize]; MakeVoice(compactVoice);
+    CTX81ZVoice editSource(compactVoice);
+    uint8_t editVCED[CTX81ZVoice::VCEDSize];
+    assert(editSource.ExportVCED(editVCED));
+    const uint8_t editACED[CTX81ZVoice::ACEDSize] = {
+        1, 3, 4, 5, 2, 0, 4, 6, 3, 1, 1, 2, 7, 4, 3, 0, 1, 8, 2, 1, 7, 88, 44
+    };
+    const uint8_t editACED2[CTX81ZVoice::ACED2Size] = {45, 46, 50, 47, 1, 0, 1, 0, 0x0b, 0};
+    uint8_t readACED[CTX81ZVoice::ACEDSize], readACED2[CTX81ZVoice::ACED2Size];
+    assert(engine.LoadVoiceEdit(editVCED));
+    assert(engine.LoadAdditionalVoiceEdit(editACED));
+    assert(engine.LoadAdditionalVoiceEdit2(editACED2));
+    assert(engine.LoadVoiceEditWithReset(editVCED, false, false)); // Combined sequence preserves both.
+    assert(engine.ExportAdditionalVoiceEdit(readACED) && memcmp(readACED, editACED, sizeof(readACED)) == 0);
+    assert(engine.ExportAdditionalVoiceEdit2(readACED2) && memcmp(readACED2, editACED2, sizeof(readACED2)) == 0);
+    assert(engine.LoadVoiceEditWithReset(editVCED, true, false)); // VCED after ACED only resets ACED.
+    assert(engine.ExportAdditionalVoiceEdit(readACED));
+    for (unsigned i = 0; i < sizeof(readACED); ++i) assert(readACED[i] == 0);
+    assert(engine.ExportAdditionalVoiceEdit2(readACED2) && memcmp(readACED2, editACED2, sizeof(readACED2)) == 0);
+    assert(engine.LoadAdditionalVoiceEditWithReset(editACED, true)); // ACED alone resets ACED2.
+    assert(engine.ExportAdditionalVoiceEdit(readACED) && memcmp(readACED, editACED, sizeof(readACED)) == 0);
+    assert(engine.ExportAdditionalVoiceEdit2(readACED2));
+    for (unsigned i = 0; i < sizeof(readACED2); ++i) assert(readACED2[i] == 0);
+    assert(engine.LoadAdditionalVoiceEdit2(editACED2));
+    assert(engine.LoadVoiceEditWithReset(editVCED, true, true)); // VCED alone resets both.
+    assert(engine.ExportAdditionalVoiceEdit(readACED));
+    for (unsigned i = 0; i < sizeof(readACED); ++i) assert(readACED[i] == 0);
+    assert(engine.ExportAdditionalVoiceEdit2(readACED2));
+    for (unsigned i = 0; i < sizeof(readACED2); ++i) assert(readACED2[i] == 0);
+
     CTX81ZSysEx::TVoiceBank voiceBank = {};
     MakeVoice(voiceBank.Voice[0]);
     voiceBank.Voice[0][67] = 99; // PR1: fastest segment
@@ -33,7 +81,7 @@ int main()
     voiceBank.Voice[0][69] = 99;
     voiceBank.Voice[0][70] = 99; // PL1: maximum positive excursion
     voiceBank.Voice[0][71] = 50;
-    voiceBank.Voice[0][72] = 50;
+    voiceBank.Voice[0][72] = 99; // PL3: high pitch reached after key-off.
     assert(engine.LoadVoiceBank(0, voiceBank));
 
     CTX81ZPerformance performance;
@@ -54,26 +102,114 @@ int main()
     assert(performance.ExportPCED(pced));
     assert(engine.LoadPerformanceEdit(pced));
 
+    CTX81ZVoice::TGlobal ebsDebugGlobal;
+    CTX81ZVoice::TOperator ebsDebugOperator;
+    CTX81ZVoice ebsDebugVoice(voiceBank.Voice[0]);
+    assert(ebsDebugVoice.GetGlobalParameters(&ebsDebugGlobal));
+    assert(ebsDebugVoice.GetOperator(0, &ebsDebugOperator));
+    assert(ebsDebugGlobal.BreathEGBias == 99);
+    assert(ebsDebugGlobal.FootControllerVolume == 99);
+    assert(ebsDebugOperator.EGBiasSensitivity == 7);
+    assert(engine.ControllerChannel(0, 2, 127)); // Full breath before the first note.
+    // No CC#4 has arrived: the firmware-compatible default foot value is 127.
     assert(engine.NoteOn(0, 60, 100));
     assert(engine.GetActiveVoiceCount() == 1);
+    // The engine applies EBS before key-on and refreshes it for live CC#2/CC#4.
+    // The test voice uses algorithm 5, where OP1 is a carrier.
+    assert(LastRegisterData(sink, 0x78) == 127); // Initial note-on TL write is direct (bit 7 clear).
+    assert((LastRegisterData(sink, 0x78) & 0x80) == 0);
+    assert(engine.ControllerChannel(0, 4, 0));
+    assert((LastRegisterData(sink, 0x78) & 0x7f) == 32); // Live updates select the YM2414 ramp path.
+    assert((LastRegisterData(sink, 0x78) & 0x80) != 0);
+    assert(engine.ControllerChannel(0, 2, 0));
+    assert((LastRegisterData(sink, 0x78) & 0x7f) == 127); // No breath: full BC EGBias attenuation.
+    assert(engine.ControllerChannel(0, 2, 127));
+    assert((LastRegisterData(sink, 0x78) & 0x7f) == 32);  // Full breath removes BC EGBias.
+    assert(engine.ControllerChannel(0, 4, 127));
+    assert((LastRegisterData(sink, 0x78) & 0x7f) == 127); // Full foot range attenuates the carrier.
+    assert(engine.ControllerChannel(0, 4, 0));
+    assert((LastRegisterData(sink, 0x78) & 0x7f) == 32);
+    assert(engine.ControllerChannel(0, 2, 0));
+    assert((LastRegisterData(sink, 0x78) & 0x7f) == 127);
     const size_t writesBeforePEG = sink.Writes.size();
     engine.AdvancePitchEnvelope(4800, 48000); // 100ms: PR1 segment completes
     assert(sink.Writes.size() >= writesBeforePEG + 2);
     assert(sink.Writes[sink.Writes.size() - 2].Address == 0x28);
-    assert(sink.Writes[sink.Writes.size() - 2].Data == 0x70); // C6, +24 semitones
+    assert(sink.Writes[sink.Writes.size() - 2].Data == 0x50); // 100ms spans PR1 and PR2; PL2 returns to base pitch.
     assert(engine.NoteOn(0, 64, 100));
     assert(engine.GetActiveVoiceCount() == 2);
+    engine.AdvancePitchEnvelope(1200, 48000); // Halfway through PR1: interpolated pitch is about +17.27 semitones.
+    // The first note has completed its PEG and is held at PL2. Only the
+    // second note advances here, so its key-code register is channel 1 (0x29).
+    assert(sink.Writes[sink.Writes.size() - 2].Address == 0x29);
+    assert(sink.Writes[sink.Writes.size() - 2].Data == 0x6c); // Note 64 + 17 semitones maps to YM2414 key code 0x6c.
     assert(engine.NoteOn(0, 67, 100));
     assert(engine.GetActiveVoiceCount() == 2);
+    // MaxNotes=2: the oldest note (60) is replaced on channel 0;
+    // the newer note (64) remains on channel 1.
+    assert(LastRegisterData(sink, 0x28) == 0x59); // MIDI note 67.
+    bool retainedNote64 = false;
+    for (size_t i = 0; i < sink.Writes.size(); ++i)
+        if (sink.Writes[i].Address == 0x29 && sink.Writes[i].Data == 0x55)
+            retainedNote64 = true;
+    assert(retainedNote64);
 
     assert(engine.SetSustain(0, true));
     assert(engine.NoteOff(0, 64));
     assert(engine.GetActiveVoiceCount() == 2);
     assert(engine.SetSustain(0, false));
     assert(engine.GetActiveVoiceCount() == 1);
+    engine.AdvancePitchEnvelope(2400, 48000); // PR3 runs after key-off while the amplitude EG releases.
+    assert(sink.Writes[sink.Writes.size() - 2].Address == 0x29);
+    assert(sink.Writes[sink.Writes.size() - 2].Data == 0x7e); // PL3=99 moves above the YM2414 range; note 95 is the upper key-code limit (0x7e).
     assert(engine.PitchBend(0, 4096));
     assert(engine.AllNotesOff(0));
     assert(engine.GetActiveVoiceCount() == 0);
+
+    // Repeated same-note Note Off events release the oldest matching key-down
+    // instance first, then the second instance.
+    assert(engine.NoteOn(0, 60, 100));
+    assert(engine.NoteOn(0, 60, 100));
+    assert(engine.GetActiveVoiceCount() == 2);
+    assert(engine.NoteOff(0, 60));
+    assert(engine.GetActiveVoiceCount() == 1);
+    assert(engine.NoteOff(0, 60));
+    assert(engine.GetActiveVoiceCount() == 0);
+
+    // Under the current OldestActive policy, a sustain-latched note still
+    // occupies the part budget and can be the oldest victim at MaxNotes.
+    assert(engine.SetSustain(0, true));
+    assert(engine.NoteOn(0, 60, 100));
+    assert(engine.NoteOn(0, 64, 100));
+    assert(engine.NoteOff(0, 60));
+    assert(engine.GetActiveVoiceCount() == 2); // Sustain keeps note 60 allocated.
+    assert(engine.NoteOn(0, 67, 100));
+    assert(engine.GetActiveVoiceCount() == 2); // Oldest (latched note 60) was replaced.
+    assert(engine.SetSustain(0, false));
+    assert(engine.GetActiveVoiceCount() == 2); // The replacement and note 64 are still held.
+    assert(engine.AllNotesOff(0));
+    assert(engine.GetActiveVoiceCount() == 0);
+
+    // The DX11 PEG spans approximately six octaves around PL=50.
+    // Pitch bend is a persistent part controller, so explicitly return it to center.
+    assert(engine.PitchBend(0, 0));
+    // Clear inactive PEG-release states left by the preceding sustain test so
+    // this range assertion observes only the newly started voice.
+    assert(engine.LoadVoiceBank(0, voiceBank));
+    assert(engine.NoteOn(0, 48, 100));
+    engine.AdvancePitchEnvelope(2400, 48000); // PL1=99: about +35 semitones.
+    assert(sink.Writes[sink.Writes.size() - 2].Address == 0x28);
+    assert(sink.Writes[sink.Writes.size() - 2].Data == 0x6e); // MIDI note 83 maps to YM2414 key code 0x6e.
+    assert(engine.AllNotesOff(0));
+
+    voiceBank.Voice[0][70] = 0; // PL1=0: -36 semitones.
+    assert(engine.LoadVoiceBank(0, voiceBank));
+    assert(engine.NoteOn(0, 48, 100));
+    engine.AdvancePitchEnvelope(2400, 48000);
+    assert(sink.Writes[sink.Writes.size() - 2].Address == 0x28);
+    assert(sink.Writes[sink.Writes.size() - 2].Data == 0x10); // MIDI note 12.
+    assert(engine.AllNotesOff(0));
+    voiceBank.Voice[0][70] = 99;
 
     assert(engine.ControllerChannel(0, 32, 1));
     assert(engine.ProgramChangeChannel(0, 3));
@@ -204,10 +340,895 @@ int main()
                 sawKeyOn = true;
         assert(sawKeyOn);
     }
-    assert(polyEngine.NoteOn(0, 100, 100)); // 33rd note steals oldest globally.
+    assert(polyEngine.NoteOn(0, 100, 100)); // Part 0 is at MaxNotes=4, so its oldest note is stolen.
     assert(polyEngine.GetActiveVoiceCount() == 32);
+    // The first slot on chip 0 now carries note 100 (clamped to YM2414 note 95),
+    // while channel 1 still carries the second note assigned to that chip.
+    uint8_t chip0Channel0Key = 0, chip0Channel1Key = 0;
+    for (size_t i = 0; i < chipSinks[0].Writes.size(); ++i)
+    {
+        if (chipSinks[0].Writes[i].Address == 0x28) chip0Channel0Key = chipSinks[0].Writes[i].Data;
+        if (chipSinks[0].Writes[i].Address == 0x29) chip0Channel1Key = chipSinks[0].Writes[i].Data;
+    }
+    assert(chip0Channel0Key == 0x7e);
+    assert(chip0Channel1Key == 0x21); // MIDI note 25 remains allocated.
     for (unsigned p = 0; p < CTX81ZPerformance::PartCount; ++p)
         assert(polyEngine.AllNotesOff(p));
     assert(polyEngine.GetActiveVoiceCount() == 0);
+
+    // Poly mode uses Full-time portamento between successive notes. At the
+    // documented maximum setting, a 12-semitone interval takes about 10 s
+    // under the provisional linear-in-log-pitch time model.
+    CTestSink portaSink;
+    CTX81ZEngine portaEngine(&portaSink);
+    CTX81ZSysEx::TVoiceBank portaBank = {};
+    MakeVoice(portaBank.Voice[0]);
+    portaBank.Voice[0][48] = 0x02; // Poly, portamento enabled.
+    portaBank.Voice[0][49] = 99;
+    portaBank.Voice[0][67] = 99; portaBank.Voice[0][68] = 99;
+    portaBank.Voice[0][69] = 99;
+    portaBank.Voice[0][70] = 50; portaBank.Voice[0][71] = 50;
+    portaBank.Voice[0][72] = 50;
+    assert(portaEngine.LoadVoiceBank(0, portaBank));
+    CTX81ZPerformance portaPerformance;
+    for (unsigned p = 1; p < 8; ++p)
+    {
+        assert(portaPerformance.GetPart(p, &part));
+        part.MaxNotes = 0;
+        assert(portaPerformance.SetPart(p, &part));
+    }
+    assert(portaPerformance.GetPart(0, &part));
+    part.MaxNotes = 2; part.VoiceNumberMSB = 0; part.VoiceNumber = 0;
+    part.ReceiveChannel = 0; part.LowNote = 0; part.HighNote = 127;
+    part.Detune = 7; part.NoteShift = 24; part.Volume = 99;
+    part.OutputAssign = 3; part.LFOSelect = 0; part.MicroTuneEnable = 0;
+    assert(portaPerformance.SetPart(0, &part));
+    assert(portaPerformance.ExportPCED(pced));
+    assert(portaEngine.LoadPerformanceEdit(pced));
+    assert(portaEngine.NoteOn(0, 60, 100));
+    assert(portaEngine.NoteOn(0, 72, 100));
+    assert(LastRegisterData(portaSink, 0x29) == 0x50); // Starts at previous note 60.
+    portaEngine.AdvancePitchEnvelope(240000, 48000);
+    assert(LastRegisterData(portaSink, 0x29) == 0x58); // Halfway: note 66.
+    portaEngine.AdvancePitchEnvelope(240000, 48000);
+    assert(LastRegisterData(portaSink, 0x29) == 0x60); // Reaches target note 72.
+
+    // MIDI CC65 overrides the voice's Portamento Enable for subsequent notes,
+    // including enabling glide when the voice-level switch is off.
+    portaBank.Voice[0][48] = 0x00; // Poly, voice-level portamento disabled.
+    assert(portaEngine.LoadVoiceBank(0, portaBank));
+    assert(portaEngine.ControllerChannel(0, 65, 0));
+    assert(portaEngine.NoteOn(0, 60, 100));
+    assert(portaEngine.NoteOn(0, 72, 100));
+    assert(LastRegisterData(portaSink, 0x29) == 0x60); // CC65 off: immediate target pitch.
+    assert(portaEngine.AllNotesOff(0));
+    assert(portaEngine.ControllerChannel(0, 65, 127));
+    assert(portaEngine.NoteOn(0, 60, 100));
+    assert(portaEngine.NoteOn(0, 72, 100));
+    assert(LastRegisterData(portaSink, 0x29) == 0x50); // CC65 on: glide begins at note 60.
+
+    // Mono Fingered mode glides only while a previous physical key remains
+    // down. A sustain-only/released note is not considered physically held.
+    CTestSink fingeredSink;
+    CTX81ZEngine fingeredEngine(&fingeredSink);
+    portaBank.Voice[0][48] = 0x02; // Voice bit is Poly; performance AssignMode selects Mono.
+    assert(fingeredEngine.LoadVoiceBank(0, portaBank));
+    CTX81ZPerformance fingeredPerformance = portaPerformance;
+    CTX81ZPerformance::TGlobals fingeredGlobals;
+    assert(fingeredPerformance.GetGlobals(&fingeredGlobals));
+    fingeredGlobals.AssignMode = 1;
+    assert(fingeredPerformance.SetGlobals(&fingeredGlobals));
+    assert(fingeredPerformance.ExportPCED(pced));
+    assert(fingeredEngine.LoadPerformanceEdit(pced));
+    assert(fingeredEngine.NoteOn(0, 60, 100));
+    assert(fingeredEngine.NoteOff(0, 60));
+    assert(fingeredEngine.NoteOn(0, 72, 100));
+    assert(LastRegisterData(fingeredSink, 0x28) == 0x60); // No glide after key release.
+    assert(fingeredEngine.NoteOn(0, 60, 100));
+    assert(LastRegisterData(fingeredSink, 0x28) == 0x60); // Mono reuses channel 0; Fingered glide starts at 72.
+
+    // SoundingNotes lets a sustain-latched note satisfy Fingered overlap.
+    // The default PhysicalKeysOnly policy above deliberately does not.
+    CTestSink soundingFingeredSink;
+    CTX81ZEngine soundingFingeredEngine(&soundingFingeredSink);
+    assert(soundingFingeredEngine.SetFingeredPortamentoUses(CTX81ZEngine::FingeredSoundingNotes));
+    // With the default IncludeSustainedNotes priority, the latched C4 remains
+    // the sounding mono note and satisfies Fingered overlap.
+    portaBank.Voice[0][48] = 0x06; // Enable sustain and portamento; performance selects Mono.
+    assert(soundingFingeredEngine.LoadVoiceBank(0, portaBank));
+    assert(soundingFingeredEngine.LoadPerformanceEdit(pced));
+    assert(soundingFingeredEngine.SetSustain(0, true));
+    assert(soundingFingeredEngine.NoteOn(0, 60, 100));
+    assert(soundingFingeredEngine.NoteOff(0, 60)); // C4 remains sounding under sustain.
+    assert(soundingFingeredEngine.NoteOn(0, 72, 100));
+    assert(LastRegisterData(soundingFingeredSink, 0x28) == 0x50); // Glide starts at latched C4.
+    assert(soundingFingeredEngine.SetSustain(0, false));
+    assert(soundingFingeredEngine.AllNotesOff(0));
+
+    // The policies are distinct: when mono priority excludes sustained notes,
+    // the latched C4 is no longer the sounding note and cannot be a glide origin.
+    CTestSink fingeredPrioritySink;
+    CTX81ZEngine fingeredPriorityEngine(&fingeredPrioritySink);
+    assert(fingeredPriorityEngine.SetFingeredPortamentoUses(CTX81ZEngine::FingeredSoundingNotes));
+    assert(fingeredPriorityEngine.SetSustainNotePriority(CTX81ZEngine::PhysicalKeysOnly));
+    assert(fingeredPriorityEngine.LoadVoiceBank(0, portaBank));
+    assert(fingeredPriorityEngine.LoadPerformanceEdit(pced));
+    assert(fingeredPriorityEngine.SetSustain(0, true));
+    assert(fingeredPriorityEngine.NoteOn(0, 60, 100));
+    assert(fingeredPriorityEngine.NoteOff(0, 60));
+    assert(fingeredPriorityEngine.NoteOn(0, 72, 100));
+    assert(LastRegisterData(fingeredPrioritySink, 0x28) == 0x60); // Immediate target; C4 is not sounding.
+    assert(fingeredPriorityEngine.SetSustain(0, false));
+    assert(fingeredPriorityEngine.AllNotesOff(0));
+
+    // True mono priority: one chip channel sounds the newest key and
+    // restores the previous still-held key as notes are released.
+    CTestSink monoSink;
+    CTX81ZEngine monoEngine(&monoSink);
+    portaBank.Voice[0][48] = 0x0d; // Mono mode + sustain enabled; portamento and chorus disabled.
+    assert(monoEngine.LoadVoiceBank(0, portaBank));
+    CTX81ZPerformance monoPerformance = portaPerformance;
+    CTX81ZPerformance::TGlobals monoGlobals;
+    assert(monoPerformance.GetGlobals(&monoGlobals));
+    monoGlobals.AssignMode = 1;
+    assert(monoPerformance.SetGlobals(&monoGlobals));
+    assert(monoPerformance.GetPart(0, &part));
+    part.MaxNotes = 5;
+    assert(monoPerformance.SetPart(0, &part));
+    assert(monoPerformance.ExportPCED(pced));
+    assert(monoEngine.LoadPerformanceEdit(pced));
+    assert(monoEngine.NoteOn(0, 60, 90));
+    assert(monoEngine.GetActiveVoiceCount() == 1);
+    assert(LastRegisterData(monoSink, 0x28) == 0x50);
+    assert(monoEngine.NoteOn(0, 64, 100));
+    assert(monoEngine.GetActiveVoiceCount() == 1);
+    assert(LastRegisterData(monoSink, 0x28) == 0x55);
+    assert(monoEngine.NoteOn(0, 67, 110));
+    assert(monoEngine.GetActiveVoiceCount() == 1);
+    assert(LastRegisterData(monoSink, 0x28) == 0x59);
+    assert(monoEngine.NoteOff(0, 67));
+    assert(monoEngine.GetActiveVoiceCount() == 1);
+    assert(LastRegisterData(monoSink, 0x28) == 0x55); // Restore E4 (MIDI 64 maps to YM2414 key code 0x55).
+    assert(monoEngine.NoteOff(0, 64));
+    assert(monoEngine.GetActiveVoiceCount() == 1);
+    assert(LastRegisterData(monoSink, 0x28) == 0x50); // Restore C4.
+    assert(monoEngine.NoteOff(0, 60));
+    assert(monoEngine.GetActiveVoiceCount() == 0);
+
+    // Repeated pitches have independent stack identities: releasing the older
+    // instance must not disturb the newer instance that is currently sounding.
+    assert(monoEngine.NoteOn(0, 60, 80));
+    assert(monoEngine.NoteOn(0, 60, 120));
+    assert(monoEngine.GetActiveVoiceCount() == 1);
+    assert(monoEngine.NoteOff(0, 60));
+    assert(monoEngine.GetActiveVoiceCount() == 1);
+    assert(monoEngine.NoteOff(0, 60));
+    assert(monoEngine.GetActiveVoiceCount() == 0);
+    // Sustain-latched notes remain eligible for restoration until the
+    // pedal is lifted; lifting it removes the latched entry and restores a
+    // still-physically-held earlier key.
+    assert(monoEngine.SetSustain(0, true));
+    assert(monoEngine.NoteOn(0, 60, 90));
+    assert(monoEngine.NoteOn(0, 64, 100));
+    assert(monoEngine.NoteOff(0, 64));
+    assert(monoEngine.NoteOn(0, 67, 110));
+    assert(monoEngine.NoteOff(0, 67));
+    assert(LastRegisterData(monoSink, 0x28) == 0x59); // G4 is also sustain-latched and remains the newest eligible note.
+    assert(monoEngine.SetSustain(0, false));
+    assert(monoEngine.GetActiveVoiceCount() == 1);
+    assert(LastRegisterData(monoSink, 0x28) == 0x50); // Pedal release clears both latched notes and restores held C4.
+    assert(monoEngine.NoteOff(0, 60));
+    assert(monoEngine.GetActiveVoiceCount() == 0);
+
+    // PhysicalKeysOnly excludes sustain-latched entries from mono priority.
+    // Releasing the newest key immediately restores the previous held key,
+    // even though the released note remains latched by the sustain pedal.
+    CTestSink physicalPrioritySink;
+    CTX81ZEngine physicalPriorityEngine(&physicalPrioritySink);
+    assert(physicalPriorityEngine.SetSustainNotePriority(CTX81ZEngine::PhysicalKeysOnly));
+    assert(physicalPriorityEngine.LoadVoiceBank(0, portaBank));
+    assert(physicalPriorityEngine.LoadPerformanceEdit(pced));
+    // Use the mono voice and performance configuration already prepared above.
+    assert(physicalPriorityEngine.NoteOn(0, 60, 90));
+    assert(physicalPriorityEngine.NoteOn(0, 64, 100));
+    assert(physicalPriorityEngine.SetSustain(0, true));
+    assert(physicalPriorityEngine.NoteOff(0, 64));
+    assert(physicalPriorityEngine.GetActiveVoiceCount() == 1);
+    assert(LastRegisterData(physicalPrioritySink, 0x28) == 0x50);
+    assert(physicalPriorityEngine.SetSustain(0, false));
+    assert(physicalPriorityEngine.GetActiveVoiceCount() == 1);
+    assert(LastRegisterData(physicalPrioritySink, 0x28) == 0x50);
+    assert(physicalPriorityEngine.NoteOff(0, 60));
+    assert(physicalPriorityEngine.GetActiveVoiceCount() == 0);
+
+    // The stack is bounded to five entries; the oldest remembered note is
+    // discarded when a sixth key is pressed.
+    for (unsigned n = 60; n < 65; ++n) assert(monoEngine.NoteOn(0, static_cast<uint8_t>(n), 100));
+    assert(monoEngine.GetActiveVoiceCount() == 1);
+    assert(monoEngine.NoteOn(0, 65, 100));
+    assert(monoEngine.NoteOff(0, 65));
+    assert(LastRegisterData(monoSink, 0x28) == 0x55); // Newest retained note 64.
+    assert(monoEngine.NoteOff(0, 64));
+    assert(LastRegisterData(monoSink, 0x28) == 0x54);
+    assert(monoEngine.AllNotesOff(0));
+    assert(monoEngine.GetActiveVoiceCount() == 0);
+
+    // Voice-level Mono Mode must work independently of the performance-wide
+    // Assign Mode. This catches regressions where only AssignMode selects the
+    // mono note stack.
+    CTestSink voiceMonoSink;
+    CTX81ZEngine voiceMonoEngine(&voiceMonoSink);
+    portaBank.Voice[0][48] = 0x0d; // Voice Mono Mode; performance AssignMode remains Poly.
+    assert(voiceMonoEngine.LoadVoiceBank(0, portaBank));
+    uint8_t voiceMonoPced[CTX81ZPerformance::DataSize];
+    assert(portaPerformance.ExportPCED(voiceMonoPced));
+    assert(voiceMonoEngine.LoadPerformanceEdit(voiceMonoPced));
+    assert(voiceMonoEngine.NoteOn(0, 60, 90));
+    assert(voiceMonoEngine.NoteOn(0, 64, 100));
+    assert(voiceMonoEngine.GetActiveVoiceCount() == 1);
+    assert(LastRegisterData(voiceMonoSink, 0x28) == 0x55);
+    assert(voiceMonoEngine.NoteOff(0, 64));
+    assert(voiceMonoEngine.GetActiveVoiceCount() == 1);
+    assert(LastRegisterData(voiceMonoSink, 0x28) == 0x50); // Restore C4.
+    assert(voiceMonoEngine.NoteOff(0, 60));
+    assert(voiceMonoEngine.GetActiveVoiceCount() == 0);
+
+    // Changing a part's voice must terminate notes using the old voice.
+    // In mono mode it must also discard the old note stack, otherwise a later
+    // NoteOff is routed through the new voice mode and can leave the old slot
+    // sounding forever.
+    CTestSink voiceChangeSink;
+    CTX81ZEngine voiceChangeEngine(&voiceChangeSink);
+    MakeVoice(portaBank.Voice[1]);
+    portaBank.Voice[1][48] = 0x0d; // Keep voice 1 in Mono Mode as well.
+    assert(voiceChangeEngine.LoadVoiceBank(0, portaBank));
+    assert(portaPerformance.ExportPCED(voiceMonoPced));
+    assert(voiceChangeEngine.LoadPerformanceEdit(voiceMonoPced));
+    assert(voiceChangeEngine.NoteOn(0, 60, 100));
+    assert(voiceChangeEngine.GetActiveVoiceCount() == 1);
+    assert(voiceChangeEngine.GetPart(0, &part));
+    part.VoiceNumberMSB = 0;
+    part.VoiceNumber = 1;
+    assert(voiceChangeEngine.SetPart(0, &part));
+    assert(voiceChangeEngine.GetActiveVoiceCount() == 0);
+    assert(!voiceChangeEngine.NoteOff(0, 60));
+
+
+    // Renaming a voice changes no synthesis parameter. A name-only edit must
+    // leave an already sounding mono note intact and normally releasable.
+    CTestSink renameSink;
+    CTX81ZEngine renameEngine(&renameSink);
+    portaBank.Voice[0][48] = 0x0d; // Mono mode.
+    assert(renameEngine.LoadVoiceBank(0, portaBank));
+    assert(portaPerformance.ExportPCED(voiceMonoPced));
+    assert(renameEngine.LoadPerformanceEdit(voiceMonoPced));
+    assert(renameEngine.NoteOn(0, 60, 100));
+    assert(renameEngine.GetActiveVoiceCount() == 1);
+    assert(renameEngine.SetVoiceNameForPart(0, "RENAMED"));
+    assert(renameEngine.GetActiveVoiceCount() == 1);
+    assert(renameEngine.NoteOff(0, 60));
+    assert(renameEngine.GetActiveVoiceCount() == 0);
+
+
+    // Editing synthesis parameters ends notes that were started with the old
+    // parameter set and clears mono note history. This applies to both
+    // operator and global voice edits.
+    CTestSink operatorEditSink;
+    CTX81ZEngine operatorEditEngine(&operatorEditSink);
+    portaBank.Voice[0][48] = 0x0d;
+    assert(operatorEditEngine.LoadVoiceBank(0, portaBank));
+    assert(operatorEditEngine.LoadPerformanceEdit(voiceMonoPced));
+    assert(operatorEditEngine.NoteOn(0, 60, 100));
+    assert(operatorEditEngine.GetActiveVoiceCount() == 1);
+    assert(operatorEditEngine.SetVoiceOperatorParameter(0, 0, 0, 12));
+    assert(operatorEditEngine.GetActiveVoiceCount() == 0);
+    assert(!operatorEditEngine.NoteOff(0, 60));
+
+    CTestSink globalEditSink;
+    CTX81ZEngine globalEditEngine(&globalEditSink);
+    assert(globalEditEngine.LoadVoiceBank(0, portaBank));
+    assert(globalEditEngine.LoadPerformanceEdit(voiceMonoPced));
+    assert(globalEditEngine.NoteOn(0, 60, 100));
+    assert(globalEditEngine.GetActiveVoiceCount() == 1);
+    assert(globalEditEngine.SetVoiceGlobalParameter(0, 3, 20));
+    assert(globalEditEngine.GetActiveVoiceCount() == 0);
+    assert(!globalEditEngine.NoteOff(0, 60));
+
+    // Voice-bank edits affect every performance part that references the
+    // edited voice, not just the part through which the edit was initiated.
+    CTX81ZPerformance sharedVoicePerformance = portaPerformance;
+    assert(sharedVoicePerformance.GetPart(1, &part));
+    part.MaxNotes = 2;
+    part.VoiceNumberMSB = 0; part.VoiceNumber = 0;
+    part.ReceiveChannel = 1;
+    assert(sharedVoicePerformance.SetPart(1, &part));
+    assert(sharedVoicePerformance.ExportPCED(pced));
+
+    CTestSink sharedOperatorSink;
+    CTX81ZEngine sharedOperatorEngine(&sharedOperatorSink);
+    portaBank.Voice[0][48] = 0x0d; // Mono mode, shared by both parts.
+    assert(sharedOperatorEngine.LoadVoiceBank(0, portaBank));
+    assert(sharedOperatorEngine.LoadPerformanceEdit(pced));
+    assert(sharedOperatorEngine.NoteOn(0, 60, 100));
+    assert(sharedOperatorEngine.NoteOn(1, 64, 100));
+    assert(sharedOperatorEngine.GetActiveVoiceCount() == 2);
+    // Move part 1 into the software PEG release phase. It is no longer an
+    // active key, but its pitch state must also be cleared by the shared edit.
+    assert(sharedOperatorEngine.NoteOff(1, 64));
+    assert(sharedOperatorEngine.GetActiveVoiceCount() == 1);
+    assert(sharedOperatorEngine.SetVoiceOperatorParameter(0, 0, 0, 13));
+    assert(sharedOperatorEngine.GetActiveVoiceCount() == 0);
+    assert(!sharedOperatorEngine.NoteOff(1, 64));
+    const size_t writesAfterSharedEdit = sharedOperatorSink.Writes.size();
+    sharedOperatorEngine.AdvancePitchEnvelope(2400, 48000);
+    assert(sharedOperatorSink.Writes.size() == writesAfterSharedEdit);
+
+    CTestSink sharedGlobalSink;
+    CTX81ZEngine sharedGlobalEngine(&sharedGlobalSink);
+    assert(sharedGlobalEngine.LoadVoiceBank(0, portaBank));
+    assert(sharedGlobalEngine.LoadPerformanceEdit(pced));
+    assert(sharedGlobalEngine.NoteOn(0, 60, 100));
+    assert(sharedGlobalEngine.NoteOn(1, 64, 100));
+    assert(sharedGlobalEngine.GetActiveVoiceCount() == 2);
+    assert(sharedGlobalEngine.SetVoiceGlobalParameter(0, 3, 21));
+    assert(sharedGlobalEngine.GetActiveVoiceCount() == 0);
+    assert(!sharedGlobalEngine.NoteOff(1, 64));
+
+    CTestSink sharedStoreSink;
+    CTX81ZEngine sharedStoreEngine(&sharedStoreSink);
+    assert(sharedStoreEngine.LoadVoiceBank(0, portaBank));
+    assert(sharedStoreEngine.LoadPerformanceEdit(pced));
+    assert(sharedStoreEngine.NoteOn(0, 60, 100));
+    assert(sharedStoreEngine.NoteOn(1, 64, 100));
+    assert(sharedStoreEngine.GetActiveVoiceCount() == 2);
+    // Part 1 enters the software PEG release phase before the shared voice
+    // is replaced. The store must clear this state as well as active notes.
+    assert(sharedStoreEngine.NoteOff(1, 64));
+    assert(sharedStoreEngine.GetActiveVoiceCount() == 1);
+    assert(sharedStoreEngine.LoadVoiceEdit(vced));
+    assert(sharedStoreEngine.StoreEditBufferVoice(0, 0));
+    assert(sharedStoreEngine.GetActiveVoiceCount() == 0);
+    assert(!sharedStoreEngine.NoteOff(1, 64));
+    const size_t writesAfterSharedStore = sharedStoreSink.Writes.size();
+    sharedStoreEngine.AdvancePitchEnvelope(2400, 48000);
+    assert(sharedStoreSink.Writes.size() == writesAfterSharedStore);
+
+    // CC123 lets a keyed-off pitch envelope finish; CC120 must silence it
+    // immediately and prevent subsequent software PEG register writes.
+    CTestSink allSoundOffSink;
+    CTX81ZEngine allSoundOffEngine(&allSoundOffSink);
+    assert(allSoundOffEngine.LoadVoiceBank(0, portaBank));
+    assert(allSoundOffEngine.LoadPerformanceEdit(pced));
+    assert(allSoundOffEngine.NoteOn(0, 60, 100));
+    assert(allSoundOffEngine.NoteOff(0, 60));
+    const size_t writesBeforeAllSoundOff = allSoundOffSink.Writes.size();
+    assert(allSoundOffEngine.SetController(0, 120, 0));
+    const size_t writesAfterAllSoundOff = allSoundOffSink.Writes.size();
+    assert(writesAfterAllSoundOff >= writesBeforeAllSoundOff + 5);
+    // Four operators are forced to maximum attenuation, then the channel is keyed off.
+    assert(allSoundOffSink.Writes[writesAfterAllSoundOff - 5].Address == 0x78);
+    assert(allSoundOffSink.Writes[writesAfterAllSoundOff - 5].Data == 127);
+    assert(allSoundOffSink.Writes[writesAfterAllSoundOff - 4].Address == 0x70);
+    assert(allSoundOffSink.Writes[writesAfterAllSoundOff - 4].Data == 127);
+    assert(allSoundOffSink.Writes[writesAfterAllSoundOff - 3].Address == 0x68);
+    assert(allSoundOffSink.Writes[writesAfterAllSoundOff - 3].Data == 127);
+    assert(allSoundOffSink.Writes[writesAfterAllSoundOff - 2].Address == 0x60);
+    assert(allSoundOffSink.Writes[writesAfterAllSoundOff - 2].Data == 127);
+    assert(allSoundOffSink.Writes[writesAfterAllSoundOff - 1].Address == 0x08);
+    assert(allSoundOffSink.Writes[writesAfterAllSoundOff - 1].Data == 0);
+    allSoundOffEngine.AdvancePitchEnvelope(2400, 48000);
+    assert(allSoundOffSink.Writes.size() == writesAfterAllSoundOff);
+
+    // The actual MIDI channel-routing path must give CC120 the same immediate
+    // mute semantics as the direct per-part controller API.
+    CTestSink channelAllSoundOffSink;
+    CTX81ZEngine channelAllSoundOffEngine(&channelAllSoundOffSink);
+    assert(channelAllSoundOffEngine.LoadVoiceBank(0, portaBank));
+    assert(channelAllSoundOffEngine.LoadPerformanceEdit(pced));
+    assert(channelAllSoundOffEngine.NoteOnChannel(0, 60, 100));
+    assert(channelAllSoundOffEngine.NoteOffChannel(0, 60));
+    const size_t writesBeforeChannelAllSoundOff = channelAllSoundOffSink.Writes.size();
+    assert(channelAllSoundOffEngine.ControllerChannel(0, 120, 0));
+    const size_t writesAfterChannelAllSoundOff = channelAllSoundOffSink.Writes.size();
+    assert(writesAfterChannelAllSoundOff >= writesBeforeChannelAllSoundOff + 5);
+    assert(channelAllSoundOffSink.Writes[writesAfterChannelAllSoundOff - 5].Address == 0x78);
+    assert(channelAllSoundOffSink.Writes[writesAfterChannelAllSoundOff - 5].Data == 127);
+    assert(channelAllSoundOffSink.Writes[writesAfterChannelAllSoundOff - 4].Address == 0x70);
+    assert(channelAllSoundOffSink.Writes[writesAfterChannelAllSoundOff - 4].Data == 127);
+    assert(channelAllSoundOffSink.Writes[writesAfterChannelAllSoundOff - 3].Address == 0x68);
+    assert(channelAllSoundOffSink.Writes[writesAfterChannelAllSoundOff - 3].Data == 127);
+    assert(channelAllSoundOffSink.Writes[writesAfterChannelAllSoundOff - 2].Address == 0x60);
+    assert(channelAllSoundOffSink.Writes[writesAfterChannelAllSoundOff - 2].Data == 127);
+    assert(channelAllSoundOffSink.Writes[writesAfterChannelAllSoundOff - 1].Address == 0x08);
+    assert(channelAllSoundOffSink.Writes[writesAfterChannelAllSoundOff - 1].Data == 0);
+    channelAllSoundOffEngine.AdvancePitchEnvelope(2400, 48000);
+    assert(channelAllSoundOffSink.Writes.size() == writesAfterChannelAllSoundOff);
+
+    // TX81Z system controller routing: G1-G16 broadcasts a selected
+    // controller channel to every enabled Performance part. A.Touch->BC
+    // substitutes channel pressure for CC#2 and suppresses ordinary CC#2.
+    CTestSink routingSink;
+    CTX81ZEngine routingEngine(&routingSink);
+    assert(routingEngine.LoadVoiceBank(0, voiceBank));
+    CTX81ZPerformance routingPerformance = performance;
+    CTX81ZPerformance::TPart routingPart;
+    assert(routingPerformance.GetPart(1, &routingPart));
+    routingPart.MaxNotes = 1;
+    routingPart.VoiceNumberMSB = 0;
+    routingPart.VoiceNumber = 0;
+    routingPart.ReceiveChannel = 1;
+    routingPart.LowNote = 0;
+    routingPart.HighNote = 127;
+    routingPart.OutputAssign = 3;
+    assert(routingPerformance.SetPart(1, &routingPart));
+    uint8_t routingPced[CTX81ZPerformance::DataSize];
+    assert(routingPerformance.ExportPCED(routingPced));
+    assert(routingEngine.LoadPerformanceEdit(routingPced));
+    assert(routingEngine.SetControllerChangeMode(CTX81ZEngine::ControllerChangeGlobal, 15));
+    assert(routingEngine.SetAftertouchToBreath(true));
+    assert(routingEngine.ControllerChannel(0, 4, 0));
+    assert(routingEngine.ControllerChannel(1, 4, 0));
+    assert(routingEngine.NoteOnChannel(0, 60, 100));
+    assert(routingEngine.NoteOnChannel(1, 64, 100));
+    assert(routingEngine.GetActiveVoiceCount() == 2);
+    const uint8_t part0DryLevel = LastRegisterData(routingSink, 0x78);
+    const uint8_t part1DryLevel = LastRegisterData(routingSink, 0x79);
+    assert(routingEngine.ControllerChannel(15, 2, 127)); // Ignored while A.Touch->BC is on.
+    assert(LastRegisterData(routingSink, 0x78) == part0DryLevel);
+    assert(LastRegisterData(routingSink, 0x79) == part1DryLevel);
+    assert(routingEngine.ControllerChannel(15, 0xd0, 127)); // Global aftertouch becomes global breath.
+    assert((LastRegisterData(routingSink, 0x78) & 0x7f) == 32);
+    assert((LastRegisterData(routingSink, 0x79) & 0x7f) == 32);
+    assert((LastRegisterData(routingSink, 0x78) & 0x80) != 0);
+    assert((LastRegisterData(routingSink, 0x79) & 0x80) != 0);
+
+    // Pitch Bend has its own System Setup routing switch, independent of CC routing.
+    assert(routingEngine.SetPitchBendMode(CTX81ZEngine::ControllerChangeGlobal, 15));
+    assert(routingEngine.PitchBendChannel(15, -1024)); // Global channel reaches both parts.
+    assert(!routingEngine.PitchBendChannel(14, -1024));
+    assert(routingEngine.SetPitchBendMode(CTX81ZEngine::ControllerChangeNormal));
+    assert(routingEngine.PitchBendChannel(0, 1024));
+    assert(!routingEngine.PitchBendChannel(15, 1024));
+    assert(routingEngine.SetPitchBendMode(CTX81ZEngine::ControllerChangeOff));
+    assert(!routingEngine.PitchBendChannel(0, 0));
+    assert(routingEngine.SetPitchBendMode(CTX81ZEngine::ControllerChangeNormal));
+
+    // Normal mode routes CCs only to parts whose receive channel matches.
+    assert(routingEngine.SetAftertouchToBreath(false));
+    assert(routingEngine.SetControllerChangeMode(CTX81ZEngine::ControllerChangeNormal));
+    assert(routingEngine.ControllerChannel(0, 2, 0));
+    assert((LastRegisterData(routingSink, 0x78) & 0x7f) == 127);
+    assert((LastRegisterData(routingSink, 0x79) & 0x7f) == 32);
+
+    // Off mode suppresses ordinary controllers but retains sustain reception.
+    assert(routingEngine.SetControllerChangeMode(CTX81ZEngine::ControllerChangeOff));
+    assert(!routingEngine.ControllerChannel(0, 2, 127));
+    assert((LastRegisterData(routingSink, 0x78) & 0x7f) == 127);
+    assert(routingEngine.ControllerChannel(0, 64, 127));
+    assert(routingEngine.NoteOffChannel(0, 60));
+    assert(routingEngine.GetActiveVoiceCount() == 2); // Sustain keeps part 0 allocated.
+    assert(routingEngine.ControllerChannel(0, 64, 0));
+    assert(routingEngine.GetActiveVoiceCount() == 1);
+    // Firmware also accepts All Notes Off and Mono/Poly mode messages when
+    // Cont. Change is off; CC#120 (All Sound Off) remains suppressed.
+    assert(!routingEngine.ControllerChannel(1, 120, 0));
+    assert(routingEngine.ControllerChannel(1, 123, 0));
+    assert(routingEngine.GetActiveVoiceCount() == 0);
+    assert(routingEngine.ControllerChannel(1, 126, 0));
+    assert(routingEngine.ControllerChannel(1, 127, 0));
+
+    // Reject invalid runtime system-setting values without changing the mode.
+    assert(!routingEngine.SetControllerChangeMode(
+        static_cast<CTX81ZEngine::EControllerChangeMode>(3), 0));
+    assert(!routingEngine.SetControllerChangeMode(CTX81ZEngine::ControllerChangeGlobal, 16));
+    assert(!routingEngine.SetPitchBendMode(
+        static_cast<CTX81ZEngine::EControllerChangeMode>(3), 0));
+    assert(!routingEngine.SetPitchBendMode(CTX81ZEngine::ControllerChangeGlobal, 16));
+    assert(routingEngine.SetControllerChangeMode(CTX81ZEngine::ControllerChangeNormal));
+
+    // Apply the three runtime fields directly from the typed SYS bulk record.
+    CTX81ZSysEx::TSystemSetup runtimeSetup = {};
+    runtimeSetup.ControllerChangeSwitch = 17; // G16
+    runtimeSetup.PitchBendSwitch = 17; // G16
+    runtimeSetup.AftertouchEnable = 1;
+    runtimeSetup.NoteSwitch = 1; // Odd notes only.
+    assert(routingEngine.ApplySystemSetup(runtimeSetup));
+    assert(routingEngine.ControllerChannel(15, 2, 127)); // CC#2 is substituted.
+    assert(routingEngine.ControllerChannel(15, 0xd0, 64)); // AT -> BC on G16.
+    assert(routingEngine.PitchBendChannel(15, -512));
+    assert(!routingEngine.ControllerChannel(14, 7, 64));
+    assert(!routingEngine.PitchBendChannel(14, -512));
+    assert(!routingEngine.NoteOnChannel(0, 60, 100));
+    assert(routingEngine.NoteOnChannel(0, 61, 100));
+    assert(routingEngine.NoteOffChannel(0, 61));
+
+    runtimeSetup.NoteSwitch = 2; // Even notes only.
+    assert(routingEngine.ApplySystemSetup(runtimeSetup));
+    assert(!routingEngine.NoteOnChannel(0, 61, 100));
+    assert(routingEngine.NoteOnChannel(0, 60, 100));
+    assert(routingEngine.NoteOffChannel(0, 60));
+    runtimeSetup.NoteSwitch = 3;
+    assert(!routingEngine.ApplySystemSetup(runtimeSetup));
+    runtimeSetup.NoteSwitch = 0;
+    runtimeSetup.ControllerChangeSwitch = 18;
+    assert(!routingEngine.ApplySystemSetup(runtimeSetup));
+
+    assert(routingEngine.AllNotesOff(1));
+
+    // Absolute TX81Z Program Change targets are not bank offsets. They map
+    // directly to the 160-entry flat user/ROM voice address space.
+    assert(engine.ProgramChangeVoiceTarget(0, 128));
+    assert(engine.GetPart(0, &part));
+    assert(part.VoiceNumberMSB == 1 && part.VoiceNumber == 0);
+    assert(engine.ProgramChangeVoiceTarget(0, 159));
+    assert(engine.GetPart(0, &part));
+    assert(part.VoiceNumberMSB == 1 && part.VoiceNumber == 31);
+    assert(engine.ProgramChangeVoiceTarget(0, 127));
+    assert(engine.GetPart(0, &part));
+    assert(part.VoiceNumberMSB == 0 && part.VoiceNumber == 127);
+    assert(!engine.ProgramChangeVoiceTarget(0, 160));
+    assert(!engine.ProgramChangeVoiceTarget(CTX81ZEngine::PartCount, 0));
+
+    // Individual mode follows the firmware's active-part channel mask.
+    CTX81ZEngine individualEngine(&sink);
+    CTX81ZPerformance::TPart individualPart;
+    assert(individualEngine.GetPart(1, &individualPart));
+    individualPart.ReceiveChannel = 0;
+    assert(individualEngine.SetPart(1, &individualPart));
+    assert(individualEngine.ProgramChangeIndividualChannel(0, 128));
+    assert(individualEngine.GetPart(0, &individualPart));
+    assert(individualPart.VoiceNumberMSB == 1 && individualPart.VoiceNumber == 0);
+    assert(individualEngine.GetPart(1, &individualPart));
+    assert(individualPart.VoiceNumberMSB == 1 && individualPart.VoiceNumber == 0);
+
+    // Omni parts participate in every channel's mask; inactive parts do not.
+    assert(individualEngine.GetPart(2, &individualPart));
+    individualPart.ReceiveChannel = 16;
+    assert(individualEngine.SetPart(2, &individualPart));
+    assert(individualEngine.GetPart(3, &individualPart));
+    individualPart.MaxNotes = 0;
+    individualPart.ReceiveChannel = 15;
+    assert(individualEngine.SetPart(3, &individualPart));
+    assert(individualEngine.ProgramChangeIndividualChannel(15, 127));
+    assert(individualEngine.GetPart(2, &individualPart));
+    assert(individualPart.VoiceNumberMSB == 0 && individualPart.VoiceNumber == 127);
+    assert(individualEngine.GetPart(3, &individualPart));
+    assert(individualPart.VoiceNumberMSB == 0 && individualPart.VoiceNumber == 0);
+
+    // PFM_EDIT_ASSIGN stops F_995A's scan after part 0, even if later parts
+    // also match the channel; those parts must not receive the PC target.
+    CTX81ZPerformance::TGlobals individualGlobals;
+    assert(individualEngine.GetGlobals(&individualGlobals));
+    individualGlobals.AssignMode = 1;
+    assert(individualEngine.SetGlobals(&individualGlobals));
+    assert(individualEngine.ProgramChangeIndividualChannel(0, 159));
+    assert(individualEngine.GetPart(0, &individualPart));
+    assert(individualPart.VoiceNumberMSB == 1 && individualPart.VoiceNumber == 31);
+    assert(individualEngine.GetPart(1, &individualPart));
+    assert(individualPart.VoiceNumberMSB == 1 && individualPart.VoiceNumber == 0);
+    assert(!individualEngine.ProgramChangeIndividualChannel(0, 160));
+    assert(!individualEngine.ProgramChangeIndividualChannel(16, 0));
+
+    // Performance Assign mode's PFM_EDIT_ASSIGN flag also constrains the
+    // firmware-generated M00DA note mask to the first part. This applies to
+    // both Note On and Note Off, not just Individual Program Change.
+    CTestSink assignNoteSink;
+    CTX81ZEngine assignNoteEngine(&assignNoteSink);
+    assert(assignNoteEngine.LoadVoiceBank(0, voiceBank));
+    CTX81ZPerformance assignNotePerformance = performance;
+    assert(assignNotePerformance.GetPart(1, &part));
+    part.MaxNotes = 2;
+    part.ReceiveChannel = 0;
+    assert(assignNotePerformance.SetPart(1, &part));
+    CTX81ZPerformance::TGlobals assignNoteGlobals;
+    assert(assignNotePerformance.GetGlobals(&assignNoteGlobals));
+    assignNoteGlobals.AssignMode = 1;
+    assert(assignNotePerformance.SetGlobals(&assignNoteGlobals));
+    uint8_t assignNotePced[CTX81ZPerformance::DataSize];
+    assert(assignNotePerformance.ExportPCED(assignNotePced));
+    assert(assignNoteEngine.LoadPerformanceEdit(assignNotePced));
+    assert(assignNoteEngine.NoteOnChannel(0, 60, 100));
+    assert(assignNoteEngine.GetActiveVoiceCount() == 1); // Part 1 is excluded by the mask.
+    assert(assignNoteEngine.NoteOffChannel(0, 60));
+    assert(assignNoteEngine.GetActiveVoiceCount() == 0);
+
+    // The scan stops after part 0 even when it does not match the incoming
+    // channel; a matching later part must not receive the note.
+    assert(assignNotePerformance.GetPart(0, &part));
+    part.ReceiveChannel = 1;
+    assert(assignNotePerformance.SetPart(0, &part));
+    assert(assignNotePerformance.ExportPCED(assignNotePced));
+    assert(assignNoteEngine.LoadPerformanceEdit(assignNotePced));
+    assert(!assignNoteEngine.NoteOnChannel(0, 60, 100));
+    assert(assignNoteEngine.GetActiveVoiceCount() == 0);
+    assert(assignNoteEngine.NoteOnChannel(1, 60, 100));
+    assert(assignNoteEngine.NoteOffChannel(1, 60));
+
+    // Common-mode voice selection updates the global VCED edit buffer only;
+    // the performance part assignments remain untouched.
+    CTestSink commonSink;
+    CTX81ZEngine commonEngine(&commonSink);
+    assert(commonEngine.LoadVoiceBank(0, voiceBank));
+    CTX81ZPerformance::TPart beforeCommonPart, afterCommonPart;
+    assert(commonEngine.GetPart(0, &beforeCommonPart));
+    CTX81ZVoice storedVoice(voiceBank.Voice[0]);
+    uint8_t expectedCommonVCED[CTX81ZVoice::VCEDSize];
+    uint8_t actualCommonVCED[CTX81ZVoice::VCEDSize];
+    assert(storedVoice.ExportVCED(expectedCommonVCED));
+    assert(commonEngine.ProgramChangeCommonVoiceTarget(0));
+    assert(commonEngine.ExportVoiceEdit(actualCommonVCED));
+    assert(memcmp(expectedCommonVCED, actualCommonVCED, sizeof(actualCommonVCED)) == 0);
+    assert(commonEngine.GetPart(0, &afterCommonPart));
+    assert(beforeCommonPart.VoiceNumberMSB == afterCommonPart.VoiceNumberMSB);
+    assert(beforeCommonPart.VoiceNumber == afterCommonPart.VoiceNumber);
+    assert(!commonEngine.ProgramChangeCommonVoiceTarget(160));
+
+    // The firmware sustain-path selector combines operating context,
+    // Performance Assign and the selected live voice's Mono Mode parameter.
+    CTestSink pathSink;
+    CTX81ZEngine pathEngine(&pathSink);
+    uint8_t monoVoiceData[CTX81ZVoice::DataSize];
+    MakeVoice(monoVoiceData);
+    monoVoiceData[48] |= 0x08; // VCED Mono Mode (parameter byte $30).
+    CTX81ZVoice monoLiveVoice(monoVoiceData);
+    assert(pathEngine.SetLiveInstrumentVoice(0, monoLiveVoice));
+    CTX81ZAllocatorContext::EPath sustainPath =
+        CTX81ZAllocatorContext::OrdinaryNoteSlots;
+    // Outside Performance context, a Mono voice selects M7F39 regardless
+    // of the Assign flag. In Performance context, Assign forces M7CE3.
+    assert(pathEngine.GetLiveInstrumentSustainPath(0, false, false, &sustainPath));
+    assert(sustainPath == CTX81ZAllocatorContext::MonoNoteHistory);
+    assert(pathEngine.GetLiveInstrumentSustainPath(0, false, true, &sustainPath));
+    assert(sustainPath == CTX81ZAllocatorContext::MonoNoteHistory);
+    // In Performance context, Assign forces M7CE3; with Assign off, VCED Mono
+    // selects M7F39 and Poly selects M7CE3.
+    assert(pathEngine.GetLiveInstrumentSustainPath(0, true, true, &sustainPath));
+    assert(sustainPath == CTX81ZAllocatorContext::OrdinaryNoteSlots);
+    assert(pathEngine.GetLiveInstrumentSustainPath(0, true, false, &sustainPath));
+    assert(sustainPath == CTX81ZAllocatorContext::MonoNoteHistory);
+    uint8_t polyVoiceData[CTX81ZVoice::DataSize];
+    MakeVoice(polyVoiceData);
+    CTX81ZVoice polyLiveVoice(polyVoiceData);
+    assert(pathEngine.SetLiveInstrumentVoice(1, polyLiveVoice));
+    assert(pathEngine.GetLiveInstrumentSustainPath(1, true, false, &sustainPath));
+    assert(sustainPath == CTX81ZAllocatorContext::OrdinaryNoteSlots);
+    assert(!pathEngine.GetLiveInstrumentSustainPath(CTX81ZEngine::LiveInstrumentCount, true, false, &sustainPath));
+    assert(!pathEngine.GetLiveInstrumentSustainPath(0, true, false, 0));
+
+    // The eight firmware live-instrument voice records are distinct from both
+    // the single edit buffer and the eight Performance part assignments.
+    CTX81ZEngine liveVoiceEngine(&sink);
+    assert(liveVoiceEngine.LoadVoiceEdit(editVCED));
+    CTX81ZVoice missingLiveVoice;
+    assert(!liveVoiceEngine.GetLiveInstrumentVoice(0, &missingLiveVoice));
+    uint8_t liveEditBefore[CTX81ZVoice::VCEDSize];
+    assert(liveVoiceEngine.ExportVoiceEdit(liveEditBefore));
+    CTX81ZPerformance::TPart livePartBefore, livePartAfter;
+    assert(liveVoiceEngine.GetPart(0, &livePartBefore));
+    for (unsigned instrument = 0; instrument < CTX81ZEngine::LiveInstrumentCount; ++instrument)
+    {
+        uint8_t liveData[CTX81ZVoice::DataSize];
+        MakeVoice(liveData);
+        CTX81ZVoice liveVoice(liveData);
+        char liveName[CTX81ZVoice::NameLength + 1] = {};
+        liveName[0] = 'L'; liveName[1] = 'I'; liveName[2] = 'V';
+        liveName[3] = static_cast<char>('0' + instrument);
+        liveVoice.SetName(liveName);
+        assert(liveVoiceEngine.SetLiveInstrumentVoice(instrument, liveVoice));
+    }
+    assert(!liveVoiceEngine.SetLiveInstrumentVoice(CTX81ZEngine::LiveInstrumentCount, editSource));
+    assert(!liveVoiceEngine.GetLiveInstrumentVoice(0, 0));
+    assert(liveVoiceEngine.GetLiveInstrumentVoice(0, &missingLiveVoice));
+    uint8_t liveEditAfter[CTX81ZVoice::VCEDSize];
+    assert(liveVoiceEngine.ExportVoiceEdit(liveEditAfter));
+    assert(memcmp(liveEditBefore, liveEditAfter, sizeof(liveEditBefore)) == 0);
+    assert(liveVoiceEngine.GetPart(0, &livePartAfter));
+    assert(livePartBefore.VoiceNumberMSB == livePartAfter.VoiceNumberMSB);
+    assert(livePartBefore.VoiceNumber == livePartAfter.VoiceNumber);
+    for (unsigned instrument = 0; instrument < CTX81ZEngine::PartCount; ++instrument)
+    {
+        CTX81ZVoice liveVoice;
+        assert(liveVoiceEngine.GetLiveInstrumentVoice(instrument, &liveVoice));
+        char liveName[CTX81ZVoice::NameLength + 1];
+        liveVoice.GetName(liveName);
+        assert(liveName[0] == 'L' && liveName[1] == 'I' && liveName[2] == 'V');
+        assert(liveName[3] == static_cast<char>('0' + instrument));
+    }
+
+    // The firmware's second-instrument editor entry clones live VCED record
+    // zero into record one. Mirror the decoded voice-object copy without
+    // claiming that the application models the raw 110-byte firmware record.
+    CTX81ZVoice clonedLiveVoice;
+    assert(liveVoiceEngine.CloneLiveInstrumentVoice(0, 1));
+    assert(liveVoiceEngine.GetLiveInstrumentVoice(1, &clonedLiveVoice));
+    char clonedLiveName[CTX81ZVoice::NameLength + 1];
+    clonedLiveVoice.GetName(clonedLiveName);
+    assert(clonedLiveName[0] == 'L' && clonedLiveName[1] == 'I'
+           && clonedLiveName[2] == 'V' && clonedLiveName[3] == '0');
+    assert(!liveVoiceEngine.CloneLiveInstrumentVoice(0, 0));
+    assert(!liveVoiceEngine.CloneLiveInstrumentVoice(0, CTX81ZEngine::LiveInstrumentCount));
+    assert(!liveVoiceEngine.CloneLiveInstrumentVoice(CTX81ZEngine::LiveInstrumentCount, 0));
+    assert(!liveVoiceEngine.CloneLiveInstrumentVoice(0, 1 + CTX81ZEngine::LiveInstrumentCount));
+    CTestSink emptyLiveSink;
+    CTX81ZEngine emptyLiveEngine(&emptyLiveSink);
+    assert(!emptyLiveEngine.CloneLiveInstrumentVoice(0, 1));
+
+    CTestSink liveSinks[CTX81ZEngine::ChipCount];
+    CTX81ZRegisterSink *liveSinkPointers[CTX81ZEngine::ChipCount] = {
+        &liveSinks[0], &liveSinks[1], &liveSinks[2], &liveSinks[3]
+    };
+    CTX81ZEngine multiChipLiveEngine(liveSinkPointers);
+    CTX81ZVoice multiChipUninitialized;
+    assert(!multiChipLiveEngine.GetLiveInstrumentVoice(0, &multiChipUninitialized));
+
+    // LOAD_INSTRUMENTS copies all eight PCED voice targets into the firmware's
+    // live VCED array. The software mirror refresh is all-or-nothing.
+    CTestSink performanceLiveSink;
+    CTX81ZEngine performanceLiveEngine(&performanceLiveSink);
+    CTX81ZSysEx::TVoiceBank performanceLiveBank = {};
+    for (unsigned instrument = 0; instrument < CTX81ZEngine::LiveInstrumentCount; ++instrument)
+    {
+        MakeVoice(performanceLiveBank.Voice[instrument]);
+        CTX81ZVoice bankVoice(performanceLiveBank.Voice[instrument]);
+        char bankName[CTX81ZVoice::NameLength + 1] = {};
+        bankName[0] = 'B'; bankName[1] = 'A'; bankName[2] = 'N';
+        bankName[3] = static_cast<char>('0' + instrument);
+        bankVoice.SetName(bankName);
+        memcpy(performanceLiveBank.Voice[instrument], bankVoice.GetRawData(), CTX81ZVoice::DataSize);
+    }
+    assert(performanceLiveEngine.LoadVoiceBank(0, performanceLiveBank));
+    for (unsigned instrument = 0; instrument < CTX81ZEngine::LiveInstrumentCount; ++instrument)
+    {
+        CTX81ZPerformance::TPart part;
+        assert(performanceLiveEngine.GetPart(instrument, &part));
+        part.VoiceNumberMSB = 0;
+        part.VoiceNumber = static_cast<uint8_t>(instrument);
+        // Allocate all eight OPZ slots across three parts to exercise the
+        // firmware's MaxNotes-based slot map and Output Assign flags.
+        part.MaxNotes = instrument == 0 ? 2 : instrument == 2 ? 3
+            : instrument == 4 ? 3 : 0;
+        part.OutputAssign = instrument == 2 ? 2 : instrument == 4 ? 3 : 0;
+        assert(performanceLiveEngine.SetPart(instrument, &part));
+    }
+    assert(performanceLiveEngine.RefreshLiveInstrumentVoicesFromPerformance());
+
+    // The coordinated firmware refresh resolves all eight live voices and
+    // derives M793B/M7933/M7913 from one locked PCED snapshot.
+    uint8_t firmwareRegisterValues[8] = {0};
+    uint8_t firmwareValidMask = 0;
+    assert(performanceLiveEngine.RefreshPerformanceOPZRegisterData(
+        firmwareRegisterValues, &firmwareValidMask));
+    assert(firmwareValidMask == 0xff);
+
+    // The engine has a 32-channel audio pool, but this firmware snapshot is
+    // exactly eight physical OPZ slots. Guard bytes detect accidental use of
+    // CTX81ZEngine::SlotCount when copying the eight-byte firmware result.
+    struct TGuardedOPZValues { uint8_t Values[8]; uint8_t Guard[4]; } guardedOPZ;
+    memset(&guardedOPZ, 0, sizeof(guardedOPZ));
+    for (unsigned i = 0; i < sizeof(guardedOPZ.Guard); ++i)
+        guardedOPZ.Guard[i] = 0xa5;
+    uint8_t guardedMask = 0;
+    assert(performanceLiveEngine.RefreshPerformanceOPZRegisterData(
+        guardedOPZ.Values, &guardedMask));
+    assert(guardedMask == 0xff);
+    for (unsigned i = 0; i < sizeof(guardedOPZ.Guard); ++i)
+        assert(guardedOPZ.Guard[i] == 0xa5);
+
+    CTX81ZVoice expectedFirmwareVoice(performanceLiveBank.Voice[0]);
+    const uint8_t expectedBase = static_cast<uint8_t>(
+        (expectedFirmwareVoice.GetFeedback() << 3)
+        | expectedFirmwareVoice.GetAlgorithm());
+    const uint8_t expectedFirmwareValues[8] = {
+        expectedBase, expectedBase,
+        static_cast<uint8_t>(expectedBase | 0x80),
+        static_cast<uint8_t>(expectedBase | 0x80),
+        static_cast<uint8_t>(expectedBase | 0x80),
+        static_cast<uint8_t>(expectedBase | 0x80),
+        static_cast<uint8_t>(expectedBase | 0x80),
+        static_cast<uint8_t>(expectedBase | 0x80)
+    };
+    for (unsigned slot = 0; slot < 8; ++slot)
+        assert(firmwareRegisterValues[slot] == expectedFirmwareValues[slot]);
+
+    // Single-mode firmware allocation comes directly from HI_CALL_0F:
+    // 8 slots for instrument 0, or 4+4 for instruments 0 and 1. It uses
+    // live instrument records and must not depend on PCED MaxNotes/targets.
+    uint8_t singleVoiceRaw[CTX81ZVoice::DataSize];
+    memcpy(singleVoiceRaw, performanceLiveBank.Voice[1], sizeof(singleVoiceRaw));
+    singleVoiceRaw[40] = static_cast<uint8_t>((2u << 3) | 3u); // Feedback 2, Algorithm 3.
+    CTX81ZVoice singleVoice0(performanceLiveBank.Voice[0]);
+    CTX81ZVoice singleVoice1(singleVoiceRaw);
+    assert(performanceLiveEngine.SetLiveInstrumentVoice(0, singleVoice0));
+    assert(performanceLiveEngine.SetLiveInstrumentVoice(1, singleVoice1));
+    const uint8_t singleBase0 = static_cast<uint8_t>(
+        (singleVoice0.GetFeedback() << 3) | singleVoice0.GetAlgorithm());
+    const uint8_t singleBase1 = static_cast<uint8_t>(
+        (singleVoice1.GetFeedback() << 3) | singleVoice1.GetAlgorithm());
+
+    assert(performanceLiveEngine.RefreshSingleModeOPZRegisterData(
+        true, firmwareRegisterValues, &firmwareValidMask));
+    assert(firmwareValidMask == 0xff);
+    for (unsigned slot = 0; slot < 4; ++slot)
+        assert(firmwareRegisterValues[slot] == singleBase0);
+    for (unsigned slot = 4; slot < 8; ++slot)
+        assert(firmwareRegisterValues[slot] == static_cast<uint8_t>(singleBase1 | 0x80));
+    assert(performanceLiveEngine.RefreshSingleModeOPZRegisterData(
+        false, firmwareRegisterValues, &firmwareValidMask));
+    assert(firmwareValidMask == 0xff);
+    for (unsigned slot = 0; slot < 8; ++slot)
+        assert(firmwareRegisterValues[slot] == static_cast<uint8_t>(singleBase0 | 0x80));
+    assert(!performanceLiveEngine.RefreshSingleModeOPZRegisterData(
+        true, 0, &firmwareValidMask));
+    assert(!performanceLiveEngine.RefreshSingleModeOPZRegisterData(
+        true, firmwareRegisterValues, 0));
+
+    for (unsigned instrument = 0; instrument < CTX81ZEngine::LiveInstrumentCount; ++instrument)
+    {
+        CTX81ZVoice liveVoice;
+        assert(performanceLiveEngine.GetLiveInstrumentVoice(instrument, &liveVoice));
+        char liveName[CTX81ZVoice::NameLength + 1];
+        liveVoice.GetName(liveName);
+        assert(liveName[0] == 'B' && liveName[1] == 'A' && liveName[2] == 'N');
+        assert(liveName[3] == static_cast<char>('0' + instrument));
+    }
+
+    // If a later PCED target cannot be resolved, no earlier live slot may be
+    // replaced: the firmware loads the complete set under its protected path.
+    CTX81ZPerformance::TPart firstLivePart, secondLivePart;
+    assert(performanceLiveEngine.GetPart(0, &firstLivePart));
+    assert(performanceLiveEngine.GetPart(1, &secondLivePart));
+    firstLivePart.VoiceNumber = 1;
+    secondLivePart.VoiceNumberMSB = 1;
+    secondLivePart.VoiceNumber = 0;
+    assert(performanceLiveEngine.SetPart(0, &firstLivePart));
+    assert(performanceLiveEngine.SetPart(1, &secondLivePart));
+    assert(!performanceLiveEngine.RefreshLiveInstrumentVoicesFromPerformance());
+    // The combined coordinator must leave both outputs and live voices
+    // untouched if any of the eight firmware voice targets is unresolved.
+    for (unsigned slot = 0; slot < 8; ++slot) firmwareRegisterValues[slot] = 0xaa;
+    firmwareValidMask = 0x55;
+    assert(!performanceLiveEngine.RefreshPerformanceOPZRegisterData(
+        firmwareRegisterValues, &firmwareValidMask));
+    for (unsigned slot = 0; slot < 8; ++slot)
+        assert(firmwareRegisterValues[slot] == 0xaa);
+    assert(firmwareValidMask == 0x55);
+    // Single mode consumes already-loaded live instrument records and its
+    // M00F6 editor allocation, so unrelated invalid PCED targets do not block it.
+    assert(performanceLiveEngine.RefreshSingleModeOPZRegisterData(
+        true, firmwareRegisterValues, &firmwareValidMask));
+    assert(firmwareValidMask == 0xff);
+    CTX81ZVoice preservedLiveVoice;
+    assert(performanceLiveEngine.GetLiveInstrumentVoice(0, &preservedLiveVoice));
+    char preservedLiveName[CTX81ZVoice::NameLength + 1];
+    preservedLiveVoice.GetName(preservedLiveName);
+    assert(preservedLiveName[0] == 'B' && preservedLiveName[1] == 'A'
+           && preservedLiveName[2] == 'N' && preservedLiveName[3] == '0');
+
+    // Live-instrument CC64 state is separate from Performance part sustain.
+    uint8_t livePedalUpMask = 0xff;
+    assert(performanceLiveEngine.ApplyLiveInstrumentSustain(0x05, 127, &livePedalUpMask));
+    assert(livePedalUpMask == 0);
+    bool sustainRequested = false, sustainApplied = false;
+    assert(performanceLiveEngine.GetLiveInstrumentSustain(0, &sustainRequested, &sustainApplied));
+    assert(sustainRequested && sustainApplied);
+    assert(performanceLiveEngine.GetLiveInstrumentSustain(2, &sustainRequested, &sustainApplied));
+    assert(sustainRequested && sustainApplied);
+    assert(performanceLiveEngine.GetLiveInstrumentSustain(1, &sustainRequested, &sustainApplied));
+    assert(!sustainRequested && !sustainApplied);
+    assert(performanceLiveEngine.ApplyLiveInstrumentSustain(0x04, 63, &livePedalUpMask));
+    assert(livePedalUpMask == 0x04);
+    assert(performanceLiveEngine.GetLiveInstrumentSustain(0, &sustainRequested, &sustainApplied));
+    assert(sustainRequested && sustainApplied); // unselected instrument remains down
+    assert(performanceLiveEngine.GetLiveInstrumentSustain(2, &sustainRequested, &sustainApplied));
+    assert(!sustainRequested && !sustainApplied);
+    assert(performanceLiveEngine.ApplyLiveInstrumentSustain(0x01, 63, &livePedalUpMask));
+    assert(livePedalUpMask == 0x01);
+    assert(!performanceLiveEngine.ApplyLiveInstrumentSustain(0x01, 128, &livePedalUpMask));
+    assert(performanceLiveEngine.GetLiveInstrumentSustain(0, &sustainRequested, &sustainApplied));
+    assert(!sustainRequested && !sustainApplied);
+    assert(!performanceLiveEngine.GetLiveInstrumentSustain(8, &sustainRequested, &sustainApplied));
+    assert(!performanceLiveEngine.GetLiveInstrumentSustain(0, 0, &sustainApplied));
+    assert(!performanceLiveEngine.ApplyLiveInstrumentSustain(0x01, 64, 0));
+
     return 0;
 }

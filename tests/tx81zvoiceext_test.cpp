@@ -9,17 +9,16 @@ int main()
     assert(CTX81ZVoiceExt::LoadACED2(voice, aced2));
     uint8_t out2[CTX81ZVoiceExt::ACED2Size];
     assert(CTX81ZVoiceExt::ExportACED2(voice, out2));
-    assert(memcmp(aced2, out2, 9) == 0);
-    assert(out2[9] == 0);
-    // Fixed range mode bits share AMEM bytes with ACED fields; LS sign bits
-    // are embedded in each operator's packed VMEM byte.
-    assert((voice[73] & 0x40) != 0 && (voice[75] & 0x40) == 0);
-    assert((voice[77] & 0x40) != 0 && (voice[79] & 0x40) == 0);
-    assert((voice[9] & 0x40) != 0 && (voice[19] & 0x40) != 0);
-    assert((voice[29] & 0x40) == 0 && (voice[39] & 0x40) != 0);
+    assert(memcmp(aced2, out2, 10) == 0);
+    // DX11 ACED2 bytes 4..9 are reserved: preserve them without mapping
+    // them into operator fixed-range or level-scaling flags.
+    assert((voice[73] & 0x40) == 0 && (voice[75] & 0x40) == 0);
+    assert((voice[77] & 0x40) == 0 && (voice[79] & 0x40) == 0);
+    assert((voice[9] & 0x60) == 0 && (voice[19] & 0x60) == 0);
+    assert((voice[29] & 0x60) == 0 && (voice[39] & 0x60) == 0);
     CTX81ZVoiceExt::TACED2 decoded2;
     assert(CTX81ZVoiceExt::GetACED2(voice, &decoded2));
-    assert(decoded2.LevelScalingSign == 0x0b && decoded2.FixedRangeMode[2] == 1);
+    assert(decoded2.Reserved[0] == 1 && decoded2.Reserved[4] == 0x0b && decoded2.Reserved[5] == 0);
 
     uint8_t aced3[CTX81ZVoiceExt::ACED3Size] = {12, 50, 90, 1, 75, 88, 77};
     aced3[7] = 2; // WT11 LFO control is validated but not stored in AMEM3.
@@ -37,8 +36,11 @@ int main()
     memcpy(invalid, aced2, 10); invalid[2] = 101;
     assert(!CTX81ZVoiceExt::LoadACED2(voice, invalid));
     memcpy(invalid, aced2, 10); invalid[4] = 2;
-    assert(!CTX81ZVoiceExt::LoadACED2(voice, invalid));
+    assert(CTX81ZVoiceExt::LoadACED2(voice, invalid));
+    assert(CTX81ZVoiceExt::ExportACED2(voice, out2) && out2[4] == 2);
     memcpy(invalid, aced2, 10); invalid[9] = 100;
+    assert(CTX81ZVoiceExt::LoadACED2(voice, invalid));
+    memcpy(invalid, aced2, 10); invalid[9] = 128;
     assert(!CTX81ZVoiceExt::LoadACED2(voice, invalid));
     uint8_t invalidWT11[20] = {0}; invalidWT11[7] = 3;
     assert(!CTX81ZVoiceExt::LoadACED3(voice, invalidWT11));

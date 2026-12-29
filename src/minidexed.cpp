@@ -84,6 +84,17 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	LOGNOTE("Tone Generators=%d", m_nToneGenerators);
 
 	for (unsigned i = 0; i < CConfig::AllToneGenerators; ++i) m_nTX81ZBankSlot[i] = 0;
+	for (unsigned i = 0; i < CConfig::AllToneGenerators; ++i)
+	{
+		m_TX81ZBasicReceiveChannel[i] = 0;
+		m_TX81ZProgramChangeSwitch[i] = 1; // Firmware reset default: Common.
+		m_TX81ZTransmitChannel[i] = 0;
+		m_TX81ZControllerChangeSwitch[i] = 1;
+		m_TX81ZPitchBendSwitch[i] = 1;
+		m_TX81ZAftertouchToBreath[i] = 0;
+		m_TX81ZNoteSwitch[i] = 0;
+		m_TX81ZSysExEnable[i] = 1;
+	}
 	for (unsigned i = 0; i < CConfig::AllToneGenerators; i++)
 	{
 		for (unsigned chip = 0; chip < CTX81ZEngine::ChipCount; ++chip)
@@ -131,6 +142,14 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 			}
 			m_pTX81Z[i] = new CTX81ZEngine(chipSinks);
 			assert(m_pTX81Z[i]);
+			m_pTX81Z[i]->SetSustainNotePriority(
+				pConfig->GetSustainNotePriority() == 0
+					? CTX81ZEngine::PhysicalKeysOnly
+					: CTX81ZEngine::IncludeSustainedNotes);
+			m_pTX81Z[i]->SetFingeredPortamentoUses(
+				pConfig->GetFingeredPortamentoUses() == 0
+					? CTX81ZEngine::FingeredPhysicalKeysOnly
+					: CTX81ZEngine::FingeredSoundingNotes);
 			LOGNOTE("Tone Generator %u: native TX81Z/OPZ engine (%u x 8-channel OPZ)", i, CTX81ZEngine::ChipCount);
 		}
 	}
@@ -784,6 +803,97 @@ bool CMiniDexed::IsTX81Z(unsigned nTG) const
     return nTG < m_nToneGenerators && m_pTX81Z[nTG] != nullptr;
 }
 
+const CTX81ZSysEx::TUserMicroTuning *CMiniDexed::GetTX81ZUserMicroTuning(unsigned nTG) const
+{
+    return nTG < m_nToneGenerators && m_pTX81Z[nTG]
+        ? &m_TX81ZUserMicroTuning[nTG] : 0;
+}
+
+bool CMiniDexed::IsTX81ZSysExChannel(unsigned nTG, uint8_t channel) const
+{
+    return IsTX81Z(nTG) && CTX81ZSysEx::MatchesBasicReceiveChannel(
+        m_TX81ZBasicReceiveChannel[nTG], channel);
+}
+
+unsigned CMiniDexed::GetTX81ZSystemParameter(unsigned nTG, unsigned parameter) const
+{
+    if (nTG >= m_nToneGenerators || !m_pTX81Z[nTG] || parameter >= 8) return 0;
+    switch (parameter)
+    {
+    case 0: return m_TX81ZControllerChangeSwitch[nTG];
+    case 5: return m_TX81ZBasicReceiveChannel[nTG];
+    case 6: return m_TX81ZTransmitChannel[nTG];
+    case 7: return m_TX81ZProgramChangeSwitch[nTG];
+    case 1: return m_TX81ZPitchBendSwitch[nTG];
+    case 2: return m_TX81ZAftertouchToBreath[nTG];
+    case 3: return m_TX81ZNoteSwitch[nTG];
+    default: return m_TX81ZSysExEnable[nTG];
+    }
+}
+
+bool CMiniDexed::SetTX81ZSystemParameter(unsigned nTG, unsigned parameter, unsigned value)
+{
+    if (nTG >= m_nToneGenerators || !m_pTX81Z[nTG] || parameter >= 8) return false;
+    if ((parameter < 2 && value > 17) || (parameter == 2 && value > 1)
+        || (parameter == 3 && value > 2) || (parameter == 4 && value > 1)
+        || (parameter == 5 && value > 16) || (parameter == 6 && value > 15)
+        || (parameter == 7 && value > 2)) return false;
+
+    bool applied = false;
+    if (parameter == 5)
+    {
+        m_TX81ZBasicReceiveChannel[nTG] = static_cast<uint8_t>(value);
+        applied = true;
+    }
+    else if (parameter == 6)
+    {
+        m_TX81ZTransmitChannel[nTG] = static_cast<uint8_t>(value);
+        applied = true;
+    }
+    else if (parameter == 0)
+    {
+        const CTX81ZEngine::EControllerChangeMode mode = value == 0
+            ? CTX81ZEngine::ControllerChangeOff
+            : (value == 1 ? CTX81ZEngine::ControllerChangeNormal
+                          : CTX81ZEngine::ControllerChangeGlobal);
+        applied = m_pTX81Z[nTG]->SetControllerChangeMode(
+            mode, value >= 2 ? value - 2 : 0);
+        if (applied) m_TX81ZControllerChangeSwitch[nTG] = value;
+    }
+    else if (parameter == 1)
+    {
+        const CTX81ZEngine::EControllerChangeMode mode = value == 0
+            ? CTX81ZEngine::ControllerChangeOff
+            : (value == 1 ? CTX81ZEngine::ControllerChangeNormal
+                          : CTX81ZEngine::ControllerChangeGlobal);
+        applied = m_pTX81Z[nTG]->SetPitchBendMode(
+            mode, value >= 2 ? value - 2 : 0);
+        if (applied) m_TX81ZPitchBendSwitch[nTG] = value;
+    }
+    else if (parameter == 2)
+    {
+        applied = m_pTX81Z[nTG]->SetAftertouchToBreath(value != 0);
+        if (applied) m_TX81ZAftertouchToBreath[nTG] = value;
+    }
+    else if (parameter == 3)
+    {
+        applied = m_pTX81Z[nTG]->SetNoteSwitch(value);
+        if (applied) m_TX81ZNoteSwitch[nTG] = value;
+    }
+    else if (parameter == 7)
+    {
+        m_TX81ZProgramChangeSwitch[nTG] = static_cast<uint8_t>(value);
+        applied = true;
+    }
+    else
+    {
+        m_TX81ZSysExEnable[nTG] = value;
+        applied = true;
+    }
+    if (applied) m_UI.ParameterChanged();
+    return applied;
+}
+
 void CMiniDexed::setControllerMIDI(uint8_t controller, uint8_t value, unsigned nTG, uint8_t channel)
 {
     if (nTG >= m_nToneGenerators || !m_pTX81Z[nTG]) return;
@@ -1393,31 +1503,119 @@ void CMiniDexed::setAftertouchTarget(uint8_t v,uint8_t t){if(t<m_nToneGenerators
 
 int16_t CMiniDexed::checkSystemExclusive(const uint8_t *p, uint16_t n, uint8_t t)
 {
-    if (t >= m_nToneGenerators || !m_pTX81Z[t]) return -4;
+    if (t >= m_nToneGenerators || !m_pTX81Z[t] || !p || n < 3) return -4;
+    if (!IsTX81ZSysExChannel(t, p[2] & 0x0f)) return -4;
+
+    // Yamaha System Parameter Change is a short, checksum-free message and
+    // remains receivable when bulk SysEx reception (SYS byte 7) is disabled.
+    CTX81ZSysEx::TSystemParameterChange parameterChange = {};
+    if (CTX81ZSysEx::ParseSystemParameterChange(p, n, &parameterChange)
+        == CTX81ZSysEx::ResultOK)
+    {
+        CTX81ZSysEx::TVoiceEditSequence &parameterSequence = m_VoiceEditSequence[t];
+        parameterSequence.BreakSequence();
+        unsigned runtimeParameter;
+        switch (parameterChange.Parameter)
+        {
+        case 1:  runtimeParameter = 5; break; // SYS: Basic Receive Channel
+        case 2:  runtimeParameter = 6; break; // SYS: Transmit Channel
+        case 3:  runtimeParameter = 7; break; // SYS: Program Change Switch
+        case 4:  runtimeParameter = 0; break; // SYS: Controller Change Switch
+        case 5:  runtimeParameter = 1; break; // SYS: Pitch Bend Switch
+        case 6:  runtimeParameter = 3; break; // SYS: Note Switch
+        case 7:  runtimeParameter = 4; break; // SYS: Exclusive enable
+        case 10: runtimeParameter = 2; break; // SYS: Aftertouch -> Breath
+        default: return -4; // Other SYS bytes are not yet implemented.
+        }
+        return SetTX81ZSystemParameter(t, runtimeParameter, parameterChange.Data) ? 0 : -4;
+    }
+
+    // All other recognized/unrecognized bulk and edit dumps obey SYS byte 7.
+    if (!m_TX81ZSysExEnable[t]) return -4;
+
+    CTX81ZSysEx::TVoiceEditSequence &sequence = m_VoiceEditSequence[t];
+    CTX81ZSysEx::TSystemSetup systemSetup = {};
+    if (CTX81ZSysEx::ParseSystemSetup(p, n, &systemSetup) == CTX81ZSysEx::ResultOK)
+    {
+        sequence.BreakSequence();
+        if (!m_pTX81Z[t]->ApplySystemSetup(systemSetup)) return -4;
+        m_TX81ZBasicReceiveChannel[t] = systemSetup.BasicReceiveChannel;
+        m_TX81ZProgramChangeSwitch[t] = systemSetup.ProgramChangeSwitch;
+        m_TX81ZTransmitChannel[t] = systemSetup.TransmitChannel;
+        m_TX81ZControllerChangeSwitch[t] = systemSetup.ControllerChangeSwitch;
+        m_TX81ZPitchBendSwitch[t] = systemSetup.PitchBendSwitch;
+        m_TX81ZAftertouchToBreath[t] = systemSetup.AftertouchEnable;
+        m_TX81ZNoteSwitch[t] = systemSetup.NoteSwitch;
+        m_TX81ZSysExEnable[t] = systemSetup.SysExEnable;
+        m_UI.ParameterChanged();
+        return 0;
+    }
+
+    // TX81Z S1 Program Change Table: keep one independent table per TG.
+    // Load() validates the complete message into temporary storage before commit.
+    if (m_TX81ZProgramChangeTable[t].Load(p, n))
+    {
+        sequence.BreakSequence();
+        return 0;
+    }
+
+    // User microtuning dumps are retained independently per tone generator.
+    // Their contents are not yet applied to note pitch; table selection,
+    // key-relative octave mapping and preset tables are still being traced.
+    if (m_TX81ZUserMicroTuning[t].LoadOctave(p, n)
+        || m_TX81ZUserMicroTuning[t].LoadFull(p, n))
+    {
+        sequence.BreakSequence();
+        return 0;
+    }
+
     CTX81ZSysEx::TVoiceBank bank;
     if (CTX81ZSysEx::ParseVoiceBank(p, n, &bank) == CTX81ZSysEx::ResultOK)
     {
+        sequence.BreakSequence();
         const unsigned slot = m_nTX81ZBankSlot[t]++ % CTX81ZEngine::VoiceBankCount;
         return m_pTX81Z[t]->LoadVoiceBank(slot, bank) ? 0 : -4;
     }
     CTX81ZSysEx::TPerformanceBank performanceBank;
     if (CTX81ZSysEx::ParsePerformanceBank(p, n, &performanceBank) == CTX81ZSysEx::ResultOK)
+    {
+        sequence.BreakSequence();
         return m_pTX81Z[t]->LoadPerformanceBank(performanceBank) ? 0 : -4;
+    }
     uint8_t performance[CTX81ZPerformance::DataSize];
     if (CTX81ZSysEx::ParsePerformanceEdit(p, n, performance) == CTX81ZSysEx::ResultOK)
+    {
+        sequence.BreakSequence();
         return m_pTX81Z[t]->LoadPerformanceEdit(performance) ? 0 : -4;
+    }
     uint8_t voice[CTX81ZVoice::VCEDSize];
     if (CTX81ZSysEx::ParseVoiceEdit(p, n, voice) == CTX81ZSysEx::ResultOK)
-        return m_pTX81Z[t]->LoadVoiceEdit(voice) ? 0 : -4;
+    {
+        const CTX81ZSysEx::TVoiceEditReset reset = sequence.ReceiveVCED();
+        return m_pTX81Z[t]->LoadVoiceEditWithReset(voice, reset.ClearACED, reset.ClearACED2) ? 0 : -4;
+    }
     uint8_t aced[CTX81ZVoice::ACEDSize];
     if (CTX81ZSysEx::ParseAdditionalVoiceEdit(p, n, aced) == CTX81ZSysEx::ResultOK)
-        return m_pTX81Z[t]->LoadAdditionalVoiceEdit(aced) ? 0 : -4;
+    {
+        const CTX81ZSysEx::TVoiceEditReset reset = sequence.ReceiveACED();
+        const bool loaded = m_pTX81Z[t]->LoadAdditionalVoiceEditWithReset(aced, reset.ClearACED2);
+        if (!loaded) sequence.BreakSequence();
+        return loaded ? 0 : -4;
+    }
     uint8_t aced2[CTX81ZSysEx::AdditionalVoiceEdit2Size];
     if (CTX81ZSysEx::ParseAdditionalVoiceEdit2(p, n, aced2) == CTX81ZSysEx::ResultOK)
-        return m_pTX81Z[t]->LoadAdditionalVoiceEdit2(aced2) ? 0 : -4;
+    {
+        const bool loaded = m_pTX81Z[t]->LoadAdditionalVoiceEdit2(aced2);
+        if (loaded) sequence.ReceiveACED2(); else sequence.BreakSequence();
+        return loaded ? 0 : -4;
+    }
     uint8_t aced3[CTX81ZSysEx::AdditionalVoiceEdit3Size];
     if (CTX81ZSysEx::ParseAdditionalVoiceEdit3(p, n, aced3) == CTX81ZSysEx::ResultOK)
+    {
+        sequence.BreakSequence();
         return m_pTX81Z[t]->LoadAdditionalVoiceEdit3(aced3) ? 0 : -4;
+    }
+    sequence.BreakSequence();
     return -4;
 }
 
@@ -1428,7 +1626,7 @@ unsigned CMiniDexed::getSysExVoiceDump(uint8_t *data, uint8_t toneGenerator)
     if (!m_pTX81Z[toneGenerator]->ExportVoiceForPart(0, voice)
         && !m_pTX81Z[toneGenerator]->ExportVoiceEdit(voice)) return 0;
     size_t written = 0;
-    const uint8_t channel = m_nMIDIChannel[toneGenerator] < 16 ? m_nMIDIChannel[toneGenerator] : 0;
+    const uint8_t channel = m_TX81ZTransmitChannel[toneGenerator];
     return CTX81ZSysEx::BuildVoiceEdit(voice, channel, data, 101, &written) == CTX81ZSysEx::ResultOK
         ? static_cast<unsigned>(written) : 0;
 }

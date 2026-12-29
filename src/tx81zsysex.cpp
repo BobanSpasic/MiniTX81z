@@ -83,7 +83,22 @@ CTX81ZSysEx::TResult CTX81ZSysEx::ParsePerformanceEdit(
     const uint8_t *payload = 0;
     TResult result = ValidateBulk(message, length, 0x7e, PerformanceEditBulkSize, 0x00, 0x78, magic, 0, &payload);
     if (result != ResultOK) return result;
-    memcpy(performance110, payload + 10, PerformanceEditSize);
+
+    // Yamaha's PCED wire format packs the high bit of the 0..159 voice
+    // target into bit 0 of wire byte 1. Firmware C_D830 restores it to bit 7
+    // of raw byte 2; raw byte 1 is clamped to zero by SET_PCED_RANGE.
+    uint8_t decoded[PerformanceEditSize];
+    memcpy(decoded, payload + 10, sizeof(decoded));
+    for (unsigned part = 0; part < 8; ++part)
+    {
+        const unsigned offset = part * 12;
+        const uint8_t packedMSB = decoded[offset + 1];
+        if (packedMSB > 1) return ResultDataByte;
+        decoded[offset + 1] = 0;
+        decoded[offset + 2] |= static_cast<uint8_t>(packedMSB << 7);
+        if (decoded[offset + 2] > 159) return ResultDataByte;
+    }
+    memcpy(performance110, decoded, sizeof(decoded));
     return ResultOK;
 }
 
@@ -199,6 +214,103 @@ CTX81ZSysEx::TResult CTX81ZSysEx::ParseEffectGroup(
     return result;
 }
 
+CTX81ZSysEx::TResult CTX81ZSysEx::ParseSystemSetup(
+    const uint8_t *message, size_t length, TSystemSetup *setup)
+{
+    if (!setup) return ResultNull;
+    static const char magic[11] = "LM..8976S0";
+    const uint8_t *payload = 0;
+    TResult result = ValidateBulk(message, length, 0x7e, SystemSetupSize + 10,
+        0x00, 0x25, magic, 0, &payload);
+    if (result != ResultOK) return result;
+
+    const uint8_t *data = payload + 10;
+    if (data[1] > 16 || data[2] > 15 || data[3] > 2
+        || data[4] > 17 || data[5] > 17 || data[6] > 2
+        || data[7] > 1 || data[8] > 1 || data[9] > 1 || data[10] > 1)
+        return ResultDataByte;
+    for (unsigned i = 0; i < 16; ++i)
+        if (data[11 + i] < 32) return ResultDataByte;
+
+    setup->MasterTune = data[0];
+    setup->BasicReceiveChannel = data[1];
+    setup->TransmitChannel = data[2];
+    setup->ProgramChangeSwitch = data[3];
+    setup->ControllerChangeSwitch = data[4];
+    setup->PitchBendSwitch = data[5];
+    setup->NoteSwitch = data[6];
+    setup->SysExEnable = data[7];
+    setup->MemoryProtect = data[8];
+    setup->Combine = data[9];
+    setup->AftertouchEnable = data[10];
+    memcpy(setup->DeviceID, data + 11, sizeof(setup->DeviceID));
+    return ResultOK;
+}
+
+bool CTX81ZSysEx::MatchesBasicReceiveChannel(uint8_t basicReceiveChannel, uint8_t messageChannel)
+{
+    return basicReceiveChannel <= 16 && messageChannel <= 15
+        && (basicReceiveChannel == 16 || basicReceiveChannel == messageChannel);
+}
+
+CTX81ZSysEx::TResult CTX81ZSysEx::ParseProgramChangeTable(
+    const uint8_t *message, size_t length, uint8_t table[ProgramChangeTableSize])
+{
+    if (!table) return ResultNull;
+    static const char magic[11] = "LM  8976S1";
+    const uint8_t *payload = 0;
+    // Ten-byte Yamaha LM identifier followed by 128 pairs: high-bit flag, low 7 bits.
+    TResult result = ValidateBulk(message, length, 0x7e, 266, 0x02, 0x0a,
+        magic, 0, &payload);
+    if (result != ResultOK) return result;
+
+    const uint8_t *packed = payload + 10;
+    for (unsigned i = 0; i < ProgramChangeTableSize; ++i)
+    {
+        const uint8_t highBit = packed[i * 2];
+        if (highBit > 1) return ResultDataByte;
+        table[i] = static_cast<uint8_t>((highBit << 7) | packed[i * 2 + 1]);
+    }
+    return ResultOK;
+}
+
+CTX81ZSysEx::TResult CTX81ZSysEx::ParseSystemParameterChange(
+    const uint8_t *message, size_t length, TSystemParameterChange *change)
+{
+    if (!message || !change) return ResultNull;
+    if (length != 8) return ResultLength;
+    if (message[0] != 0xf0 || message[1] != 0x43
+        || (message[2] & 0xf0) != 0x10 || message[3] != 0x20
+        || message[4] != 0x7b || message[7] != 0xf7)
+        return ResultHeader;
+    if (message[5] > 26 || message[6] > 0x7f)
+        return ResultDataByte;
+    change->Channel = message[2] & 0x0f;
+    change->Parameter = message[5];
+    change->Data = message[6];
+    return ResultOK;
+}
+
+CTX81ZSysEx::TResult CTX81ZSysEx::BuildSystemParameterChange(
+    uint8_t channel, uint8_t parameter, uint8_t data,
+    uint8_t *message, size_t capacity, size_t *written)
+{
+    if (!message || !written) return ResultNull;
+    if (capacity < 8) return ResultCapacity;
+    if (channel > 15 || parameter > 26 || data > 0x7f)
+        return ResultDataByte;
+    message[0] = 0xf0;
+    message[1] = 0x43;
+    message[2] = static_cast<uint8_t>(0x10 | channel);
+    message[3] = 0x20; // Group 4, subgroup 0.
+    message[4] = 0x7b; // System Parameter Change.
+    message[5] = parameter;
+    message[6] = data;
+    message[7] = 0xf7;
+    *written = 8;
+    return ResultOK;
+}
+
 CTX81ZSysEx::TResult CTX81ZSysEx::BuildMicroTuningOctave(
     const uint8_t data[MicroTuningOctaveSize], uint8_t channel,
     uint8_t *message, size_t capacity, size_t *written)
@@ -228,6 +340,136 @@ CTX81ZSysEx::TResult CTX81ZSysEx::BuildEffectGroup(
         channel, message, capacity, written);
 }
 
+
+CTX81ZSysEx::TResult CTX81ZSysEx::BuildSystemSetup(
+    const TSystemSetup *setup, uint8_t channel,
+    uint8_t *message, size_t capacity, size_t *written)
+{
+    if (!setup) return ResultNull;
+    if (setup->BasicReceiveChannel > 16 || setup->TransmitChannel > 15
+        || setup->ProgramChangeSwitch > 2 || setup->ControllerChangeSwitch > 17
+        || setup->PitchBendSwitch > 17 || setup->NoteSwitch > 2
+        || setup->SysExEnable > 1 || setup->MemoryProtect > 1
+        || setup->Combine > 1 || setup->AftertouchEnable > 1)
+        return ResultDataByte;
+    uint8_t data[SystemSetupSize];
+    data[0] = setup->MasterTune;
+    data[1] = setup->BasicReceiveChannel;
+    data[2] = setup->TransmitChannel;
+    data[3] = setup->ProgramChangeSwitch;
+    data[4] = setup->ControllerChangeSwitch;
+    data[5] = setup->PitchBendSwitch;
+    data[6] = setup->NoteSwitch;
+    data[7] = setup->SysExEnable;
+    data[8] = setup->MemoryProtect;
+    data[9] = setup->Combine;
+    data[10] = setup->AftertouchEnable;
+    memcpy(data + 11, setup->DeviceID, sizeof(setup->DeviceID));
+    for (unsigned i = 0; i < 16; ++i)
+        if (data[11 + i] < 32 || data[11 + i] > 127) return ResultDataByte;
+    static const char magic[11] = "LM..8976S0";
+    return BuildUniversalEdit(magic, data, sizeof(data),
+        channel, message, capacity, written);
+}
+
+CTX81ZSysEx::TProgramChangeTable::TProgramChangeTable()
+{
+    Reset();
+}
+
+void CTX81ZSysEx::TProgramChangeTable::Reset()
+{
+    for (unsigned i = 0; i < ProgramChangeTableSize; ++i)
+        m_Entries[i] = static_cast<uint8_t>(i);
+}
+
+bool CTX81ZSysEx::TProgramChangeTable::Load(const uint8_t *message, size_t length)
+{
+    uint8_t candidate[ProgramChangeTableSize];
+    if (ParseProgramChangeTable(message, length, candidate) != ResultOK)
+        return false;
+    memcpy(m_Entries, candidate, sizeof(m_Entries));
+    return true;
+}
+
+bool CTX81ZSysEx::TProgramChangeTable::Get(unsigned program, uint8_t *target) const
+{
+    if (program >= ProgramChangeTableSize || !target)
+        return false;
+    *target = m_Entries[program];
+    return true;
+}
+
+CTX81ZSysEx::TUserMicroTuning::TUserMicroTuning()
+{
+    Reset();
+}
+
+void CTX81ZSysEx::TUserMicroTuning::Reset()
+{
+    memset(m_Octave, 0, sizeof(m_Octave));
+    memset(m_Full, 0, sizeof(m_Full));
+    m_OctaveLoaded = false;
+    m_FullLoaded = false;
+}
+
+bool CTX81ZSysEx::TUserMicroTuning::LoadOctave(
+    const uint8_t *message, size_t length)
+{
+    uint8_t candidate[MicroTuningOctaveSize];
+    if (ParseMicroTuningOctave(message, length, candidate) != ResultOK)
+        return false;
+    memcpy(m_Octave, candidate, sizeof(m_Octave));
+    m_OctaveLoaded = true;
+    return true;
+}
+
+bool CTX81ZSysEx::TUserMicroTuning::LoadFull(
+    const uint8_t *message, size_t length)
+{
+    uint8_t candidate[MicroTuningFullSize];
+    if (ParseMicroTuningFull(message, length, candidate) != ResultOK)
+        return false;
+    memcpy(m_Full, candidate, sizeof(m_Full));
+    m_FullLoaded = true;
+    return true;
+}
+
+bool CTX81ZSysEx::TUserMicroTuning::GetOctaveEntry(
+    unsigned key, TEntry *entry) const
+{
+    if (!m_OctaveLoaded || key >= 12 || !entry)
+        return false;
+    entry->EncodedSemitone = m_Octave[key * 2];
+    entry->Fraction = m_Octave[key * 2 + 1];
+    return true;
+}
+
+bool CTX81ZSysEx::TUserMicroTuning::GetFullEntry(
+    unsigned key, TEntry *entry) const
+{
+    if (!m_FullLoaded || key >= 128 || !entry)
+        return false;
+    entry->EncodedSemitone = m_Full[key * 2];
+    entry->Fraction = m_Full[key * 2 + 1];
+    return true;
+}
+
+CTX81ZSysEx::TResult CTX81ZSysEx::BuildProgramChangeTable(
+    const uint8_t table[ProgramChangeTableSize], uint8_t channel,
+    uint8_t *message, size_t capacity, size_t *written)
+{
+    if (!table) return ResultNull;
+    uint8_t packed[ProgramChangeTableSize * 2];
+    for (unsigned i = 0; i < ProgramChangeTableSize; ++i)
+    {
+        packed[i * 2] = static_cast<uint8_t>((table[i] >> 7) & 1);
+        packed[i * 2 + 1] = static_cast<uint8_t>(table[i] & 0x7f);
+    }
+    static const char magic[11] = "LM  8976S1";
+    return BuildUniversalEdit(magic, packed, sizeof(packed),
+        channel, message, capacity, written);
+}
 
 static CTX81ZSysEx::TResult BuildMessage(
     uint8_t channel, uint8_t format, uint8_t sizeHigh, uint8_t sizeLow,
@@ -294,8 +536,23 @@ CTX81ZSysEx::TResult CTX81ZSysEx::BuildPerformanceBank(
 CTX81ZSysEx::TResult CTX81ZSysEx::BuildPerformanceEdit(
     const uint8_t *performance110, uint8_t channel, uint8_t *message, size_t capacity, size_t *written)
 {
+    if (performance110 == 0) return ResultNull;
     static const char magic[11] = "LM  8976PE";
-    return BuildUniversalEdit(magic, performance110, PerformanceEditSize,
+    // In-memory PCED stores the complete 0..159 voice target in byte +2;
+    // byte +1 is zero. Yamaha's 7-bit wire format moves target bit 7 into
+    // byte +1 bit 0 (the inverse of firmware C_D830).
+    uint8_t packed[PerformanceEditSize];
+    memcpy(packed, performance110, sizeof(packed));
+    for (unsigned part = 0; part < 8; ++part)
+    {
+        const unsigned offset = part * 12;
+        if (packed[offset + 1] != 0 || packed[offset + 2] > 159)
+            return ResultDataByte;
+        const uint8_t voiceTarget = packed[offset + 2];
+        packed[offset + 1] = voiceTarget >> 7;
+        packed[offset + 2] = voiceTarget & 0x7f;
+    }
+    return BuildUniversalEdit(magic, packed, sizeof(packed),
         channel, message, capacity, written);
 }
 

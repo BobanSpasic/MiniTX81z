@@ -24,6 +24,8 @@ public:
     struct TPart
     {
         uint8_t MaxNotes;
+        // VoiceNumberMSB is bit 7 of the single raw PCED voice target at +2;
+        // VoiceNumber is its low seven bits. Raw PCED byte +1 is always zero.
         uint8_t VoiceNumberMSB;
         uint8_t VoiceNumber;
         uint8_t ReceiveChannel;
