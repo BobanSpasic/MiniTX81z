@@ -1656,3 +1656,22 @@ Pinned source: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`, `hi.a
 ### Isolated slot-window model
 
 Added `src/tx81zfirmwareslotwindow.h` and `tests/tx81zfirmwareslotwindow_test.cpp`. The model reproduces the round-robin cursor, per-window status-bit scan, full-window oldest-note replacement, and the requirement that the selected victim be a live slot in the configured range. It composes with `CTX81ZFirmwareNoteQueue`, but deliberately leaves slot-record writes, status updates, `M00EF`, `M7913`, OPZ output and audio allocation to the caller. It is not wired into MIDI dispatch or the live engine.
+
+
+
+## Ordinary Note Off and sustain-release lifecycle model — 2026-12-29
+
+Pinned source: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`, `hi.asm`, routines `NOTE_STOP`, `F_85FA`, `F_8631`, `F_8664`, and ordinary branch of `F_885F`.
+
+- `NOTE_STOP` scans the selected instrument's ordinary `M7CE3` window in ascending slot order. A record matches only when its note byte equals the incoming note, status bit 1 (key-down) is set, and `(M0058 XOR storedStatus) AND 0x7C == 0`. The first matching record is passed to `F_85FA`. MIDI channel is not part of the slot identity; it was already filtered upstream by the instrument mask.
+- `F_85FA` consults the instrument's applied sustain bit in `M0049`. With sustain off, it clears the complete status byte, performs OPZ key-off, clears the corresponding `M00EF` active bit via `F_8631`, and removes the doubled slot ID from the ordered queue via `F_8664`. With sustain on, it sets status bit 0 and clears key-down bit 1; the slot, active bitmap bit, and queue entry remain allocated.
+- Ordinary `F_885F` pedal-up scans the instrument's inclusive `M7EF1..M7EF9` range. Every record with status bit 0 set is keyed off, cleared, removed from the ordered queue, and removed from `M00EF`. This is the ordinary path only; the separate `M7F39` mono-history branch has different ownership and must not be conflated with it.
+- Firmware queue removal is not a generic erase: `F_8664` removes the specific doubled slot ID while maintaining ordered head/tail cursors and compacting subsequent entries. The C++ queue model provides this operation.
+- Full-window NOTE_START replacement reuses the oldest queue slot in place. It does not first clear the active bitmap bit or issue a separate key-off; the slot remains active while its voice data is replaced and key-on is reissued.
+
+Added isolated `src/tx81zfirmwareordinaryslots.h` and `tests/tx81zfirmwareordinaryslots_test.cpp`. The model composes the slot-window and queue primitives to cover note-on, first-match Note Off, status-context matching, sustain-latched release, pedal-up cleanup, active bitmap transitions, and oldest-slot replacement. Sustain release stages queue removals before committing so an inconsistent queue cannot leave a partially released set. OPZ register writes, `M7913` slot mapping, IRQ/handshake timing, MIDI dispatch, and the live audio allocator remain external and unconnected.
+
+### Validation
+- Host PR workflow [52504919955](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52504919955) passed on commit `07bcb26ce003e13609a0464b95e53c2673335eb5`. The Engine tests step includes the new ordinary-slot lifecycle test via `tests/run_tx81zengine_tests.sh`.
+- A follow-up transactional-release change is commit `1da530e52791c0dd9f8871e072e4aa9b41f7e7e1`; its exact-head host validation is pending.
+- Pi builds are non-blocking and are not being awaited. No physical TX81Z or Raspberry Pi test is claimed.
