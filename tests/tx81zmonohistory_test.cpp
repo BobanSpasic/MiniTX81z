@@ -46,7 +46,6 @@ int main()
 
     // Firmware Note Off compares pitch and (status XOR entry status) & 0x7C.
     // Note On stores M0058 | 0x02; ordinary RX Note Off supplies M0058=0x04.
-    assert(b.GetEntry(0, &(*(new CTX81ZMonoNoteHistory::TEntry))));
     CTX81ZMonoNoteHistory::TEntry entry;
     assert(b.GetEntry(0, &entry));
     assert(entry.Status == 0x06);
