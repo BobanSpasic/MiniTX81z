@@ -966,3 +966,18 @@ Added `src/tx81zalloccontext.h` and `tests/tx81zalloccontext_test.cpp`. The pure
 `CTX81ZEngine::GetLiveInstrumentSustainPath` now obtains Mono Mode from the selected initialized decoded live voice and combines it with caller-supplied Performance-context and Assign flags. The flags are inputs because the engine still does not own the firmware's `M7772` operating/editor state. Invalid/uninitialized instrument queries fail without modifying the output path.
 
 This is path selection only. It does not scan, clear, compact, or key-off either slot layout. The helper regression suite covers all predicate combinations; engine tests cover extraction of Mono Mode from a live voice and invalid/uninitialized queries. No equivalence claim is made for raw firmware records or audio allocator behavior.
+
+## F_885F sustain-record mutation model — 2026-12-29
+
+Added an isolated, non-audio policy in `src/tx81zsustainrelease.h` with regression coverage in `tests/tx81zsustainrelease_test.cpp`.
+
+Pinned firmware evidence: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`, `hi.asm`, routine `F_885F`:
+- Both layouts use two-byte note/status records and test status bit 0 (the sustained flag).
+- Ordinary `M7CE3` path walks the instrument's caller-bounded active record range. For each record with status bit 0 set, firmware clears the complete status byte, performs the OPZ key-state update through `F_8631`, and updates the ordinary queue/cursors through `F_8664`.
+- Mono `M7F39` path calculates the per-instrument history base and tests only that first record in `F_885F`; if sustained, it clears that record's complete status byte and performs the mono-path OPZ update. It does not call the ordinary `F_8664` queue-compaction path here. Other mono-history scans are separate routines and are not folded into CC64.
+
+The helper accepts a caller-bounded array of abstract two-byte records. It returns the indices of records whose status was cleared and whether ordinary queue maintenance is required. It does **not** emulate OPZ register writes, the firmware queue pointers/cursors, actual RAM addresses, or the mapping from live-instrument records to the C++ audio allocator. In particular, returned indices are record-relative identifiers, not ready-made OPZ key-off commands. The helper is not wired into audio or MIDI dispatch.
+
+Tests cover multiple sustained entries in the ordinary range, the mono path's first-record-only behavior, preservation of pitch bytes and unrelated status bytes, no-transition cases, invalid inputs, and transactional failure when the output index buffer is too small.
+
+Files: `src/tx81zsustainrelease.h`, `tests/tx81zsustainrelease_test.cpp`, and `tests/run_tx81zengine_tests.sh`. Commits: `9d2fcb1`, `04a8833`, `4f8893f`. Exact-head host validation for `4f8893fc938575eade80bb3df7b6e217e605cba9` must be checked before further code changes. Pi builds remain non-blocking. PR #2 remains draft and targets `DX11`.
