@@ -34,6 +34,23 @@ public:
 
     enum { PerformancePartCount = 8 };
 
+    // HI_CALL_0F overrides F_95C4's performance-derived flags in
+    // non-performance mode. When M7774 == 0x1A and M7788 != 0, slots
+    // 0..3 receive 2 and slots 4..7 receive 4; otherwise all receive 7.
+    static bool BuildSingleModeSlotFlags(bool twoInstrumentEditor,
+                                          uint8_t slotFlags[SlotCount])
+    {
+        if (slotFlags == 0) return false;
+        uint8_t staged[SlotCount];
+        for (unsigned slot = 0; slot < SlotCount; ++slot)
+            staged[slot] = twoInstrumentEditor
+                ? static_cast<uint8_t>(slot < 4 ? 2 : 4)
+                : static_cast<uint8_t>(7);
+        for (unsigned slot = 0; slot < SlotCount; ++slot)
+            slotFlags[slot] = staged[slot];
+        return true;
+    }
+
     // HI_CALL_0F builds M793B by repeating each part index MaxNotes times.
     // The hardware table has eight physical OPZ slots. -1 denotes an
     // unallocated slot; reject over-budget maps rather than overflowing it.
@@ -104,6 +121,52 @@ public:
     {
         return BuildM7913Value(voice.GetAlgorithm(), voice.GetFeedback(),
                                slotFlags, value);
+    }
+
+    // Generic slot-data builder shared by performance and single mode.
+    // slotFlags are mode-specific M7933 values; the voice map follows M00F6.
+    static bool BuildSlotRegisterData(
+        const uint8_t maxNotes[PerformancePartCount],
+        const CTX81ZVoice *const voices[PerformancePartCount],
+        const uint8_t slotFlags[SlotCount],
+        uint8_t registerValues[SlotCount], uint8_t *validMask)
+    {
+        if (voices == 0 || slotFlags == 0 || registerValues == 0
+            || validMask == 0)
+            return false;
+        int8_t slotParts[SlotCount];
+        if (!BuildPerformanceSlotPartMap(maxNotes, slotParts)) return false;
+        uint8_t staged[SlotCount] = {0};
+        uint8_t mask = 0;
+        for (unsigned slot = 0; slot < SlotCount; ++slot)
+        {
+            if (slotParts[slot] < 0) continue;
+            const unsigned part = static_cast<unsigned>(slotParts[slot]);
+            if (voices[part] == 0
+                || !BuildM7913Value(*voices[part], slotFlags[slot],
+                                    &staged[slot]))
+                return false;
+            mask = static_cast<uint8_t>(mask | (1u << slot));
+        }
+        for (unsigned slot = 0; slot < SlotCount; ++slot)
+            registerValues[slot] = staged[slot];
+        *validMask = mask;
+        return true;
+    }
+
+    // Single-mode counterpart: caller supplies the eight M00F6 allocations
+    // and the live voice for each firmware instrument; this helper derives
+    // the single-mode M7933 pattern before constructing the refresh data.
+    static bool BuildSingleModeSlotRegisterData(
+        const uint8_t maxNotes[PerformancePartCount],
+        const CTX81ZVoice *const voices[PerformancePartCount],
+        bool twoInstrumentEditor,
+        uint8_t registerValues[SlotCount], uint8_t *validMask)
+    {
+        uint8_t flags[SlotCount];
+        return BuildSingleModeSlotFlags(twoInstrumentEditor, flags)
+            && BuildSlotRegisterData(maxNotes, voices, flags,
+                                     registerValues, validMask);
     }
 
     // F_9306/F_9A41 refresh the cached M7913 byte for each allocated
