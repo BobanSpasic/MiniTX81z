@@ -342,3 +342,15 @@ Scope and remaining model differences:
 - The firmware reset path writes `$FE` to its doubled foot-controller buffer, i.e. CC value 127. Both engine constructors now initialise `Foot=127` to match that reset state. The exact scope of firmware resets during program/part changes still needs tracing. The final carry/rounding mode also remains state-dependent and needs device confirmation.
 
 Next steps: finish the F_A68F periodic update/ramp and M776B/M7767 rounding trace; verify foot-controller reset triggers during part/program changes; add runtime TX81Z Cont. Change/A.Touch→BC settings; then research the DX11 ACED2 direct AT EG Bias path independently. Hardware captures remain the best validation for the final TL rounding and live response timing.
+
+## TX81Z EBS update cadence and YM2414 TL ramp control (2026-12-29)
+
+Primary sources:
+- TX81Z firmware disassembly: https://github.com/raybellis/TX81Z (hi.asm, routines CMI, F_E963, F_A68F and the MIDI/poll update path).
+- Pinned YM2414 reference: https://github.com/nukeykt/YM2414-LLE/blob/8f41d04858a008dae4ac09d99cdfae28d187b6ba/opz_lle.c (TL ramp datapath around lines 1775–1790).
+
+The firmware sets `M776B` bit 1 when an enabled operator has active EBS sensitivity. The Timer-2 counter-match interrupt checks that bit and the `M7767` countdown. While the countdown is nonzero, it decrements it and skips the normal controller/EBS update. At zero, it calls `F_ECFE` and `F_A68F`. The MIDI/poll path arms a count of three, performs the immediate update (with a conditional `F_ECFE` call), and calls `F_A68F` twice. This is a three-interrupt settling window, not a three-stage interpolation.
+
+The final `RORA` in `F_A68F` carries a control bit into bit 7 of the outgoing YM2414 TL register. The LLE confirms bit 7 selects the ramp datapath: set means use the ramp accumulator; clear means load the direct target level. Accordingly, firmware selects direct TL writes while the EBS countdown is nonzero and ramped TL writes once it reaches zero. The lower seven bits are the half-TL accumulator shifted right (floor division); the carry-in is not a rounding-up bit.
+
+Implementation warning: MiniTX81z currently rounds half-TL EBS contributions upward and writes only seven-bit TL values. This is not yet bit-exact. The next change should expose explicit direct/ramped TL writes, use floor half-TL conversion, preserve direct programming on note-on, and model the three-interrupt settling interval before steady-state ramp updates. The exact timer period must be derived from the timer clock and counter configuration before mapping it to software audio frames. No claim of audible equivalence should be made until validated against hardware.
