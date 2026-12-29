@@ -27,7 +27,12 @@ static void MakeVoice(uint8_t data[CTX81ZVoice::DataSize])
     data[40] = 0x2d; data[41] = 44; data[42] = 55;
     data[43] = 66; data[44] = 77; data[45] = 0x35;
     data[46] = 24; data[47] = 2; data[48] = 0x15; // Valid Poly mode, sustain enabled, portamento disabled.
-    data[49] = 33; data[50] = 34;
+    data[49] = 33; data[50] = 99; data[56] = 99; // FC Volume and BC EG Bias.
+    for (unsigned op = 0; op < 4; ++op)
+    {
+        data[op * 10 + 6] = 0x38; // EBS sensitivity 7.
+        data[op * 10 + 7] = 80;   // Output level.
+    }
     memcpy(data + 57, "TESTVOICE ", 10);
 }
 
@@ -98,6 +103,17 @@ int main()
 
     assert(engine.NoteOn(0, 60, 100));
     assert(engine.GetActiveVoiceCount() == 1);
+    // The engine applies EBS before key-on and refreshes it for live CC#2/CC#4.
+    // The test voice uses algorithm 5, where OP1 is a carrier.
+    assert(LastRegisterData(sink, 0x78) == 127); // No breath: full BC EGBias attenuation.
+    assert(engine.ControllerChannel(0, 2, 127));
+    assert(LastRegisterData(sink, 0x78) == 32);  // Full breath removes BC EGBias.
+    assert(engine.ControllerChannel(0, 4, 127));
+    assert(LastRegisterData(sink, 0x78) == 127); // Full foot range attenuates the carrier.
+    assert(engine.ControllerChannel(0, 4, 0));
+    assert(LastRegisterData(sink, 0x78) == 32);
+    assert(engine.ControllerChannel(0, 2, 0));
+    assert(LastRegisterData(sink, 0x78) == 127);
     const size_t writesBeforePEG = sink.Writes.size();
     engine.AdvancePitchEnvelope(4800, 48000); // 100ms: PR1 segment completes
     assert(sink.Writes.size() >= writesBeforePEG + 2);
