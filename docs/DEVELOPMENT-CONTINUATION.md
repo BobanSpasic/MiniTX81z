@@ -1917,3 +1917,15 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - The test then appends all eight valid identifiers and verifies the queue reaches its full state.
 - This is test-only hardening; it does not change the queue implementation or claim hardware/audio integration.
 - Test commit: `f3c3e42741ce8e8ff6b33f20923a36e287004ed5`. Exact-head host and platform CI must complete before validation is claimed.
+
+
+## Sustain-release failure-atomicity regression — 2026-12-29
+
+- Extended `tests/tx81zsustainrelease_test.cpp` to verify that an insufficient released-index buffer leaves all caller-owned outputs unchanged: every supplied index entry and the `TResult` fields retain their sentinels.
+- The test also verifies that invalid result pointers, invalid path values, and a null records pointer do not alter the records or outputs.
+- Test commit: `2a78c0dff36b356bb34f83522a995ec0dda9a1a6`.
+- This is test-only hardening of the existing failure-atomic contract. No sustain-release implementation or audio-slot behaviour changed.
+- Exact-head host test and platform build are required before this checkpoint is marked validated.
+- Previous branch head `5bc6cd9df11fd9730da690daf654d6096545c6d2` passed host tests (runs [52517494937](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52517494937), [52517491927](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52517491927)) and platform build [52517495035](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52517495035). These do not include the new sustain-release test assertions.
+- PR #2 remains open/draft, targeting `DX11`; no merge or retarget action taken.
+
