@@ -82,6 +82,8 @@ public:
     static TResult ParseMicroTuningFull(const uint8_t *message, size_t length, uint8_t data[MicroTuningFullSize]);
     static TResult ParseEffectGroup(unsigned group, const uint8_t *message, size_t length, uint8_t data[EffectGroupSize]);
     static TResult ParseSystemSetup(const uint8_t *message, size_t length, TSystemSetup *setup);
+    // TX81Z Basic Receive Channel: 0..15 selects one MIDI channel; 16 is Omni.
+    static bool MatchesBasicReceiveChannel(uint8_t basicReceiveChannel, uint8_t messageChannel);
     // TX81Z group 4/subgroup 0, parameter 123: one SYS byte per message.
     struct TSystemParameterChange { uint8_t Channel; uint8_t Parameter; uint8_t Data; };
     static TResult ParseSystemParameterChange(const uint8_t *message, size_t length, TSystemParameterChange *change);
