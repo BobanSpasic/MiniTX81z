@@ -936,16 +936,15 @@ The C++ live-instrument sustain state API is intentionally not connected to eith
 
 Pinned source: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`, `hi.asm`, routine `F_885F`; cross-check: `NOTE_START` and `NOTE_STOP`.
 
-The branch condition is now explicit:
+The branch condition is:
 
-1. If `M7772 & 0x04 == 0` (not in Performance context), inspect the selected live voice's VCED byte `$3F` (`VCED_POLYMODE`).
-2. If Performance context is active and `PFM_EDIT_ASSIGN != 0`, skip the voice-byte test and use the ordinary `M7CE3` path.
-3. Otherwise inspect the selected live voice's `$3F` field.
-4. A zero `$3F` value selects the ordinary `M7CE3` note-slot records. A nonzero value selects the alternate `M7F39` mono-history records.
+1. If `M7772 & 0x04 == 0` (not in Performance context), use ordinary `M7CE3` note slots without inspecting the voice's Mono Mode byte.
+2. If Performance context is active and `PFM_EDIT_ASSIGN != 0`, also use ordinary `M7CE3` slots without inspecting the voice byte.
+3. Only when Performance context is active **and** Assign is off, inspect the selected live voice's VCED byte `$3F` (`VCED_POLYMODE`): zero selects ordinary `M7CE3`; nonzero selects alternate `M7F39` mono history.
 
 In compact form, the alternate `M7F39` path is selected exactly when:
 
-`(M7772 & 0x04 == 0 || PFM_EDIT_ASSIGN == 0) && liveVoice.VCED[0x3F] != 0`.
+`((M7772 & 0x04) != 0) && (PFM_EDIT_ASSIGN == 0) && (liveVoice.VCED[0x3F] != 0)`.
 
 This is the same mode/voice predicate used by `NOTE_START` before it branches to `F_8406`; `NOTE_STOP` uses the corresponding predicate before choosing its release path. Therefore allocator ownership is not determined by a global “Single vs Performance” Boolean alone: Performance Assign can force the ordinary slot path even when the selected voice has Mono Mode enabled.
 
@@ -1011,3 +1010,31 @@ The ordinary note-start path appends the allocated slot's doubled identifier to 
 
 ### F_98A1: ordinary queue partition initialization
 `F_98A1` builds the per-instrument ordinary history windows from the eight `M00F6` MaxNotes counts. Each nonempty instrument receives a contiguous prefix-sum start index in `M7EF1` and an inclusive end index in `M7EF9`; empty instruments receive `0xFF` markers. Performance Assign overrides instrument 0's window to span the combined MaxNotes capacity. It then initializes both per-instrument `M7F09` queue cursors to `M00E7 + start`, or to `M00E7` for an empty range. This establishes contiguous per-instrument queue partitions with a combined shared window in Assign mode.
+
+
+
+## Ordinary note-queue capacity and ring semantics — 2026-12-29
+
+Pinned firmware source: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`, `lo.asm` and `hi.asm`.
+
+### MaxNotes budget
+
+- `D_CLAMP_PCED` begins with `0x08` for each part's MaxNotes field, so a part's raw MaxNotes value is clamped to 0..8.
+- `SET_PCED_RANGE` then sums the eight part MaxNotes fields. If the cumulative sum reaches 9 or more, it clears the current part's MaxNotes field. The accepted total therefore cannot exceed eight notes.
+- In Performance context, `HI_CALL_0F` copies the eight MaxNotes fields from the PCED buffer. Outside Performance context it prepares either eight notes for instrument 0, or four notes each for instruments 0 and 1 when the firmware's two-live-instrument condition (`M7774 == 0x1A` and nonzero `M7788`) is active.
+- This is the firmware's note-budget constraint, not the MiniTX81z emulator's separate four-chip/32-note audio capacity.
+
+### Queue windows and cursor behavior
+
+- `F_98A1` computes each instrument's queue-window start as the prefix sum of earlier MaxNotes counts. Its end is inclusive: start + count - 1. Empty instruments use `0xFF` for both bounds.
+- In Performance Assign mode, instrument 0 receives the combined window from index 0 through total MaxNotes - 1.
+- The per-instrument head and tail cursors are initialized to `M00E7 + start` and saved in `M7F09` at offsets 0 and `$10`.
+- `NOTE_START` appends the doubled ordinary-slot identifier at the tail and wraps the tail from the window end to its start. When no free slot is available, it invalidates the queue head entry and advances the head before appending the replacement.
+- `F_8664` removes an arbitrary doubled slot identifier. Removing the head advances the head cursor; removing a later item compacts subsequent entries toward the head (including across wraparound), clears the vacated tail cell, and retreats the tail cursor.
+- The queue stores ordered slot identifiers. It is not an unordered set and is distinct from the two-byte `M7CE3` note/status records, the `M00EF` active-note bitmap, and OPZ key state.
+
+### Isolated C++ queue model
+
+Added `src/tx81zfirmwarenotequeue.h` and `tests/tx81zfirmwarenotequeue_test.cpp`. `CTX81ZFirmwareNoteQueue` models a per-instrument ring window with the firmware's eight-note total budget, doubled slot identifiers, append, oldest-entry eviction, arbitrary removal/compaction, and wraparound. The test runner now compiles and runs this dedicated suite.
+
+This is an explicit-count software abstraction of the firmware's pointer/sentinel queue. It does not emulate raw RAM addresses, the `M7CE3` slot allocator, OPZ writes, active-note bitmap updates, or live audio slots, and it is not wired into MIDI dispatch or audio allocation. Do not treat it as a complete firmware allocator.
