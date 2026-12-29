@@ -774,3 +774,13 @@ Integrated the new short System Parameter Change codec into `CMiniDexed::checkSy
 3. Verify the initial Basic Receive Channel default against the TX81Z factory/reset state; channel 1 is currently used as the project default, while Omni is explicit.
 4. Continue the remaining SYS fields only after this receive-channel gate is validated.
 5. Keep PR #2 open/draft and targeted at `DX11`; do not merge or retarget.
+
+
+## Resume checkpoint — Basic Receive Channel validation complete (2026-12-29)
+
+- Exact source head: `f2f4b4d13626f685c6207aec999384ae9b3ffac9`.
+- Host tests: [52423302381](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52423302381) **SUCCESS**.
+- Raspberry Pi matrix: [52423302380](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52423302380) **SUCCESS**. Both 32-bit and 64-bit kernel build jobs passed and artifact combination completed successfully.
+- This validates compilation and host regression coverage for Basic Receive Channel matching, per-TG SysEx dispatch, runtime SYS byte 1, and the MIDI System UI guard correction. It does not establish audio equivalence or physical MIDI/audio behavior on the user's Pi and TX81Z.
+- Next priority: trace and implement the remaining System Setup fields one at a time, beginning with Transmit Channel and Program Change Switch only after confirming firmware behavior. Preserve the distinction between Basic Receive Channel, performance-part receive channels, and MiniDexed's hardware MIDI input mapping. Add focused application-level tests around the SysEx dispatch seam if possible.
+- Do not change hardware INI semantics; do not merge or retarget PR #2. PR #2 remains open/draft against `DX11`.
