@@ -104,6 +104,14 @@ int main()
 
     assert(engine.NoteOn(0, 60, 100));
     assert(engine.GetActiveVoiceCount() == 1);
+    CTX81ZVoice::TGlobal ebsDebugGlobal;
+    CTX81ZVoice::TOperator ebsDebugOperator;
+    CTX81ZVoice ebsDebugVoice(voiceBank.Voice[0]);
+    assert(ebsDebugVoice.GetGlobalParameters(&ebsDebugGlobal));
+    assert(ebsDebugVoice.GetOperator(0, &ebsDebugOperator));
+    fprintf(stderr, "EBS debug: BC=%u FC=%u sensitivity=%u TL=%u\\n",
+        ebsDebugGlobal.BreathEGBias, ebsDebugGlobal.FootControllerVolume,
+        ebsDebugOperator.EGBiasSensitivity, LastRegisterData(sink, 0x78));
     // The engine applies EBS before key-on and refreshes it for live CC#2/CC#4.
     // The test voice uses algorithm 5, where OP1 is a carrier.
     assert(LastRegisterData(sink, 0x78) == 127); // No breath: full BC EGBias attenuation.
