@@ -403,3 +403,15 @@ The codec now exposes typed parse/build helpers and validates the complete frami
 ### System Parameter Change runtime routing (2026-12-29)
 
 The application now recognizes System Parameter Change before checking the bulk SysEx enable flag. It applies the currently implemented System Setup bytes 4, 5, 6, 7, and 10 via the existing runtime/UI state setter. This specifically preserves the ability to re-enable bulk reception using SYS byte 7 while bulk dumps are disabled. Unsupported SYS byte indices are rejected until their behavior is implemented; no patch data or hardware INI is modified.
+
+## System Parameter Change receive-channel semantics — 2026-12-29
+
+The Yamaha TX81Z Owner's Manual (System Exclusive Data Format, printed p.67) and Service Manual define the `1n` byte in the System Parameter Change message as the **Basic Receive Channel**, not merely an arbitrary MIDI channel tag. The message is `F0 43 1n 20 7B k d F7`. References:
+- Owner's Manual: https://www.stanleyhallstudios.co.uk/manuals/docs/yamaha/tx_81z_manual.pdf#page=68
+- Service Manual: https://mgregory22.me/tx81z/files/Yamaha_TX81Z_ServiceManual.pdf#page=16
+
+The parser retains this nibble in `TSystemParameterChange::Channel`. The current application handler does not yet enforce it; it applies the parameter to the tone generator selected by the MiniDexed SysEx callback. This is an open compatibility issue, not a confirmed defect in a known callback configuration.
+
+The firmware disassembly has distinct `SYS_MIDBCH` (basic receive channel) and `SYS_MIDTCH` (basic transmit channel) fields. This confirms that the receive/transmit system channels are separate settings. MiniTX81z's existing `m_nMIDIChannel[t]` is used by MiniDexed as a per-tone-generator MIDI input filter and must not be assumed to represent Yamaha's Basic Receive Channel without tracing callback dispatch and performance-mode semantics.
+
+**Do not add a simple `parameterChange.Channel == m_nMIDIChannel[t]` check yet.** First establish how Yamaha's Basic Receive Channel interacts with performance-part receive channels and how MiniDexed assigns incoming SysEx to tone generators. Then model SYS byte 1 and test matching, nonmatching, Omni/disabled states and the bulk-Exclusive-off exception. The current System Parameter Change implementation deliberately supports only SYS bytes 4, 5, 6, 7 and 10; all other indices remain rejected.
