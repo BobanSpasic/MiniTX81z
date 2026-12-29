@@ -55,9 +55,49 @@ static void TestCompleteStatusByteDomain()
     }
 }
 
+
+static void TestMonoPathCapacityFailureIsAtomic()
+{
+    CTX81ZSustainRelease::TRecord mono[] = {
+        {72, 0x85}, // Sustained first record.
+        {74, 0x01}, // Must remain untouched: mono path scans only index zero.
+        {76, 0x00}
+    };
+    unsigned indices[] = {0xaaaa, 0xbbbb};
+    CTX81ZSustainRelease::TResult result = {0xcccc, true};
+
+    // A zero-capacity output cannot receive the one released index.
+    assert(!CTX81ZSustainRelease::Release(
+        mono, 3, CTX81ZSustainRelease::MonoNoteHistory,
+        0, 0, &result));
+    assert(mono[0].Note == 72 && mono[0].Status == 0x85);
+    assert(mono[1].Note == 74 && mono[1].Status == 0x01);
+    assert(mono[2].Note == 76 && mono[2].Status == 0x00);
+    assert(indices[0] == 0xaaaa && indices[1] == 0xbbbb);
+    assert(result.ReleasedCount == 0xcccc && result.OrdinaryQueueUpdateRequired);
+
+    // A null index pointer with nonzero capacity is also rejected atomically.
+    assert(!CTX81ZSustainRelease::Release(
+        mono, 3, CTX81ZSustainRelease::MonoNoteHistory,
+        0, 1, &result));
+    assert(mono[0].Status == 0x85);
+    assert(result.ReleasedCount == 0xcccc && result.OrdinaryQueueUpdateRequired);
+
+    // Exact capacity succeeds and updates only the first record.
+    assert(CTX81ZSustainRelease::Release(
+        mono, 3, CTX81ZSustainRelease::MonoNoteHistory,
+        indices, 1, &result));
+    assert(result.ReleasedCount == 1 && !result.OrdinaryQueueUpdateRequired);
+    assert(indices[0] == 0);
+    assert(mono[0].Note == 72 && mono[0].Status == 0);
+    assert(mono[1].Note == 74 && mono[1].Status == 0x01);
+    assert(mono[2].Note == 76 && mono[2].Status == 0x00);
+}
+
 int main()
 {
     TestCompleteStatusByteDomain();
+    TestMonoPathCapacityFailureIsAtomic();
     // Ordinary M7CE3: scan the bounded instrument range, clear every
     // sustained status byte, retain pitches, and request ordinary queue work.
     CTX81ZSustainRelease::TRecord ordinary[] = {
