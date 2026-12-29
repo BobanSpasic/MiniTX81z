@@ -71,6 +71,14 @@ int main()
     uint8_t builtVced[101];
     assert(CTX81ZSysEx::BuildVoiceEdit(vced, 2, builtVced, sizeof(builtVced), &builtLength) == CTX81ZSysEx::ResultOK);
     assert(builtLength == sizeof(builtVced));
+    // TX81Z Transmit Channel is the channel nibble in outgoing voice SysEx,
+    // independent of the MiniDexed input-channel map.
+    for (uint8_t txChannel = 0; txChannel < 16; ++txChannel)
+    {
+        assert(CTX81ZSysEx::BuildVoiceEdit(vced, txChannel, builtVced,
+            sizeof(builtVced), &builtLength) == CTX81ZSysEx::ResultOK);
+        assert(builtVced[2] == txChannel);
+    }
     uint8_t rebuiltVced[CTX81ZSysEx::VoiceEditSize];
     assert(CTX81ZSysEx::ParseVoiceEdit(builtVced, builtLength, rebuiltVced) == CTX81ZSysEx::ResultOK);
     assert(memcmp(vced, rebuiltVced, sizeof(vced)) == 0);
