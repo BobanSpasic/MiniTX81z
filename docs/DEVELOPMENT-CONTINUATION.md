@@ -941,3 +941,33 @@ Pinned firmware: `raybellis/TX81Z` commit `0e79f4c32c78cc1a2602a201be62350299cad
 - `GET_VOICE_PTR_A` is not a program-number lookup: it multiplies the part/instrument index by 110 and points into the VCED edit buffer. The actual compact voice lookup for Program Change is `GET_PVOICE_PTR_B`.
 - `F_D052` stores the raw target in PCED part offset +2 and then `F_D06A` calls `GET_PVOICE_PTR_B` with that target to reload the voice. The app's current `ProgramChangeChannel(channel, program, bankOffset)` is not equivalent: it adds a per-part CC bank state and takes only a 0..31 program. A dedicated absolute-target path is needed for TX81Z Individual mode.
 - Remaining wire-format question: `SEND_SYSEX_PCED` iterates the edit buffer and masks each byte with `0x7f`; `F_D052` writes the full 0..159 target to offset +2 without directly changing offset +1. Determine how the firmware's internal byte+2 value is represented in PCED/PMEM dumps for targets 128..159 before changing the application's current two-field representation. Do not discard or silently normalize this distinction.
+
+
+## OPZ pitch and output-routing regression checkpoint — 2026-12-29
+
+### Exact code checkpoint
+- Code commit: `f7aad625b27bca66e01f47e475d32a25aeeedc03` — `test: assert OPZ output assignment routing bits`.
+- Its parent code/test checkpoint `f2d57577b2e31dbeabbea64a49ad6e1e0646cd6b` added fixed-frequency pitch-bend invariance coverage.
+- Host PR workflow [52476544960](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52476544960): **SUCCESS** on exact code HEAD `f7aad625...`.
+- Host push workflow [52476538553](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52476538553): still in progress at this checkpoint.
+- Pi Build PR workflow [52476544968](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52476544968): still in progress. Per user instruction, Pi builds are not a gate for continued host-side development; do not wait for them.
+- PR #2 remains open and draft against `DX11`; do not merge, close or retarget without explicit approval.
+
+### Test coverage added
+- Fixed-frequency OP1 remains in FIX mode while channel key-code/fraction registers are changed by pitch bend.
+- Pitch-bend cases include -8192, -4096, 0, +4096 and +8191 with the maximum documented 12-semitone bend range.
+- The operator's fixed coarse/range, fine and FIX-enable register values must remain unchanged across those pitch bends.
+- The exhaustive 0..95 semitone sweep now also checks both parts of the four-way Output Assign encoding: the channel register's bit 7 and bit 0 of the 0x30+channel register. Existing assertions retain the six-bit fractional pitch field in bits 7..2.
+- No synthesis implementation or note-offset formula was changed in this increment.
+
+### Reference findings recorded in `docs/THREE-ENGINE-REFERENCE-AUDIT.md`
+- Yamaha's PCED documentation defines Output Assign as 0=off, 1=Output I, 2=Output II, 3=I+II.
+- The OPZ wrapper initializes registers 0x15=0x01 and 0x0A=0x04. Independent OPZ notes describe bit 0 of 0x30+channel as the stereo/mono routing selector in this mode and bit 7 of 0x20+channel as the R/L selector for mono routing. The current driver encoding matches the four PCED values; exact chip routing semantics remain an unofficial reverse-engineering result and require real-instrument confirmation.
+- MAME's YM2414 implementation derives fixed-mode operator frequency from that operator's fixed-frequency, fine and range fields, and does not use the channel pitch for its phase step. This corroborates the new register-invariance test but does not establish analog output equivalence.
+- The independent ax81z and MAME notes still characterize the OPZ mono/panning fields as incompletely documented. Keep the uncertainty visible; do not overstate the evidence.
+
+### Next work
+1. Continue the pitch audit by tracing fractional-pitch conversion and its interaction with Yamaha microtuning fields. Keep the six-bit key-fraction field separate from the output-routing bit. Do not change note offsets or rounding until supported by a Yamaha dump/manual detail or a real TX81Z comparison.
+2. Keep exhaustive semitone, octave-boundary, bend-endpoint, transpose, note-shift, detune and output-assignment regression tests intact.
+3. Continue host-test-driven development without waiting for Pi matrix completion. Record Pi build results as platform validation when available, but never block the next host-side task on them.
+4. No physical Pi/TX81Z audio or MIDI comparison has been performed.
