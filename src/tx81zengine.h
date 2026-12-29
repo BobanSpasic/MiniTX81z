@@ -21,6 +21,7 @@ class CTX81ZEngine
 {
 public:
     static const unsigned PartCount = 8;
+    static const unsigned LiveInstrumentCount = 8;
     static const unsigned VoiceBankCount = 5;
     static const unsigned VoicesPerBank = 32;
     static const unsigned ChipCount = 4;
@@ -124,8 +125,8 @@ private:
     bool m_PerformanceValid[PerformanceCount];
     CTX81ZPerformance m_CurrentPerformance;
     CTX81ZVoice m_EditBufferVoice;
-    CTX81ZVoice m_LiveInstrumentVoice[PartCount];
-    bool m_LiveInstrumentVoiceValid[PartCount];
+    CTX81ZVoice m_LiveInstrumentVoice[LiveInstrumentCount];
+    bool m_LiveInstrumentVoiceValid[LiveInstrumentCount];
     TPartState m_PartState[PartCount];
     TSlot m_Slots[SlotCount];
     uint32_t m_AgeCounter;
