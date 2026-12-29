@@ -16,8 +16,91 @@ static void AssertOrder(const CTX81ZFirmwareNoteQueue &queue,
     assert(!queue.GetAt(count, &ignored));
 }
 
+
+static uint32_t NextRandom(uint32_t &state)
+{
+    state ^= state << 13;
+    state ^= state >> 17;
+    state ^= state << 5;
+    return state;
+}
+
+static void TestQueueAgainstReferenceModel()
+{
+    uint32_t random = 0x81a7c39d;
+    for (unsigned capacity = 1; capacity <= CTX81ZFirmwareNoteQueue::MaxTotalNotes; ++capacity)
+    {
+        CTX81ZFirmwareNoteQueue queue;
+        uint8_t reference[CTX81ZFirmwareNoteQueue::MaxTotalNotes];
+        unsigned count = 0;
+        assert(queue.Configure(capacity));
+
+        for (unsigned step = 0; step < 5000; ++step)
+        {
+            const uint32_t value = NextRandom(random);
+            const unsigned operation = value % 4;
+            const uint8_t slot = static_cast<uint8_t>(((value >> 8) % 8) * 2);
+            if (operation == 0)
+            {
+                bool present = false;
+                for (unsigned i = 0; i < count; ++i)
+                    if (reference[i] == slot) present = true;
+                const bool expected = count < capacity && !present;
+                assert(queue.Append(slot) == expected);
+                if (expected) reference[count++] = slot;
+            }
+            else if (operation == 1)
+            {
+                uint8_t evicted = 0xff;
+                const bool expected = count != 0;
+                assert(queue.EvictOldest(&evicted) == expected);
+                if (expected)
+                {
+                    assert(evicted == reference[0]);
+                    for (unsigned i = 1; i < count; ++i)
+                        reference[i - 1] = reference[i];
+                    --count;
+                }
+            }
+            else if (operation == 2)
+            {
+                unsigned index = 0;
+                while (index < count && reference[index] != slot) ++index;
+                const bool expected = index < count;
+                assert(queue.Remove(slot) == expected);
+                if (expected)
+                {
+                    for (unsigned i = index + 1; i < count; ++i)
+                        reference[i - 1] = reference[i];
+                    --count;
+                }
+            }
+            else
+            {
+                uint8_t actual = 0xff;
+                const unsigned index = (value >> 16) % (capacity + 1);
+                const bool expected = index < count;
+                assert(queue.GetAt(index, &actual) == expected);
+                if (expected) assert(actual == reference[index]);
+            }
+
+            assert(queue.GetCapacity() == capacity);
+            assert(queue.GetCount() == count);
+            assert(queue.IsEmpty() == (count == 0));
+            assert(queue.IsFull() == (count == capacity));
+            for (unsigned i = 0; i < count; ++i)
+            {
+                uint8_t actual = 0xff;
+                assert(queue.GetAt(i, &actual));
+                assert(actual == reference[i]);
+            }
+        }
+    }
+}
+
 int main()
 {
+    TestQueueAgainstReferenceModel();
     CTX81ZFirmwareNoteQueue queue;
     assert(queue.IsEmpty());
     assert(!queue.Append(0));
