@@ -2006,3 +2006,6 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - Exact-head host workflow `52521400747` was queued at the last poll; do not claim success until it completes.
 - Platform build `52520795730` is still running on the preceding documentation head `bc4d44abfe93571f95eb2a9c6e72c1528b436dea`; earlier build `52520668305` for code commit `924d55f40b4e8e2138dce3d8f542d2a69ddf7dc0` also remains under observation. No platform-matrix pass is claimed for the new test commit.
 - Scope remains test-only. PR #2 remains open/draft on base `DX11`.
+
+- Exact-head host workflow `52521400747` passed on code/test commit `e37dc809d283f3caeedad44233e600f64e02e3d5`; duplicate run `52521411013` also passed. All host groups, including LLE wrapper tests, succeeded.
+- The new exhaustive direction/pivot test is therefore validated on the exact code commit. The Pi build `52521411082` was still in progress at the latest poll; no Pi build pass is claimed for this commit.
