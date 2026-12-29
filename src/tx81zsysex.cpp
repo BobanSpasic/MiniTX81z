@@ -232,6 +232,12 @@ CTX81ZSysEx::TResult CTX81ZSysEx::ParseSystemSetup(
     return ResultOK;
 }
 
+bool CTX81ZSysEx::MatchesBasicReceiveChannel(uint8_t basicReceiveChannel, uint8_t messageChannel)
+{
+    return basicReceiveChannel <= 16 && messageChannel <= 15
+        && (basicReceiveChannel == 16 || basicReceiveChannel == messageChannel);
+}
+
 CTX81ZSysEx::TResult CTX81ZSysEx::ParseSystemParameterChange(
     const uint8_t *message, size_t length, TSystemParameterChange *change)
 {
