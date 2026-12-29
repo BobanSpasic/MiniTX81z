@@ -2173,3 +2173,12 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - Test commit: `9ea7e23e9b604577ed92c03bff789bc8cc00d007`. Exact-head CI is pending.
 - The preceding null-argument test commit `09255ce119398856c38ba5c4bea476d4867d47d0` passed host tests: PR [52627493227](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52627493227), push [52627485773](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52627485773), and docs-head [52627510752](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52627510752). Its platform build [52627493297](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52627493297) was still in progress when this entry was added.
 - This remains isolated helper-level validation; no OPZ hardware I/O, audio-slot allocator integration, or physical TX81Z test is implied.
+
+
+### OPZ key/register exhaustive byte-domain regression — 2026-12-29
+
+- Extended `tests/tx81zfirmwareopzkey_test.cpp` to exhaust all 256 cached-register byte values for Key On and Key Off across all eight OPZ slots. Each operation must change only bit 6 and retain the correct slot address.
+- Exhaustively checked every invalid Output Assign byte (4..255) and every invalid Algorithm/Feedback byte (8..255), confirming rejection preserves caller output sentinels.
+- Test commit: `d656e40a8c93a52b9181a7b7665f3f4c1ca988d0`. Exact-head host tests and platform build are pending; do not claim validation until they complete.
+- This is exhaustive pure-helper domain coverage only; it does not exercise hardware writes, IRQ handling, audio-slot ownership, or a physical TX81Z.
+- PR #2 remains open/draft, targeting `DX11`; no merge or retarget action.
