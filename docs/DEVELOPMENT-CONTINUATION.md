@@ -2191,3 +2191,13 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - Test commit: `46553e6bcad141ace7397db638a77dd1c0690420`. Exact-head host tests and platform build are pending.
 - These cases validate only the pure slot-register builder's allocation contract; no audio allocator or hardware OPZ writes are involved.
 - PR #2 remains open/draft, targeting `DX11`; no merge or retarget action.
+
+### OPZ slot-allocation partition exhaustive regression — 2026-12-29
+
+- Extended `tests/tx81zfirmwareopzkey_test.cpp` to enumerate every eight-part allocation vector whose total fits the eight physical OPZ slots (12,870 valid vectors). Each vector is checked against an independent part-order oracle, including the unallocated `-1` tail.
+- Enumerated every per-part-valid allocation vector totaling nine slots (11,440 overflow vectors). Each must be rejected without modifying the caller's slot map.
+- Test commit: `5b560e1ab24ed1002ad70f8827739518151b57e3`.
+- This is exhaustive pure slot-map validation; it does not change production behavior or establish audio allocator integration, hardware OPZ I/O, or physical TX81Z operation.
+- Exact-head host tests and Raspberry Pi platform build are pending; do not claim validation until they complete.
+- PR #2 remains open/draft, targeting `DX11`; no merge or retarget action.
+
