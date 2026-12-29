@@ -120,6 +120,29 @@ static void TestFailedOperationsAreNonMutating()
     AssertOrder(queue, expected, 3);
 }
 
+static void TestEveryOutOfDomainSlotIdentifierIsRejected()
+{
+    CTX81ZFirmwareNoteQueue queue;
+    assert(queue.Configure(CTX81ZFirmwareNoteQueue::MaxTotalNotes));
+
+    for (unsigned raw = 0; raw <= 0xff; ++raw)
+    {
+        const bool valid = (raw <= CTX81ZFirmwareNoteQueue::MaxDoubledSlotId)
+            && ((raw & 1) == 0);
+        if (!valid)
+        {
+            const uint8_t slot = static_cast<uint8_t>(raw);
+            assert(!queue.Append(slot));
+            assert(!queue.Remove(slot));
+            assert(queue.IsEmpty());
+        }
+    }
+
+    for (unsigned raw = 0; raw <= CTX81ZFirmwareNoteQueue::MaxDoubledSlotId; raw += 2)
+        assert(queue.Append(static_cast<uint8_t>(raw)));
+    assert(queue.IsFull());
+}
+
 static void TestInvalidConfigureIsNonMutating()
 {
     CTX81ZFirmwareNoteQueue queue;
@@ -144,6 +167,7 @@ int main()
 {
     TestQueueAgainstReferenceModel();
     TestInvalidConfigureIsNonMutating();
+    TestEveryOutOfDomainSlotIdentifierIsRejected();
     TestFailedOperationsAreNonMutating();
     CTX81ZFirmwareNoteQueue queue;
     assert(queue.IsEmpty());
