@@ -1403,6 +1403,30 @@ int16_t CMiniDexed::checkSystemExclusive(const uint8_t *p, uint16_t n, uint8_t t
 {
     if (t >= m_nToneGenerators || !m_pTX81Z[t]) return -4;
     CTX81ZSysEx::TVoiceEditSequence &sequence = m_VoiceEditSequence[t];
+
+    CTX81ZSysEx::TSystemSetup systemSetup = {};
+    if (CTX81ZSysEx::ParseSystemSetup(p, n, &systemSetup) == CTX81ZSysEx::ResultOK)
+    {
+        sequence.BreakSequence();
+        const uint8_t controllerSwitch = systemSetup.ControllerChangeSwitch;
+        const CTX81ZEngine::EControllerChangeMode controllerMode =
+            controllerSwitch == 0 ? CTX81ZEngine::ControllerChangeOff
+            : (controllerSwitch == 1 ? CTX81ZEngine::ControllerChangeNormal
+                                     : CTX81ZEngine::ControllerChangeGlobal);
+        const uint8_t pitchSwitch = systemSetup.PitchBendSwitch;
+        const CTX81ZEngine::EControllerChangeMode pitchMode =
+            pitchSwitch == 0 ? CTX81ZEngine::ControllerChangeOff
+            : (pitchSwitch == 1 ? CTX81ZEngine::ControllerChangeNormal
+                                : CTX81ZEngine::ControllerChangeGlobal);
+        const bool controllerSet = m_pTX81Z[t]->SetControllerChangeMode(
+            controllerMode, controllerSwitch >= 2 ? controllerSwitch - 2 : 0);
+        const bool pitchSet = m_pTX81Z[t]->SetPitchBendMode(
+            pitchMode, pitchSwitch >= 2 ? pitchSwitch - 2 : 0);
+        const bool aftertouchSet = m_pTX81Z[t]->SetAftertouchToBreath(
+            systemSetup.AftertouchEnable != 0);
+        return controllerSet && pitchSet && aftertouchSet ? 0 : -4;
+    }
+
     CTX81ZSysEx::TVoiceBank bank;
     if (CTX81ZSysEx::ParseVoiceBank(p, n, &bank) == CTX81ZSysEx::ResultOK)
     {
