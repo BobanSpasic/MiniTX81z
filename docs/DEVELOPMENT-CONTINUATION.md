@@ -1248,3 +1248,26 @@ Trace the call paths into the state handlers in `F_AF7B` and identify the user-f
 - PR Pi build `52482926199`: IN_PROGRESS when checked; deliberately not awaited.
 - This checkpoint changes documentation only; no production source or tests were changed.
 - PR #2 remains open and draft, base `DX11`; no merge/retarget action taken.
+
+
+## Resume checkpoint — second live-instrument editor operation (2026-12-29)
+
+Pinned firmware remains `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`.
+
+### New call-path evidence
+- The `M7774 == 0x1A && M7788 != 0` condition is reached from the firmware's voice-editor/menu dispatch, not from a simple operating-mode setter.
+- In `F_B931`, a key/action dispatch table maps selector `0x1A` to `C_B9DE`.
+- `C_B9DE` handles the affirmative action (`A == 1`) by setting `M7788 = 1`, calling `F_B90E`, then continuing through the common editor action path.
+- `F_B90E` copies exactly 110 bytes from `VCED` to `VCED + 110`, then recalculates ranges and refreshes the engine. This is concrete evidence that the editor operation creates/initializes a second live voice record by cloning the first.
+- `F_B1DD` changes its dispatch path whenever `M7788` is nonzero; it routes to the alternate editor action table (`C_B339`) rather than the normal parameter/menu table.
+- `HI_CALL_0F` and the note-routing setup both inspect the same `M7774=0x1A`, nonzero-`M7788` state to activate two live-instrument records in the non-Performance context. The note mask and per-instrument note-limit construction agree on this two-record state.
+- Firmware low-bank data contains standard Performance templates named SINGLE, DUAL, SPLIT, MONO8 and POLY4. These are separate named Performance presets; their existence does not prove that the editor's second-live-record operation is itself the same as a Performance preset or a user-facing mode toggle.
+
+### Current interpretation and limits
+- The operation is definitively a second-live-voice editor context: the first 110-byte VCED record is copied into the second record, and the alternate editor path is selected.
+- It is now reasonable to model the second live record as an explicitly activated/cloned slot in the engine, but not yet to label the feature Dual or Split or infer its key range/voice allocation behavior.
+- Still trace the source of selector `0x1A`, the exact semantics of the affirmative/cancel actions, how `M7788` is cleared, and how the second record is edited/committed.
+- Do not automatically equate the standard Performance DUAL/SPLIT templates with this non-Performance two-record editor state.
+
+### Next implementation boundary
+Add an explicit second-live-instrument activation/clone API only after tracing how firmware deactivates the second record and whether the clone operation is transactional with respect to the current voice edit buffer. Keep note allocation and key-range behavior deferred until those paths are understood.
