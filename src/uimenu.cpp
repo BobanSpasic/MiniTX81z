@@ -98,6 +98,7 @@ const CUIMenu::TMenuItem CUIMenu::s_TXSystemMenu[] =
     {"Exclusive", EditTXSystemParameter, 0, 4},
     {"Basic Rcv Ch", EditTXSystemParameter, 0, 5},
     {"Transmit Ch", EditTXSystemParameter, 0, 6},
+    {"Prog Change", EditTXSystemParameter, 0, 7},
     {0}
 };
 
@@ -692,8 +693,8 @@ void CUIMenu::EditTXSystemParameter(CUIMenu *u, TMenuEvent e)
         && e != MenuEventStepDown && e != MenuEventStepUp) return;
     const unsigned tg = u->m_nMenuStackParameter[u->m_nCurrentMenuDepth - 2];
     const unsigned parameter = u->m_nCurrentParameter;
-    if (parameter >= 7) return;
-    static const unsigned maximum[7] = {17, 17, 1, 2, 1, 16, 15};
+    if (parameter >= 8) return;
+    static const unsigned maximum[8] = {17, 17, 1, 2, 1, 16, 15, 2};
     unsigned value = u->m_pMiniDexed->GetTX81ZSystemParameter(tg, parameter);
     if (e == MenuEventStepDown && value > 0) --value;
     if (e == MenuEventStepUp && value < maximum[parameter]) ++value;
@@ -716,6 +717,8 @@ void CUIMenu::EditTXSystemParameter(CUIMenu *u, TMenuEvent e)
     }
     else if (parameter == 6)
         snprintf(display, sizeof(display), "%u", value + 1);
+    else if (parameter == 7)
+        snprintf(display, sizeof(display), "%s", value == 0 ? "Off" : (value == 1 ? "Com" : "Ind"));
     else if (value == 0)
         snprintf(display, sizeof(display), "Off");
     else if (value == 1)
