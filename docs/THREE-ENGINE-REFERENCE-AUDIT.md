@@ -617,3 +617,21 @@ This remains a primitive, not an incoming MIDI dispatch implementation. Single/P
 ## Operating-mode research update (2026-12-29)
 
 Firmware `RX_NOTE_ON/OFF` filters by SYS Note Switch and then iterates the firmware's `M00DA` part mask. `M7772` controls the current operating/UI mode; Program Change accepts only values `0x02` and `0x06`, while note-on has a distinct branch when `M7772 & 3 == 2`. This is not yet safely reducible to a Single/Performance boolean. The C++ engine's NoteOnChannel currently scans the current performance's eight parts and does not render from the global VCED edit buffer. Do not connect S1 table dispatch until mode transitions, M00DA mask construction, and Single-mode note rendering are established.
+
+## Performance and Single-mode note-mask refinement (2026-12-29)
+
+The pinned firmware disassembly provides a more exact boundary between the two routing paths:
+
+- `PFM_EDIT_ASSIGN` is explicitly the Performance Edit buffer's Assign Mode field (`inc/ram.asm`: `PFM_EDIT_ASSIGN = PFM_EDIT_INST_END + 1`). It is not an unrelated UI flag.
+- In Performance mode (`M7772 & 0x04 != 0`), `F_995A` scans the eight 12-byte part records. A part contributes its bit only when its enable byte is nonzero. A Receive Channel of 16 (Omni) invokes `F_99DE`, adding that part bit to all 16 channel masks; otherwise its bit is added only to its selected channel mask.
+- The firmware checks `PFM_EDIT_ASSIGN` after each part iteration and terminates the scan when it is nonzero. This includes the first iteration even if part 0 is disabled or its receive channel does not match. `RX_NOTE_ON` and `RX_NOTE_OFF` both consume the resulting `M00DA` mask.
+- The engine now mirrors that rule in both `NoteOnChannel` and `NoteOffChannel`. The same early-stop rule was already applied to the Individual Program Change mask primitive. Regression coverage verifies the two-part match and the nonmatching first-part cases.
+- Host push workflow `52480929359` for exact head `46cc5c9967f6cbdb2b1f8d6c7618af849319a68e` passed (`host-tests` job SUCCESS). PR host workflow `52480938989` was still in progress at the last check. Pi build workflow `52480938987` was queued and is not being awaited.
+
+Single/non-Performance mode is still a separate unresolved path, not a special case that can safely be represented by the current eight-part loop:
+
+- When `M7772 & 0x04 == 0`, `F_995A` builds channel masks from `SYS_MIDBCH` (Basic Receive Channel/Omni), rather than each performance part's Receive Channel.
+- In that branch the firmware normally adds the first part bit; it conditionally adds a second bit only when `M7774 == 0x1A` and `M7788 != 0`. The exact user-visible mode/state that makes this combination active still needs to be identified.
+- `NOTE_START` uses `GET_VOICE_PTR_A`, which resolves to `VCED + instrument * 110`. The note-start path has distinct logic depending on the Performance bit and Assign mode. The application currently stores a global edit-buffer voice but does not yet render Single-mode notes from it.
+- `RX_NOTE_ON` also has a UI transition branch when `M7772 & 3 == 2` (writes `M006E`, `M00AE`, and clears LED2). This is another reason not to collapse `M7772` into a simple two-state enum.
+- Do not wire incoming S1 Program Change or Common-mode MIDI dispatch into the note engine until the Single-mode mask, instrument/VCED buffer ownership, and mode transition states are traced end-to-end.
