@@ -311,5 +311,26 @@ int main()
         assert(registerValues[slot] == static_cast<uint8_t>(0x30 + slot));
     assert(validMask == 0x96);
 
+    // An empty performance allocation is valid: it produces no refresh
+    // entries and must not require voice pointers for unallocated parts.
+    uint8_t noNotes[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+    const CTX81ZVoice *noVoices[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+    for (unsigned slot = 0; slot < 8; ++slot)
+        registerValues[slot] = 0xee;
+    validMask = 0xff;
+    assert(CTX81ZFirmwareOPZKey::BuildPerformanceSlotRegisterData(
+        noNotes, outputAssign, noVoices, registerValues, &validMask));
+    assert(validMask == 0);
+    for (unsigned slot = 0; slot < 8; ++slot)
+        assert(registerValues[slot] == 0);
+
+    // A per-part allocation larger than the physical slot budget is
+    // rejected transactionally, independently of cumulative overflow.
+    uint8_t singlePartOverBudget[8] = {9, 0, 0, 0, 0, 0, 0, 0};
+    for (unsigned slot = 0; slot < 8; ++slot) slotParts[slot] = 6;
+    assert(!CTX81ZFirmwareOPZKey::BuildPerformanceSlotPartMap(
+        singlePartOverBudget, slotParts));
+    for (unsigned slot = 0; slot < 8; ++slot) assert(slotParts[slot] == 6);
+
     return 0;
 }
