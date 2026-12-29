@@ -31,6 +31,56 @@ public:
         return true;
     }
 
+    enum { PerformancePartCount = 8 };
+
+    // HI_CALL_0F builds M793B by repeating each part index MaxNotes times.
+    // The hardware table has eight physical OPZ slots. -1 denotes an
+    // unallocated slot; reject over-budget maps rather than overflowing it.
+    static bool BuildPerformanceSlotPartMap(const uint8_t maxNotes[PerformancePartCount],
+                                            int8_t slotParts[SlotCount])
+    {
+        if (maxNotes == 0 || slotParts == 0) return false;
+        int8_t staged[SlotCount];
+        unsigned slot = 0;
+        for (unsigned part = 0; part < PerformancePartCount; ++part)
+        {
+            if (maxNotes[part] > SlotCount) return false;
+            if (slot + maxNotes[part] > SlotCount) return false;
+            for (unsigned n = 0; n < maxNotes[part]; ++n)
+                staged[slot++] = static_cast<int8_t>(part);
+        }
+        while (slot < SlotCount) staged[slot++] = -1;
+        for (unsigned i = 0; i < SlotCount; ++i) slotParts[i] = staged[i];
+        return true;
+    }
+
+    // F_95C4 walks all eight slots. F_9A1C resolves an unallocated (-1)
+    // M793B entry to part zero, so M7933 flags for unused slots inherit
+    // part zero's Output Assign as well.
+    static bool BuildPerformanceSlotFlags(
+        const uint8_t maxNotes[PerformancePartCount],
+        const uint8_t outputAssign[PerformancePartCount],
+        uint8_t slotFlags[SlotCount])
+    {
+        if (outputAssign == 0 || slotFlags == 0) return false;
+        int8_t slotParts[SlotCount];
+        if (!BuildPerformanceSlotPartMap(maxNotes, slotParts)) return false;
+        uint8_t staged[SlotCount];
+        for (unsigned part = 0; part < PerformancePartCount; ++part)
+            if (outputAssign[part] > 3) return false;
+        for (unsigned slot = 0; slot < SlotCount; ++slot)
+        {
+            const unsigned part = slotParts[slot] < 0
+                ? 0u : static_cast<unsigned>(slotParts[slot]);
+            if (!BuildSlotFlagsFromOutputAssign(outputAssign[part],
+                                                &staged[slot]))
+                return false;
+        }
+        for (unsigned slot = 0; slot < SlotCount; ++slot)
+            slotFlags[slot] = staged[slot];
+        return true;
+    }
+
     // F_9A41: VCED_PARAMS +0 is Algorithm (0..7), +1 is Feedback
     // (0..7). Feedback is shifted three bits and ORed with Algorithm;
     // M7933 bit 2 contributes bit 7 to the cached M7913 register byte.
@@ -53,6 +103,39 @@ public:
     {
         return BuildM7913Value(voice.GetAlgorithm(), voice.GetFeedback(),
                                slotFlags, value);
+    }
+
+    // F_9306/F_9A41 refresh the cached M7913 byte for each allocated
+    // slot from that slot's owning part voice. Unallocated slots are not
+    // included in the M7913 refresh mask.
+    static bool BuildPerformanceSlotRegisterData(
+        const uint8_t maxNotes[PerformancePartCount],
+        const uint8_t outputAssign[PerformancePartCount],
+        const CTX81ZVoice *const voices[PerformancePartCount],
+        uint8_t registerValues[SlotCount], uint8_t *validMask)
+    {
+        if (voices == 0 || registerValues == 0 || validMask == 0)
+            return false;
+        int8_t slotParts[SlotCount];
+        if (!BuildPerformanceSlotPartMap(maxNotes, slotParts)) return false;
+        uint8_t staged[SlotCount] = {0};
+        uint8_t mask = 0;
+        for (unsigned slot = 0; slot < SlotCount; ++slot)
+        {
+            if (slotParts[slot] < 0) continue;
+            const unsigned part = static_cast<unsigned>(slotParts[slot]);
+            if (voices[part] == 0 || outputAssign[part] > 3)
+                return false;
+            uint8_t flags = 0;
+            if (!BuildSlotFlagsFromOutputAssign(outputAssign[part], &flags)
+                || !BuildM7913Value(*voices[part], flags, &staged[slot]))
+                return false;
+            mask = static_cast<uint8_t>(mask | (1u << slot));
+        }
+        for (unsigned slot = 0; slot < SlotCount; ++slot)
+            registerValues[slot] = staged[slot];
+        *validMask = mask;
+        return true;
     }
 
     // F_83C0: write M7913[slot] | 0x40 to OPZ register 0x20 + slot.
