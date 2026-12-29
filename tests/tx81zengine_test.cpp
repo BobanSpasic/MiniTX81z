@@ -1082,5 +1082,31 @@ int main()
     assert(preservedLiveName[0] == 'B' && preservedLiveName[1] == 'A'
            && preservedLiveName[2] == 'N' && preservedLiveName[3] == '0');
 
+    // Live-instrument CC64 state is separate from Performance part sustain.
+    uint8_t livePedalUpMask = 0xff;
+    assert(performanceLiveEngine.ApplyLiveInstrumentSustain(0x05, 127, &livePedalUpMask));
+    assert(livePedalUpMask == 0);
+    bool sustainRequested = false, sustainApplied = false;
+    assert(performanceLiveEngine.GetLiveInstrumentSustain(0, &sustainRequested, &sustainApplied));
+    assert(sustainRequested && sustainApplied);
+    assert(performanceLiveEngine.GetLiveInstrumentSustain(2, &sustainRequested, &sustainApplied));
+    assert(sustainRequested && sustainApplied);
+    assert(performanceLiveEngine.GetLiveInstrumentSustain(1, &sustainRequested, &sustainApplied));
+    assert(!sustainRequested && !sustainApplied);
+    assert(performanceLiveEngine.ApplyLiveInstrumentSustain(0x04, 63, &livePedalUpMask));
+    assert(livePedalUpMask == 0x04);
+    assert(performanceLiveEngine.GetLiveInstrumentSustain(0, &sustainRequested, &sustainApplied));
+    assert(sustainRequested && sustainApplied); // unselected instrument remains down
+    assert(performanceLiveEngine.GetLiveInstrumentSustain(2, &sustainRequested, &sustainApplied));
+    assert(!sustainRequested && !sustainApplied);
+    assert(performanceLiveEngine.ApplyLiveInstrumentSustain(0x01, 63, &livePedalUpMask));
+    assert(livePedalUpMask == 0x01);
+    assert(!performanceLiveEngine.ApplyLiveInstrumentSustain(0x01, 128, &livePedalUpMask));
+    assert(performanceLiveEngine.GetLiveInstrumentSustain(0, &sustainRequested, &sustainApplied));
+    assert(!sustainRequested && !sustainApplied);
+    assert(!performanceLiveEngine.GetLiveInstrumentSustain(8, &sustainRequested, &sustainApplied));
+    assert(!performanceLiveEngine.GetLiveInstrumentSustain(0, 0, &sustainApplied));
+    assert(!performanceLiveEngine.ApplyLiveInstrumentSustain(0x01, 64, 0));
+
     return 0;
 }
