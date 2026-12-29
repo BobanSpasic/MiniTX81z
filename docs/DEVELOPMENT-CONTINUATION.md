@@ -1120,3 +1120,27 @@ Reference is pinned to `raybellis/TX81Z` commit `0e79f4c32c78cc1a2602a201be62350
 2. Establish how the app should represent TX81Z Single versus Performance mode; do not infer mode from the currently selected performance number.
 3. Implement table-driven Individual mode dispatch only when the operating-mode gate is explicit; implement Common mode after its firmware path is fully traced.
 4. Preserve the distinction between PCED's raw 0..159 voice target and PMEM's split MSB/LSB fields.
+
+
+## Resume checkpoint — Common-mode Program Change path traced (2026-12-29)
+
+### Firmware path
+- `RX_PGM_CHANGE` routes Common-mode voice targets (table values 0..159) through `F_8A81` → `F_B784`.
+- `F_B784` calls `MIDI_SEND_PGM_CNG`, then `HI_CALL_19` updates the global current voice index `M7773`. It loads the selected voice via `GET_PVOICE_PTR` into the global `VCED` edit buffer, updates ranges/display and recalculates the voice engine.
+- This path does **not** update the eight part voice targets in `PFM_EDIT_BUF`; do not implement Common mode by applying the target to every part or by calling the Individual part-mask method.
+- Common-mode performance targets (table values 160..183) route through `F_8A64` → `F_B7C3`. Firmware adds 32 to the selected performance number for the outbound MIDI Program Change, updates `M7779`, obtains the performance from `USER_PFM` through `F_AEFF`, loads PMEM into PCED with `LOAD_PFM_X`, transmits PCED, recalculates ranges, and reloads all eight instruments via `F_B805`.
+- Individual mode in Performance mode still ignores targets >=160 and uses the `M00DA` part mask. In Single mode, Individual falls back to Common.
+
+### Application implication
+- The current application has a multi-part performance engine but no explicit global Single-mode VCED selection model or explicit Single/Performance mode state.
+- Common-mode voice selection therefore needs a distinct global current-voice/edit-buffer state; it must not be approximated with `ProgramChangeVoiceTarget` or `ProgramChangeIndividualChannel`.
+- Common performance selection can reuse the existing performance-load lifecycle only after the S1 target 160..183 mapping and per-tone-generator selection semantics are wired deliberately.
+- The separate SYS Program Change Switch (Off/Common/Individual) and the current operating mode (Single/Performance) must remain separate state variables.
+- This trace completes the firmware call-path analysis for the Common branch, but Common-mode dispatch is still not implemented.
+
+### Next
+1. Design the TX81Z current global voice/edit-buffer state and connect it to the existing VCED/voice editing path.
+2. Add an explicit Single/Performance mode state and define how the existing UI enters each mode.
+3. Wire the Individual branch to `ProgramChangeIndividualChannel` only in Performance mode; in Single mode route it through Common.
+4. Wire table targets 160..183 to performance selection and target 0..159 to the correct Common voice selection path.
+5. Preserve the verified PCED raw target mapping: full 0..159 target in raw part byte +2; raw byte +1 zero; PMEM stores split MSB/LSB.
