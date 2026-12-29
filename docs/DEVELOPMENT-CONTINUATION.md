@@ -622,3 +622,10 @@ The application now retains the three runtime System Setup values per tone gener
 - Source commits: `9e73eb2614895069f80499776c41f6a2b36bd23c` (state/API), `8e1c4c9aba058ecc5b246fcd11b808f3b0c41a9d` (state sync and setters), `8d6cb611d1e69bf42ce12520217c9af1a2a0dd0f` (menu declaration), `49a85ce1dc7f629d7d07479a97e8bf6c4fbf7cde` (menu implementation).
 - Latest host run `52417651197` and PR host run `52417642200` were queued; the application/UI source changes need a successful Pi build before being considered validated.
 - Current UI exposes only the three switches that have been fully researched and wired. Master Tune, Basic Receive Channel, Program Change, Note, SysEx enable, Memory Protect, Combine, and device ID remain separate System Setup fields; do not display them as editable until their behavior is implemented and tested.
+
+
+### Latest UI-source host validation — 2026-12-29
+
+- Host workflow `52417651197` completed SUCCESS for source head `49a85ce1dc7f629d7d07479a97e8bf6c4fbf7cde`, covering the runtime System Setup integration and the new menu implementation.
+- Later branch commits through `fc5231de88ab731ae02360bf32ac1a35329b9e95` are documentation-only.
+- PR host workflow `52417642200` and current-source Pi build `52417642169` remained queued at the last check. Earlier Pi runs were still in progress/queued due to the long matrix backlog; do not treat Pi validation as complete.
