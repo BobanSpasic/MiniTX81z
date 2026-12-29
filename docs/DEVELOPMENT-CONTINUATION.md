@@ -1929,3 +1929,15 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - Previous branch head `5bc6cd9df11fd9730da690daf654d6096545c6d2` passed host tests (runs [52517494937](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52517494937), [52517491927](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52517491927)) and platform build [52517495035](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52517495035). These do not include the new sustain-release test assertions.
 - PR #2 remains open/draft, targeting `DX11`; no merge or retarget action taken.
 
+
+
+## Sustain CC64 full-domain regression — 2026-12-29
+
+- Extended `tests/tx81zsustain_test.cpp` with a model-based sweep of all 128 valid MIDI CC64 values from both initial pedal states.
+- The expected transition is derived independently from the documented 0x40 threshold and prior applied state; each input checks requested state, applied state, and whether a transition should be emitted.
+- The test also sweeps every out-of-domain byte value (128..255) and verifies `InvalidValue` leaves both state latches unchanged.
+- Test commits: initial test `691152afb07d202477f145efd617df096cab3215`; follow-up source-format correction `9ff8493d653328301d3d3bdf3b636fafe952280f`. The final test source contains a normal statement line break; no production implementation changed.
+- Exact-head host validation and platform build are pending.
+- Prior sustain-release test commit `2a78c0dff36b356bb34f83522a995ec0dda9a1a6` passed host workflow [52519188046](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52519188046). Its platform build [52519187967](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52519187967) was still in progress at the time of this entry.
+- PR #2 remains open/draft, targeting `DX11`; no merge or retarget action taken.
+
