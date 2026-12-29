@@ -1442,3 +1442,14 @@ Pinned source: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`, `hi.a
 
 ### Next implementation gate
 Model requested and applied sustain state separately per live instrument, and model release as a transition-only operation that releases sustained engine slots while preserving still-key-down notes. Then trace how the same CC64 event reaches the mono-history routines (including the role of `M0058` context) before wiring either path into audio allocation. Keep the current C++ `SetSustain()` placeholder isolated until those tests exist. Do not change the Performance five-entry mono path.
+
+
+### CC64 call-graph correction — mono history is not directly called by pedal dispatch (2026-12-29)
+
+A complete call-site search of the pinned `hi.asm` supersedes the tentative final sentence in the CC64 trace above:
+- The only direct `F_885F` call sites are the two branches of `RX_CC_SUSTAIN` and the voice/instrument replacement helper `F_D099`.
+- `RX_CC_SUSTAIN` does **not** call `F_E78F` or `F_E821`. Those routines are reached from other paths: `F_E78F` is called by All Notes Off and `F_D099`; `F_E821` is called by `F_D099` and the effect/chord-related `F_EA0E` path.
+- Consequently, CC64's directly observed firmware behavior is per-instrument sustain-state synchronization plus release of note-engine slots carrying the sustained/released slot flag. Do not claim that the CC64 handler itself removes mono-history entries or invokes mono priority restoration.
+- The separate mono-history helpers still require modeling for the paths that call them, but they are not part of the direct CC64 call graph. The relation between mono history and the slot records during a pedal-up transition remains an integration question, not evidence of a hidden call from CC64.
+
+This call-graph correction supersedes the earlier suggestion that the same CC64 event is routed through `F_E78F` / `F_E821`. Keep CC64 and mono-history state machines separate until a further firmware path proves otherwise.
