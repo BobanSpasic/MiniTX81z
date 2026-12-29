@@ -919,6 +919,25 @@ bool CTX81ZEngine::SetAftertouchToBreath(bool enabled)
     return true;
 }
 
+bool CTX81ZEngine::ApplySystemSetup(const CTX81ZSysEx::TSystemSetup &setup)
+{
+    if (setup.ControllerChangeSwitch > 17 || setup.PitchBendSwitch > 17
+        || setup.AftertouchEnable > 1) return false;
+    const EControllerChangeMode controllerMode = setup.ControllerChangeSwitch == 0
+        ? ControllerChangeOff
+        : (setup.ControllerChangeSwitch == 1 ? ControllerChangeNormal : ControllerChangeGlobal);
+    const EControllerChangeMode pitchMode = setup.PitchBendSwitch == 0
+        ? ControllerChangeOff
+        : (setup.PitchBendSwitch == 1 ? ControllerChangeNormal : ControllerChangeGlobal);
+    const uint8_t controllerChannel = setup.ControllerChangeSwitch >= 2
+        ? setup.ControllerChangeSwitch - 2 : 0;
+    const uint8_t pitchChannel = setup.PitchBendSwitch >= 2
+        ? setup.PitchBendSwitch - 2 : 0;
+    return SetControllerChangeMode(controllerMode, controllerChannel)
+        && SetPitchBendMode(pitchMode, pitchChannel)
+        && SetAftertouchToBreath(setup.AftertouchEnable != 0);
+}
+
 bool CTX81ZEngine::SetController(unsigned part, uint8_t controller, uint8_t value)
 {
     if (part >= PartCount || value > 127) return false;
