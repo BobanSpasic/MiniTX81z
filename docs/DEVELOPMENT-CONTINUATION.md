@@ -569,3 +569,10 @@ Implemented a typed `CTX81ZSysEx::TSystemSetup` and codec:
 - Commits: `2c9325029c9c349a1c85919d99b98491e5fa5d66` (API), `da88f7c7f5b50bc51d6fa999a1cccd87924a9c94` (codec), `ed6fccb55e6c47ee34063f890c647d2c9a944772` (round-trip tests).
 - Exact-head host workflow `52416187976` was queued at the last check. Do not claim this codec passes until the run completes.
 - Still open: connect parsed System Setup byte 4 and byte 10 to runtime engine settings; implement byte 5 pitch-bend routing independently; expose these settings in the TX81Z UI. The parameter-change form (group 4/subgroup 0/parameter 123) remains separate and its firmware semantics are not yet established.
+
+
+### System Setup codec validation update — 2026-12-29
+
+- Host workflow `52416182312` for code/test head `ed6fccb55e6c47ee34063f890c647d2c9a944772` completed **SUCCESS**. This includes the new System Setup parse/build round-trip tests, invalid-field rejection, the controller-routing suite, and the YM2414 ramp/floor tests.
+- The later commits through `4a1d4b6c23a2351d9d3a11b34891bbbd0761f114` changed documentation only. Exact latest-head host workflow `52416286113` was queued at last check.
+- Current production-code Pi build workflow `52416188091` was queued at last check. The earlier completed Pi artifact run `52413914272` remains the only completed 32/64-bit Pi matrix and predates these latest source changes.
