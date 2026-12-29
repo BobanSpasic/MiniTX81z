@@ -974,13 +974,13 @@ int main()
     assert(pathEngine.SetLiveInstrumentVoice(0, monoLiveVoice));
     CTX81ZAllocatorContext::EPath sustainPath =
         CTX81ZAllocatorContext::OrdinaryNoteSlots;
-    // M7772 bit 2 must be set before firmware can select M7F39.
-    // Outside Performance context, F_885F always uses ordinary M7CE3.
+    // Outside Performance context, a Mono voice selects M7F39 regardless
+    // of the Assign flag. In Performance context, Assign forces M7CE3.
     assert(pathEngine.GetLiveInstrumentSustainPath(0, false, false, &sustainPath));
-    assert(sustainPath == CTX81ZAllocatorContext::OrdinaryNoteSlots);
+    assert(sustainPath == CTX81ZAllocatorContext::MonoNoteHistory);
     assert(pathEngine.GetLiveInstrumentSustainPath(0, false, true, &sustainPath));
-    assert(sustainPath == CTX81ZAllocatorContext::OrdinaryNoteSlots);
-    // In Performance context, Assign forces M7CE3; otherwise VCED Mono
+    assert(sustainPath == CTX81ZAllocatorContext::MonoNoteHistory);
+    // In Performance context, Assign forces M7CE3; with Assign off, VCED Mono
     // selects M7F39 and Poly selects M7CE3.
     assert(pathEngine.GetLiveInstrumentSustainPath(0, true, true, &sustainPath));
     assert(sustainPath == CTX81ZAllocatorContext::OrdinaryNoteSlots);
