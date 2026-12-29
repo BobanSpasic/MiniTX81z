@@ -396,3 +396,14 @@ The host test suite is green after fixing the polyphonic note-on path and aligni
 - The test now verifies the default foot value of 127 (firmware `$FE` doubled representation), then explicitly moves CC#4 to zero and checks the independent BC EGBias response to CC#2.
 - Both mono and poly note-on paths apply EBS before key-on. Live CC#2/CC#4 changes update active notes. CC#7/CC#11 recompute the base+EBS total level.
 - Pi matrix `52413914272` is still in progress for code head `f41bd02af6a5769b52f72ffb7697dc1fb19cdbda`; do not mark Pi verified until Pi1/2/3/4/5 and artifact combination succeed.
+
+
+## TX81Z MIDI system-control settings research — 2026-12-29
+
+The owner manual's Utility section (page 25) specifies two global MIDI controls relevant to the remaining aftertouch work:
+- Cont. Change: `off`, `norm`, or `G1–G16`. `norm` receives controllers per instrument/channel; `G1–G16` selects a global MIDI channel whose CCs affect all instruments in Performance mode; `off` ignores controller changes (sustain remains received).
+- A.Touch→BC: `off/on`. When on, channel aftertouch is treated as Breath Controller CC#2; firmware `RX_AFTERTOUCH` gates this with `SYS_AT` and `SYS_COINF`, while `RX_CC_BREATH` ignores CC#2 when `SYS_AT` is enabled.
+
+This is not the DX11 ACED2 direct AT EG Bias parameter. Keep the two pathways separate. The engine currently has per-part channel routing but no runtime system-level Cont. Change mode/global controller channel/A.Touch→BC settings. Add these through a runtime system-settings API and the synth UI, not the hardware INI configuration. Owner manual reference: https://www.thesnowfields.com/manuals/Yamaha%20TX81Z.pdf#page=26.
+
+The EBS implementation and host tests are green (host workflow `52414032559`, test head `6fa51df34e791fc16794a600b0917520f162e200`). Pi matrix `52413914272` for code head `f41bd02af6a5769b52f72ffb7697dc1fb19cdbda` is still running; check all five kernel targets and artifact packaging before marking Pi validation complete.
