@@ -27,6 +27,13 @@ int main()
     assert(slots.GetActiveBitmap() == 0x02);
     AssertSlot(slots, 1, 60, 0x06);
 
+    // The ordinary slot lifecycle now gates the firmware OPZ key writes.
+    CTX81ZFirmwareOPZKey::TRegisterWrite keyWrite;
+    assert(slots.BuildKeyOnWrite(1, 0x15, &keyWrite));
+    assert(keyWrite.Address == 0x21 && keyWrite.Value == 0x55);
+    assert(!slots.BuildKeyOffWrite(1, 0x15, &keyWrite));
+    assert(!slots.BuildKeyOnWrite(0, 0x15, &keyWrite)); // outside this window
+
     assert(slots.NoteOn(64, 0x04, &selected, &replaced));
     assert(selected == 2 && !replaced);
     assert(slots.NoteOn(67, 0x04, &selected, &replaced));
@@ -58,6 +65,9 @@ int main()
     AssertSlot(slots, 2, 64, 0x00);
     assert(slots.GetActiveBitmap() == 0x08);
     assert(slots.GetQueueCount() == 1);
+    assert(slots.BuildKeyOffWrite(2, 0x95, &keyWrite));
+    assert(keyWrite.Address == 0x22 && keyWrite.Value == 0x95);
+    assert(!slots.BuildKeyOnWrite(2, 0x95, &keyWrite));
     assert(!slots.NoteOff(64, 0x04, false, &released));
 
     // Full-window replacement reuses oldest slot in place; active bit stays set.
@@ -84,6 +94,10 @@ int main()
     assert(released == 0x03);
     assert(slots.GetActiveBitmap() == 0);
     assert(slots.GetQueueCount() == 0);
+    assert(slots.BuildKeyOffWrite(0, 0xff, &keyWrite));
+    assert(keyWrite.Address == 0x20 && keyWrite.Value == 0xbf);
+    assert(slots.BuildKeyOffWrite(1, 0xff, &keyWrite));
+    assert(keyWrite.Address == 0x21 && keyWrite.Value == 0xbf);
 
     // No matching sustained slots is a successful no-op.
     released = 0xff;
