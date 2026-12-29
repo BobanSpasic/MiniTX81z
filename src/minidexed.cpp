@@ -803,6 +803,12 @@ bool CMiniDexed::IsTX81Z(unsigned nTG) const
     return nTG < m_nToneGenerators && m_pTX81Z[nTG] != nullptr;
 }
 
+const CTX81ZSysEx::TUserMicroTuning *CMiniDexed::GetTX81ZUserMicroTuning(unsigned nTG) const
+{
+    return nTG < m_nToneGenerators && m_pTX81Z[nTG]
+        ? &m_TX81ZUserMicroTuning[nTG] : 0;
+}
+
 bool CMiniDexed::IsTX81ZSysExChannel(unsigned nTG, uint8_t channel) const
 {
     return IsTX81Z(nTG) && CTX81ZSysEx::MatchesBasicReceiveChannel(
@@ -1548,6 +1554,16 @@ int16_t CMiniDexed::checkSystemExclusive(const uint8_t *p, uint16_t n, uint8_t t
     // TX81Z S1 Program Change Table: keep one independent table per TG.
     // Load() validates the complete message into temporary storage before commit.
     if (m_TX81ZProgramChangeTable[t].Load(p, n))
+    {
+        sequence.BreakSequence();
+        return 0;
+    }
+
+    // User microtuning dumps are retained independently per tone generator.
+    // Their contents are not yet applied to note pitch; table selection,
+    // key-relative octave mapping and preset tables are still being traced.
+    if (m_TX81ZUserMicroTuning[t].LoadOctave(p, n)
+        || m_TX81ZUserMicroTuning[t].LoadFull(p, n))
     {
         sequence.BreakSequence();
         return 0;
