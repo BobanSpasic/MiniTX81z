@@ -1051,3 +1051,31 @@ Firmware trace now resolves the core PCED table-selector values:
 2. Inspect PCED/PMEM fixture round trips for all eight parts and voice targets 0..159, including part voice target 128..159.
 3. Then implement a TX81Z-specific absolute flat-target voice selection API; do not reuse the existing MiniDexed bank-offset Program Change handler.
 4. Continue to model Single/Performance mode and Individual part assignment mask separately. Do not claim Common/Individual behavior complete until those transitions are represented.
+
+
+## Resume checkpoint — absolute TX81Z voice-target primitive (2026-12-29)
+
+### Implemented
+- Added `CTX81ZEngine::ProgramChangeVoiceTarget(partNumber, voiceTarget)`.
+- Accepts a specific part and an absolute flat target 0..159; maps target to raw PCED fields `VoiceNumberMSB = target / 128`, `VoiceNumber = target % 128`.
+- Rejects invalid part indices and targets >=160.
+- Updates the part atomically under the engine lock, preserves other part fields, validates the performance voice budget, terminates notes using the previous voice, clears mono-note bookkeeping, invalidates the current performance number, and refreshes global LFO programming.
+- This deliberately does not use `ProgramChangeChannel`'s bank-offset behavior and is only a lower-level primitive; the incoming MIDI handler does not yet use the S1 table or Program Change Switch.
+
+### Tests and CI
+- `tests/tx81zengine_test.cpp` covers absolute targets 127, 128, and 159, plus rejection of 160 and an out-of-range part.
+- Code commits: `3e62d5e4178b5d28b1a7bd6ef6b2441d7019f11e` (header), `9cacd8d4c793430743df79c43a757d0c9ad26806` (implementation), `25062578cea349eab93875e2a9d061f1495bf79d` (tests).
+- Latest host push run `52478368153`: SUCCESS.
+- Latest host PR run `52478375901`: SUCCESS.
+- Pi build is intentionally not a blocker for continued source work.
+
+### Additional firmware clarification
+- Firmware `F_995A` builds the channel-to-part bit masks used as `M00DA` in Performance mode. It includes only parts with nonzero Max Notes, routes omni parts into every channel mask, and otherwise sets the bit for the part's Receive Channel.
+- When `PFM_EDIT_ASSIGN` is nonzero, the part scan terminates after the first part iteration. This is a special assignment-mode behavior, not equivalent to the normal all-matching-parts mask; it must be represented explicitly before implementing Individual Program Change.
+- Firmware `RX_PGM_CHANGE` confirms that Individual mode in Performance mode ignores table targets >=0xA0, then applies a voice target to each part selected by the current channel's `M00DA` mask. Common mode and Single/Performance mode transitions still require an explicit application mode model.
+
+### Next
+1. Add explicit TX81Z Single/Performance operating-mode state and establish its default and transition points from the app's actual UI/loaded performance lifecycle.
+2. Model `PFM_EDIT_ASSIGN` semantics for note routing and Individual Program Change.
+3. Implement the S1 table-driven Program Change handler only after those two pieces are represented; preserve non-TX81Z routing.
+4. Recheck CI on the latest branch head after the next code increment.
