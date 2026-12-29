@@ -825,7 +825,7 @@ Pinned firmware: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`.
 - This is editor-navigation state, not a public Dual/Split mode. Software must model a higher-level explicit live-instrument context and connect its activation/deactivation only after application transition paths are mapped.
 
 ### Porting boundary
-A faithful Single-mode implementation requires two independent eight-entry mono histories (when each live instrument is mono), channel-aware note identity, directional pivot/replacement/restoration, and sustain-aware release. The existing five-entry Performance mono stack remains separate. The decoded clone API does not implement any of these behaviors.
+A faithful Single-mode implementation requires two independent eight-entry mono histories (when each live instrument is mono), note-source/status-context identity (not MIDI-channel identity), directional pivot/replacement/restoration, and sustain-aware release. The existing five-entry Performance mono stack remains separate. The decoded clone API does not implement any of these behaviors.
 
 
 ## Implementation note — isolated mono-history policy
