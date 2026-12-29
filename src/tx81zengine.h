@@ -17,6 +17,7 @@
 #include "tx81zsysex.h"
 #include "tx81zperformance.h"
 #include "tx81zsustain.h"
+#include "tx81zalloccontext.h"
 
 class CTX81ZEngine
 {
@@ -66,6 +67,10 @@ public:
     // whose sustain state transitioned up; slot release remains a separate step.
     bool ApplyLiveInstrumentSustain(uint8_t instrumentMask, uint8_t value, uint8_t *pedalUpMask);
     bool GetLiveInstrumentSustain(unsigned instrumentNumber, bool *requested, bool *applied) const;
+    // Select firmware CC64 release path using caller-supplied operating context
+    // and the selected live voice Mono Mode parameter.
+    bool GetLiveInstrumentSustainPath(unsigned instrumentNumber, bool performanceContext,
+                                      bool assignMode, CTX81ZAllocatorContext::EPath *path) const;
     // Mirrors firmware LOAD_INSTRUMENTS: refresh all eight slots from current PCED targets.
     bool RefreshLiveInstrumentVoicesFromPerformance();
     bool ExportAdditionalVoiceEdit(uint8_t *acedData) const;
