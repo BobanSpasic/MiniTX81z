@@ -2146,3 +2146,12 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - The preceding OPZ bus boundary regression passed: host runs [52624738423](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52624738423) and [52624729575](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52624729575), plus platform build [52624738362](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52624738362), all SUCCESS on `aa1bf229b9f59072c61afbc3a9e6844b8e9730e4`. Documentation-head host run [52624744506](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52624744506) also SUCCESS on `eeff7b7e21357e32adad2fcdbfa52ef069b3cbce`.
 - These tests validate the isolated CC64 requested/applied state model only; they do not validate audio-slot release, mono-history integration, or complete TX81Z sustain firmware behavior.
 - PR #2 remains open/draft, targeting `DX11`; no merge or retarget action.
+
+
+### OPZ key/register builder failure-atomicity regression — 2026-12-29
+
+- Added test-only coverage to `tests/tx81zfirmwareopzkey_test.cpp` for rejected scalar key-on/key-off requests, invalid Output Assign conversion, and invalid Algorithm/Feedback conversion. Each failure must preserve the complete caller output object.
+- Added failure-atomicity checks for performance slot-flag and slot-register builders, including over-budget allocations and invalid Output Assign data. Caller arrays and valid-slot masks must remain unchanged on rejection.
+- Test commit: `3f3af301b6030088c2d8fac4e1e3a4bd52f2f7e4`. Exact-head host tests and platform build are pending; do not claim validation until CI completes.
+- Previous sustain CC64 reverse-domain host tests [52625734454](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52625734454) and [52625726530](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52625726530), plus platform build [52625734449](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52625734449), all passed on `942d01db69e3181e2786f52bd743743cf2a21371`.
+- This adds no production behavior and does not validate hardware OPZ writes or physical TX81Z operation. PR #2 remains open/draft, targeting `DX11`; no merge or retarget action.
