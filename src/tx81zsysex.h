@@ -120,6 +120,30 @@ public:
         uint8_t m_Entries[ProgramChangeTableSize];
     };
 
+    // Per-tone-generator copies of the two user microtuning memories.
+    // Each entry is the firmware's two-byte target-pitch representation:
+    // encoded semitone byte (biased by 0x0D) plus a raw six-bit fraction byte.
+    // The SysEx receiver preserves the payload; semantic normalization is
+    // deliberately deferred until the complete table-selection path is traced.
+    class TUserMicroTuning
+    {
+    public:
+        struct TEntry { uint8_t EncodedSemitone; uint8_t Fraction; };
+        TUserMicroTuning();
+        void Reset();
+        bool LoadOctave(const uint8_t *message, size_t length);
+        bool LoadFull(const uint8_t *message, size_t length);
+        bool IsOctaveLoaded() const { return m_OctaveLoaded; }
+        bool IsFullLoaded() const { return m_FullLoaded; }
+        bool GetOctaveEntry(unsigned key, TEntry *entry) const;
+        bool GetFullEntry(unsigned key, TEntry *entry) const;
+    private:
+        uint8_t m_Octave[MicroTuningOctaveSize];
+        uint8_t m_Full[MicroTuningFullSize];
+        bool m_OctaveLoaded;
+        bool m_FullLoaded;
+    };
+
     // Yamaha DX11 receive semantics for consecutive ACED2 -> ACED -> VCED groups.
     // Any intervening unrelated SysEx message must call BreakSequence().
     struct TVoiceEditReset { bool ClearACED; bool ClearACED2; };
