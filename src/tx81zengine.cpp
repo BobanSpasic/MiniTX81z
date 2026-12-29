@@ -1172,7 +1172,8 @@ bool CTX81ZEngine::ControllerChannel(uint8_t channel, uint8_t controller, uint8_
     // The TX81Z system switch can disable ordinary controller reception while
     // leaving sustain active. Aftertouch-to-breath is a source substitution:
     // it suppresses CC#2 and maps channel pressure onto the same breath path.
-    if (m_ControllerChangeMode == ControllerChangeOff && controller != 64)
+    if (m_ControllerChangeMode == ControllerChangeOff
+        && controller != 64 && controller != 123 && controller != 126 && controller != 127)
     { m_Lock.Release(); return false; }
     const bool aftertouchAsBreath = controller == 0xd0 && m_AftertouchToBreath;
     const uint8_t effectiveController = aftertouchAsBreath ? 2
