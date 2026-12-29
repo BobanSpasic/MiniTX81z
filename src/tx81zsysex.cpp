@@ -83,7 +83,21 @@ CTX81ZSysEx::TResult CTX81ZSysEx::ParsePerformanceEdit(
     const uint8_t *payload = 0;
     TResult result = ValidateBulk(message, length, 0x7e, PerformanceEditBulkSize, 0x00, 0x78, magic, 0, &payload);
     if (result != ResultOK) return result;
-    memcpy(performance110, payload + 10, PerformanceEditSize);
+
+    // Yamaha's PCED wire format packs the voice-number MSB into bit 0 of
+    // byte 1. Firmware C_D830 reverses the packing after reception:
+    // raw byte 1 = wire byte 1 >> 1; raw byte 2 = wire byte 2 | (wire byte 1 bit 0 << 7).
+    uint8_t decoded[PerformanceEditSize];
+    memcpy(decoded, payload + 10, sizeof(decoded));
+    for (unsigned part = 0; part < 8; ++part)
+    {
+        const unsigned offset = part * 12;
+        const uint8_t packedMSB = decoded[offset + 1];
+        if (packedMSB > 3) return ResultDataByte;
+        decoded[offset + 1] = packedMSB >> 1;
+        decoded[offset + 2] |= static_cast<uint8_t>((packedMSB & 1) << 7);
+    }
+    memcpy(performance110, decoded, sizeof(decoded));
     return ResultOK;
 }
 
@@ -521,8 +535,23 @@ CTX81ZSysEx::TResult CTX81ZSysEx::BuildPerformanceBank(
 CTX81ZSysEx::TResult CTX81ZSysEx::BuildPerformanceEdit(
     const uint8_t *performance110, uint8_t channel, uint8_t *message, size_t capacity, size_t *written)
 {
+    if (performance110 == 0) return ResultNull;
     static const char magic[11] = "LM  8976PE";
-    return BuildUniversalEdit(magic, performance110, PerformanceEditSize,
+    // In memory PCED stores the voice index as two ordinary bytes. Yamaha's
+    // 7-bit SysEx format shifts byte 1 left and carries byte 2 bit 7 into its
+    // bit 0 (the inverse of firmware C_D830).
+    uint8_t packed[PerformanceEditSize];
+    memcpy(packed, performance110, sizeof(packed));
+    for (unsigned part = 0; part < 8; ++part)
+    {
+        const unsigned offset = part * 12;
+        if (packed[offset + 1] > 1) return ResultDataByte;
+        const uint8_t voiceMSB = packed[offset + 1];
+        const uint8_t voiceLSB = packed[offset + 2];
+        packed[offset + 1] = static_cast<uint8_t>((voiceMSB << 1) | (voiceLSB >> 7));
+        packed[offset + 2] = voiceLSB & 0x7f;
+    }
+    return BuildUniversalEdit(magic, packed, sizeof(packed),
         channel, message, capacity, written);
 }
 
