@@ -149,9 +149,13 @@ AudioEffectPlateReverb::AudioEffectPlateReverb(float32_t samplerate)
     master_lowpass_r = 0.0f;
 
     lfo1_phase_acc = 0;
-    lfo1_adder = (UINT32_MAX + 1)/(samplerate * LFO1_FREQ_HZ);
+    lfo1_adder = samplerate > 0.0f
+        ? static_cast<uint32_t>(4294967296.0 / (static_cast<double>(samplerate) * LFO1_FREQ_HZ))
+        : 0;
     lfo2_phase_acc = 0;
-    lfo2_adder = (UINT32_MAX + 1)/(samplerate * LFO2_FREQ_HZ);  
+    lfo2_adder = samplerate > 0.0f
+        ? static_cast<uint32_t>(4294967296.0 / (static_cast<double>(samplerate) * LFO2_FREQ_HZ))
+        : 0;  
 
     reverb_level = 0.0f;
 }
@@ -174,6 +178,12 @@ void AudioEffectPlateReverb::doReverb(const float32_t* inblockL, const float32_t
     // handle bypass, 1st call will clean the buffers to avoid continuing the previous reverb tail
     if (bypass)
     {
+        // The caller always mixes the wet buffers into the dry signal. A
+        // bypassed effect must therefore produce explicit silence, not leave
+        // the caller's (often uninitialized) stack buffers untouched.
+        memset(rvbblockL, 0, len * sizeof(*rvbblockL));
+        memset(rvbblockR, 0, len * sizeof(*rvbblockR));
+
         if (!cleanup_done)
         {
             memset(in_allp1_bufL, 0, sizeof(in_allp1_bufL));
