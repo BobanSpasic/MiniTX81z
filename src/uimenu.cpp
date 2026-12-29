@@ -83,9 +83,18 @@ const CUIMenu::TMenuItem CUIMenu::s_TGMenu[] =
 	{"Mono Mode",	EditTGParameter,	0,	CMiniDexed::TGParameterMonoMode},
 	{"MIDI Controllers",	MenuHandler,		s_ModulationMenu},
 	{"MIDI Channel",	EditTGParameter,	0,	CMiniDexed::TGParameterMIDIChannel},
+	{"MIDI System", MenuHandler, s_TXSystemMenu},
 	{"Performance Parts", MenuHandler, s_TXPartSelectMenu},
 	{"Performance Globals", MenuHandler, s_TXGlobalMenu},
 	{0}
+};
+
+const CUIMenu::TMenuItem CUIMenu::s_TXSystemMenu[] =
+{
+    {"Cont. Change", EditTXSystemParameter, 0, 0},
+    {"Pitch Bend", EditTXSystemParameter, 0, 1},
+    {"A.Touch -> BC", EditTXSystemParameter, 0, 2},
+    {0}
 };
 
 const CUIMenu::TMenuItem CUIMenu::s_EffectsMenu[] =
@@ -671,6 +680,37 @@ void CUIMenu::EditTXPartParameter(CUIMenu *u,TMenuEvent e)
     }
     char label[12],value[12];snprintf(label,sizeof(label),"Part %u",partNo+1);if(p==3&&v==16)strcpy(value,"Omni");else snprintf(value,sizeof(value),"%d",v);
     u->m_pUI->DisplayWrite(label,u->m_pParentMenu[u->m_nCurrentMenuItem].Name,value,v>0,v<mx[p]);
+}
+
+void CUIMenu::EditTXSystemParameter(CUIMenu *u, TMenuEvent e)
+{
+    if (e != MenuEventUpdate && e != MenuEventUpdateParameter
+        && e != MenuEventStepDown && e != MenuEventStepUp) return;
+    const unsigned tg = u->m_nMenuStackParameter[u->m_nCurrentMenuDepth - 2];
+    const unsigned parameter = u->m_nCurrentParameter;
+    if (parameter >= 3) return;
+    static const unsigned maximum[3] = {17, 17, 1};
+    unsigned value = u->m_pMiniDexed->GetTX81ZSystemParameter(tg, parameter);
+    if (e == MenuEventStepDown && value > 0) --value;
+    if (e == MenuEventStepUp && value < maximum[parameter]) ++value;
+    if (e == MenuEventStepDown || e == MenuEventStepUp)
+    {
+        if (!u->m_pMiniDexed->SetTX81ZSystemParameter(tg, parameter, value))
+            value = u->m_pMiniDexed->GetTX81ZSystemParameter(tg, parameter);
+    }
+
+    char label[16], display[12];
+    snprintf(label, sizeof(label), "TX81Z %u", tg + 1);
+    if (parameter == 2)
+        snprintf(display, sizeof(display), "%s", value ? "On" : "Off");
+    else if (value == 0)
+        snprintf(display, sizeof(display), "Off");
+    else if (value == 1)
+        snprintf(display, sizeof(display), "Norm");
+    else
+        snprintf(display, sizeof(display), "G%u", value - 1);
+    u->m_pUI->DisplayWrite(label, u->m_pParentMenu[u->m_nCurrentMenuItem].Name,
+                           display, value > 0, value < maximum[parameter]);
 }
 
 void CUIMenu::EditTXGlobalParameter (CUIMenu *pUIMenu, TMenuEvent Event)
