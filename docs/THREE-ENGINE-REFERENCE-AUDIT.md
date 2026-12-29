@@ -359,3 +359,10 @@ Implementation warning: MiniTX81z currently rounds half-TL EBS contributions upw
 ### MiniTX81z implementation update — 2026-12-29
 
 The OPZ driver now has an explicit `SetLevel(..., ramp)` mode. Initial note programming uses direct TL writes (register bit 7 clear); live controller-driven level refreshes set bit 7 to select the YM2414 ramp accumulator. The EBS half-TL contribution now uses floor division, not round-up. Regression coverage checks the full register byte for direct/ramped writes and the corrected midpoint. The engine does not yet reproduce the TX81Z firmware's three Timer-2 interrupt settling window or exact periodic update cadence, so this is a register-mode correction rather than a claim of full timing equivalence. Exact-head CI was pending at commit `59ed38fcd5459352cb2966c495b665d18e44d5ec`.
+
+
+### TX81Z System Setup bulk SysEx field positions (2026-12-29)
+
+The service manual defines the 27-byte SYS data record following the 10-byte `LM..8976S0` header. Relevant fields are byte 4 Cont. Change (0=off, 1=norm, 2..17=G1..G16), byte 5 Pitch Bend switch (same encoding), and byte 10 AT enable (0/1). Byte 10 maps to firmware `SYS_AT` / A.Touch→BC. The remaining fields are tune (0), basic receive channel (1), transmit channel (2), program-change switch (3), note switch (6), SysEx enable (7), memory protect (8), combine (9), and 16-byte device ID (11..26). Complete bulk message size is 45 bytes: 8 framing/header bytes + 10-byte ASCII ID + 27 data bytes. The separate Parameter Change message uses group 4/subgroup 0 and parameter 123 for System Parameter (124 for Effect Parameter); the single-byte parameter-change payload semantics still need firmware tracing.
+
+Integration direction: add a typed TX81Z System Setup data structure and bulk SysEx codec, then wire byte 4 and byte 10 to the new runtime controller settings and byte 5 to an independent pitch-bend routing setting. Do not add these synthesizer system settings to hardware INI.
