@@ -385,6 +385,61 @@ bool CTX81ZSysEx::TProgramChangeTable::Get(unsigned program, uint8_t *target) co
     return true;
 }
 
+CTX81ZSysEx::TUserMicroTuning::TUserMicroTuning()
+{
+    Reset();
+}
+
+void CTX81ZSysEx::TUserMicroTuning::Reset()
+{
+    memset(m_Octave, 0, sizeof(m_Octave));
+    memset(m_Full, 0, sizeof(m_Full));
+    m_OctaveLoaded = false;
+    m_FullLoaded = false;
+}
+
+bool CTX81ZSysEx::TUserMicroTuning::LoadOctave(
+    const uint8_t *message, size_t length)
+{
+    uint8_t candidate[MicroTuningOctaveSize];
+    if (ParseMicroTuningOctave(message, length, candidate) != ResultOK)
+        return false;
+    memcpy(m_Octave, candidate, sizeof(m_Octave));
+    m_OctaveLoaded = true;
+    return true;
+}
+
+bool CTX81ZSysEx::TUserMicroTuning::LoadFull(
+    const uint8_t *message, size_t length)
+{
+    uint8_t candidate[MicroTuningFullSize];
+    if (ParseMicroTuningFull(message, length, candidate) != ResultOK)
+        return false;
+    memcpy(m_Full, candidate, sizeof(m_Full));
+    m_FullLoaded = true;
+    return true;
+}
+
+bool CTX81ZSysEx::TUserMicroTuning::GetOctaveEntry(
+    unsigned key, TEntry *entry) const
+{
+    if (!m_OctaveLoaded || key >= 12 || !entry)
+        return false;
+    entry->EncodedSemitone = m_Octave[key * 2];
+    entry->Fraction = m_Octave[key * 2 + 1];
+    return true;
+}
+
+bool CTX81ZSysEx::TUserMicroTuning::GetFullEntry(
+    unsigned key, TEntry *entry) const
+{
+    if (!m_FullLoaded || key >= 128 || !entry)
+        return false;
+    entry->EncodedSemitone = m_Full[key * 2];
+    entry->Fraction = m_Full[key * 2 + 1];
+    return true;
+}
+
 CTX81ZSysEx::TResult CTX81ZSysEx::BuildProgramChangeTable(
     const uint8_t table[ProgramChangeTableSize], uint8_t channel,
     uint8_t *message, size_t capacity, size_t *written)
