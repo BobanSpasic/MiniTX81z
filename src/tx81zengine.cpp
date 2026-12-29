@@ -734,6 +734,8 @@ bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t vel
     part.Volume = static_cast<uint8_t>((static_cast<unsigned>(part.Volume)
         * m_PartState[partNumber].Volume * m_PartState[partNumber].Expression + 8064u) / 16129u);
     if (!m_Driver[slot / ChannelsPerChip].ProgramVoice(slot % ChannelsPerChip, voice, part, note, velocity, m_PartState[partNumber].PitchBend)
+        || !m_Driver[slot / ChannelsPerChip].SetLevel(slot % ChannelsPerChip, voice, part, note, velocity,
+            m_PartState[partNumber].Breath, m_PartState[partNumber].Foot)
         || (portamentoStartOffset != 0 && !m_Driver[slot / ChannelsPerChip].SetPitch(slot % ChannelsPerChip, voice, part, note,
             m_PartState[partNumber].PitchBend, portamentoStartOffset))
         || !m_Driver[slot / ChannelsPerChip].KeyOn(slot % ChannelsPerChip)) return false;
