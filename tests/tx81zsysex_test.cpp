@@ -166,7 +166,7 @@ int main()
     system.ProgramChangeSwitch = 2;
     system.ControllerChangeSwitch = 17; // G16.
     system.PitchBendSwitch = 1; // Normal.
-    system.NoteSwitch = 0;
+    system.NoteSwitch = 2; // Even notes only.
     system.SysExEnable = 1;
     system.MemoryProtect = 0;
     system.Combine = 1;
@@ -186,6 +186,10 @@ int main()
 
     CTX81ZSysEx::TSystemSetup invalidSystem = system;
     invalidSystem.ControllerChangeSwitch = 18;
+    assert(CTX81ZSysEx::BuildSystemSetup(&invalidSystem, 0, builtSystem,
+        sizeof(builtSystem), &builtLength) == CTX81ZSysEx::ResultDataByte);
+    invalidSystem = system;
+    invalidSystem.NoteSwitch = 3;
     assert(CTX81ZSysEx::BuildSystemSetup(&invalidSystem, 0, builtSystem,
         sizeof(builtSystem), &builtLength) == CTX81ZSysEx::ResultDataByte);
     std::vector<uint8_t> invalidSystemMessage(builtSystem, builtSystem + sizeof(builtSystem));
