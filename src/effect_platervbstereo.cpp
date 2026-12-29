@@ -227,6 +227,9 @@ void AudioEffectPlateReverb::doReverb(const float32_t* inblockL, const float32_t
         idx = ((lfo1_phase_acc >> 24)+64) & 0xFF;
         y0 = AudioWaveformSine[idx];
         y1 = AudioWaveformSine[idx + 1];
+        // Use the phase's fractional part for interpolation, not the
+        // 8-bit sine-table index.
+        idx = lfo1_phase_acc & 0x00FFFFFF;
         y = (int64_t)y0 * (0x00FFFFFF - idx);
         y += (int64_t)y1 * idx;
         lfo1_out_cos = (int32_t) (y >> (32-8)); // 16bit output        
@@ -242,6 +245,9 @@ void AudioEffectPlateReverb::doReverb(const float32_t* inblockL, const float32_t
         idx = ((lfo2_phase_acc >> 24)+64) & 0xFF;
         y0 = AudioWaveformSine[idx];
         y1 = AudioWaveformSine[idx + 1];
+        // Use the phase's fractional part for interpolation, not the
+        // 8-bit sine-table index.
+        idx = lfo2_phase_acc & 0x00FFFFFF;
         y = (int64_t)y0 * (0x00FFFFFF - idx);
         y += (int64_t)y1 * idx;
         lfo2_out_cos = (int32_t) (y >> (32-8)); // 16bit output   
