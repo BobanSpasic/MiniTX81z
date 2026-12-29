@@ -1192,6 +1192,11 @@ int main()
     for (unsigned slot = 0; slot < 8; ++slot)
         assert(firmwareRegisterValues[slot] == 0xaa);
     assert(firmwareValidMask == 0x55);
+    // Single mode consumes already-loaded live instrument records and its
+    // M00F6 editor allocation, so unrelated invalid PCED targets do not block it.
+    assert(performanceLiveEngine.RefreshSingleModeOPZRegisterData(
+        true, firmwareRegisterValues, &firmwareValidMask));
+    assert(firmwareValidMask == 0xff);
     CTX81ZVoice preservedLiveVoice;
     assert(performanceLiveEngine.GetLiveInstrumentVoice(0, &preservedLiveVoice));
     char preservedLiveName[CTX81ZVoice::NameLength + 1];
