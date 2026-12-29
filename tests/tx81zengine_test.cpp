@@ -116,19 +116,21 @@ int main()
     assert(engine.GetActiveVoiceCount() == 1);
     // The engine applies EBS before key-on and refreshes it for live CC#2/CC#4.
     // The test voice uses algorithm 5, where OP1 is a carrier.
-    assert(LastRegisterData(sink, 0x78) == 127); // Default foot value attenuates the carrier.
+    assert(LastRegisterData(sink, 0x78) == 127); // Initial note-on TL write is direct (bit 7 clear).
+    assert((LastRegisterData(sink, 0x78) & 0x80) == 0);
     assert(engine.ControllerChannel(0, 4, 0));
-    assert(LastRegisterData(sink, 0x78) == 32);  // Full breath, no foot attenuation.
+    assert((LastRegisterData(sink, 0x78) & 0x7f) == 32); // Live updates select the YM2414 ramp path.
+    assert((LastRegisterData(sink, 0x78) & 0x80) != 0);
     assert(engine.ControllerChannel(0, 2, 0));
-    assert(LastRegisterData(sink, 0x78) == 127); // No breath: full BC EGBias attenuation.
+    assert((LastRegisterData(sink, 0x78) & 0x7f) == 127); // No breath: full BC EGBias attenuation.
     assert(engine.ControllerChannel(0, 2, 127));
-    assert(LastRegisterData(sink, 0x78) == 32);  // Full breath removes BC EGBias.
+    assert((LastRegisterData(sink, 0x78) & 0x7f) == 32);  // Full breath removes BC EGBias.
     assert(engine.ControllerChannel(0, 4, 127));
-    assert(LastRegisterData(sink, 0x78) == 127); // Full foot range attenuates the carrier.
+    assert((LastRegisterData(sink, 0x78) & 0x7f) == 127); // Full foot range attenuates the carrier.
     assert(engine.ControllerChannel(0, 4, 0));
-    assert(LastRegisterData(sink, 0x78) == 32);
+    assert((LastRegisterData(sink, 0x78) & 0x7f) == 32);
     assert(engine.ControllerChannel(0, 2, 0));
-    assert(LastRegisterData(sink, 0x78) == 127);
+    assert((LastRegisterData(sink, 0x78) & 0x7f) == 127);
     const size_t writesBeforePEG = sink.Writes.size();
     engine.AdvancePitchEnvelope(4800, 48000); // 100ms: PR1 segment completes
     assert(sink.Writes.size() >= writesBeforePEG + 2);
