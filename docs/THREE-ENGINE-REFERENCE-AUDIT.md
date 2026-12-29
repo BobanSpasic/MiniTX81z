@@ -799,3 +799,10 @@ Priority behavior remains open: `F_84EB` and `F_8787` use per-instrument `M005B`
 - `F_8787` restores the priority note after release: set direction chooses the highest held note; clear direction chooses the lowest held note.
 - `F_84EB` performs the complementary selection when the mono history is full: set direction replaces the lowest note; clear direction replaces the highest. This retains the priority extreme and discards the opposite extreme.
 - This is not the current software engine's unconditional newest-note priority. The live mono implementation needs one direction/pivot state per instrument, plus independent eight-entry histories.
+
+### MonoMode codec regression and validation
+A focused test now covers the exact wire-format mapping: VCED byte 63 set to 1 decodes as `TGlobal::MonoMode=1`, round-trips back to byte 63, and clears when the wire byte is zero. The initial fixture failed because its voice-name bytes were not printable; the corrected fixture uses ten spaces. No production codec change was needed.
+
+- Test commit: `6cb8f584bd99411a639464bdbc50589b9ab93d36`.
+- Host workflow `52485686830`: SUCCESS, all host test groups.
+- PR #2 remains open/draft on base `DX11`; no merge or retarget action was taken.
