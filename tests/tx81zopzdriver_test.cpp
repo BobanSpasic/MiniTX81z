@@ -555,8 +555,8 @@ int main()
 
     CTestSink halfBreathSink;
     CTX81ZOPZDriver halfBreathDriver(&halfBreathSink);
-    assert(halfBreathDriver.SetLevel(0, ebsVoice, ebsPart, 60, 127, 64, 0));
-    assert(FindWrite(halfBreathSink, 0x78) == 34); // Firmware RORA floors the half-TL contribution.
+    assert(halfBreathDriver.SetLevel(0, ebsVoice, ebsPart, 60, 127, 50, 0));
+    assert(FindWrite(halfBreathSink, 0x78) == 40); // Odd half-TL contribution is floored, not rounded up.
 
     CTestSink footSink;
     CTX81ZOPZDriver footDriver(&footSink);
