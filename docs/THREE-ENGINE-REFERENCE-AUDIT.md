@@ -648,3 +648,15 @@ The firmware trace for the previously open Mono On / Poly On behavior is now nar
 - A successful mode change runs `HI_CALL_00`, `HI_CALL_01`, clears `M005A`, then enters `C_CE92` for voice-engine refresh.
 - `inc/ram.asm` defines `VCED_POLYMODE = VCED_PARAMS + 11` (the live global VCED buffer), confirming that this is not a Performance part's Assign Mode field. Do not map CC126/127 to `TGlobals::AssignMode` or apply them to all eight performance parts.
 - The current engine accepts CC126/127 as controller exceptions while Cont. Change is Off, but does not yet implement this Single-mode `VCED_POLYMODE` state transition. Keep it on the backlog until Single-mode note rendering and global edit-buffer ownership are implemented.
+
+## Single-mode live-voice buffer layout: implementation boundary (2026-12-29)
+
+A further source check establishes why the existing Performance allocator cannot simply be reused for Single mode:
+
+- The firmware RAM map labels `VCED` as **8 × 110 bytes of live voice data** (`inc/ram.asm`, around lines 58–71), not a lone 110-byte global voice object. `VCED_OPS` and `VCED_PARAMS` are offsets within the currently selected 110-byte instrument record; `VCED_POLYMODE` is at `VCED_PARAMS + 11`.
+- In the Single/non-Performance branch, `F_995A` builds the receive-channel mask from `SYS_MIDBCH` (or all 16 channels for Omni). The normal path activates the first instrument bit. It may activate a second instrument bit only when `M7774 == 0x1A` and `M7788 != 0`; it then stops after two bits.
+- `RX_NOTE_ON` iterates the resulting `M00DA` bitmask and calls `NOTE_START` once per selected instrument. The note-start helper resolves the voice pointer through `GET_VOICE_PTR_A`, which addresses the corresponding 110-byte record inside the eight-record `VCED` area.
+- This is materially different from the current software model's single `m_EditBufferVoice` plus eight Performance part voices. A faithful Single-mode implementation needs an explicit representation and lifecycle for the live instrument records, and a grounded interpretation of the second-instrument condition; it must not alias these records to Performance part assignments.
+- `M7774` is a broad UI/editor state variable, and `M7788` is a context-dependent editor field/state. Their condition at `F_995A` cannot yet be safely exposed as a simple Dual/Split switch. Trace the transitions that set these fields and their relationship to the relevant edit screen before modeling the second instrument.
+- Consequently, Basic Receive Channel (SYS byte 1) is currently parsed and retained by `CMiniDexed`, but its Single-mode note-routing effect is not yet applied in the engine. Do not apply it globally to Performance-mode note reception, where per-part Receive Channel and the Performance Assign mask are authoritative.
+- Firmware locations: pinned `raybellis/TX81Z` commit `0e79f4c32c78cc1a2602a201be62350299cad5ad`; `inc/ram.asm` VCED definitions, `hi.asm` `F_995A`, `RX_NOTE_ON`, `NOTE_START`, and `GET_VOICE_PTR_A`.
