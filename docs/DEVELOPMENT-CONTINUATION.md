@@ -685,3 +685,16 @@ SYS byte 7 (`SYS_SYSAVL`) is now represented in per-tone-generator runtime state
   5. Model Mono On/Poly On (CC126/127) firmware effect on `VCED_POLYMODE`; currently accepted as special messages but not emulated.
   6. Implement the remaining SYS fields (Memory Protect, Combine, transmit channel, and device ID) only after their engine/application semantics are traced.
   7. Re-run host and full Pi/artifact workflows on current head; do not merge PR #2.
+
+
+## System Parameter Change SysEx codec — 2026-12-29
+
+Implemented the low-level TX81Z System Parameter Change message codec:
+- Format: `F0 43 1n 20 7B k d F7` (no checksum). Group 4/subgroup 0, parameter selector 123; `k` selects one of the 27 SYS bytes (0..26), and `d` is its 7-bit value.
+- Added `TSystemParameterChange`, `ParseSystemParameterChange()`, and `BuildSystemParameterChange()` to `CTX81ZSysEx`.
+- Parser validates exact 8-byte length, Yamaha manufacturer ID, receive-channel status nibble, group/subgroup, selector 123, parameter range, 7-bit data, and EOX. Builder validates channel, parameter, data, and capacity.
+- Tests cover all 16 channels × all 27 SYS parameter indices, round-trip values, invalid parameter/data, malformed group, and insufficient output capacity.
+- Source commits: `9ceb5393c72b0020d7c241e78a37503f5a8ef7e8` (API), `c7b155662569f2c569631fc31622d8f17c752f20` (codec), `9d5fcade85194cda6f0f16f19c0c1bafb9d25b15` (tests).
+- Reference: TX81Z Owner's Manual, System Exclusive Data Format, page 67: https://www.stanleyhallstudios.co.uk/manuals/docs/yamaha/tx_81z_manual.pdf#page=67
+- This is deliberately only the codec layer. It does not yet apply incoming SYS parameter changes to the application or engine. The next integration must update the correct runtime field and UI, preserve the current bulk receive-gate distinction, and test that SYS byte 7 can re-enable bulk reception through a parameter-change message while bulk SysEx is disabled.
+- CI for this new source head must complete before considering the codec validated. The full Pi kernel and artifact workflow remains a separate gate.
