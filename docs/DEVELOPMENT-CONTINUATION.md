@@ -1580,3 +1580,12 @@ Source: `raybellis/TX81Z` pinned commit `0e79f4c32c78cc1a2602a201be62350299cad5a
 - Continue tracing initialization and mutation of `M7F09`, `M0077`, `M0079`, `M00E3`, and `M00E5`, including the queue insert/remove routines used by note start/stop.
 - Establish exact relationship between ordinary slot index, OPZ voice index, `M00EF` bit, and queue entry encoding before implementing a software slot model.
 - Keep the mono-history sustain release path distinct; its interaction with `F_8787` priority-note restoration and `F_8731` remains a separate unresolved item.
+
+
+### Additional queue-insertion trace: NOTE_START / F_83C0
+- The ordinary note-start path calls `F_87CA` to restore the per-instrument queue window and cursors before selecting a note slot.
+- Once a slot is allocated, the slot index is retained in doubled form in `M0053`. The note-start path writes that doubled slot identifier at the current tail pointer `M00E5`.
+- Tail advancement wraps from `M0079` to `M0077`; the resulting head/tail cursor pair `M00E3` / `M00E5` is saved in the instrument's `M7F09` record (first pointer at record offset 0, second at offset $10).
+- `F_83C0` is also part of note-start bookkeeping: it updates the active-note bitmap `M00EF` for the selected slot and updates the OPZ/instrument mapping. Thus queue membership and active-note state are related but separate pieces of state.
+- This confirms the ordinary queue is not just an unordered set: note start appends the doubled slot identifier at the tail, and `F_8664` removes a particular identifier while compacting the queue and updating both cursors. A faithful C++ implementation must preserve the instrument-local order and wraparound behavior.
+- Remaining to prove: the full lifetime/initialization of the eight per-instrument `M7F09` records, all wraparound corner cases, and how the queue is reconciled when voice limits or allocation policy change.
