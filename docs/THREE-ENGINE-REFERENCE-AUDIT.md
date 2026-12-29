@@ -954,3 +954,15 @@ The two release paths are observably different:
 - Mono `M7F39`: `F_885F` calculates the per-instrument history base using `M006C`, checks the entry's sustained status, clears that status, and calls `F_8631`. It does not call the ordinary `F_8664` queue compaction path here. Mono-history count and priority restoration are handled by the separate mono helper paths; do not add them to CC64 handling without a proven call edge.
 
 Implementation boundary: the C++ model still lacks the firmware operating/editor context and the two physical record layouts. The existing decoded live-voice objects and requested/applied sustain flags cannot yet safely choose or mutate either allocator. Keep CC64 state tracking isolated until those contexts and slot ownership are represented and tested.
+
+
+### Software allocator-path selector (2026-12-29)
+
+Added `src/tx81zalloccontext.h` and `tests/tx81zalloccontext_test.cpp`. The pure selector reproduces the firmware branch:
+- Performance context + Assign active always selects ordinary `M7CE3` slots.
+- Otherwise, Mono Mode nonzero selects `M7F39` mono history.
+- Mono Mode zero selects ordinary `M7CE3` slots.
+
+`CTX81ZEngine::GetLiveInstrumentSustainPath` now obtains Mono Mode from the selected initialized decoded live voice and combines it with caller-supplied Performance-context and Assign flags. The flags are inputs because the engine still does not own the firmware's `M7772` operating/editor state. Invalid/uninitialized instrument queries fail without modifying the output path.
+
+This is path selection only. It does not scan, clear, compact, or key-off either slot layout. The helper regression suite covers all predicate combinations; engine tests cover extraction of Mono Mode from a live voice and invalid/uninitialized queries. No equivalence claim is made for raw firmware records or audio allocator behavior.
