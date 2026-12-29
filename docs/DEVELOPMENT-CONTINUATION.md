@@ -1549,9 +1549,9 @@ Therefore the earlier claim that non-Performance Mono voices always use ordinary
 ## 2026-12-29 continuation: allocator selector regression and ordinary sustain-release trace
 
 ### Validation correction
-- The firmware-derived selector change in `src/tx81zalloccontext.h` was correct, but two test files still encoded the earlier incorrect rule that Mono Mode selected mono history outside Performance context.
+- The previous selector correction itself was based on a mistaken branch-order reading. The current selector and test matrix have been corrected against `NOTE_START`, `NOTE_STOP`, and `F_885F`.
 - `tests/tx81zengine_test.cpp` also contained an invalid-index assertion using index 1, which is a valid live-instrument slot; corrected it to use `CTX81ZEngine::LiveInstrumentCount`.
-- `tests/tx81zalloccontext_test.cpp` now expects `OrdinaryNoteSlots` for both non-Performance Mono Mode cases, regardless of Assign.
+- `tests/tx81zalloccontext_test.cpp` now expects `MonoNoteHistory` for both non-Performance Mono Mode cases, regardless of Assign; Performance Assign is the case that forces `OrdinaryNoteSlots`.
 - Fix commits: `35cb119cedb61fb0f30fbb937e6372719311346b` (invalid-index test) and `23c1333a3f4909724e40429d6b0d3cafbd8adea2` (selector test expectations).
 - Exact-head host workflow `52500165728` at `23c1333` completed SUCCESS. SysEx, voice/edit-buffer, extended voice, Performance, OPZ register-driver, engine and LLE wrapper test steps all passed.
 - Earlier failed workflows `52499530505`, `52499507059`, and `52500058183` were superseded by the passing exact-head run. Do not report them as current failures.
