@@ -791,3 +791,11 @@ The alternate path is identified as the TX81Z mono-mode path, not an unknown fea
 - Therefore a layered Single-mode mono implementation needs two independent eight-entry mono histories (one per live instrument), in addition to the ordinary poly path's 4+4 active-note budgets.
 
 Priority behavior remains open: `F_84EB` and `F_8787` use per-instrument `M005B` state and note comparisons to choose a history entry. The exact priority/portamento behavior is not yet equivalent to the current software's newest-note restoration. Trace those rules before claiming full MonoMode compatibility.
+
+
+### Mono note priority: directional extreme policy
+- `F_8406` establishes `M005B[instrument]` from the first two held notes: set when the second note is at or above the first; clear when it is lower. `M005B+8` holds the directional pivot.
+- Further note-ons move the pivot only if they continue in that established direction. A note in the opposite direction does not flip the priority policy.
+- `F_8787` restores the priority note after release: set direction chooses the highest held note; clear direction chooses the lowest held note.
+- `F_84EB` performs the complementary selection when the mono history is full: set direction replaces the lowest note; clear direction replaces the highest. This retains the priority extreme and discards the opposite extreme.
+- This is not the current software engine's unconditional newest-note priority. The live mono implementation needs one direction/pivot state per instrument, plus independent eight-entry histories.
