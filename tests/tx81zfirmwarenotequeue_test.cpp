@@ -50,6 +50,7 @@ int main()
     assert(queue.Remove(6)); // Removing the final entry reunites head and tail.
     AssertOrder(queue, 0, 0);
     assert(!queue.Remove(6));
+    assert(!queue.Remove(5));
     assert(!queue.EvictOldest(&evicted));
 
     assert(queue.Configure(4));
