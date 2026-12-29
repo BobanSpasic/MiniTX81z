@@ -125,10 +125,33 @@ static void TestNoReleaseNeedsNoIndexCapacity()
     assert(mono[1].Note == 62 && mono[1].Status == 0x01);
 }
 
+static void TestOrdinaryExactOutputCapacityAndSentinel()
+{
+    CTX81ZSustainRelease::TRecord records[] = {
+        {48, 0x01}, {50, 0x00}, {52, 0x81}, {55, 0x02}
+    };
+    unsigned indices[] = {0xaaaa, 0xbbbb, 0xcccc};
+    CTX81ZSustainRelease::TResult result = {99, false};
+
+    // Exactly two sustained records fit. The first two outputs are written
+    // in scan order; the first slot beyond the declared capacity is untouched.
+    assert(CTX81ZSustainRelease::Release(
+        records, 4, CTX81ZSustainRelease::OrdinaryNoteSlots,
+        indices, 2, &result));
+    assert(result.ReleasedCount == 2 && result.OrdinaryQueueUpdateRequired);
+    assert(indices[0] == 0 && indices[1] == 2 && indices[2] == 0xcccc);
+    assert(records[0].Note == 48 && records[0].Status == 0);
+    assert(records[1].Note == 50 && records[1].Status == 0);
+    assert(records[2].Note == 52 && records[2].Status == 0);
+    assert(records[3].Note == 55 && records[3].Status == 0x02);
+}
+
+
 int main()
 {
     TestCompleteStatusByteDomain();
     TestNoReleaseNeedsNoIndexCapacity();
+    TestOrdinaryExactOutputCapacityAndSentinel();
     TestMonoPathCapacityFailureIsAtomic();
     // Ordinary M7CE3: scan the bounded instrument range, clear every
     // sustained status byte, retain pitches, and request ordinary queue work.
