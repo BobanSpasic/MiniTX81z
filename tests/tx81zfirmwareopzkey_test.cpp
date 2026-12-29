@@ -205,5 +205,53 @@ int main()
         assert((write.Value & 0xbf) == (values[i] & 0xbf));
         assert((write.Value & 0x40) == 0);
     }
+    // Rejected scalar key/register requests preserve the complete caller output.
+    write.Address = 0xa5;
+    write.Value = 0x5a;
+    assert(!CTX81ZFirmwareOPZKey::BuildKeyOn(8, 0x12, &write));
+    assert(write.Address == 0xa5 && write.Value == 0x5a);
+    assert(!CTX81ZFirmwareOPZKey::BuildKeyOff(8, 0x12, &write));
+    assert(write.Address == 0xa5 && write.Value == 0x5a);
+
+    flags = 0xa5;
+    assert(!CTX81ZFirmwareOPZKey::BuildSlotFlagsFromOutputAssign(4, &flags));
+    assert(flags == 0xa5);
+
+    value = 0x5a;
+    assert(!CTX81ZFirmwareOPZKey::BuildM7913Value(8, 0, 0, &value));
+    assert(value == 0x5a);
+    assert(!CTX81ZFirmwareOPZKey::BuildM7913Value(0, 8, 0, &value));
+    assert(value == 0x5a);
+
+    // All slot-register builders stage results before publishing them.
+    // Invalid allocation and missing-voice failures preserve every output.
+    for (unsigned slot = 0; slot < 8; ++slot) {
+        registerValues[slot] = static_cast<uint8_t>(0xc0 + slot);
+        slotFlags[slot] = static_cast<uint8_t>(0xd0 + slot);
+    }
+    validMask = 0x69;
+    assert(!CTX81ZFirmwareOPZKey::BuildPerformanceSlotFlags(
+        overBudget, outputAssign, slotFlags));
+    for (unsigned slot = 0; slot < 8; ++slot)
+        assert(slotFlags[slot] == static_cast<uint8_t>(0xd0 + slot));
+
+    assert(!CTX81ZFirmwareOPZKey::BuildSlotRegisterData(
+        overBudget, voicePointers, slotFlags, registerValues, &validMask));
+    for (unsigned slot = 0; slot < 8; ++slot)
+        assert(registerValues[slot] == static_cast<uint8_t>(0xc0 + slot));
+    assert(validMask == 0x69);
+
+    assert(!CTX81ZFirmwareOPZKey::BuildSingleModeSlotRegisterData(
+        overBudget, voicePointers, true, registerValues, &validMask));
+    for (unsigned slot = 0; slot < 8; ++slot)
+        assert(registerValues[slot] == static_cast<uint8_t>(0xc0 + slot));
+    assert(validMask == 0x69);
+
+    assert(!CTX81ZFirmwareOPZKey::BuildPerformanceSlotRegisterData(
+        maxNotes, invalidAssign, voicePointers, registerValues, &validMask));
+    for (unsigned slot = 0; slot < 8; ++slot)
+        assert(registerValues[slot] == static_cast<uint8_t>(0xc0 + slot));
+    assert(validMask == 0x69);
+
     return 0;
 }
