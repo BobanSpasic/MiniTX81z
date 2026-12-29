@@ -79,6 +79,9 @@ public:
     bool ProgramChangeChannel(uint8_t midiChannel, uint8_t program, unsigned bankOffset = 0);
     // Select one absolute TX81Z flat voice target (0..159) for a specific part.
     bool ProgramChangeVoiceTarget(unsigned partNumber, unsigned voiceTarget);
+    // Load one absolute target into the global VCED edit buffer (Common mode).
+    // Does not rewrite any of the eight performance part assignments.
+    bool ProgramChangeCommonVoiceTarget(unsigned voiceTarget);
     // Apply a table-mapped voice target to the Performance-mode channel mask.
     // PFM_EDIT_ASSIGN limits the mask scan to the first part, matching firmware.
     bool ProgramChangeIndividualChannel(uint8_t midiChannel, unsigned voiceTarget);
