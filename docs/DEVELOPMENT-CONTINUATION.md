@@ -660,3 +660,28 @@ Implemented SYS byte 6 Note Switch:
 SYS byte 7 (`SYS_SYSAVL`) is now represented in per-tone-generator runtime state and exposed as `MIDI System → Exclusive` (On/Off). Received System Setup bulk dumps update the UI state. When Off, the application's SysEx receive callback rejects further SysEx messages; the UI can re-enable reception locally. The hardware firmware gates bulk-dump receive on `SYS_SYSAVL`; its parameter-change path is separate and does not use the same gate. Our generic parameter-change message codec/handler is not implemented yet, so the current application gate is intentionally conservative and must be narrowed to bulk messages when parameter-change support is added.
 - Source commits: `cb0dda4b6f7790c5aa426ad5cd6751fcd0734a36` (state), `33e11a845c70f16f8741d514489eb2e54af959c0` (receive gate), `f7dbf6a5aa71682ef0d9c6eef22847448372ed59` (UI).
 - CI is pending for this addition.
+
+
+## End-of-session continuation checkpoint — 2026-12-29
+
+- Branch: `research/three-reference-improvements`
+- Latest branch head: `9975efce3f14627565a641b4fffde47a955a5e47`
+- PR #2 remains open and draft; it has not been merged.
+- Host validation:
+  - The three-field System Setup runtime/UI source passed host CI at `49a85ce1dc7f629d7d07479a97e8bf6c4fbf7cde` (run `52417651197`) and PR host run `52417692878` passed on docs-only head `fc5231de88ab731ae02360bf32ac1a35329b9e95`.
+  - Controller-Off firmware exceptions passed host CI at code head `9dc9fb0e4b5e32c96f015b3cc5d26d37a005592c` (run `52417946982`).
+  - Note Switch, System Exclusive enable, and latest SYS codec test changes are newer and still require host validation. Latest PR host run `52418398258` and push run `52418395093` were queued at checkpoint.
+- Pi validation:
+  - Current-source PR Pi build `52418398284` was queued.
+  - Earlier runs `52416515004` and `52416481468` completed their kernel matrix but artifact combination remained queued; neither is validation of current source.
+  - Earlier fully successful Pi/artifact run `52413914272` is for much older source and must not be used as proof for the current branch.
+- Implemented UI settings currently: Cont. Change, Pitch Bend, A.Touch→BC, Note Switch (All/Odd/Even), Exclusive On/Off.
+- System Setup bulk parser/builder and runtime application remain integrated. SysEx receive gate currently rejects all messages when Exclusive is Off; once Parameter Change SysEx is implemented, narrow this gate to bulk data only so a parameter-change message can restore Exclusive.
+- Backlog for next session:
+  1. Implement System Parameter Change SysEx (group 4/subgroup 0, parameter 123), including validated parameter index/data and routing to System Setup fields. Parameter-change format is documented in the owner/service manual; parameter number 0..26 maps the SYS data table.
+  2. Implement Program Change switch modes: 0=Off, 1=Com, 2=Ind. The current app has performance mode behavior but no TX81Z Single-mode transition for Com; do not approximate Com as Ind.
+  3. Implement SYS basic receive channel and master tune semantics, preserving the existing per-part performance receive-channel model.
+  4. Implement Note On/Off parity filter at all relevant external MIDI entry points; current engine channel entry points are covered, but audit other paths.
+  5. Model Mono On/Poly On (CC126/127) firmware effect on `VCED_POLYMODE`; currently accepted as special messages but not emulated.
+  6. Implement the remaining SYS fields (Memory Protect, Combine, transmit channel, and device ID) only after their engine/application semantics are traced.
+  7. Re-run host and full Pi/artifact workflows on current head; do not merge PR #2.
