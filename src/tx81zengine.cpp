@@ -21,6 +21,7 @@ CTX81ZEngine::CTX81ZEngine(CTX81ZRegisterSink *sink)
   m_NoteSwitch(0), m_AftertouchToBreath(false)
 {
     memset(m_VoiceValid, 0, sizeof(m_VoiceValid));
+    memset(m_LiveInstrumentVoiceValid, 0, sizeof(m_LiveInstrumentVoiceValid));
     memset(m_PerformanceValid, 0, sizeof(m_PerformanceValid));
     memset(m_PartState, 0, sizeof(m_PartState));
     for (unsigned i = 0; i < PartCount; ++i) { m_PartState[i].Expression = 127; m_PartState[i].Volume = 127; m_PartState[i].Foot = 127; m_PartState[i].Bank = 0; }
@@ -110,6 +111,37 @@ bool CTX81ZEngine::ExportPerformanceEdit(uint8_t *pcedData) const
     CTX81ZEngine *self = const_cast<CTX81ZEngine *>(this);
     self->m_Lock.Acquire(); const bool result = m_CurrentPerformance.ExportPCED(pcedData);
     self->m_Lock.Release(); return result;
+}
+
+bool CTX81ZEngine::SetLiveInstrumentVoice(unsigned instrumentNumber, const CTX81ZVoice &voice)
+{
+    if (instrumentNumber >= PartCount) return false;
+
+    // Reject incomplete/invalid voice objects before changing the live slot.
+    CTX81ZVoice::TGlobal global;
+    if (!voice.GetGlobalParameters(&global)) return false;
+    for (unsigned op = 0; op < CTX81ZVoice::OperatorCount; ++op)
+    {
+        CTX81ZVoice::TOperator decoded;
+        if (!voice.GetOperator(op, &decoded)) return false;
+    }
+
+    m_Lock.Acquire();
+    m_LiveInstrumentVoice[instrumentNumber] = voice;
+    m_LiveInstrumentVoiceValid[instrumentNumber] = true;
+    m_Lock.Release();
+    return true;
+}
+
+bool CTX81ZEngine::GetLiveInstrumentVoice(unsigned instrumentNumber, CTX81ZVoice *voice) const
+{
+    if (instrumentNumber >= PartCount || voice == 0) return false;
+    CTX81ZEngine *self = const_cast<CTX81ZEngine *>(this);
+    self->m_Lock.Acquire();
+    const bool result = m_LiveInstrumentVoiceValid[instrumentNumber];
+    if (result) *voice = m_LiveInstrumentVoice[instrumentNumber];
+    self->m_Lock.Release();
+    return result;
 }
 
 bool CTX81ZEngine::LoadVoiceEdit(const uint8_t *vcedData)
