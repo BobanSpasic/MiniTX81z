@@ -59,6 +59,8 @@ public:
     // Firmware's eight live VCED instrument records are separate from Performance parts.
     bool SetLiveInstrumentVoice(unsigned instrumentNumber, const CTX81ZVoice &voice);
     bool GetLiveInstrumentVoice(unsigned instrumentNumber, CTX81ZVoice *voice) const;
+    // Mirrors firmware LOAD_INSTRUMENTS: refresh all eight slots from current PCED targets.
+    bool RefreshLiveInstrumentVoicesFromPerformance();
     bool ExportAdditionalVoiceEdit(uint8_t *acedData) const;
     bool ExportAdditionalVoiceEdit2(uint8_t *aced2Data) const;
     bool ExportAdditionalVoiceEdit3(uint8_t *aced3Data) const;
