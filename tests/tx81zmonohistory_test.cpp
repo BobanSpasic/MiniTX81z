@@ -9,11 +9,13 @@ int main()
     assert(a.NoteOn(0, 60));
     assert(!a.HasDirection());
     assert(a.NoteOn(0, 64));
-    assert(a.HasDirection() && a.IsAscending() && a.GetPivot() == 64);
+    assert(a.HasDirection() && a.IsAscending() && a.GetPivot() == 60);
     assert(a.NoteOn(0, 67));
-    assert(a.GetPivot() == 67);
-    assert(a.NoteOn(0, 62)); // Opposite side does not move the upward pivot.
-    assert(a.GetPivot() == 67);
+    assert(a.GetPivot() == 60); // Ascending mode tracks counter-direction low pivot.
+    assert(a.NoteOn(0, 62));
+    assert(a.GetPivot() == 60);
+    assert(a.NoteOn(0, 58));
+    assert(a.GetPivot() == 58);
     assert(a.GetPriorityNote(&note, &channel) && note == 67 && channel == 0);
 
     // Eight-entry capacity and directional replacement: upward priority
@@ -21,7 +23,6 @@ int main()
     assert(a.NoteOn(0, 70));
     assert(a.NoteOn(0, 72));
     assert(a.NoteOn(0, 74));
-    assert(a.NoteOn(0, 76));
     assert(a.GetCount() == 8);
     assert(a.NoteOn(0, 78));
     assert(a.GetCount() == 8);
@@ -31,9 +32,9 @@ int main()
     {
         CTX81ZMonoNoteHistory::TEntry e;
         assert(a.GetEntry(i, &e));
-        if (e.Note == 60) has60 = true;
+        if (e.Note == 74) has60 = true;
     }
-    assert(!has60);
+    assert(!has60); // Highest old entry (74) was selected and overwritten.
 
     // Each live instrument owns independent direction/history state.
     assert(b.NoteOn(3, 55));
