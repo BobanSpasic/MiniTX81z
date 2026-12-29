@@ -115,7 +115,7 @@ bool CTX81ZEngine::ExportPerformanceEdit(uint8_t *pcedData) const
 
 bool CTX81ZEngine::SetLiveInstrumentVoice(unsigned instrumentNumber, const CTX81ZVoice &voice)
 {
-    if (instrumentNumber >= PartCount) return false;
+    if (instrumentNumber >= LiveInstrumentCount) return false;
 
     // Reject incomplete/invalid voice objects before changing the live slot.
     CTX81ZVoice::TGlobal global;
