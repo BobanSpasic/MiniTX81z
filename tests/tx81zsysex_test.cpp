@@ -38,6 +38,15 @@ int main()
 
     uint8_t pced[CTX81ZSysEx::PerformanceEditSize];
     std::vector<uint8_t> performanceEdit = MakeMessage(0x7e, 120, "LM  8976PE");
+    // Replace the helper's generic incrementing payload with valid PCED
+    // parameter bytes; preserve byte 0 = 10 for the header-offset assertion.
+    performanceEdit[16] = 10;
+    for (unsigned part = 0; part < 8; ++part)
+    {
+        performanceEdit[16 + part * 12 + 1] = 0;
+        performanceEdit[16 + part * 12 + 2] = 0;
+    }
+    performanceEdit[126] = CTX81ZSysEx::CalculateChecksum(&performanceEdit[6], 120);
     assert(CTX81ZSysEx::ParsePerformanceEdit(performanceEdit.data(), performanceEdit.size(), pced) == CTX81ZSysEx::ResultOK);
     assert(pced[0] == 10); // The 10-byte LM header is not part of the PCED parameter array.
 
