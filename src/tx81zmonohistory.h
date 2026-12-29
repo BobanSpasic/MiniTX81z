@@ -56,8 +56,11 @@ public:
         }
         else if (m_DirectionKnown)
         {
-            if ((m_Ascending && note > m_Pivot)
-                || (!m_Ascending && note < m_Pivot))
+            // Firmware F_8406 moves the pivot on the counter-direction
+            // side: descending mode tracks a new high; ascending tracks a
+            // new low. The direction flag itself is established by note 2.
+            if ((m_Ascending && note < m_Pivot)
+                || (!m_Ascending && note > m_Pivot))
                 m_Pivot = note;
         }
 
@@ -66,9 +69,10 @@ public:
             index = m_Count++;
         else
         {
-            // Preserve the established priority extreme. Replace the
-            // opposite extreme, matching F_84EB's directional policy.
-            index = FindExtreme(!m_Ascending);
+            // F_84EB selects the same directional extreme used by
+            // F_8787 for note restoration: high in ascending mode,
+            // low in descending mode. The selected entry is overwritten.
+            index = FindExtreme(m_Ascending);
             if (index >= m_Count) return false;
         }
 
