@@ -1180,7 +1180,7 @@ bool CTX81ZEngine::ControllerChannel(uint8_t channel, uint8_t controller, uint8_
                     * m_PartState[p].Volume * m_PartState[p].Expression + 8064u) / 16129u);
                 result = m_Driver[slot / ChannelsPerChip].SetLevel(slot % ChannelsPerChip, voice,
                     activePart, m_Slots[slot].Note, m_Slots[slot].Velocity,
-                    m_PartState[p].Breath, m_PartState[p].Foot) && result;
+                    m_PartState[p].Breath, m_PartState[p].Foot, true) && result;
             }
         }
     }
