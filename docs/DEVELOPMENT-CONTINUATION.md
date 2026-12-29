@@ -1864,3 +1864,14 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - Commits: API `f9b9861e5dfe7164989ee71a5e8216de64f14af1`; tests `0908672a950e59bf57bece80854be9ada8856a72`. Exact-head host validation is pending.
 - The current TX81Z host-test workflow for the preceding OPZ planner head `12d1046c47a4901afb52b8c86cb5166a40408522` passed (workflow [52512323472](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52512323472)); the PR-triggered host run [52512329550](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52512329550) also passed. The separate PR build workflow [52512329575](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52512329575) was still in progress at the last check and is not a host-test substitute.
 - No Pi or physical TX81Z test is claimed. PR #2 remains open/draft on base `DX11`; do not merge or retarget without explicit approval.
+
+
+## Firmware note-queue reference-model stress tests — 2026-12-29
+
+- Added a deterministic reference-model stress test to `tests/tx81zfirmwarenotequeue_test.cpp`.
+- For every supported queue capacity (1 through 8), the test runs 5,000 deterministic pseudo-random Append, EvictOldest, Remove, and GetAt operations against a simple linear-array oracle. After every operation it compares return values, logical ordering, count, capacity, empty/full state, and every readable queue entry.
+- This specifically exercises ring wrap-around and compaction combinations beyond the hand-authored examples, while keeping the oracle independent of the circular-buffer implementation.
+- Test commit: `0651206641bbf699a015a370a328742120be868c`. Exact-head host validation is pending.
+- The preceding mono note-release API/test head `fb534f0e3d7e9d0e7eb70539a7e3ca2932a2eb75` passed host workflow [52513232623](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52513232623).
+- No production queue code changed. This verifies the current queue model's ordering operations; it does not validate the original hardware queue implementation against a physical TX81Z or connect the model to the audio allocator.
+- PR #2 remains open/draft on base `DX11`; no merge or retarget action taken.
