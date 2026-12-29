@@ -1038,5 +1038,23 @@ int main()
         assert(liveName[3] == static_cast<char>('0' + instrument));
     }
 
+    // If a later PCED target cannot be resolved, no earlier live slot may be
+    // replaced: the firmware loads the complete set under its protected path.
+    CTX81ZPerformance::TPart firstLivePart, secondLivePart;
+    assert(performanceLiveEngine.GetPart(0, &firstLivePart));
+    assert(performanceLiveEngine.GetPart(1, &secondLivePart));
+    firstLivePart.VoiceNumber = 1;
+    secondLivePart.VoiceNumberMSB = 1;
+    secondLivePart.VoiceNumber = 0;
+    assert(performanceLiveEngine.SetPart(0, &firstLivePart));
+    assert(performanceLiveEngine.SetPart(1, &secondLivePart));
+    assert(!performanceLiveEngine.RefreshLiveInstrumentVoicesFromPerformance());
+    CTX81ZVoice preservedLiveVoice;
+    assert(performanceLiveEngine.GetLiveInstrumentVoice(0, &preservedLiveVoice));
+    char preservedLiveName[CTX81ZVoice::NameLength + 1];
+    preservedLiveVoice.GetName(preservedLiveName);
+    assert(preservedLiveName[0] == 'B' && preservedLiveName[1] == 'A'
+           && preservedLiveName[2] == 'N' && preservedLiveName[3] == '0');
+
     return 0;
 }
