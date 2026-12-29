@@ -1330,3 +1330,24 @@ The exact mono note-priority selection is still under investigation. `F_84EB` an
 - Documentation updates for the allocation and mono-mode traces passed host workflows `52485260362`, `52485266452`, and `52485436853`.
 - Current PR head: `6cb8f584bd99411a639464bdbc50589b9ab93d36`; PR #2 remains open, draft, base `DX11`.
 - Pi builds remain non-blocking and were not awaited. No physical TX81Z/Pi audio test has been performed.
+
+### Follow-up firmware trace — mono note history and editor-context lifetime (2026-12-29)
+Pinned source: `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`, `hi.asm`.
+
+#### Mono note history details
+- `F_8406` addresses a per-instrument history at `M7F39 + instrument * M006C * 2`. In non-Performance context `M006C=8`, so each live instrument has eight two-byte note/status entries; Performance context uses five.
+- Each entry stores the note number and status/channel bits. `M7F01[instrument]` tracks the number of occupied history entries. When the history is not full, the new note is appended and the count increments. When full, `F_84EB` selects an existing entry for replacement rather than increasing the count.
+- The second note initializes `M005B[instrument]` and its pivot at `M005B[instrument]+8`. The flag records the initial direction between the first and second notes. Later note-ons move the pivot only when they continue in the established direction; notes on the opposite side do not change it.
+- `F_84EB` uses that direction flag to choose the replacement extreme when the history is full. `F_8787` uses the same flag to select the note restored after a release. These are per-instrument operations, so two layered mono voices must maintain independent direction and pivot state.
+- `F_876B` checks whether the released pitch exists in that instrument's mono history and matches the MIDI channel/status bits. `F_86E4` / `F_8731` decrement the count, remove the released entry, and restore the selected note when needed. `F_E78F` and `F_E821` process sustain/release state separately for each instrument history.
+- Implementation implication: a single newest-note stack, or simply changing the existing stack capacity from five to eight, is insufficient. The non-Performance path needs two independent eight-entry histories with firmware's direction/pivot policy and channel-aware note identity. Performance mono remains a separate five-entry path.
+
+#### Second-live-instrument editor state lifetime
+- `C_B9DE` is reached through the `F_B931` editor action table's selector `0x1A`. Only affirmative action (`A==1`) sets `M7788=1`, calls `F_B90E` to copy the first 110-byte live VCED record to the second, and continues through `F_B1DD`'s alternate editor dispatch.
+- The state is not a generic boolean. The same editor machinery uses `M7788=1` for the cloned second-live-voice editor context and `M7788=2` for a later distinct selection/context (e.g. `C_BB7A)); code tests these values separately.
+- `F_8C06` clears both `M7788` and `M7789` when the current editor sub-selection crosses its allowed boundary. `C_BB34` / `C_BB7A` also move between editor subcontexts and may set `M7788=2` or clear it. Thus the lifetime is governed by editor navigation/exit paths, not by a stable user-facing Dual/Split switch.
+- Do not expose `M7788` directly as a public mode setting. The engine API should eventually represent an explicit live-instrument configuration/context, with activation and deactivation tied to verified application editor transitions.
+
+#### Implementation boundary
+- The current software clone API remains only a decoded-voice copy primitive. It does not activate a layered mode, maintain mono histories, or mirror firmware editor-state lifetime.
+- Next, model the mono history policy as a separately testable per-instrument algorithm, then add a dedicated Single-mode allocator path with its own layer ownership, key/channel identity, sustain and release handling. Keep the Performance allocator and its five-entry mono behavior unchanged.
