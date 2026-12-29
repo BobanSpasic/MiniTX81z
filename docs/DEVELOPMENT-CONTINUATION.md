@@ -5,7 +5,7 @@ Active integration target: `DX11`
 Work branch: `feature/audio-effects-correctness`  
 Pull request: [#3](https://github.com/BobanSpasic/MiniTX81z/pull/3) — open; host tests and Pi build were queued at the time of this checkpoint.  
 Base head: `d0ff1e1c6c2f06afc196403379f3fdadb3157f35`  
-Work head: `d7e3615571762cf35fd5a848153fbe4fad7b3cc1`
+Work head: `b3a93e2a559da2d99b1e5b224fdf9f787e3caa14`
 
 ## Architecture clarification
 
@@ -21,13 +21,24 @@ The runtime currently constructs four `CTX81ZLLEChip` instances per tone generat
 - Added host regression coverage for zero wet output on bypass and exact nonzero LFO phase increments at 48 kHz; the new test is included in the host-test workflow.
 - PR #3 CI was pending when this checkpoint was written. Do not mark the change validated until the host test and Raspberry Pi 4 build for the PR head have completed successfully.
 
+## Stereo sound path work in PR #3
+
+- The original LLE wrapper already exposed two output streams through `Generate(left, right)`; the runtime had discarded them by calling `GenerateMono()`.
+- Added per-tone-generator left/right render buffers for the Raspberry Pi multi-core runtime. Four virtual OPZ cores are rendered separately and summed with the existing active-core loudness compensation.
+- The standard stereo output and reverb-send paths now consume the stereo buffers instead of the mono fold-down.
+- Added `AudioStereoMixer::doAddMixStereo()`. For stereo material, pan acts as balance: centre is neutral, hard-left/right attenuates only the opposite channel. The old mono panner remains unchanged for existing callers.
+- The mono fold-down remains available for the legacy 8-channel DAC path and non-multi-core fallback.
+- The LLE reset sequence already writes OPZ mode register `0x15=0x01` and `0x0A=0x04`, the stereo-capable configuration described by reverse-engineering notes. The register programmer's per-channel output assignment is retained. Exact SH1/SH2 polarity and final instrument behaviour still need reference capture validation.
+- Added host regression tests for centre balance and hard-left/right routing. Host tests passed on code commit `e5a6d5221fdd141e5c5bcf0e02dc6cc0c128f533`; Pi 4 build was still running at the time of this checkpoint.
+
 ## Next sound/effects work
 
-1. Verify PR #3 host tests and Pi 4 build; correct any failures before proceeding.
-2. Audit the LLE runtime backend: cycle budget, resampling quality, register-write queue behaviour, and whether its stereo outputs are preserved. The current `GenerateTX81ZMono()` calls `GenerateMono()` for each chip, averaging the chip's left/right outputs before the later stereo mixer. This may discard DX11 output-assignment information and needs a deliberate routing design and regression coverage.
-3. Compare the LLE backend against the separately available ymfm backend using deterministic register sequences and rendered sample metrics. Do not switch runtime backend without evidence of better DX11 fidelity and acceptable Pi 4 performance.
-4. Continue sound-engine validation for PEG, portamento, LFO, operator level scaling, KVS/KLS and controller modulation; distinguish implemented approximations from verified DX11 behaviour.
-5. Determine which DX11 effect behaviours are actually part of the instrument versus MiniDexed host effects. Do not invent onboard effects where the DX11 specification does not support them.
+1. Verify the latest Pi 4 build for the stereo-routing changes; fix any compile/runtime issues before proceeding.
+2. Trace DX11 EFSEL1/EFSEL2, DELAY and EFEDS data from SysEx/performance memory into playback. The DX11 Delay, Pan and Chord effect modes are distinct from MiniDexed's host plate reverb; implement the instrument's effect engine rather than treating host reverb as a substitute.
+3. Validate SH1/SH2 channel order and polarity and the four output-assignment values against a DX11 or trusted register/audio capture.
+4. Compare the LLE backend against the separately available ymfm backend using deterministic register sequences and rendered sample metrics. Do not switch runtime backend without evidence of better DX11 fidelity and acceptable Pi 4 performance.
+5. Continue sound-engine validation for PEG, portamento, LFO, operator level scaling, KVS/KLS and controller modulation; distinguish implemented approximations from verified DX11 behaviour.
+6. Audit the MiniDexed compressor toggle: its current `ParameterCompressorEnable` handler is empty. Do not invent compressor parameters or claim this is a DX11 onboard effect; establish the intended host-effect behaviour before implementing it.
 
 The older continuation log below is historical research and may contain superseded branch, PR and CI status. This checkpoint is the current session entry point; refresh branch and workflow state before continuing.
 
