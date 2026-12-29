@@ -2,8 +2,32 @@
 #include <assert.h>
 #include <stdio.h>
 
+static void TestCompleteStatusContextComparison()
+{
+    // Exhaust all pairs of 7-bit status contexts. Firmware compares only
+    // bits selected by 0x7C; key-down bit 1 and bits 0/7 are not part of it.
+    for (unsigned onContext = 0; onContext <= 127; ++onContext)
+    {
+        for (unsigned offContext = 0; offContext <= 127; ++offContext)
+        {
+            CTX81ZMonoNoteHistory history;
+            assert(history.NoteOn(60, static_cast<uint8_t>(onContext)));
+            const bool shouldMatch =
+                ((onContext ^ offContext) & CTX81ZMonoNoteHistory::NoteStatusMask) == 0;
+            assert(history.NoteOff(60, static_cast<uint8_t>(offContext)) == shouldMatch);
+            assert(history.GetCount() == (shouldMatch ? 0u : 1u));
+        }
+    }
+
+    CTX81ZMonoNoteHistory history;
+    assert(!history.NoteOn(60, 0x80));
+    assert(!history.NoteOff(60, 0x80));
+    assert(history.GetCount() == 0);
+}
+
 int main()
 {
+    TestCompleteStatusContextComparison();
     CTX81ZMonoNoteHistory a, b;
     uint8_t note = 0;
 
