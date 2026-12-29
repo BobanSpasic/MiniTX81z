@@ -35,3 +35,5 @@ jobs:
         run: sh -x tests/run_tx81zlle_tests.sh
       - name: Stereo plate reverb tests
         run: sh -x tests/run_effect_platervbstereo_tests.sh
+      - name: Stereo mixer tests
+        run: sh -x tests/run_effect_mixer_stereo_tests.sh
