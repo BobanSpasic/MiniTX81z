@@ -19,6 +19,15 @@ public:
     static const uint8_t NoteStatusMask = 0x7C;
     static const uint8_t KeyDownStatusBit = 0x02;
 
+    struct TReleaseResult
+    {
+        bool HadPriorityBefore;
+        uint8_t PriorityBefore;
+        bool HasPriorityAfter;
+        uint8_t PriorityAfter;
+        bool PriorityNoteChanged;
+    };
+
     struct TEntry
     {
         uint8_t Note;
@@ -92,11 +101,15 @@ public:
         return true;
     }
 
-    bool NoteOff(uint8_t note, uint8_t statusContext = 0x04)
+    bool NoteOff(uint8_t note, uint8_t statusContext = 0x04,
+                 TReleaseResult *result = 0)
     {
         if (note > 127 || (statusContext & 0x80)) return false;
         int index = FindOldestMatch(statusContext, note);
         if (index < 0) return false;
+
+        TReleaseResult staged = {};
+        staged.HadPriorityBefore = GetPriorityNote(&staged.PriorityBefore);
         if (m_Sustain)
         {
             m_Entries[index].KeyDown = false;
@@ -105,6 +118,10 @@ public:
         }
         else
             Remove(static_cast<unsigned>(index));
+        staged.HasPriorityAfter = GetPriorityNote(&staged.PriorityAfter);
+        staged.PriorityNoteChanged = staged.HadPriorityBefore
+            && (!staged.HasPriorityAfter || staged.PriorityBefore != staged.PriorityAfter);
+        if (result != 0) *result = staged;
         return true;
     }
 
