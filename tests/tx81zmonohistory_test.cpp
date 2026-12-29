@@ -51,7 +51,11 @@ int main()
     assert(entry.Status == 0x06);
     assert(!b.NoteOff(55, 0x08)); // Different masked status class.
     assert(b.GetCount() == 2);
-    assert(b.NoteOff(55, 0x04)); // Difference is only key-down bit 1.
+    CTX81ZMonoNoteHistory::TReleaseResult release = {};
+    assert(b.NoteOff(55, 0x04, &release)); // Difference is only key-down bit 1.
+    assert(release.HadPriorityBefore && release.PriorityBefore == 48);
+    assert(release.HasPriorityAfter && release.PriorityAfter == 48);
+    assert(!release.PriorityNoteChanged);
     assert(b.GetCount() == 1);
 
     // Bits outside 0x7C do not affect the firmware comparison.
@@ -74,7 +78,9 @@ int main()
     assert(sawSustained);
     assert(b.SetSustain(false));
     assert(b.GetCount() == 1);
-    assert(b.NoteOff(48));
+    assert(b.NoteOff(48, 0x04, &release));
+    assert(release.HadPriorityBefore && release.PriorityBefore == 48);
+    assert(!release.HasPriorityAfter && release.PriorityNoteChanged);
     assert(b.GetCount() == 0);
 
     // Repeated pitches are distinct key-down instances; release oldest first.
@@ -86,6 +92,15 @@ int main()
     assert(b.GetCount() == 0);
     assert(!b.NoteOn(128));
     assert(!b.NoteOff(128));
+    release.HadPriorityBefore = true;
+    release.PriorityBefore = 99;
+    release.HasPriorityAfter = true;
+    release.PriorityAfter = 98;
+    release.PriorityNoteChanged = true;
+    assert(!b.NoteOff(61, 0x04, &release));
+    assert(release.HadPriorityBefore && release.PriorityBefore == 99
+        && release.HasPriorityAfter && release.PriorityAfter == 98
+        && release.PriorityNoteChanged);
     assert(!b.GetEntry(0, 0));
     b.Reset();
     assert(b.GetCount() == 0 && !b.HasDirection());
