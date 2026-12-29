@@ -147,8 +147,6 @@ static uint8_t EGBiasAttenuation(const CTX81ZVoice::TOperator &op,
                                  bool carrier)
 {
     static const uint8_t sensitivityMap[8] = {0, 37, 73, 110, 146, 183, 219, 255};
-    if (op.EGBiasSensitivity == 0) return 0;
-
     // MUL_660 in the TX81Z firmware maps a 0..99 setting to
     // floor(setting * 660 / 256), yielding a 0..255 range.
     const unsigned breathRange =
