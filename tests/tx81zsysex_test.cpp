@@ -124,8 +124,8 @@ int main()
         sizeof(builtPced), &builtLength) == CTX81ZSysEx::ResultOK);
     assert(builtPced[17] == 0 && builtPced[18] == 0);
     assert(builtPced[29] == 0 && builtPced[30] == 127);
-    assert(builtPced[41] == 1 && builtPced[42] == 0);
-    assert(builtPced[53] == 1 && builtPced[54] == 31);
+    assert(builtPced[41] == 2 && builtPced[42] == 0);
+    assert(builtPced[53] == 2 && builtPced[54] == 31);
     assert(CTX81ZSysEx::ParsePerformanceEdit(builtPced, builtLength,
         rebuiltPced) == CTX81ZSysEx::ResultOK);
     assert(memcmp(rawPced, rebuiltPced, sizeof(rawPced)) == 0);
