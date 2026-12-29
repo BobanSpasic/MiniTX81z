@@ -2038,3 +2038,14 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - Exact branch/documentation-head host workflow [52524943290](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52524943290) and platform build [52524943448](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52524943448) both passed on `b98a1196b8c551dab3a5ab6dc97943d4f2c96d00`. The platform build matrix completed successfully.
 - The test now verifies that a new Note On of a pitch already held by a sustained instance survives pedal-up as an independent key-down record, and that a subsequent Note Off releases it.
 - This remains a regression for the simplified isolated mono-history model. It does not establish full firmware sustain restoration or audio-slot integration. PR #2 remains open/draft, base `DX11`.
+
+
+### Mono sustain-latch idempotence regression — 2026-12-29
+
+- Added `TestSustainLatchIdempotence()` to `tests/tx81zmonohistory_test.cpp`.
+- Repeated `SetSustain(false)` while already released must leave held entries, order, status, age, and priority unchanged.
+- Repeated `SetSustain(true)` while already engaged must leave a mixed set of sustained and key-down entries unchanged. After the first pedal-up removes sustained records, another pedal-up must preserve the remaining held note unchanged.
+- This tests the isolated model's existing early-return/no-op contract only. It does not assert the firmware's full sustain restoration sequence or audio-slot behavior, and no production code changed.
+- Test commit: `e06a4749d05c19d00f2d7bbfc3ee2aef5ff47c80`. Exact-head host tests and a platform build are required before validation is claimed.
+- The preceding docs-head host workflow [52526108982](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52526108982) passed on `258409da4af247a3e628acf92b40c4cfa04e1642`.
+- PR #2 remains open/draft, targeting `DX11`; no merge or retarget action taken.
