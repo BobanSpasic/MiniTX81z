@@ -248,6 +248,7 @@ static void TestRejectedEventsPreserveHistory()
 int main()
 {
     TestSustainReleasePreservesKeyDownOrder();
+    TestSustainThenRetriggerSamePitch();
     TestCompleteRejectedByteDomain();
     TestRejectedEventsPreserveHistory();
     TestExhaustiveDirectionAndPivotTransitions();
