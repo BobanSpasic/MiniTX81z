@@ -2182,3 +2182,12 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - Test commit: `d656e40a8c93a52b9181a7b7665f3f4c1ca988d0`. Exact-head host tests and platform build are pending; do not claim validation until they complete.
 - This is exhaustive pure-helper domain coverage only; it does not exercise hardware writes, IRQ handling, audio-slot ownership, or a physical TX81Z.
 - PR #2 remains open/draft, targeting `DX11`; no merge or retarget action.
+
+
+### OPZ sparse single-mode allocation regressions — 2026-12-29
+
+- Added single-mode slot-register tests for a sparse two-instrument-editor allocation where only instrument zero owns slots and the unused instrument's voice pointer is null. The builder must succeed, set only the first four valid-mask bits, and leave unallocated register values zero.
+- Added the all-zero single-mode allocation case with every voice pointer null; it must succeed with a zero valid mask and zero staged register values.
+- Test commit: `46553e6bcad141ace7397db638a77dd1c0690420`. Exact-head host tests and platform build are pending.
+- These cases validate only the pure slot-register builder's allocation contract; no audio allocator or hardware OPZ writes are involved.
+- PR #2 remains open/draft, targeting `DX11`; no merge or retarget action.
