@@ -83,8 +83,50 @@ static void TestExhaustiveDirectionAndPivotTransitions()
         }
     }
 }
+static void TestRejectedEventsPreserveHistory()
+{
+    CTX81ZMonoNoteHistory history;
+    assert(history.NoteOn(60, 0x04));
+    assert(history.NoteOn(64, 0x08));
+    assert(history.NoteOn(58, 0x04));
+    CTX81ZMonoNoteHistory::TEntry before[CTX81ZMonoNoteHistory::Capacity];
+    const unsigned count = history.GetCount();
+    const bool directionKnown = history.HasDirection();
+    const bool ascending = history.IsAscending();
+    const uint8_t pivot = history.GetPivot();
+    uint8_t priority = 0;
+    assert(history.GetPriorityNote(&priority));
+    for (unsigned i = 0; i < count; ++i)
+        assert(history.GetEntry(i, &before[i]));
+
+    CTX81ZMonoNoteHistory::TReleaseResult result = {true, 99, true, 98, true};
+    assert(!history.NoteOn(128, 0x04));
+    assert(!history.NoteOn(60, 0x80));
+    assert(!history.NoteOff(128, 0x04, &result));
+    assert(!history.NoteOff(60, 0x80, &result));
+    assert(!history.NoteOff(61, 0x04, &result));
+    assert(result.HadPriorityBefore && result.PriorityBefore == 99
+        && result.HasPriorityAfter && result.PriorityAfter == 98
+        && result.PriorityNoteChanged);
+    assert(history.GetCount() == count);
+    assert(history.HasDirection() == directionKnown);
+    assert(history.IsAscending() == ascending);
+    assert(history.GetPivot() == pivot);
+    uint8_t afterPriority = 0;
+    assert(history.GetPriorityNote(&afterPriority) && afterPriority == priority);
+    for (unsigned i = 0; i < count; ++i)
+    {
+        CTX81ZMonoNoteHistory::TEntry after;
+        assert(history.GetEntry(i, &after));
+        assert(after.Note == before[i].Note && after.Status == before[i].Status
+            && after.KeyDown == before[i].KeyDown
+            && after.Sustained == before[i].Sustained
+            && after.Age == before[i].Age);
+    }
+}
 int main()
 {
+    TestRejectedEventsPreserveHistory();
     TestExhaustiveDirectionAndPivotTransitions();
     TestCompleteStatusContextComparison();
     TestDuplicatePitchReleaseOrdering();
