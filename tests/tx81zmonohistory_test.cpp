@@ -18,8 +18,8 @@ int main()
     assert(a.GetPivot() == 58);
     assert(a.GetPriorityNote(&note, &channel) && note == 67 && channel == 0);
 
-    // Eight-entry capacity and directional replacement: upward priority
-    // retains the high extreme and replaces the low extreme when full.
+    // Eight-entry capacity and directional replacement: ascending mode selects
+    // the high extreme for both priority restoration and replacement.
     assert(a.NoteOn(0, 70));
     assert(a.NoteOn(0, 72));
     assert(a.NoteOn(0, 74));
