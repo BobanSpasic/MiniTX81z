@@ -966,6 +966,13 @@ int main()
     // The eight firmware live-instrument voice records are distinct from both
     // the single edit buffer and the eight Performance part assignments.
     CTX81ZEngine liveVoiceEngine(&sink);
+    assert(liveVoiceEngine.LoadVoiceEdit(editVCED));
+    CTX81ZVoice missingLiveVoice;
+    assert(!liveVoiceEngine.GetLiveInstrumentVoice(0, &missingLiveVoice));
+    uint8_t liveEditBefore[CTX81ZVoice::VCEDSize];
+    assert(liveVoiceEngine.ExportVoiceEdit(liveEditBefore));
+    CTX81ZPerformance::TPart livePartBefore, livePartAfter;
+    assert(liveVoiceEngine.GetPart(0, &livePartBefore));
     for (unsigned instrument = 0; instrument < CTX81ZEngine::PartCount; ++instrument)
     {
         uint8_t liveData[CTX81ZVoice::DataSize];
@@ -979,8 +986,13 @@ int main()
     }
     assert(!liveVoiceEngine.SetLiveInstrumentVoice(CTX81ZEngine::PartCount, editSource));
     assert(!liveVoiceEngine.GetLiveInstrumentVoice(0, 0));
-    CTX81ZVoice missingLiveVoice;
     assert(liveVoiceEngine.GetLiveInstrumentVoice(0, &missingLiveVoice));
+    uint8_t liveEditAfter[CTX81ZVoice::VCEDSize];
+    assert(liveVoiceEngine.ExportVoiceEdit(liveEditAfter));
+    assert(memcmp(liveEditBefore, liveEditAfter, sizeof(liveEditBefore)) == 0);
+    assert(liveVoiceEngine.GetPart(0, &livePartAfter));
+    assert(livePartBefore.VoiceNumberMSB == livePartAfter.VoiceNumberMSB);
+    assert(livePartBefore.VoiceNumber == livePartAfter.VoiceNumber);
     for (unsigned instrument = 0; instrument < CTX81ZEngine::PartCount; ++instrument)
     {
         CTX81ZVoice liveVoice;
