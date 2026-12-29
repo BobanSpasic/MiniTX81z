@@ -556,3 +556,16 @@ The bulk dump header is `LM..8976S0`, with 10 header bytes plus 27 data bytes (3
 
 This gives us a clean next integration boundary: persist/load System Setup in the TX81Z SYS data model and feed bytes 4 and 10 into the runtime controller-routing setters. Keep this model out of the hardware INI. Also implement byte 5 independently for pitch-bend routing; it is not covered by the current controller-change API.
 Source: Yamaha TX81Z Service Manual, System Exclusive Data Format / System Setup Bulk Data Format (page 25 in the printed manual): https://mgregory22.me/tx81z/files/Yamaha_TX81Z_ServiceManual.pdf
+
+
+## Typed TX81Z System Setup bulk SysEx codec — 2026-12-29
+
+Implemented a typed `CTX81ZSysEx::TSystemSetup` and codec:
+- `ParseSystemSetup()` validates the 45-byte bulk message, `LM..8976S0` identifier, 0x0025 payload size, checksum, 7-bit data, documented field ranges and the 16-byte printable device ID.
+- `BuildSystemSetup()` serializes the 27 data bytes with the same header/checksum rules and rejects invalid field values.
+- Struct fields preserve the manual's byte order: tune, basic receive channel, transmit channel, program-change switch, controller-change switch, pitch-bend switch, note switch, SysEx enable, memory protect, combine, aftertouch enable, and 16-byte device ID.
+- Regression tests cover a complete round trip, G16 controller setting, A.Touch enable, omni receive, malformed controller switch, and bad message length.
+- Files: `src/tx81zsysex.h`, `src/tx81zsysex.cpp`, `tests/tx81zsysex_test.cpp`.
+- Commits: `2c9325029c9c349a1c85919d99b98491e5fa5d66` (API), `da88f7c7f5b50bc51d6fa999a1cccd87924a9c94` (codec), `ed6fccb55e6c47ee34063f890c647d2c9a944772` (round-trip tests).
+- Exact-head host workflow `52416187976` was queued at the last check. Do not claim this codec passes until the run completes.
+- Still open: connect parsed System Setup byte 4 and byte 10 to runtime engine settings; implement byte 5 pitch-bend routing independently; expose these settings in the TX81Z UI. The parameter-change form (group 4/subgroup 0/parameter 123) remains separate and its firmware semantics are not yet established.
