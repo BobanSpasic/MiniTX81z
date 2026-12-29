@@ -144,6 +144,43 @@ bool CTX81ZEngine::GetLiveInstrumentVoice(unsigned instrumentNumber, CTX81ZVoice
     return result;
 }
 
+bool CTX81ZEngine::RefreshLiveInstrumentVoicesFromPerformance()
+{
+    CTX81ZVoice candidate[LiveInstrumentCount];
+    m_Lock.Acquire();
+
+    // Build the complete replacement first. A missing voice must not leave a
+    // mixture of old and new live instruments.
+    bool result = true;
+    for (unsigned instrument = 0; instrument < LiveInstrumentCount; ++instrument)
+    {
+        CTX81ZPerformance::TPart part;
+        if (!m_CurrentPerformance.GetPart(instrument, &part))
+        {
+            result = false;
+            break;
+        }
+        const unsigned target =
+            static_cast<unsigned>(part.VoiceNumberMSB) * 128u + part.VoiceNumber;
+        if (!GetVoiceUnlocked(target, &candidate[instrument]))
+        {
+            result = false;
+            break;
+        }
+    }
+
+    if (result)
+    {
+        for (unsigned instrument = 0; instrument < LiveInstrumentCount; ++instrument)
+        {
+            m_LiveInstrumentVoice[instrument] = candidate[instrument];
+            m_LiveInstrumentVoiceValid[instrument] = true;
+        }
+    }
+    m_Lock.Release();
+    return result;
+}
+
 bool CTX81ZEngine::LoadVoiceEdit(const uint8_t *vcedData)
 { m_Lock.Acquire(); const bool result = m_EditBufferVoice.LoadVCED(vcedData); if (result) m_bEditBufferVoiceValid = true; m_Lock.Release(); return result; }
 
