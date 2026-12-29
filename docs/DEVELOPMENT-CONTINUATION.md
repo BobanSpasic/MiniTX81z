@@ -1321,3 +1321,12 @@ The exact mono note-priority selection is still under investigation. `F_84EB` an
 - `F_8787` chooses the note to restore after a release: direction flag set selects the highest held note; cleared selects the lowest held note.
 - When the mono history is full, `F_84EB` selects the opposite extreme for replacement (flag set selects the lowest; cleared selects the highest). This preserves the priority extreme while discarding the opposite end.
 - This is a direction-sensitive high/low priority policy, not the software engine's current unconditional newest-note restoration. It is now a concrete requirement for the two independent eight-entry Single-mode mono histories.
+
+### Validation checkpoint — mono allocator mapping (2026-12-29)
+- Added an explicit VCED wire-format regression: byte 63 = 1 loads as `TGlobal::MonoMode=1`, exports back as byte 63 = 1, and byte 63 = 0 clears the decoded flag.
+- The first test run (`52485525479`, code/test commit `268fa26a0a278e01d2731c3bfca6f23b94461228`) failed because the fixture omitted the ten printable VCED voice-name bytes. The fixture was corrected to spaces; no production code change was required.
+- Corrected test commit: `6cb8f584bd99411a639464bdbc50589b9ab93d36`.
+- Exact-head host workflow `52485686830`: SUCCESS, all host test groups.
+- Documentation updates for the allocation and mono-mode traces passed host workflows `52485260362`, `52485266452`, and `52485436853`.
+- Current PR head: `6cb8f584bd99411a639464bdbc50589b9ab93d36`; PR #2 remains open, draft, base `DX11`.
+- Pi builds remain non-blocking and were not awaited. No physical TX81Z/Pi audio test has been performed.
