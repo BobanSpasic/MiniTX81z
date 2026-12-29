@@ -374,11 +374,55 @@ static void TestRejectedEventsPreserveHistory()
             && after.Age == before[i].Age);
     }
 }
+
+static void TestFullHistoryExtremeTieReplacementOrder()
+{
+    // Equal directional extremes must resolve to the first matching entry
+    // in the current compact history order (FindExtreme uses strict compare).
+    CTX81ZMonoNoteHistory ascending;
+    const uint8_t upNotes[8] = {40, 45, 42, 45, 43, 44, 41, 45};
+    for (unsigned i = 0; i < 8; ++i)
+        assert(ascending.NoteOn(upNotes[i]));
+    assert(ascending.HasDirection() && ascending.IsAscending());
+    assert(ascending.SetSustain(true));
+    assert(ascending.NoteOff(45));
+    assert(ascending.NoteOn(50));
+    CTX81ZMonoNoteHistory::TEntry entry;
+    // The first 45 (index 1) is replaced; the later duplicate remains.
+    assert(ascending.GetEntry(1, &entry) && entry.Note == 50);
+    unsigned remaining45 = 0;
+    for (unsigned i = 0; i < ascending.GetCount(); ++i)
+    {
+        assert(ascending.GetEntry(i, &entry));
+        if (entry.Note == 45) ++remaining45;
+    }
+    assert(remaining45 == 2);
+
+    CTX81ZMonoNoteHistory descending;
+    const uint8_t downNotes[8] = {80, 75, 78, 75, 77, 76, 79, 75};
+    for (unsigned i = 0; i < 8; ++i)
+        assert(descending.NoteOn(downNotes[i]));
+    assert(descending.HasDirection() && !descending.IsAscending());
+    assert(descending.SetSustain(true));
+    assert(descending.NoteOff(75));
+    assert(descending.NoteOn(70));
+    // The first 75 (index 1) is replaced; the later duplicate remains.
+    assert(descending.GetEntry(1, &entry) && entry.Note == 70);
+    remaining45 = 0;
+    for (unsigned i = 0; i < descending.GetCount(); ++i)
+    {
+        assert(descending.GetEntry(i, &entry));
+        if (entry.Note == 75) ++remaining45;
+    }
+    assert(remaining45 == 2);
+}
+
 int main()
 {
     TestSustainReleasePreservesKeyDownOrder();
     TestSustainLatchIdempotence();
     TestFullHistoryReplacementWithSustainedExtreme();
+    TestFullHistoryExtremeTieReplacementOrder();
     TestSustainThenRetriggerSamePitch();
     TestCompleteRejectedByteDomain();
     TestRejectedEventsPreserveHistory();
