@@ -1153,3 +1153,18 @@ Pinned firmware routines: `HI_CALL_0F`, `F_95C4`, `F_9A1C`, `F_9306`, `F_9A41` i
 - Earlier helper test runner correction: `tests/run_tx81zengine_tests.sh` now links `tx81zvoice.cpp` and `tx81zvoiceext.cpp` for the typed voice overload. Commit `cbf625fd6d94839250bb3b97508c91b3f0206af8` passed host workflow [52508648922](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52508648922).
 - Important boundary: the eight-slot hardware mapping is not the emulator's general polyphony allocator. Do not silently equate this firmware-specific map with the application's shared audio voice pool. Single-mode `M7933` initialization remains separate from the performance Output Assign path.
 - Next: validate the new mapping at exact head, then trace `M793B` rebuild call sites and the live VCED refresh ordering across mode/voice/performance changes. Only after that should a higher-level engine refresh plan consume these pure helpers.
+
+
+## OPZ refresh call-site and typed PCED integration — 2026-12-29
+
+- Firmware call-site trace:
+  - Startup in performance context calls `LOAD_INSTRUMENTS`, `SET_ALL_RANGES`, then `F_91FE`.
+  - `F_B805` performs the same live-instrument reload and range rebuild before `HI_CALL_00/01`, `F_91FE`, `HI_CALL_15/16`. It is reached from performance-edit paths including `C_C14B` and `C_C16C`.
+  - `F_91FE` / `HI_CALL_05` rebuild the per-slot map via `HI_CALL_0F` and execute the full per-instrument OPZ parameter refresh, including `F_9A41`.
+  - `C_C146` and the incoming MIDI pan/output-assignment path call `F_95E5` when Output Assign changes. `F_95E5` recomputes `M7933`, refreshes `M7913` with `F_9A41`, then updates associated operator registers.
+  - `C_C187` calls `F_9A41` directly for the relevant voice parameter edit, without rebuilding the performance part map; this is consistent with Algorithm/Feedback changing while part allocation and Output Assign remain stable.
+  - `F_D8BB` rebuilds `M793B` through `HI_CALL_0F` before its additional hardware refresh routines.
+- Added typed overload `BuildPerformanceSlotRegisterData(const CTX81ZPerformance&, ...)`; it reads each PCED part's `MaxNotes` and `OutputAssign` directly, then delegates to the staged eight-slot builder. This keeps the mapping tied to the application PCED model rather than duplicated caller arrays.
+- Test runner now links `tx81zperformance.cpp` alongside voice sources for the typed PCED test. Typed and raw builders are compared using the same mixed allocation. Sparse allocation confirms that unallocated slots inherit part-zero M7933 flags but are not in the M7913 refresh mask.
+- Typed implementation commit `69fc648183366cd07dd31488723c5a05acb63d29`, typed test commit `146fe69df67ad051259c7cb0f6995870c23988de`, runner commit `94bec9ea871b44056e218228ce459d45dc2b32e0`. Exact-head host validation is pending.
+- The firmware call-site trace does not authorize connecting this builder to the current engine refresh path yet: the app must preserve the order of live voice reload, PCED allocation map rebuild, and OPZ parameter refresh, and must maintain a clear distinction between performance and single-mode slot flags.
