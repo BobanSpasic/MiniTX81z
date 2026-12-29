@@ -3,7 +3,7 @@
 Last updated: 2026-12-29 (resume after OPZ upper-clamp test correction)  
 Repository: https://github.com/BobanSpasic/MiniTX81z  
 Working branch: `research/three-reference-improvements`  
-Latest code commit: `05e0cfb696ff37dd98e4e39411906f3924244b25` (System Parameter Change application routing); latest documentation commit: `03898e9a462692d7b8cb28c8519df5f65b05f8de`  
+Latest code commit: `f2f4b4d13626f685c6207aec999384ae9b3ffac9` (Basic Receive Channel routing and MIDI System UI correction); previous documentation checkpoint: `11befcea390b930e505b7981a059b4905b2b8c4d`
 Pull request: [#2](https://github.com/BobanSpasic/MiniTX81z/pull/2), targeting `DX11`. Do not merge or retarget without the user's explicit approval.
 
 This file is the restart point after any pause. Refresh the branch HEAD and CI state before continuing; do not assume the state below is still current.
@@ -740,3 +740,37 @@ Integrated the new short System Parameter Change codec into `CMiniDexed::checkSy
 - `docs/DEVELOPMENT-CONTINUATION.md`: CI results, exact SHAs, and new Basic Receive Channel blocker/backlog.
 - `docs/THREE-ENGINE-REFERENCE-AUDIT.md`: evidence and unresolved channel-routing semantics.
 - No source or test code changed in this checkpoint.
+
+
+## Resume checkpoint — Basic Receive Channel routing and MIDI System UI correction (2026-12-29)
+
+### Source findings
+- Yamaha TX81Z firmware's `SYSEX_CHK_CHAN` validates the low nibble of incoming Yamaha SysEx against `SYS_MIDBCH`; value 16 is Omni. The check is common to the 0n bulk-data and 1n parameter-change message families. Firmware RAM symbols identify `SYS_MIDBCH` as Basic Receive Channel, distinct from `SYS_MIDTCH` (Transmit Channel).
+- Yamaha Owner's Manual defines the `1n` nibble in System Parameter Change as Basic Receive Channel; its MIDI System Setup page defines Basic Receive Channel as the channel for System Exclusive data (and Single-mode reception), with Omni accepting all channels. References: https://www.stanleyhallstudios.co.uk/manuals/docs/yamaha/tx_81z_manual.pdf#page=68 and https://www.audioschematics.dk/wp-content/uploads/media/manuals/instruments/tx_81z_manual.pdf#page=26.
+- The current MiniDexed SysEx dispatch previously bypassed channel filtering for every TX81Z TG (`|| IsTX81Z(nTG)`), sending all Yamaha SysEx messages to all TX81Z engines. This did not reproduce the firmware's Basic Receive Channel check.
+
+### Implementation committed on this branch
+- Added `CTX81ZSysEx::MatchesBasicReceiveChannel()`: channels 0..15 match exactly; Basic Receive Channel 16 is Omni; invalid values/channels do not match.
+- Added per-TG runtime Basic Receive Channel state in `CMiniDexed`, defaulting to channel 1 (raw value 0). This remains synthesizer system state, not hardware INI.
+- SYS bulk byte 1 is now retained and editable through MIDI System → Basic Rcv Ch (displayed as channels 1..16 or Omni).
+- System Parameter Change SYS index 1 now updates the runtime Basic Receive Channel. The incoming message must match the currently configured channel before it can change the setting, as on the hardware.
+- TX81Z SysEx dispatch now routes only to TGs whose Basic Receive Channel matches the SysEx channel nibble (or is Omni). Non-TX81Z engines retain their existing MiniDexed channel-map routing.
+- `CMiniDexed::checkSystemExclusive()` repeats the channel check defensively before accepting parameter-change or bulk messages. This keeps the channel gate in place even if the handler is called outside the normal MIDI dispatch path.
+- Added a short-message length guard before `MIDIMessageHandler()` reads the SysEx channel byte.
+- Fixed the MIDI System UI handler guard from `parameter >= 3` to `parameter >= 6`; the previous guard made Note Switch and Exclusive visible but inert. The handler now supports all six entries.
+- Added exhaustive helper tests for all 17 Basic Receive Channel values × all 16 MIDI channels, plus invalid inputs.
+- Performance-part MIDI note routing remains governed by each part's Receive Channel. Basic Receive Channel is currently the SysEx gate; this change does not add a separate TX81Z Single-mode note/program-change mode.
+
+### Commits and validation state
+- Code commits: `4f4f0d777ff5009b1e34a01389f9301e6f497e25` (matcher API), `bb683e4f281193797d01d2f1d34c749a76349d88` (matcher implementation), `dc899f67c30a85166d6c4b87f9110b961ed2ec70` (matcher tests), `919da3f2baf5477ce7967b2d1d7c89a4b670b989` (application API/state), `c94a23a93921b790ed5ff4a76258f0beeb8834d5` (runtime and receive-gate integration), `74bf2ff8779ba231b3747fbc825b8ee2a3972cf1` (SysEx dispatch), `b0acf18ace29d53649975416605e3d16079f0ac6` (UI and Basic Rcv Ch item), `501d21b4a3e87cab618475c8e94e11cf8c601687` (safe display formatting), `f2f4b4d13626f685c6207aec999384ae9b3ffac9` (truncated SysEx guard).
+- Host workflow [52423302381](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52423302381) for the latest code head `f2f4b4d`: **queued** at checkpoint.
+- Pi build workflow [52423302380](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52423302380) for the same head: **queued** at checkpoint (32-bit and 64-bit jobs).
+- Earlier host workflow [52423244613](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52423244613), triggered before the final display and short-message-guard commits, was **in progress**. Do not use it as exact-head validation.
+- No pass claim for the new Basic Receive Channel implementation or UI correction until exact-head host CI and Pi CI complete.
+
+### Next action
+1. Check exact-head host run `52423302381` and Pi run `52423302380`. If either fails, inspect the failed job logs and correct only evidence-backed issues.
+2. Add direct application-level tests for `checkSystemExclusive()` / per-TG dispatch if a testable seam can be introduced without pulling Circle hardware dependencies into host tests. The helper tests do not yet prove the full callback route.
+3. Verify the initial Basic Receive Channel default against the TX81Z factory/reset state; channel 1 is currently used as the project default, while Omni is explicit.
+4. Continue the remaining SYS fields only after this receive-channel gate is validated.
+5. Keep PR #2 open/draft and targeted at `DX11`; do not merge or retarget.
