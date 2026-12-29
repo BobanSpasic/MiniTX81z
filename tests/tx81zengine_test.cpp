@@ -110,12 +110,16 @@ int main()
     assert(ebsDebugGlobal.BreathEGBias == 99);
     assert(ebsDebugGlobal.FootControllerVolume == 99);
     assert(ebsDebugOperator.EGBiasSensitivity == 7);
-    assert(engine.ControllerChannel(0, 2, 0)); // Establish zero breath before the first note.
-    assert(engine.ControllerChannel(0, 4, 0)); // Establish zero foot before the first note.
+    assert(engine.ControllerChannel(0, 2, 127)); // Full breath before the first note.
+    // No CC#4 has arrived: the firmware-compatible default foot value is 127.
     assert(engine.NoteOn(0, 60, 100));
     assert(engine.GetActiveVoiceCount() == 1);
     // The engine applies EBS before key-on and refreshes it for live CC#2/CC#4.
     // The test voice uses algorithm 5, where OP1 is a carrier.
+    assert(LastRegisterData(sink, 0x78) == 127); // Default foot value attenuates the carrier.
+    assert(engine.ControllerChannel(0, 4, 0));
+    assert(LastRegisterData(sink, 0x78) == 32);  // Full breath, no foot attenuation.
+    assert(engine.ControllerChannel(0, 2, 0));
     assert(LastRegisterData(sink, 0x78) == 127); // No breath: full BC EGBias attenuation.
     assert(engine.ControllerChannel(0, 2, 127));
     assert(LastRegisterData(sink, 0x78) == 32);  // Full breath removes BC EGBias.
