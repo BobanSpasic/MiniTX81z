@@ -596,3 +596,12 @@ Firmware source `inc/ram.asm` and `hi.asm` proves that the complete 0..159 voice
 Firmware `LOAD_PFM` maps PMEM byte 0 bit 4 into raw PCED byte +2 bit 7 and PMEM byte 1 low seven bits into raw PCED byte +2 bits 0..6; `SAVE_PFM` reverses this. The application model has been corrected accordingly: `TPart::VoiceNumberMSB` is derived from raw byte +2 bit 7, `VoiceNumber` from its low seven bits, raw byte +1 remains zero, and PMEM continues to store the split representation. This supersedes the earlier mistaken interpretation that raw PCED byte +1 itself held the voice MSB.
 
 Host push run `52479309181` and host PR run `52479319534` both passed at code/test head `f8df2393a3fbb3d53f7c4a23c1828ad56f3f6d89`. Individual-mode engine routing now has a tested channel-mask primitive including Omni, inactive parts, and Assign Mode early termination; MIDI dispatch is not yet wired to it.
+
+
+## Common-mode Program Change firmware path (2026-12-29)
+
+Firmware trace: `RX_PGM_CHANGE` → `F_8A81` → `F_B784` for Common voice targets 0..159. `F_B784` sends the outbound Program Change, updates the global current voice index via `HI_CALL_19`, loads that voice into global `VCED`, refreshes edit-buffer/range/display state, and recalculates the voice engine. It does not write the eight per-part voice targets in `PFM_EDIT_BUF`; Common mode must not be implemented as an all-parts assignment.
+
+For Common performance targets 160..183, firmware routes through `F_8A64` → `F_B7C3`: it sends outbound PC program `target + 32 - 160`, loads the selected PMEM performance using `F_AEFF` and `LOAD_PFM_X`, emits PCED, and reloads all eight part instruments. Individual mode in Performance mode ignores performance targets and uses `M00DA`; Individual in Single mode falls back to Common.
+
+The application still lacks an explicit Single/Performance mode state and a global Single-mode VCED selection state. Common mode remains unimplemented until those are added. The SYS Program Change Switch is not a substitute for operating mode.
