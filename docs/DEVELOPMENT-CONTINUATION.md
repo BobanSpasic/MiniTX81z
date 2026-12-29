@@ -419,3 +419,38 @@ Additional F_A68F trace detail: the final RORA carry is selected by `M776B` bit 
 - The 64-bit job failed after all three kernels had compiled, during `Prepare SD card content for 64-bit`: Circle's boot firmware Makefile returned error 8 while downloading/assembling boot firmware. The 64-bit artifact upload and combine job were skipped. This is an SD-card/boot-firmware packaging failure, not a kernel compile failure.
 - The failed 64-bit job was re-run using GitHub Actions job retry. Retry job ID `162134867542` is in progress at last check; it is rebuilding the 64-bit images and retrying packaging. Verify upload and artifact combination before calling the full Pi validation successful.
 - Host workflow `52414032559` passed all groups on test head `6fa51df34e791fc16794a600b0917520f162e200`.
+
+
+## TX81Z system controller routing implementation — 2026-12-29
+
+The engine now exposes runtime APIs for the TX81Z Utility settings documented in the owner's manual:
+
+- `CTX81ZEngine::SetControllerChangeMode()` accepts `ControllerChangeOff`, `ControllerChangeNormal`, or `ControllerChangeGlobal`, plus the selected global MIDI channel (0..15).
+- `ControllerChangeOff` ignores ordinary Control Change messages but continues to receive sustain CC#64, matching the manual's explicit exception.
+- `ControllerChangeNormal` routes controller messages to Performance parts by each part's receive channel (including omni receive channel 16).
+- `ControllerChangeGlobal` retains normal per-part routing and additionally broadcasts messages received on the configured global channel to every enabled Performance part, regardless of its receive-channel assignment.
+- `CTX81ZEngine::SetAftertouchToBreath()` implements TX81Z A.Touch→BC. When enabled, channel pressure (internal event ID `0xD0`) is converted to the same breath-controller CC#2 state and dynamic EBS update path. Ordinary CC#2 is suppressed while the option is enabled.
+- Defaults preserve the pre-existing engine behaviour: normal controller routing, global channel 1 (stored as MIDI channel 0 but unused in Normal mode), and A.Touch→BC disabled.
+
+Implementation files:
+- `src/tx81zengine.h`: runtime setting enums, setters and state.
+- `src/tx81zengine.cpp`: controller filtering, normal/global routing, aftertouch source substitution, and sustain exception.
+- `tests/tx81zengine_test.cpp`: two-part routing tests for global-channel broadcast, per-part normal routing, A.Touch→BC/CC#2 suppression, Off-mode sustain reception, and invalid-setting rejection.
+
+These are engine runtime settings only. They are deliberately not added to `MiniTX81z.ini`; hardware INI configuration remains separate from synthesizer system settings. A user-facing menu/UI and a TX81Z System SysEx read/write profile are not yet wired to these setters.
+
+Commits:
+- `85f9d6856a6ba5d70941b22cd791a2ab8624360e` — declare runtime controller-routing settings.
+- `ccc451a81e2b44f6fa85611baa6aafb3a3313d85` — implement TX81Z controller change and aftertouch routing.
+- `ca06bc9e6c4f9cc08889040d20a4ba9767a03e87` — add engine routing regression tests.
+
+Validation:
+- Exact-head host workflow `52415170788` was queued at the last check for `ca06bc9e6c4f9cc08889040d20a4ba9767a03e87`; do not claim it passed until completed.
+- Intermediate host workflows for the header and engine commits were running while the final test commit was pushed. The exact final-head run is the acceptance gate.
+- Raspberry Pi packaging retry `52413914272`, attempt job `162134867542`, has moved past submodule checkout and was compiling the Pi 4 64-bit kernel at the last check. The 32-bit job is successful; Pi 3 64-bit, SD-card preparation and 64-bit artifact upload remain pending.
+
+Next:
+1. Verify host workflow `52415170788` for the exact final code/test head; inspect logs and correct any test or compile failures before continuing.
+2. Recheck Pi retry `52413914272`; confirm Pi 3/4/5 64-bit builds, SD-card packaging and artifact upload. If packaging succeeds, record the complete platform result.
+3. Add menu/UI and Yamaha System SysEx integration for the new runtime settings only after confirming the engine semantics and locating the existing system-setting/UI integration point. Do not put these values in the hardware INI.
+4. Resume firmware trace of `F_A68F` periodic update/ramp and the `M776B/M7767` rounding state. Keep DX11 ACED2 direct AT EG Bias as a separate implementation track.
