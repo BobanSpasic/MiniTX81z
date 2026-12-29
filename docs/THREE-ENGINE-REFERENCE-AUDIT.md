@@ -830,6 +830,18 @@ A faithful Single-mode implementation requires two independent eight-entry mono 
 
 ## Implementation note — isolated mono-history policy
 
-Added a header-only `CTX81ZMonoNoteHistory` primitive and dedicated host regression test. The primitive is one history per instance (capacity eight), records channel/pitch identity and key-down/sustain-latched state, uses the second note to establish a direction, advances a pivot only along that direction, retains the priority extreme when full, and removes the opposite extreme for replacement. Repeated same-pitch events are distinguished by age so Note Off releases the oldest matching key-down instance. Two independent instances are tested to represent the two possible live mono instruments.
+Added a header-only `CTX81ZMonoNoteHistory` primitive and dedicated host regression test. The primitive is one history per instance (capacity eight), records channel/pitch identity and key-down/sustain-latched state, uses the second note to establish a direction, updates a counter-direction pivot (lower notes in ascending mode, higher notes in descending mode), and when full overwrites the same directional extreme selected for note restoration (highest in ascending mode, lowest in descending mode). Repeated same-pitch events are distinguished by age so Note Off releases the oldest matching key-down instance. Two independent instances are tested to represent the two possible live mono instruments.
 
 This is intentionally not yet an engine integration or a firmware-equivalence claim. The exact pivot comparison, firmware status-byte transitions, sustain edge cases, and interaction with note-slot queues still need assembly-level verification. The existing Performance five-entry allocator is untouched. The host test runner now invokes the new test; validation is pending a new exact-head Actions run.
+
+
+### Firmware cross-check correction — pivot and full-history replacement
+
+A direct reread of the pinned `hi.asm` routines `F_8406`, `F_84EB`, and `F_8787` corrected two assumptions in the first policy draft:
+- The direction flag is set by comparing the second note with the first: nondecreasing establishes the zero/ascending flag; decreasing establishes the nonzero/descending flag.
+- The pivot is updated on the counter-direction side, not along the established direction: ascending tracks a lower pivot; descending tracks a higher pivot.
+- When the history is full, `F_84EB` selects and overwrites the same directional extreme that `F_8787` uses for note restoration: highest note in ascending mode, lowest in descending mode. It does **not** replace the opposite extreme.
+- `F_876B` matches Note Off by pitch and masked channel/status bits (`(M0058 XOR entryStatus) AND 0x7C == 0`), so an exact software model should preserve the relevant status bits rather than treating a four-bit channel as the entire identity. The current primitive's channel-only matching remains provisional and is not firmware-exact.
+- Sustain routines `F_E78F` and `F_E821` inspect entry status bits and instrument state, and interact with note-engine slots via `F_85FA` / `F_8731`; the current pedal-latch abstraction is not yet a complete firmware model.
+
+The policy implementation and tests were corrected for pivot/replacement behavior. A new exact-head host run is required. Keep this component isolated until status-bit and sustain semantics are modeled faithfully.
