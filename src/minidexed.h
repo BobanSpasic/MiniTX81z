@@ -289,6 +289,7 @@ private:
 	uint8_t m_TX81ZPitchBendSwitch[CConfig::AllToneGenerators];
 	uint8_t m_TX81ZAftertouchToBreath[CConfig::AllToneGenerators];
 	uint8_t m_TX81ZNoteSwitch[CConfig::AllToneGenerators];
+	uint8_t m_TX81ZSysExEnable[CConfig::AllToneGenerators];
 	unsigned m_nTX81ZBankSlot[CConfig::AllToneGenerators];
 	CTX81ZSysEx::TVoiceEditSequence m_VoiceEditSequence[CConfig::AllToneGenerators];
 
