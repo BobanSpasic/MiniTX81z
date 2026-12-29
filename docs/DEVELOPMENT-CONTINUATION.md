@@ -2136,3 +2136,13 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - The prior ordinary sustain-release exact-capacity test passed host tests [52623600187](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52623600187) on `c3aad5c491c3c82eea96931bd571228b69655514`.
 - These are pure planner/API-boundary regressions. They do not implement OPZ hardware I/O, bounded busy polling, or IRQ restoration in a hardware adapter.
 - PR #2 remains open/draft, targeting `DX11`; no merge or retarget action.
+
+
+### Sustain CC64 reverse-domain regression — 2026-12-29
+
+- Extended `tests/tx81zsustain_test.cpp` with a descending sweep through all MIDI CC64 values, starting with the pedal applied, complementing the existing ascending sweep from both initial latch states.
+- Added repeated crossings of the adjacent threshold values 63 and 64 to verify stable no-transition behavior on repeated same-side values and correct PedalDown/PedalUp transitions on each crossing.
+- Test commit: `942d01db69e3181e2786f52bd743743cf2a21371`. Exact-head host tests and platform build are pending.
+- The preceding OPZ bus boundary regression passed: host runs [52624738423](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52624738423) and [52624729575](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52624729575), plus platform build [52624738362](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52624738362), all SUCCESS on `aa1bf229b9f59072c61afbc3a9e6844b8e9730e4`. Documentation-head host run [52624744506](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52624744506) also SUCCESS on `eeff7b7e21357e32adad2fcdbfa52ef069b3cbce`.
+- These tests validate the isolated CC64 requested/applied state model only; they do not validate audio-slot release, mono-history integration, or complete TX81Z sustain firmware behavior.
+- PR #2 remains open/draft, targeting `DX11`; no merge or retarget action.
