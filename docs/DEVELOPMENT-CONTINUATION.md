@@ -1453,3 +1453,15 @@ A complete call-site search of the pinned `hi.asm` supersedes the tentative fina
 - The separate mono-history helpers still require modeling for the paths that call them, but they are not part of the direct CC64 call graph. The relation between mono history and the slot records during a pedal-up transition remains an integration question, not evidence of a hidden call from CC64.
 
 This call-graph correction supersedes the earlier suggestion that the same CC64 event is routed through `F_E78F` / `F_E821`. Keep CC64 and mono-history state machines separate until a further firmware path proves otherwise.
+
+
+## Isolated CC64 state transition primitive (2026-12-29)
+
+Added `src/tx81zsustain.h` and `tests/tx81zsustain_test.cpp`.
+- `CTX81ZSustainState` models one instrument's requested/controller state and applied engine state, corresponding to `M0041[instrument]` and `M0049[instrument]` bit 7.
+- `ApplyMidiCC64(value)` validates the MIDI 7-bit range, applies the firmware threshold (64), and returns `PedalDown`, `PedalUp`, `NoTransition`, or `InvalidValue`.
+- The helper is deliberately per-instance: the MIDI dispatcher must invoke it for each instrument selected by `M00DA`.
+- `PedalUp` is only a transition notification. The helper does not release slots, edit note history, or call the audio engine. The caller must implement the firmware's sustained-slot scan separately.
+- The helper is not wired into `CTX81ZEngine`; the existing Performance `SetSustain(part, enabled)` path is unchanged.
+
+The engine host test runner now compiles and executes the dedicated sustain-state test. Validation for the current branch head is pending. Pi builds remain non-blocking. Continue by modeling the per-instrument slot-status release scan as a separate deterministic policy, then validate how the eight live instrument slots map onto actual audio voice ownership before integrating it.
