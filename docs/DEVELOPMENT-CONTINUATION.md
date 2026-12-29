@@ -2019,3 +2019,13 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - Host workflow [52524398236](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52524398236) was queued when this entry was written. Await exact-head host validation before marking the new test passed.
 - This exercises the isolated mono-history placeholder policy only. It does not claim the full TX81Z firmware sustain restoration sequence or audio-slot integration has been implemented.
 - PR #2 remains open/draft, base `DX11`; no merge or retarget action.
+
+
+### Sustain retrigger at the same pitch — 2026-12-29
+
+- Added `TestSustainThenRetriggerSamePitch()` to `tests/tx81zmonohistory_test.cpp`.
+- The test sustains a released note, retriggers the same pitch as a new key-down instance, and verifies pedal-up removes only the old sustained instance. It then confirms the surviving retrigger can still be released normally.
+- Test commits: `83f5a87e98a6d407979b80cfb5985c0f03f97e96` (test) and `5bdd2e85d868905380ccf46a97fa3cd575adc650` (register test in `main`).
+- Exact-head host workflows [52524897748](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52524897748) and [52524907378](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52524907378) were queued at this checkpoint; validation is pending.
+- The preceding sustain-release ordering test passed host workflows [52524408732](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52524408732) and [52524398236](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52524398236) on `bacd9e5fb138f52d04d7ebc1fbc69f3fb9f65acc`. The Pi/platform build [52524408716](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52524408716) was still in progress.
+- This remains a regression of the simplified isolated mono-history policy, not full firmware sustain restoration or audio-slot integration. PR #2 remains open/draft, base `DX11`; no merge or retarget action.
