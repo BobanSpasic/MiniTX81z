@@ -1003,5 +1003,41 @@ int main()
         assert(liveName[3] == static_cast<char>('0' + instrument));
     }
 
+    // LOAD_INSTRUMENTS copies all eight PCED voice targets into the firmware's
+    // live VCED array. The software mirror refresh is all-or-nothing.
+    CTestSink performanceLiveSink;
+    CTX81ZEngine performanceLiveEngine(&performanceLiveSink);
+    CTX81ZSysEx::TVoiceBank performanceLiveBank = {};
+    for (unsigned instrument = 0; instrument < CTX81ZEngine::LiveInstrumentCount; ++instrument)
+    {
+        MakeVoice(performanceLiveBank.Voice[instrument]);
+        CTX81ZVoice bankVoice(performanceLiveBank.Voice[instrument]);
+        char bankName[CTX81ZVoice::NameLength + 1] = {};
+        bankName[0] = 'B'; bankName[1] = 'A'; bankName[2] = 'N';
+        bankName[3] = static_cast<char>('0' + instrument);
+        bankVoice.SetName(bankName);
+        assert(bankVoice.Load(performanceLiveBank.Voice[instrument]));
+        memcpy(performanceLiveBank.Voice[instrument], bankVoice.GetRawData(), CTX81ZVoice::DataSize);
+    }
+    assert(performanceLiveEngine.LoadVoiceBank(0, performanceLiveBank));
+    for (unsigned instrument = 0; instrument < CTX81ZEngine::LiveInstrumentCount; ++instrument)
+    {
+        CTX81ZPerformance::TPart part;
+        assert(performanceLiveEngine.GetPart(instrument, &part));
+        part.VoiceNumberMSB = 0;
+        part.VoiceNumber = static_cast<uint8_t>(instrument);
+        assert(performanceLiveEngine.SetPart(instrument, &part));
+    }
+    assert(performanceLiveEngine.RefreshLiveInstrumentVoicesFromPerformance());
+    for (unsigned instrument = 0; instrument < CTX81ZEngine::LiveInstrumentCount; ++instrument)
+    {
+        CTX81ZVoice liveVoice;
+        assert(performanceLiveEngine.GetLiveInstrumentVoice(instrument, &liveVoice));
+        char liveName[CTX81ZVoice::NameLength + 1];
+        liveVoice.GetName(liveName);
+        assert(liveName[0] == 'B' && liveName[1] == 'A' && liveName[2] == 'N');
+        assert(liveName[3] == static_cast<char>('0' + instrument));
+    }
+
     return 0;
 }
