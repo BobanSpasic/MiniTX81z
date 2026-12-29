@@ -809,6 +809,13 @@ int main()
     assert(routingEngine.GetActiveVoiceCount() == 2); // Sustain keeps part 0 allocated.
     assert(routingEngine.ControllerChannel(0, 64, 0));
     assert(routingEngine.GetActiveVoiceCount() == 1);
+    // Firmware also accepts All Notes Off and Mono/Poly mode messages when
+    // Cont. Change is off; CC#120 (All Sound Off) remains suppressed.
+    assert(!routingEngine.ControllerChannel(1, 120, 0));
+    assert(routingEngine.ControllerChannel(1, 123, 0));
+    assert(routingEngine.GetActiveVoiceCount() == 0);
+    assert(routingEngine.ControllerChannel(1, 126, 0));
+    assert(routingEngine.ControllerChannel(1, 127, 0));
 
     // Reject invalid runtime system-setting values without changing the mode.
     assert(!routingEngine.SetControllerChangeMode(
