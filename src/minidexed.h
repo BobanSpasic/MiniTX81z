@@ -295,6 +295,7 @@ private:
 	uint8_t m_TX81ZSysExEnable[CConfig::AllToneGenerators];
 	unsigned m_nTX81ZBankSlot[CConfig::AllToneGenerators];
 	CTX81ZSysEx::TVoiceEditSequence m_VoiceEditSequence[CConfig::AllToneGenerators];
+	CTX81ZSysEx::TProgramChangeTable m_TX81ZProgramChangeTable[CConfig::AllToneGenerators];
 
 	unsigned m_nVoiceBankID[CConfig::AllToneGenerators];
 	unsigned m_nVoiceBankIDMSB[CConfig::AllToneGenerators];
