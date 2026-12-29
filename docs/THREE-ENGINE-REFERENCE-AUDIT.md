@@ -733,3 +733,17 @@ Important routines: `F_B931`, `C_B9DE`, `F_B90E`, `F_B1DD`, `C_B339`, `HI_CALL_0
 The engine now has `CloneLiveInstrumentVoice(source,destination)`, a lock-protected decoded-object copy primitive corresponding at a high level to the firmware's `F_B90E` 110-byte `VCED` → `VCED+110` copy. It validates both indices, rejects same-slot copies, requires an initialized source, and atomically marks the destination initialized. Regression tests cover successful clone, copied voice name, invalid indices, same-slot rejection, and an uninitialized source.
 
 This is intentionally only the storage-copy primitive. It does not model `M7788`, activate the second instrument in the MIDI note mask, implement key split/priority, or assert a Dual/Split public mode. Those behaviors remain deferred until the editor's exit/clear and note allocation paths are traced.
+
+
+## Two-live-voice MIDI note dispatch: layered, not split-key
+
+The receive path confirms how the second live record participates:
+
+- `F_995A` creates the channel mask in `M00DA`. In non-Performance context it selects instrument 0 for Basic Receive Channel/Omni; when `M7774=0x1A` and `M7788
+e0`, it adds instrument 1 as well.
+- `RX_NOTE_ON` walks every set bit in `M00DA` and invokes `NOTE_START` once per selected instrument index.
+- `NOTE_START` resolves the corresponding live voice using `GET_VOICE_PTR_A`, which computes `VCED + instrument*110`.
+- `TEST_NOTE_LIMIT` only checks PCED low/high note limits when `M7772 & 4` (Performance context) is set. The non-Performance two-live-voice route bypasses that Performance range test. The same incoming note is therefore dispatched to both live voices; this is a layered two-voice path, not a split-key path.
+- `HI_CALL_0F` builds separate per-instrument note-allocation limits for the selected records. The detailed note-age and voice-stealing algorithm remains to be modeled.
+
+This makes the clone primitive useful groundwork, but it is not sufficient to implement the layered path: the engine still needs explicit second-record active state, independent per-layer allocation limits, and correct release/stealing behavior. Do not reuse Performance-part note ranges in this non-Performance path.
