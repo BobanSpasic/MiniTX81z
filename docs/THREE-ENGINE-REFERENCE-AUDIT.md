@@ -587,3 +587,12 @@ This corrects the PCED codec representation only; incoming Program Change behavi
 The engine now exposes `ProgramChangeVoiceTarget(partNumber, voiceTarget)`, which selects one part using the TX81Z's absolute flat 0..159 voice index rather than the MiniDexed bank-offset API. It is lock-protected, preserves all other part fields, releases notes on voice change, validates the performance voice budget, and rejects targets >=160. Host tests cover 127, 128, 159, 160, and invalid part indices. Host push run `52478368153` and host PR run `52478375901` both passed.
 
 Firmware `F_995A` builds the Performance-mode channel mask from active parts (`MaxNotes != 0)), including omni parts in every channel. If `PFM_EDIT_ASSIGN` is nonzero, the firmware exits the part scan after the first iteration, so this is a special assignment mode that must not be treated as normal channel matching. In Individual Program Change mode, firmware ignores S1 table values >=0xA0 and applies the absolute voice target to each part selected by `M00DA`. The application still lacks an explicit Single/Performance operating-mode state, so no incoming Program Change behavior has been claimed complete.
+
+
+## PCED/PMEM voice-target field mapping correction (2026-12-29)
+
+Firmware source `inc/ram.asm` and `hi.asm` proves that the complete 0..159 voice target is stored in raw PCED part byte +2; raw byte +1 is clamped to zero. `F_D052` writes the table target to +2 and `LOAD_INSTRUMENTS` reads +2. `D_CLAMP_PCED` confirms the maximum of +2 is `0x9F`. The PCED SysEx serializer carries +2 bit 7 in wire byte +1 bit 0, and receive routine `C_D830` restores it.
+
+Firmware `LOAD_PFM` maps PMEM byte 0 bit 4 into raw PCED byte +2 bit 7 and PMEM byte 1 low seven bits into raw PCED byte +2 bits 0..6; `SAVE_PFM` reverses this. The application model has been corrected accordingly: `TPart::VoiceNumberMSB` is derived from raw byte +2 bit 7, `VoiceNumber` from its low seven bits, raw byte +1 remains zero, and PMEM continues to store the split representation. This supersedes the earlier mistaken interpretation that raw PCED byte +1 itself held the voice MSB.
+
+Host push run `52479309181` and host PR run `52479319534` both passed at code/test head `f8df2393a3fbb3d53f7c4a23c1828ad56f3f6d89`. Individual-mode engine routing now has a tested channel-mask primitive including Omni, inactive parts, and Assign Mode early termination; MIDI dispatch is not yet wired to it.
