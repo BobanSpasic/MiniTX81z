@@ -1783,3 +1783,14 @@ Pinned firmware routines: `HI_CALL_0F`, `F_95C4`, `F_9A1C`, `F_9306`, `F_9A41` i
 ### Atomic coordinator validation result
 
 The atomic performance OPZ refresh implementation and its regression tests passed the exact code/test commit `3de0031310cb15fca1223af916e6f72aa68259e4` in host push workflow [52509995564](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52509995564). All host steps passed, including SysEx parser, voice/edit-buffer, extended voice, performance, OPZ driver, engine, and LLE wrapper tests. No Pi build was awaited. The documentation-only commits above this tested code head do not alter implementation.
+
+
+## Atomic single-mode OPZ refresh path — 2026-12-29
+
+- Refactored the performance-only coordinator into the shared private `RefreshFirmwareOPZRegisterDataUnlocked` path. Both public mode-specific APIs hold the engine lock across all eight voice-target resolutions, slot-data construction and commit.
+- `RefreshPerformanceOPZRegisterData` derives slot flags from PCED Output Assign.
+- `RefreshSingleModeOPZRegisterData(twoInstrumentEditor,...)` derives flags from the caller-supplied firmware UI-state predicate, corresponding to `M7774 == 0x1A && M7788 != 0`; it never reads PCED Output Assign for single mode.
+- Both modes share the eight-instrument `MaxNotes` allocation map and live-voice target resolution, and both commit the voice store and register snapshot only after complete success.
+- Regression tests exercise both two-instrument editor flag regions (slots 0..3 vs 4..7), normal single-mode all-7 flags, invalid output pointers, and the existing transactional invalid-target case.
+- Commits: header `45b64674bb0c0dcb0734419651112b55d53bf83a`, implementation `74ed17e4c31218472c8dc2cc2bc153b04cc32ae3`, regression `344990591dfe956ba886bc3727619af505b2685b`. Exact-head host validation is pending.
+- The boolean is intentionally an explicit input: the software model has not yet derived the exact firmware UI-state values `M7774/M7788` from application state, so callers must not infer it from a generic "two voices" flag.
