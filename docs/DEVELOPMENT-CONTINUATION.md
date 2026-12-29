@@ -5,7 +5,7 @@ Active integration target: `DX11`
 Work branch: `feature/audio-effects-correctness`  
 Pull request: [#3](https://github.com/BobanSpasic/MiniTX81z/pull/3) — open; host tests and Pi build were queued at the time of this checkpoint.  
 Base head: `d0ff1e1c6c2f06afc196403379f3fdadb3157f35`  
-Work head: `b3a93e2a559da2d99b1e5b224fdf9f787e3caa14`
+Work head: `6108c8d7e707b3a2cf8b5f6da91c9bdfc87ca435`
 
 ## Architecture clarification
 
