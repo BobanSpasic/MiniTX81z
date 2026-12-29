@@ -30,6 +30,9 @@ public:
 
     enum ESustainNotePriority { PhysicalKeysOnly = 0, IncludeSustainedNotes = 1 };
     enum EFingeredPortamentoUses { FingeredPhysicalKeysOnly = 0, FingeredSoundingNotes = 1 };
+    enum EControllerChangeMode { ControllerChangeOff = 0, ControllerChangeNormal = 1, ControllerChangeGlobal = 2 };
+    bool SetControllerChangeMode(EControllerChangeMode mode, uint8_t globalChannel = 0);
+    bool SetAftertouchToBreath(bool enabled);
     bool SetSustainNotePriority(ESustainNotePriority priority);
     bool SetFingeredPortamentoUses(EFingeredPortamentoUses policy);
 
@@ -115,6 +118,9 @@ private:
     bool m_bEditBufferVoiceValid;
     ESustainNotePriority m_SustainNotePriority;
     EFingeredPortamentoUses m_FingeredPortamentoUses;
+    EControllerChangeMode m_ControllerChangeMode;
+    uint8_t m_GlobalControllerChannel;
+    bool m_AftertouchToBreath;
 };
 
 #endif // _tx81zengine_h
