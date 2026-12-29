@@ -963,6 +963,26 @@ int main()
     assert(beforeCommonPart.VoiceNumber == afterCommonPart.VoiceNumber);
     assert(!commonEngine.ProgramChangeCommonVoiceTarget(160));
 
+    // The firmware sustain-path selector combines operating context,
+    // Performance Assign and the selected live voice's Mono Mode parameter.
+    CTestSink pathSink;
+    CTX81ZEngine pathEngine(&pathSink);
+    uint8_t monoVoiceData[CTX81ZVoice::DataSize];
+    MakeVoice(monoVoiceData);
+    monoVoiceData[48] |= 0x08; // VCED Mono Mode (parameter byte $30).
+    CTX81ZVoice monoLiveVoice(monoVoiceData);
+    assert(pathEngine.SetLiveInstrumentVoice(0, monoLiveVoice));
+    CTX81ZAllocatorContext::EPath sustainPath =
+        CTX81ZAllocatorContext::OrdinaryNoteSlots;
+    assert(pathEngine.GetLiveInstrumentSustainPath(0, false, false, &sustainPath));
+    assert(sustainPath == CTX81ZAllocatorContext::MonoNoteHistory);
+    assert(pathEngine.GetLiveInstrumentSustainPath(0, true, true, &sustainPath));
+    assert(sustainPath == CTX81ZAllocatorContext::OrdinaryNoteSlots);
+    assert(pathEngine.GetLiveInstrumentSustainPath(0, true, false, &sustainPath));
+    assert(sustainPath == CTX81ZAllocatorContext::MonoNoteHistory);
+    assert(!pathEngine.GetLiveInstrumentSustainPath(1, true, false, &sustainPath));
+    assert(!pathEngine.GetLiveInstrumentSustainPath(0, true, false, 0));
+
     // The eight firmware live-instrument voice records are distinct from both
     // the single edit buffer and the eight Performance part assignments.
     CTX81ZEngine liveVoiceEngine(&sink);
