@@ -1314,6 +1314,23 @@ bool CTX81ZEngine::ProgramChangeVoiceTarget(unsigned partNumber, unsigned voiceT
     return result;
 }
 
+bool CTX81ZEngine::ProgramChangeCommonVoiceTarget(unsigned voiceTarget)
+{
+    if (voiceTarget >= 160) return false;
+    m_Lock.Acquire();
+    CTX81ZVoice selectedVoice;
+    const bool result = GetVoiceUnlocked(voiceTarget, &selectedVoice);
+    if (result)
+    {
+        // Firmware F_B784 selects the global voice edit buffer. It does not
+        // modify any PCED performance-part voice targets.
+        m_EditBufferVoice = selectedVoice;
+        m_bEditBufferVoiceValid = true;
+    }
+    m_Lock.Release();
+    return result;
+}
+
 bool CTX81ZEngine::ProgramChangeIndividualChannel(uint8_t channel, unsigned voiceTarget)
 {
     if (channel > 15 || voiceTarget >= 160) return false;
