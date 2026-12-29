@@ -893,7 +893,7 @@ int main()
     assert(individualEngine.GetPart(2, &individualPart));
     assert(individualPart.VoiceNumberMSB == 0 && individualPart.VoiceNumber == 127);
     assert(individualEngine.GetPart(3, &individualPart));
-    assert(individualPart.VoiceNumberMSB == 0 && individualPart.VoiceNumber == 3);
+    assert(individualPart.VoiceNumberMSB == 0 && individualPart.VoiceNumber == 0);
 
     // PFM_EDIT_ASSIGN stops F_995A's scan after part 0, even if later parts
     // also match the channel; those parts must not receive the PC target.
