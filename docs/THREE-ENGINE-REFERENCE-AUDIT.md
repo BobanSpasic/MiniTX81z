@@ -739,8 +739,7 @@ This is intentionally only the storage-copy primitive. It does not model `M7788`
 
 The receive path confirms how the second live record participates:
 
-- `F_995A` creates the channel mask in `M00DA`. In non-Performance context it selects instrument 0 for Basic Receive Channel/Omni; when `M7774=0x1A` and `M7788
-e0`, it adds instrument 1 as well.
+- `F_995A` creates the channel mask in `M00DA`. In non-Performance context it selects instrument 0 for Basic Receive Channel/Omni; when `M7774=0x1A` and `M7788 != 0`, it adds instrument 1 as well.
 - `RX_NOTE_ON` walks every set bit in `M00DA` and invokes `NOTE_START` once per selected instrument index.
 - `NOTE_START` resolves the corresponding live voice using `GET_VOICE_PTR_A`, which computes `VCED + instrument*110`.
 - `TEST_NOTE_LIMIT` only checks PCED low/high note limits when `M7772 & 4` (Performance context) is set. The non-Performance two-live-voice route bypasses that Performance range test. The same incoming note is therefore dispatched to both live voices; this is a layered two-voice path, not a split-key path.
