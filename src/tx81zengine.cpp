@@ -7,6 +7,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 #include "tx81zengine.h"
+#include "tx81zfirmwareopzkey.h"
 #include <string.h>
 
 CTX81ZEngine::CTX81ZEngine(CTX81ZRegisterSink *sink)
@@ -219,6 +220,60 @@ bool CTX81ZEngine::GetLiveInstrumentSustainPath(unsigned instrumentNumber,
             performanceContext, assignMode, global.MonoMode);
     self->m_Lock.Release();
     return valid;
+}
+
+bool CTX81ZEngine::RefreshPerformanceOPZRegisterData(
+    uint8_t registerValues[8], uint8_t *validMask)
+{
+    if (registerValues == 0 || validMask == 0) return false;
+
+    CTX81ZVoice candidate[LiveInstrumentCount];
+    const CTX81ZVoice *voicePointers[LiveInstrumentCount];
+    uint8_t stagedValues[8];
+    uint8_t stagedMask = 0;
+
+    m_Lock.Acquire();
+    bool result = true;
+
+    // Resolve every PCED target first, matching LOAD_INSTRUMENTS. The OPZ
+    // register snapshot is derived from this same locked PCED/voice snapshot.
+    for (unsigned instrument = 0; instrument < LiveInstrumentCount; ++instrument)
+    {
+        CTX81ZPerformance::TPart part;
+        if (!m_CurrentPerformance.GetPart(instrument, &part))
+        {
+            result = false;
+            break;
+        }
+        const unsigned target =
+            static_cast<unsigned>(part.VoiceNumberMSB) * 128u + part.VoiceNumber;
+        if (!GetVoiceUnlocked(target, &candidate[instrument]))
+        {
+            result = false;
+            break;
+        }
+        voicePointers[instrument] = &candidate[instrument];
+    }
+
+    if (result)
+        result = CTX81ZFirmwareOPZKey::BuildPerformanceSlotRegisterData(
+            m_CurrentPerformance, voicePointers, stagedValues, &stagedMask);
+
+    if (result)
+    {
+        // Commit the live voice store and caller's register snapshot together.
+        for (unsigned instrument = 0; instrument < LiveInstrumentCount; ++instrument)
+        {
+            m_LiveInstrumentVoice[instrument] = candidate[instrument];
+            m_LiveInstrumentVoiceValid[instrument] = true;
+        }
+        for (unsigned slot = 0; slot < SlotCount; ++slot)
+            registerValues[slot] = stagedValues[slot];
+        *validMask = stagedMask;
+    }
+
+    m_Lock.Release();
+    return result;
 }
 
 bool CTX81ZEngine::RefreshLiveInstrumentVoicesFromPerformance()
