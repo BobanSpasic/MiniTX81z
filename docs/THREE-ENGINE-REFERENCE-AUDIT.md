@@ -635,3 +635,16 @@ Single/non-Performance mode is still a separate unresolved path, not a special c
 - `NOTE_START` uses `GET_VOICE_PTR_A`, which resolves to `VCED + instrument * 110`. The note-start path has distinct logic depending on the Performance bit and Assign mode. The application currently stores a global edit-buffer voice but does not yet render Single-mode notes from it.
 - `RX_NOTE_ON` also has a UI transition branch when `M7772 & 3 == 2` (writes `M006E`, `M00AE`, and clears LED2). This is another reason not to collapse `M7772` into a simple two-state enum.
 - Do not wire incoming S1 Program Change or Common-mode MIDI dispatch into the note engine until the Single-mode mask, instrument/VCED buffer ownership, and mode transition states are traced end-to-end.
+
+## CC#126/127 mode scope (2026-12-29)
+
+The firmware trace for the previously open Mono On / Poly On behavior is now narrowed:
+
+- `RX_CTL_CHANGE` exempts CC64, CC123, CC126 and CC127 from the `SYS_COINF` Cont. Change Off gate. CC120 remains suppressed by that gate.
+- `RX_CC_MONO_ON` and `RX_CC_POLY_ON` immediately return when `M7772 & 0x04` indicates Performance mode. These messages affect the Single/global voice path only; they are not per-performance-part mode switches.
+- In Single mode, both handlers accept only the `SYS_MIDBCH` Basic Receive Channel, unless that setting is Omni (16).
+- CC126 requires data value exactly 1. If the current `VCED_POLYMODE` is already nonzero, or the data value is not 1, firmware routes to `RX_CC_ALL_NOTES_OFF`; otherwise it sets `VCED_POLYMODE=1`.
+- CC127 clears `VCED_POLYMODE` only when it is currently nonzero; otherwise it routes to `RX_CC_ALL_NOTES_OFF`.
+- A successful mode change runs `HI_CALL_00`, `HI_CALL_01`, clears `M005A`, then enters `C_CE92` for voice-engine refresh.
+- `inc/ram.asm` defines `VCED_POLYMODE = VCED_PARAMS + 11` (the live global VCED buffer), confirming that this is not a Performance part's Assign Mode field. Do not map CC126/127 to `TGlobals::AssignMode` or apply them to all eight performance parts.
+- The current engine accepts CC126/127 as controller exceptions while Cont. Change is Off, but does not yet implement this Single-mode `VCED_POLYMODE` state transition. Keep it on the backlog until Single-mode note rendering and global edit-buffer ownership are implemented.
