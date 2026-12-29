@@ -2126,3 +2126,13 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - Previous documentation-head host tests [52622085343](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52622085343) and [52622075059](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52622075059) passed on `2056634e93b03340b49f02ccf05f8b0c8fc53bad`; platform build [52622084860](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52622084860) also passed on that exact SHA (32-bit, 64-bit and artifact-combination jobs).
 - The artifact-link workflow [52622071308](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52622071308) failed because its third-party action reported `no pull request` on a `workflow_run` event. This is separate from compilation/test validation and did not fail the build. Investigate event/PR association separately before changing that workflow.
 - PR #2 remains open/draft, targeting `DX11`; no merge or retarget action.
+
+
+### OPZ bus planner output-buffer boundary regression — 2026-12-29
+
+- Added regression checks to `tests/tx81zfirmwareopzbus_test.cpp` for successful short transactions written into a larger caller-owned operation buffer. The declared operation prefix is built, while every unused tail entry remains unchanged.
+- Expanded invalid-`EWriteKind` protocol-query coverage to verify all fields of the caller's `TProtocol` object remain unchanged on failure.
+- Test commit: `aa1bf229b9f59072c61afbc3a9e6844b8e9730e4`. Exact-head host tests and platform build are pending; do not claim validation until CI completes.
+- The prior ordinary sustain-release exact-capacity test passed host tests [52623600187](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52623600187) on `c3aad5c491c3c82eea96931bd571228b69655514`.
+- These are pure planner/API-boundary regressions. They do not implement OPZ hardware I/O, bounded busy polling, or IRQ restoration in a hardware adapter.
+- PR #2 remains open/draft, targeting `DX11`; no merge or retarget action.
