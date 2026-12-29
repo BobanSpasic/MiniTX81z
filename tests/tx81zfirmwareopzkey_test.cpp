@@ -65,6 +65,88 @@ int main()
     assert(!CTX81ZFirmwareOPZKey::BuildM7913Value(0, 8, 0, &value));
     assert(!CTX81ZFirmwareOPZKey::BuildM7913Value(0, 0, 0, 0));
 
+    // HI_CALL_0F slot map: repeat each part index MaxNotes times.
+    uint8_t maxNotes[8] = {2, 0, 3, 0, 3, 0, 0, 0};
+    int8_t slotParts[8];
+    assert(CTX81ZFirmwareOPZKey::BuildPerformanceSlotPartMap(
+        maxNotes, slotParts));
+    const int8_t expectedParts[8] = {0, 0, 2, 2, 2, 4, 4, 4};
+    for (unsigned slot = 0; slot < 8; ++slot)
+        assert(slotParts[slot] == expectedParts[slot]);
+
+    uint8_t outputAssign[8] = {0, 1, 2, 3, 3, 2, 1, 0};
+    uint8_t slotFlags[8] = {0};
+    assert(CTX81ZFirmwareOPZKey::BuildPerformanceSlotFlags(
+        maxNotes, outputAssign, slotFlags));
+    const uint8_t expectedFlags[8] = {0, 0, 4, 4, 4, 7, 7, 7};
+    for (unsigned slot = 0; slot < 8; ++slot)
+        assert(slotFlags[slot] == expectedFlags[slot]);
+
+    // Build the per-slot M7913 refresh from the owning part's voice.
+    CTX81ZVoice voices[8];
+    const CTX81ZVoice *voicePointers[8];
+    uint8_t partVCED[CTX81ZVoice::VCEDSize] = {0};
+    for (unsigned i = 77; i <= 86; ++i) partVCED[i] = ' ';
+    for (unsigned part = 0; part < 8; ++part)
+    {
+        partVCED[52] = static_cast<uint8_t>(part);
+        partVCED[53] = static_cast<uint8_t>(7 - part);
+        assert(voices[part].LoadVCED(partVCED));
+        voicePointers[part] = &voices[part];
+    }
+    uint8_t registerValues[8] = {0};
+    uint8_t validMask = 0;
+    assert(CTX81ZFirmwareOPZKey::BuildPerformanceSlotRegisterData(
+        maxNotes, outputAssign, voicePointers, registerValues, &validMask));
+    assert(validMask == 0xff);
+    for (unsigned slot = 0; slot < 8; ++slot)
+    {
+        const unsigned part = static_cast<unsigned>(expectedParts[slot]);
+        const uint8_t expected = static_cast<uint8_t>(
+            (((7 - part) << 3) | part)
+            | ((expectedFlags[slot] & 0x04) ? 0x80 : 0));
+        assert(registerValues[slot] == expected);
+    }
+
+    // Unallocated OPZ slots fall back to part zero for M7933 flags, but
+    // are not refreshed by F_9A41 and therefore remain absent in the mask.
+    uint8_t sparseNotes[8] = {2, 0, 0, 0, 0, 0, 0, 0};
+    assert(CTX81ZFirmwareOPZKey::BuildPerformanceSlotPartMap(
+        sparseNotes, slotParts));
+    assert(slotParts[0] == 0 && slotParts[1] == 0);
+    for (unsigned slot = 2; slot < 8; ++slot) assert(slotParts[slot] == -1);
+    assert(CTX81ZFirmwareOPZKey::BuildPerformanceSlotFlags(
+        sparseNotes, outputAssign, slotFlags));
+    for (unsigned slot = 0; slot < 8; ++slot)
+        assert(slotFlags[slot] == 0);
+    assert(CTX81ZFirmwareOPZKey::BuildPerformanceSlotRegisterData(
+        sparseNotes, outputAssign, voicePointers, registerValues, &validMask));
+    assert(validMask == 0x03);
+
+    // Invalid over-budget allocation and missing assigned voice are rejected
+    // without partially modifying caller output buffers.
+    uint8_t overBudget[8] = {5, 4, 0, 0, 0, 0, 0, 0};
+    for (unsigned slot = 0; slot < 8; ++slot) slotParts[slot] = 7;
+    assert(!CTX81ZFirmwareOPZKey::BuildPerformanceSlotPartMap(
+        overBudget, slotParts));
+    for (unsigned slot = 0; slot < 8; ++slot) assert(slotParts[slot] == 7);
+    uint8_t invalidAssign[8] = {0, 0, 0, 0, 4, 0, 0, 0};
+    assert(!CTX81ZFirmwareOPZKey::BuildPerformanceSlotFlags(
+        maxNotes, invalidAssign, slotFlags));
+    const CTX81ZVoice *missingVoicePointers[8];
+    for (unsigned part = 0; part < 8; ++part)
+        missingVoicePointers[part] = voicePointers[part];
+    missingVoicePointers[2] = 0;
+    for (unsigned slot = 0; slot < 8; ++slot) registerValues[slot] = 0xaa;
+    validMask = 0x55;
+    assert(!CTX81ZFirmwareOPZKey::BuildPerformanceSlotRegisterData(
+        maxNotes, outputAssign, missingVoicePointers, registerValues, &validMask));
+    for (unsigned slot = 0; slot < 8; ++slot)
+        assert(registerValues[slot] == 0xaa);
+    assert(validMask == 0x55);
+    assert(!CTX81ZFirmwareOPZKey::BuildPerformanceSlotRegisterData(
+        maxNotes, 0, voicePointers, registerValues, &validMask));
+
     // The only bit changed by either operation is the OPZ key-state bit.
     const uint8_t values[] = {0x00, 0x01, 0x2a, 0x3f, 0x80, 0xbf, 0xff};
     for (unsigned i = 0; i < sizeof(values); ++i)
