@@ -911,19 +911,22 @@ int main()
 
     // Common-mode voice selection updates the global VCED edit buffer only;
     // the performance part assignments remain untouched.
+    CTestSink commonSink;
+    CTX81ZEngine commonEngine(&commonSink);
+    assert(commonEngine.LoadVoiceBank(0, voiceBank));
     CTX81ZPerformance::TPart beforeCommonPart, afterCommonPart;
-    assert(engine.GetPart(0, &beforeCommonPart));
+    assert(commonEngine.GetPart(0, &beforeCommonPart));
     CTX81ZVoice storedVoice(voiceBank.Voice[0]);
     uint8_t expectedCommonVCED[CTX81ZVoice::VCEDSize];
     uint8_t actualCommonVCED[CTX81ZVoice::VCEDSize];
     assert(storedVoice.ExportVCED(expectedCommonVCED));
-    assert(engine.ProgramChangeCommonVoiceTarget(0));
-    assert(engine.ExportVoiceEdit(actualCommonVCED));
+    assert(commonEngine.ProgramChangeCommonVoiceTarget(0));
+    assert(commonEngine.ExportVoiceEdit(actualCommonVCED));
     assert(memcmp(expectedCommonVCED, actualCommonVCED, sizeof(actualCommonVCED)) == 0);
-    assert(engine.GetPart(0, &afterCommonPart));
+    assert(commonEngine.GetPart(0, &afterCommonPart));
     assert(beforeCommonPart.VoiceNumberMSB == afterCommonPart.VoiceNumberMSB);
     assert(beforeCommonPart.VoiceNumber == afterCommonPart.VoiceNumber);
-    assert(!engine.ProgramChangeCommonVoiceTarget(160));
+    assert(!commonEngine.ProgramChangeCommonVoiceTarget(160));
 
     return 0;
 }
