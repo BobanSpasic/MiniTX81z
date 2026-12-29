@@ -386,3 +386,8 @@ The firmware's `RX_CTL_CHANGE` handler checks CC64 Sustain, CC123 All Notes Off,
 ### SYS byte 6 — Note Switch
 
 The service manual defines SYS byte 6 as Note On/Off switch: 0=All, 1=Odd, 2=Even. The engine now filters both Note On and Note Off by note-number parity, and the runtime/UI setting is available per tone generator. The filter is applied only to MIDI-channel note entry points; direct internal part-level note calls remain unaffected. This is intended to reproduce the TX81Z's system-level MIDI input filter.
+
+
+### SYS byte 7 — Exclusive On/Off
+
+SYS byte 7 is `SYS_SYSAVL`, the System Exclusive enable switch. The application retains it and exposes it as MIDI System → Exclusive. When disabled, the current receive callback rejects SysEx. Firmware analysis distinguishes the bulk-data receive gate from parameter-change handling; once parameter-change SysEx is supported, the application must allow that path to change SYS_SYSAVL even while bulk SysEx is disabled.
