@@ -1179,3 +1179,14 @@ Pinned firmware routines: `HI_CALL_0F`, `F_95C4`, `F_9A1C`, `F_9306`, `F_9A41` i
 - Implementation commit `be0f69b40a8832734a9fa7d7e59a1bb7e59dcbca`; tests commit `b3222b47f48f1ba94863e98d063a9864a95bf365`. Exact-head host validation is pending.
 - Refresh-order conclusion: `LOAD_INSTRUMENTS` is the voice-record refresh; `HI_CALL_0F` rebuilds slot ownership and mode flags; `F_9A41` derives/writes the cached per-slot Algorithm/Feedback/output-routing byte; mode-specific OPZ parameter routines then refresh the remaining operator registers. A voice-parameter edit can call `F_9A41` without rebuilding the map, while allocation/voice-target changes use the full reload path.
 - No hardware writes have been connected to these builders. The caller must still select the correct firmware mode, refresh live voices before building register data, and execute OPZ writes using the hardware's required wait/interrupt handshake.
+
+
+## Atomic performance OPZ refresh coordinator — 2026-12-29
+
+- Added `CTX81ZEngine::RefreshPerformanceOPZRegisterData(registerValues, validMask)`.
+- This method takes the engine lock once, resolves all eight current PCED voice targets into staged decoded live-voice candidates (same all-eight rule as `LOAD_INSTRUMENTS`), and derives the performance slot map plus Output Assign/M7913 values from that same locked `m_CurrentPerformance` snapshot.
+- Only after every voice target and the pure OPZ register-data builder succeeds does it commit the eight live voice objects and the caller's eight register bytes/valid-slot mask. Any unresolved voice target or invalid output pointer leaves both the existing live store and caller output untouched.
+- This closes the ordering gap between separate `RefreshLiveInstrumentVoicesFromPerformance()` and OPZ data-builder calls: callers needing a coherent firmware refresh can use the combined API. The original voice-only refresh remains available for paths that do not need OPZ register data.
+- This method does not perform OPZ writes, does not mutate the emulator's 32-channel audio allocator, and does not claim to implement the bus handshake. It produces a firmware-specific eight-slot data snapshot only.
+- Test covers a mixed 2+3+3 MaxNotes allocation, Output Assign values 0/2/3, all eight generated register bytes, and transactional failure when one of the eight PCED voice targets is invalid.
+- Commits: header `e7d8d578e17eb122f656c906af44b77d1263df4f`, implementation `a6e0094cf795344258e3c510333c401e3bc1240a`, regression `3de0031310cb15fca1223af916e6f72aa68259e4`. Exact-head host validation is pending.
