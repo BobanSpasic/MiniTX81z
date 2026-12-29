@@ -261,7 +261,7 @@ bool CTX81ZEngine::RefreshFirmwareOPZRegisterDataUnlocked(
         m_LiveInstrumentVoice[instrument] = candidate[instrument];
         m_LiveInstrumentVoiceValid[instrument] = true;
     }
-    for (unsigned slot = 0; slot < SlotCount; ++slot)
+    for (unsigned slot = 0; slot < CTX81ZFirmwareOPZKey::SlotCount; ++slot)
         registerValues[slot] = stagedValues[slot];
     *validMask = stagedMask;
     return true;
