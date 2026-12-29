@@ -1725,3 +1725,19 @@ The earlier note that the PCED and VCED fields were semantically unresolved is s
 - Source/test commits: `d27631a6ebbcd82a13361d0e1cf00cd0e60c7606` and `dbf6bc6e796108e9d91ef0a43d93b16840d729fd`. Exact-head host workflow is running; record its final result before calling this extension validated.
 - External cross-check references are research aids only; firmware behavior remains anchored to the pinned `raybellis/TX81Z` source. No external code has been copied.
 - Next: model `M793B` slot ownership from the `M00F6` allocation counts and `F_95C4/F_9A1C`, then build an explicit per-slot register-data refresh plan. Preserve the distinction between performance Output Assign and the separate single-mode `M7933` initialization paths.
+
+
+## Performance part-to-OPZ slot refresh model — 2026-12-29
+
+Pinned firmware routines: `HI_CALL_0F`, `F_95C4`, `F_9A1C`, `F_9306`, `F_9A41` in `raybellis/TX81Z@0e79f4c32c78cc1a2602a201be62350299cad5ad`.
+
+- `HI_CALL_0F` initializes the eight-byte `M793B` map by repeating each performance part index according to its `M00F6` MaxNotes count, in part order. The table ends at `M7943`; the physical firmware map has eight OPZ slots.
+- `F_9A1C` reads `M793B[slot]`; a negative/unallocated entry resolves to performance part zero for the `M7933` slot-flag calculation.
+- `F_95C4` computes `M7933[slot]` for all eight physical slots from the mapped part's PCED Output Assign (byte +9). Consequently unallocated slots inherit part zero's flags.
+- `F_9306` iterates performance parts in order, accumulating each part's 110-byte live VCED record offset and using MaxNotes as the number of slots to refresh. `F_9A41` writes one `M7913` byte per allocated slot. Unallocated slots are not included in that refresh.
+- Added pure helpers to `src/tx81zfirmwareopzkey.h`: `BuildPerformanceSlotPartMap`, `BuildPerformanceSlotFlags`, and `BuildPerformanceSlotRegisterData`. The register-data builder returns a valid-slot bitmask and stages all output before committing; it rejects missing voices, invalid Output Assign values, and allocation totals exceeding the eight-slot hardware map.
+- Tests exercise a mixed part allocation, sparse allocation with part-zero fallback flags, all allocated slot voice/register derivations, and invalid/transactional cases. These are data-model tests only; no OPZ bus I/O or timing is involved.
+- Source commit `cc787d2b42f2b9011cbbc5e913b7145ceaa01714`, pointer-validation commit `d490796c7938e60c8e92650fbc24abff3eeacec5`, and regression commit `f5dba44b3811723f2227360c569b85bec898248d`. Exact-head host validation is pending.
+- Earlier helper test runner correction: `tests/run_tx81zengine_tests.sh` now links `tx81zvoice.cpp` and `tx81zvoiceext.cpp` for the typed voice overload. Commit `cbf625fd6d94839250bb3b97508c91b3f0206af8` passed host workflow [52508648922](https://github.com/BobanSpasic/MiniTX81z/actions/runs/52508648922).
+- Important boundary: the eight-slot hardware mapping is not the emulator's general polyphony allocator. Do not silently equate this firmware-specific map with the application's shared audio voice pool. Single-mode `M7933` initialization remains separate from the performance Output Assign path.
+- Next: validate the new mapping at exact head, then trace `M793B` rebuild call sites and the live VCED refresh ordering across mode/voice/performance changes. Only after that should a higher-level engine refresh plan consume these pure helpers.
