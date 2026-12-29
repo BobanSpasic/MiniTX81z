@@ -41,6 +41,27 @@ int main()
     pmPart.Detune = 14; pmPart.NoteShift = 48; pmPart.Volume = 77;
     pmPart.OutputAssign = 3; pmPart.LFOSelect = 2; pmPart.MicroTuneEnable = 1;
     assert(loaded.SetPart(0, &pmPart));
+
+    // The raw PCED buffer stores the complete 0..159 target in byte +2;
+    // byte +1 is zero. PMEM splits that target across its byte 0 bit 4
+    // and byte 1 low seven bits.
+    uint8_t rawPCED[CTX81ZPerformance::DataSize];
+    assert(loaded.ExportPCED(rawPCED));
+    assert(rawPCED[1] == 0 && rawPCED[2] == 148);
+    CTX81ZPerformance pcedRoundTrip;
+    assert(pcedRoundTrip.LoadPCED(rawPCED));
+    assert(pcedRoundTrip.GetPart(0, &pmPart));
+    assert(pmPart.VoiceNumberMSB == 1 && pmPart.VoiceNumber == 20);
+
+    assert(loaded.GetPart(1, &pmPart));
+    pmPart.VoiceNumberMSB = 1; pmPart.VoiceNumber = 31;
+    assert(loaded.SetPart(1, &pmPart));
+    assert(loaded.ExportPCED(rawPCED));
+    assert(rawPCED[13] == 0 && rawPCED[14] == 159);
+    assert(pcedRoundTrip.LoadPCED(rawPCED));
+    assert(pcedRoundTrip.GetPart(1, &pmPart));
+    assert(pmPart.VoiceNumberMSB == 1 && pmPart.VoiceNumber == 31);
+
     assert(loaded.GetGlobals(&globals));
     globals.MicroTuneTable = 8; globals.AssignMode = 1;
     globals.EffectSelect = 2; globals.Key = 9;
@@ -51,6 +72,8 @@ int main()
     assert(loaded.GetTotalMaxNotes() == 32 && loaded.HasValidVoiceBudget());
     uint8_t pmem[CTX81ZPerformance::PerformanceMemorySize];
     assert(loaded.ExportPMEM(pmem));
+    assert((pmem[0] & 0x10) != 0 && pmem[1] == 20);
+    assert((pmem[8] & 0x10) != 0 && pmem[9] == 31);
     CTX81ZPerformance roundTrip;
     assert(roundTrip.LoadPMEM(pmem));
     assert(roundTrip.GetPart(0, &pmPart));
