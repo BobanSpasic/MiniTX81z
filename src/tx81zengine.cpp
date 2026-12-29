@@ -933,9 +933,16 @@ bool CTX81ZEngine::ApplySystemSetup(const CTX81ZSysEx::TSystemSetup &setup)
         ? setup.ControllerChangeSwitch - 2 : 0;
     const uint8_t pitchChannel = setup.PitchBendSwitch >= 2
         ? setup.PitchBendSwitch - 2 : 0;
-    return SetControllerChangeMode(controllerMode, controllerChannel)
-        && SetPitchBendMode(pitchMode, pitchChannel)
-        && SetAftertouchToBreath(setup.AftertouchEnable != 0);
+
+    // Apply the three coupled runtime switches atomically with respect to MIDI input.
+    m_Lock.Acquire();
+    m_ControllerChangeMode = controllerMode;
+    m_GlobalControllerChannel = controllerChannel;
+    m_PitchBendMode = pitchMode;
+    m_GlobalPitchBendChannel = pitchChannel;
+    m_AftertouchToBreath = setup.AftertouchEnable != 0;
+    m_Lock.Release();
+    return true;
 }
 
 bool CTX81ZEngine::SetController(unsigned part, uint8_t controller, uint8_t value)
