@@ -5,6 +5,23 @@
 
 int main()
 {
+    // The firmware labels live VCED byte 63 (VCED_PARAMS + 11) as
+    // VCED_POLYMODE. The public VCED codec exposes this bit as MonoMode.
+    uint8_t monoVCED[CTX81ZVoice::VCEDSize] = {};
+    monoVCED[63] = 1;
+    CTX81ZVoice monoVoice;
+    assert(monoVoice.LoadVCED(monoVCED));
+    CTX81ZVoice::TGlobal monoGlobal;
+    assert(monoVoice.GetGlobalParameters(&monoGlobal));
+    assert(monoGlobal.MonoMode == 1);
+    uint8_t monoRoundTrip[CTX81ZVoice::VCEDSize];
+    assert(monoVoice.ExportVCED(monoRoundTrip));
+    assert(monoRoundTrip[63] == 1);
+    monoVCED[63] = 0;
+    assert(monoVoice.LoadVCED(monoVCED));
+    assert(monoVoice.GetGlobalParameters(&monoGlobal));
+    assert(monoGlobal.MonoMode == 0);
+
     uint8_t data[CTX81ZVoice::DataSize] = {0};
     memcpy(data + 57, "TEST VOICE", 10);
     data[40] = 0x6d;
