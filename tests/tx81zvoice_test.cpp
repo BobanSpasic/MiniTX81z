@@ -8,6 +8,7 @@ int main()
     // The firmware labels live VCED byte 63 (VCED_PARAMS + 11) as
     // VCED_POLYMODE. The public VCED codec exposes this bit as MonoMode.
     uint8_t monoVCED[CTX81ZVoice::VCEDSize] = {};
+    memset(monoVCED + 77, ' ', 10); // VCED voice name must be printable.
     monoVCED[63] = 1;
     CTX81ZVoice monoVoice;
     assert(monoVoice.LoadVCED(monoVCED));
