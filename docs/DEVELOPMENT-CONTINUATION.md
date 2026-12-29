@@ -1536,3 +1536,9 @@ The helper accepts a caller-bounded array of abstract two-byte records. It retur
 Tests cover multiple sustained entries in the ordinary range, the mono path's first-record-only behavior, preservation of pitch bytes and unrelated status bytes, no-transition cases, invalid inputs, and transactional failure when the output index buffer is too small.
 
 Files: `src/tx81zsustainrelease.h`, `tests/tx81zsustainrelease_test.cpp`, and `tests/run_tx81zengine_tests.sh`. Commits: `9d2fcb1`, `04a8833`, `4f8893f`. Exact-head host validation for `4f8893fc938575eade80bb3df7b6e217e605cba9` must be checked before further code changes. Pi builds remain non-blocking. PR #2 remains draft and targets `DX11`.
+
+## Sustain-path predicate correction — 2026-12-29
+
+A follow-up direct trace of `F_885F` found and corrected an operating-mode predicate error in the C++ selector. The firmware first tests `M7772 & 0x04`: if clear, it unconditionally uses ordinary `M7CE3` note slots. If set, `PFM_EDIT_ASSIGN != 0` also forces ordinary `M7CE3`. Only when Performance context is active **and** Assign is off does firmware inspect the selected voice's VCED byte `$3F`; nonzero selects mono history `M7F39`, zero selects ordinary slots.
+
+The previous expression incorrectly allowed a Mono voice to select `M7F39` outside Performance context. Corrected `CTX81ZAllocatorContext::SelectSustainPath` to require all three conditions: Performance context, Assign off, and Mono Mode nonzero. Expanded engine regression coverage for the full context matrix, including a Poly voice. Code commit `507daec`; test commit `744e007`. Exact-head host workflow must pass before further changes. This correction supersedes any earlier prose suggesting Mono Mode alone selects the mono-history path.
