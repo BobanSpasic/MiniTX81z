@@ -8,4 +8,7 @@ ${CXX:-c++} -std=c++11 -Wall -Wextra -Werror -I"$ROOT/tests/mocks" \
     "$ROOT/src/tx81zopzdriver.cpp" "$ROOT/src/tx81zengine.cpp" \
     "$ROOT/tests/tx81zengine_test.cpp" -o "$BIN"
 "$BIN"
+${CXX:-c++} -std=c++11 -Wall -Wextra -Werror \
+    "$ROOT/tests/tx81zmonohistory_test.cpp" -o "${TMPDIR:-/tmp}/tx81zmonohistory_test"
+"${TMPDIR:-/tmp}/tx81zmonohistory_test"
 echo "TX81Z engine tests passed"
