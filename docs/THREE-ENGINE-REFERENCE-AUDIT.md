@@ -567,3 +567,16 @@ The current engine does **not** apply these fields to note pitch. `CTX81ZOPZDriv
 3. Trace all 13 table selector values, root-key mapping and octave-table transposition from `F_969B`, `HI_CALL_02`, `F_890E` and the firmware preset data. Do not approximate the presets with a generic cents table.
 4. Only then pass a resolved microtuning pitch offset into the common SetPitch path so note-on, pitch bend, PEG and portamento remain composable. Microtuning must be per part and must not alter voice or performance SysEx data.
 5. Keep microtuning data out of hardware INI. No real TX81Z comparison has been performed.
+
+
+## PCED SysEx voice-number packing — firmware trace (2026-12-29)
+
+The TX81Z firmware's `SEND_SYSEX_PCED` does not transmit the 110-byte internal performance edit buffer verbatim. For each of the eight 12-byte part records, it shifts raw byte 1 left and carries raw byte 2 bit 7 into wire byte 1 bit 0. Firmware receive routine `C_D830` reverses that packing. The codec now performs the same conversion in `ParsePerformanceEdit` and `BuildPerformanceEdit`.
+
+Equations:
+- Wire: `w1 = (r1 << 1) | (r2 >> 7)`; `w2 = r2 & 0x7f`.
+- Raw: `r1 = w1 >> 1`; `r2 = w2 | ((w1 & 1) << 7)`.
+
+This is why a raw voice target 128..159 is represented by raw byte 1 = 1 and raw byte 2 = 0..31, but its SysEx wire bytes are byte 1 = 2 and byte 2 = 0..31. The codec tests now cover 0, 127, 128, and 159 and reject invalid packed byte-1 values. The reference is pinned at `raybellis/TX81Z` commit `0e79f4c32c78cc1a2602a201be62350299cad5ad`, `hi.asm` routines `SEND_SYSEX_PCED` and `C_D830`.
+
+This corrects the PCED codec representation only; incoming Program Change behavior remains incomplete.
