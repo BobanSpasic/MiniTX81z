@@ -595,3 +595,18 @@ This section supersedes earlier "queued" status notes above where a later result
 - Runtime controller settings are implemented and host-tested. YM2414 direct/ramp bit and floor half-TL behavior are implemented and host-tested. The typed 27-byte System Setup bulk SysEx parser/builder is implemented and host-tested.
 - Still not integrated: parsed SYS byte 4/10 into engine settings, SYS byte 5 pitch-bend routing, UI menu, System Setup state persistence, and System Parameter Change (parameter 123) firmware semantics.
 - Do not claim current-source Pi validation until `52416396646` (or a later run on the same/newer source head) completes successfully.
+
+
+## System Setup runtime integration — 2026-12-29
+
+The typed SYS bulk codec is now connected to the runtime:
+- `CMiniDexed::checkSystemExclusive()` recognizes `LM..8976S0`, breaks any pending VCED/ACED sequence, and calls `CTX81ZEngine::ApplySystemSetup()`.
+- `ApplySystemSetup()` maps SYS byte 4 Cont. Change and byte 5 Pitch Bend to independent routing modes: 0=off, 1=normal/per-part channel, 2..17=global channel G1..G16. SYS byte 10 controls A.Touch→BC.
+- The three runtime settings are applied atomically under the engine lock; invalid switch values are rejected before changing state.
+- `PitchBendChannel()` now honors its own off/normal/global switch, independent of Cont. Change.
+- Engine tests cover G16 pitch bend, per-part pitch bend, off mode, invalid values, and applying all three runtime settings from a typed SYS structure.
+- Source commits: `336f8a94b5847530d6750085b41f71c0841f39ac` (API), `3011352e3ed17058065a2af351a7800978f0bc51` (routing), `2a0bae1e609e749efb2f650d7d7dc098e6013fbf` (routing tests), `d788412eac460e52092fce9d9a7f39725ebcc19b` (application path), `a2b1a12743dc93a7f198f585ec53d83d1156879d` / `71144036fc6e2f26ca1dd8974d2031d17db162d7` / `0143a52e696357b0bdcad2fe564991eb1ae8c024` (typed application and integration), `386827fbc4e4895074d0c173da1c2eb4b1ec393a` (application tests), `3189de026ece1f835ec25374e568983870a0cc53` (atomic application).
+- Firmware disassembly confirms `RX_AFTERTOUCH` first checks `SYS_AT`, then `SYS_COINF`; if either is zero, it returns. `RX_CC_BREATH` suppresses ordinary CC#2 while `SYS_AT` is set. Thus A.Touch→BC remains gated by Cont. Change reception as on the hardware.
+- Yamaha's MIDI implementation chart separately notes that ordinary controllers are received only when Cont. Change is enabled, and pitch bend only when Pitch Bend switch is enabled. The owner-manual System Setup editor describes each switch's independent global-channel option.
+- Not yet done: add persistent in-memory System Setup state/getters for UI display, map remaining SYS bytes (basic receive channel, master tune, program/note/SysEx switches) into application behavior, and add an end-to-end application-level SysEx test.
+- Host and Pi workflows triggered by the latest source commits must be checked before treating this integration as validated.
