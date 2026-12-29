@@ -150,12 +150,15 @@ AudioEffectPlateReverb::AudioEffectPlateReverb(float32_t samplerate)
     master_lowpass_r = 0.0f;
 
     lfo1_phase_acc = 0;
+    // A 32-bit phase accumulator advances by frequency / sample-rate
+    // cycles per sample. Keep the 2^32 scale in double precision so it
+    // cannot wrap before the division.
     lfo1_adder = samplerate > 0.0f
-        ? static_cast<uint32_t>(4294967296.0 / (static_cast<double>(samplerate) * LFO1_FREQ_HZ))
+        ? static_cast<uint32_t>((4294967296.0 * LFO1_FREQ_HZ) / samplerate)
         : 0;
     lfo2_phase_acc = 0;
     lfo2_adder = samplerate > 0.0f
-        ? static_cast<uint32_t>(4294967296.0 / (static_cast<double>(samplerate) * LFO2_FREQ_HZ))
+        ? static_cast<uint32_t>((4294967296.0 * LFO2_FREQ_HZ) / samplerate)
         : 0;  
 
     reverb_level = 0.0f;
