@@ -172,6 +172,38 @@ static void TestSustainReleasePreservesKeyDownOrder()
         && (entry.Status & CTX81ZMonoNoteHistory::KeyDownStatusBit) != 0);
 }
 
+static void TestSustainThenRetriggerSamePitch()
+{
+    CTX81ZMonoNoteHistory history;
+    assert(history.NoteOn(60));
+    assert(history.SetSustain(true));
+    assert(history.NoteOff(60));
+    assert(history.GetCount() == 1);
+
+    CTX81ZMonoNoteHistory::TEntry entry;
+    assert(history.GetEntry(0, &entry));
+    assert(entry.Note == 60 && !entry.KeyDown && entry.Sustained);
+
+    // A new Note On at the same pitch is a distinct live key-down instance.
+    assert(history.NoteOn(60));
+    assert(history.GetCount() == 2);
+    assert(history.GetEntry(0, &entry));
+    assert(entry.Note == 60 && !entry.KeyDown && entry.Sustained);
+    assert(history.GetEntry(1, &entry));
+    assert(entry.Note == 60 && entry.KeyDown && !entry.Sustained);
+
+    // Pedal-up removes only the old sustained instance, not the retrigger.
+    assert(history.SetSustain(false));
+    assert(history.GetCount() == 1);
+    assert(history.GetEntry(0, &entry));
+    assert(entry.Note == 60 && entry.KeyDown && !entry.Sustained
+        && (entry.Status & CTX81ZMonoNoteHistory::KeyDownStatusBit) != 0);
+
+    // The remaining Note Off must still find and release the retriggered note.
+    assert(history.NoteOff(60));
+    assert(history.GetCount() == 0);
+}
+
 static void TestRejectedEventsPreserveHistory()
 {
     CTX81ZMonoNoteHistory history;
