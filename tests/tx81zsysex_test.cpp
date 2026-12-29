@@ -245,6 +245,31 @@ int main()
     assert(CTX81ZSysEx::ParseProgramChangeTable(builtProgramTable,
         sizeof(builtProgramTable) - 1, parsedProgramTable) == CTX81ZSysEx::ResultLength);
 
+    // Runtime copies start as identity maps and commit valid S1 dumps atomically.
+    CTX81ZSysEx::TProgramChangeTable runtimeTable;
+    uint8_t runtimeTarget = 0xff;
+    for (unsigned i = 0; i < CTX81ZSysEx::ProgramChangeTableSize; ++i)
+    {
+        assert(runtimeTable.Get(i, &runtimeTarget));
+        assert(runtimeTarget == i);
+    }
+    assert(!runtimeTable.Get(128, &runtimeTarget));
+    assert(!runtimeTable.Get(0, 0));
+    assert(runtimeTable.Load(builtProgramTable, builtLength));
+    for (unsigned i = 0; i < CTX81ZSysEx::ProgramChangeTableSize; ++i)
+    {
+        assert(runtimeTable.Get(i, &runtimeTarget));
+        assert(runtimeTarget == programTable[i]);
+    }
+    assert(!runtimeTable.Load(invalidProgramTable.data(), invalidProgramTable.size()));
+    for (unsigned i = 0; i < CTX81ZSysEx::ProgramChangeTableSize; ++i)
+    {
+        assert(runtimeTable.Get(i, &runtimeTarget));
+        assert(runtimeTarget == programTable[i]); // Invalid load left prior table intact.
+    }
+    runtimeTable.Reset();
+    assert(runtimeTable.Get(127, &runtimeTarget) && runtimeTarget == 127);
+
     // Basic Receive Channel accepts only its selected channel, or all channels in Omni.
     for (unsigned basic = 0; basic <= 16; ++basic)
     {
