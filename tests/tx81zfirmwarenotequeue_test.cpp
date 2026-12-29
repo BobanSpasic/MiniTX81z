@@ -158,6 +158,7 @@ int main()
     assert(!queue.Append(6));
     assert(!queue.Append(2)); // Duplicate slot identifiers are invalid.
     assert(!queue.Append(5)); // Firmware stores doubled slot identifiers.
+    assert(!queue.Append(16)); // Only eight ordinary slots exist (0..7, doubled).
     const uint8_t full[] = {0, 2, 4};
     AssertOrder(queue, full, 3);
 
@@ -178,6 +179,7 @@ int main()
     AssertOrder(queue, 0, 0);
     assert(!queue.Remove(6));
     assert(!queue.Remove(5));
+    assert(!queue.Remove(16)); // Even, but outside the firmware slot range.
     assert(!queue.EvictOldest(&evicted));
 
     assert(queue.Configure(4));
