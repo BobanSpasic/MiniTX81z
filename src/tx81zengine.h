@@ -73,6 +73,9 @@ public:
                                       bool assignMode, CTX81ZAllocatorContext::EPath *path) const;
     // Mirrors firmware LOAD_INSTRUMENTS: refresh all eight slots from current PCED targets.
     bool RefreshLiveInstrumentVoicesFromPerformance();
+    // Atomically reload live voices, derive firmware slot ownership and build the
+    // performance-mode M7913 register snapshot. No OPZ bus writes are performed.
+    bool RefreshPerformanceOPZRegisterData(uint8_t registerValues[8], uint8_t *validMask);
     bool ExportAdditionalVoiceEdit(uint8_t *acedData) const;
     bool ExportAdditionalVoiceEdit2(uint8_t *aced2Data) const;
     bool ExportAdditionalVoiceEdit3(uint8_t *aced3Data) const;
