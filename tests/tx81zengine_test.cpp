@@ -297,6 +297,38 @@ int main()
     assert(outputIMutedLevel > outputIFullLevel);
     assert(panEngine.NoteOff(0, 60));
 
+    // DX11 can have four delayed notes sounding at once. A fifth retrigger
+    // keys off the oldest delayed voice while preserving the five source keys.
+    CTestSink delaySink;
+    CTX81ZEngine delayEngine(&delaySink);
+    assert(delayEngine.LoadVoiceBank(0, voiceBank));
+    assert(delayEngine.LoadEffectGroup(1, effectMessage, effectLength));
+    CTX81ZPerformance delayPerformance;
+    for (unsigned i = 1; i < 8; ++i)
+    {
+        assert(delayPerformance.GetPart(i, &part));
+        part.MaxNotes = 0;
+        assert(delayPerformance.SetPart(i, &part));
+    }
+    assert(delayPerformance.GetPart(0, &part));
+    part.MaxNotes = 15; part.VoiceNumber = 0; part.OutputAssign = 3;
+    assert(delayPerformance.SetPart(0, &part));
+    CTX81ZPerformance::TGlobals delayGlobals;
+    assert(delayPerformance.GetGlobals(&delayGlobals));
+    delayGlobals.EffectSelect = 4; // Delay2, EFG2.
+    assert(delayPerformance.SetGlobals(&delayGlobals));
+    uint8_t delayPced[CTX81ZPerformance::DataSize];
+    assert(delayPerformance.ExportPCED(delayPced));
+    assert(delayEngine.LoadPerformanceEdit(delayPced));
+    for (unsigned i = 0; i < 5; ++i)
+        assert(delayEngine.NoteOn(0, static_cast<uint8_t>(60 + i), 100));
+    assert(delayEngine.GetActiveVoiceCount() == 5);
+    delayEngine.AdvancePitchEnvelope(6240, 48000); // All five echoes become due at 130ms.
+    assert(delayEngine.GetActiveVoiceCount() == 9); // Five sources + four delayed voices.
+    for (unsigned i = 0; i < 5; ++i)
+        assert(delayEngine.NoteOff(0, static_cast<uint8_t>(60 + i)));
+    assert(delayEngine.GetActiveVoiceCount() == 0);
+
     // Drain the four PR3 release trajectories before the following PEG
     // register-order assertions, which intentionally inspect the last writes.
     engine.AdvancePitchEnvelope(2400, 48000);
