@@ -58,6 +58,32 @@ Remaining LFO limitations:
 - The exact controller ownership rules when several instruments share one LFO need reference validation.
 - Host tests validate register routing and deterministic register programming, not acoustic equivalence.
 
+## Firmware-derived shared LFO controller ownership
+
+The firmware disassembly in `raybellis/TX81Z/hi.asm` resolves two distinct
+roles for each shared hardware LFO:
+
+- The first and second performance instruments with non-zero Max Notes become
+  the LFO1 and LFO2 source owners (`M784E` and `M784F`). These are not
+  necessarily parts 0 and 1.
+- Each active part's LFO Select is mapped to its selected source owner in
+  `M7846`. LFO Select 3 remains the per-instrument software-vibrato path.
+- `M7850` and `M7851` retain the lowest-numbered active part selecting LFO1
+  and LFO2. The controller update routine uses that part's live modulation,
+  breath, and foot values, but takes controller sensitivities from the
+  corresponding source-owner voice.
+- The OPZ modulation-depth registers are global per chip, not per voice. The
+  engine now performs one controller-depth update per shared resource after
+  matching MIDI controller state has been updated. It no longer writes the
+  same global registers once for every sounding slot, or lets a later part
+  overwrite them merely because it has another active note.
+
+This change follows the owner and minimum-channel selection visible in the
+firmware's performance initialization and controller-update routines. It
+does not yet implement the separate software-vibrato path or the Timer1
+per-channel delay envelope. Those remain explicit gaps; no guessed third
+hardware LFO has been introduced.
+
 ## Next validation priorities
 
 1. Obtain reference register traces or controlled audio captures for PEG rate endpoints and intermediate values.
