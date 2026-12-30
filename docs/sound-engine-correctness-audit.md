@@ -101,6 +101,17 @@ hardware LFO has been introduced.
 - The implementation currently uses a full LFO-delay factor (delay expired). The time-varying LFO delay envelope remains outstanding; no claim of complete controller/delay emulation is made.
 
 
+### Dedicated software VIB routing
+
+The firmware's VIB selection is a per-instrument software pitch-modulation
+path. Its Timer2/OPZ interrupt work computes a per-part pitch offset and the
+normal pitch update path adds that offset to the channel frequency. It does
+not use a third YM2414 LFO. The current emulator does not yet reproduce that
+software calculation. Until it does, PCED LFO Select 3 now leaves the shared
+hardware LFO sensitivity register disabled instead of incorrectly borrowing
+LFO1. This prevents VIB parts from changing or depending on another
+performance part's shared LFO. The audible vibrato remains unimplemented.
+
 ### Measured LFO delay timing
 
 The TX81Z register-level analysis by androuet (2020-11-30, “TX81Zを解析した（LFO Delay編）”) reports measured completion times for all VCED LFO Delay values 0..99. Times are expressed in 1/48-second ticks; the measured table is transcribed literally into `src/tx81zlfo.h`. The report notes approximately ±1 tick measurement variation.
