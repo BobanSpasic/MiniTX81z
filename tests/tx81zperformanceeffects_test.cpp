@@ -46,7 +46,7 @@ int main()
 
     // Five queued delayed notes replace the oldest, keeping four slots.
     delay.Reset();
-    for (unsigned i = 0; i < 5; ++i)
+    for (unsigned i = 0; i <= CTX81ZDelayScheduler::Capacity; ++i)
         assert(delay.Schedule(static_cast<uint8_t>(60 + i), 100, 10, 24, 0, i));
     assert(delay.GetPendingCount() == CTX81ZDelayScheduler::Capacity);
     assert(delay.PopDue(110, &event));
