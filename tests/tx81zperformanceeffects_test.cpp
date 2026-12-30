@@ -195,6 +195,11 @@ int main()
     assert(delay.PopDue(1021, &event));
     assert(!delay.Schedule(60, 90, 2, 24, 1000, 100, 0));
     assert(!delay.Schedule(60, 90, 2, 24, 1000, 100, 101));
+    assert(delay.Schedule(60, 90, 2, 48, 1000, 101, 10, 3));
+    assert(delay.PopDue(1030, &event));
+    assert(event.EchoCount == 3 && event.PitchSemitones == 24);
+    assert(!delay.Schedule(60, 90, 2, 24, 1000, 100, 10, 0));
+    assert(!delay.Schedule(60, 90, 2, 24, 1000, 100, 10, 256));
 
     delay.Reset();
     assert(delay.Schedule(64, 90, 10, 24, 0, 100));
