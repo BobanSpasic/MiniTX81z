@@ -627,6 +627,12 @@ int main()
     assert(!CTX81ZDelayEffectState::BuildPartFlags(
         inactiveAssignment, selectorBytes, builtPartFlags));
 
+    // F_C7C2: initialization caps the retained Master Volume byte at B1.
+    for (unsigned value = 0; value < 256; ++value)
+        assert(CTX81ZDelayEffectState::ClampM776DForInitialization(
+            static_cast<uint8_t>(value))
+            == (value > 0xB1 ? 0xB1 : value));
+
     // F_AB9E: exhaustive byte/event-index coverage of M776D editing.
     for (unsigned current = 0; current < 256; ++current)
         for (unsigned eventIndex = 0; eventIndex < 256; ++eventIndex)
