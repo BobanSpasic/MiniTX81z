@@ -731,6 +731,9 @@ int main()
     secondRaw[41] = 22; secondRaw[43] = 33; secondRaw[44] = 44;
     secondRaw[45] = 0x82; // LFO2 sync on, triangle waveform.
     CTX81ZVoice secondVoice(secondRaw);
+    CTX81ZVoice::TGlobal secondGlobal;
+    assert(secondVoice.GetGlobalParameters(&secondGlobal));
+    assert(secondGlobal.LFOSpeed == 22);
     sink.Writes.clear();
     assert(driver.ProgramGlobalLFO(voice, &secondVoice));
     assert(sink.Writes.size() == 7);
