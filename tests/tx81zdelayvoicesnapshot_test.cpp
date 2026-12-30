@@ -158,6 +158,23 @@ int main()
                 : static_cast<unsigned>(expectedBase) + dynamicTable[voiceIndex]);
         assert(noteResult.OutputValue[op] == (finalLevel >> 1));
     }
+    // F_A354 chooses M7850/M7851 only for M7846 selectors 1/2;
+    // unavailable signed source values and selectors 0/3 keep the input.
+    uint8_t slotControl[8] = { 1, 2, 1, 3, 0, 0, 0, 0 };
+    uint8_t resolvedSlot = 0xFF;
+    assert(CTX81ZDelayVoiceSnapshot::ResolveF_A354Slot(
+        0, slotControl, 2, 0, &resolvedSlot) && resolvedSlot == 2);
+    assert(CTX81ZDelayVoiceSnapshot::ResolveF_A354Slot(
+        1, slotControl, 2, 0, &resolvedSlot) && resolvedSlot == 0);
+    assert(CTX81ZDelayVoiceSnapshot::ResolveF_A354Slot(
+        2, slotControl, 0xFF, 0, &resolvedSlot) && resolvedSlot == 2);
+    assert(CTX81ZDelayVoiceSnapshot::ResolveF_A354Slot(
+        3, slotControl, 2, 0, &resolvedSlot) && resolvedSlot == 3);
+    assert(!CTX81ZDelayVoiceSnapshot::ResolveF_A354Slot(
+        0, slotControl, 8, 0, &resolvedSlot));
+    assert(!CTX81ZDelayVoiceSnapshot::ResolveF_A354Slot(
+        8, slotControl, 2, 0, &resolvedSlot));
+
     // F_A354 may resolve an incoming note slot to another physical
     // firmware slot through the shared LFO owner. The caller passes that
     // resolved M0084 explicitly; all per-slot tables and output addresses
