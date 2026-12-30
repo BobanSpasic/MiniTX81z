@@ -159,9 +159,13 @@ register write. The exact meaning/scaling of the intermediate fields
 needs instruction-level reconstruction before the pitch offset can safely be
 implemented. The note/pitch programming helper `F_A354` also shows a concrete
 restart condition: when the selected part's `M780E` delay state differs from
-`$1300`, it clears that part's `M7796` and `M77A6` state. The meaning of the
-terminal value and the precise state transition around it are not yet fully
-resolved. The absolute CMI rate and delay restart semantics also remain
+`$1300`, it clears that part's `M7796` and `M77A6` state. `F_A64D` advances
+`M780E` by the corresponding `M7796` value, saturating at `$FFFF`; when the
+counter reaches that terminal value it also updates the corresponding
+`M77A6` word. `F_AAF7` consumes the low byte of `M77A6` in its per-part pitch
+calculation. This establishes a linked per-part delay/accumulator state
+machine, but the meaning of the terminal value and the precise state transition
+around it are not yet fully resolved. The absolute CMI rate and delay restart semantics also remain
 open. No waveform, depth curve, or update rate is inferred from the phase
 table alone.
 
