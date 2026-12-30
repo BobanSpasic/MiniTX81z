@@ -317,6 +317,26 @@ branch); `F_EB28` starts each delayed note and updates its feedback level; and
 simultaneously tracked delay-note records are firmware state, not a generic
 host echo buffer.
 
+The 0x18-byte record fields used by the Delay routines are now mapped from
+the disassembly:
+
+| Offset | Meaning | Evidence |
+|---:|---|---|
+| 0x00 | Original source note | Written by F_EA0E; read by F_EB28/F_EBB1 |
+| 0x04 | Current internal level accumulator | Initialized by F_EA0E; advanced by F_EB28 |
+| 0x08 | Echo pitch-step count | Initialized to 1; incremented after each delayed NOTE_START |
+| 0x0C | Stop-note count | Initialized to 0; incremented by F_EBB1 |
+| 0x10 | Next echo countdown | Initialized/reloaded to EF1T+1; decremented by F_EAE6 |
+| 0x14 | Delayed-note stop countdown | Initialized/reloaded to EF1T+1; decremented by F_EAE6 |
+
+F_EAE6 is reached from the Timer 1 output-compare interrupt. OCI schedules
+the next compare at OCR1H = FRCH + 14139; its dispatcher also checks the
+saved Timer 2 status before calling F_EAE6. Therefore the compare interval
+alone is not yet sufficient to claim the effective Delay countdown tick in
+milliseconds. The user-facing Yamaha time parameter is documented in 10 ms
+steps; DelayTimerTickMs keeps that nominal value adjustable until the timer
+clock and dispatch cadence are fully calibrated.
+
 The feedback update in `F_EB28` is now decoded exactly. After starting an
 echo, firmware increments the per-record echo counter, adds one of eight
 constants from `D_EBA9` to the record's current level, and stops the
