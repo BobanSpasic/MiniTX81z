@@ -974,9 +974,16 @@ bool CTX81ZEngine::StartMonoNoteUnlocked(unsigned partNumber, uint8_t note, uint
     {
         const unsigned distance = static_cast<unsigned>(portamentoStartOffset < 0
             ? -portamentoStartOffset : portamentoStartOffset);
+        const uint32_t maximumDuration = m_TuningParameters.PortamentoMaximumDurationMs;
         const uint32_t fullRangeMs = 1u
-            + (static_cast<uint32_t>(global.PortamentoTime) * global.PortamentoTime * 29999u) / 9801u;
-        portamentoDurationMs = (fullRangeMs * (distance > 4608u ? 4608u : distance) + 2304u) / 4608u;
+            + (static_cast<uint32_t>(global.PortamentoTime) * global.PortamentoTime
+               * (maximumDuration - 1u)) / 9801u;
+        const uint32_t maximumDistance =
+            static_cast<uint32_t>(m_TuningParameters.PortamentoMaximumIntervalSemitones) * 128u;
+        const uint32_t scaledDistance = distance > maximumDistance
+            ? maximumDistance : distance;
+        portamentoDurationMs = (fullRangeMs * scaledDistance
+                                + maximumDistance / 2u) / maximumDistance;
         if (portamentoDurationMs == 0) portamentoDurationMs = 1;
     }
 
@@ -1025,6 +1032,25 @@ bool CTX81ZEngine::SetFingeredPortamentoUses(EFingeredPortamentoUses policy)
         return false;
     m_Lock.Acquire();
     m_FingeredPortamentoUses = policy;
+    m_Lock.Release();
+    return true;
+}
+
+bool CTX81ZEngine::SetTuningParameters(const TTX81ZTuningParameters &parameters)
+{
+    if (parameters.PEGSemitonesPer50Levels < 1
+        || parameters.PEGSemitonesPer50Levels > 72
+        || parameters.PEGFastestStageMs < 1
+        || parameters.PEGFastestStageMs > 2000
+        || parameters.PEGLowRateStageMs < parameters.PEGFastestStageMs
+        || parameters.PEGLowRateStageMs > 60000
+        || parameters.PortamentoMaximumDurationMs < 1
+        || parameters.PortamentoMaximumDurationMs > 60000
+        || parameters.PortamentoMaximumIntervalSemitones < 1
+        || parameters.PortamentoMaximumIntervalSemitones > 96)
+        return false;
+    m_Lock.Acquire();
+    m_TuningParameters = parameters;
     m_Lock.Release();
     return true;
 }
@@ -1499,14 +1525,16 @@ bool CTX81ZEngine::SetController(unsigned part, uint8_t controller, uint8_t valu
     m_Lock.Release(); return result;
 }
 
-static int16_t PitchLevelToOffset(uint8_t level)
+static int16_t PitchLevelToOffset(uint8_t level,
+                                  const TTX81ZTuningParameters &tuning)
 {
-    // DeicsOnze models DX11 PL=0..100 as a pitch ratio of 1/8..8,
-    // i.e. a six-octave span around PL=50. Convert that logarithmic
-    // ratio to YM2414 semitone units (128 units per semitone).
+    // Convert the provisional logarithmic PL scale to YM2414 pitch units.
+    // The span is configurable pending real-instrument calibration.
     if (level > 99) level = 99;
+    const int32_t unitsPer50Levels =
+        static_cast<int32_t>(tuning.PEGSemitonesPer50Levels) * 128;
     return static_cast<int16_t>(
-        (static_cast<int>(level) - 50) * 4608 / 50);
+        (static_cast<int>(level) - 50) * unitsPer50Levels / 50);
 }
 
 void CTX81ZEngine::ProcessPerformanceDelayUnlocked(uint32_t frames, uint32_t sampleRate)
@@ -1590,8 +1618,11 @@ void CTX81ZEngine::AdvancePitchEnvelope(uint32_t frames, uint32_t sampleRate)
 
                 // DX11 rates are logarithmic. This bounded approximation maps PR=0
                 // to about 3.05 seconds and PR=99 to about 50 milliseconds.
-                const uint32_t durationMs = 50u
-                    + ((99u - rate) * (99u - rate) * 3000u) / 9801u;
+                const uint32_t fastestMs = m_TuningParameters.PEGFastestStageMs;
+                const uint32_t durationSpanMs =
+                    m_TuningParameters.PEGLowRateStageMs - fastestMs;
+                const uint32_t durationMs = fastestMs
+                    + ((99u - rate) * (99u - rate) * durationSpanMs) / 9801u;
                 uint32_t duration = (durationMs * sampleRate) / 1000u;
                 if (duration == 0) duration = 1;
                 if (state.PitchEGElapsedFrames >= duration)
@@ -1602,7 +1633,7 @@ void CTX81ZEngine::AdvancePitchEnvelope(uint32_t frames, uint32_t sampleRate)
                 {
                     state.PitchEGElapsedFrames = 0;
                     state.PitchEGCurrentLevel = target;
-                    state.PitchEGOffset = PitchLevelToOffset(target);
+                    state.PitchEGOffset = PitchLevelToOffset(target, m_TuningParameters);
                     ++state.PitchEGStage;
                     remainingFrames -= stageRemaining;
                     pitchChanged = true;
@@ -1623,7 +1654,7 @@ void CTX81ZEngine::AdvancePitchEnvelope(uint32_t frames, uint32_t sampleRate)
                           * static_cast<int>(state.PitchEGElapsedFrames)
                           / static_cast<int>(duration);
                     state.PitchEGCurrentLevel = static_cast<uint8_t>(level);
-                    state.PitchEGOffset = PitchLevelToOffset(static_cast<uint8_t>(level));
+                    state.PitchEGOffset = PitchLevelToOffset(static_cast<uint8_t>(level), m_TuningParameters);
                     remainingFrames = 0;
                     pitchChanged = true;
                 }
