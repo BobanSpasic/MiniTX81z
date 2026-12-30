@@ -91,6 +91,8 @@ public:
     // TX81Z group 4/subgroup 0, parameter 123: one SYS byte per message.
     struct TSystemParameterChange { uint8_t Channel; uint8_t Parameter; uint8_t Data; };
     static TResult ParseSystemParameterChange(const uint8_t *message, size_t length, TSystemParameterChange *change);
+    struct TEffectParameterChange { uint8_t Channel; uint8_t Group; uint8_t Parameter; uint8_t Data; };
+    static TResult ParseEffectParameterChange(const uint8_t *message, size_t length, TEffectParameterChange *change);
     static TResult BuildSystemParameterChange(uint8_t channel, uint8_t parameter, uint8_t data,
                                               uint8_t *message, size_t capacity, size_t *written);
     static TResult BuildMicroTuningOctave(const uint8_t data[MicroTuningOctaveSize], uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
@@ -194,6 +196,7 @@ public:
         void Reset();
         bool Load(unsigned memory, const uint8_t data[EffectGroupSize]);
         bool LoadSysEx(unsigned memory, const uint8_t *message, size_t length);
+        bool SetParameter(unsigned memory, unsigned parameter, uint8_t value);
         bool Get(unsigned memory, TMemory *result) const;
         bool IsLoaded(unsigned memory) const;
     private:
