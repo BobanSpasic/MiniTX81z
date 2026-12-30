@@ -72,7 +72,11 @@ roles for each shared hardware LFO:
   and LFO2. The controller update routine uses that part's live modulation,
   breath, and foot values, but takes controller sensitivities from the
   corresponding source-owner voice.
-- The OPZ modulation-depth registers are global per chip, not per voice. The
+- The engine now refreshes those shared depths when a performance is loaded
+and when a relevant controller value changes (through either the MIDI-channel
+or direct part-controller API). Per-note voice programming no longer rewrites
+global LFO depth registers, avoiding note-order-dependent overwrites.
+The OPZ modulation-depth registers are global per chip, not per voice. The
   engine now performs one controller-depth update per shared resource after
   matching MIDI controller state has been updated. It no longer writes the
   same global registers once for every sounding slot, or lets a later part
