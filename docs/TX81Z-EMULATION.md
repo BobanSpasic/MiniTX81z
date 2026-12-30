@@ -69,7 +69,10 @@ it does not yet convert them into MIDI note offsets or schedule extra voices.
 This is deliberately a data-model and SysEx-retention milestone, not a
 claim that the native Delay/Pan/Chord audio and note-dispatch algorithms are
 implemented. Runtime effect selection and playback still need to consume
-these retained memories.
+these retained memories. The short DX11 Effect Parameter Change messages
+(EFG1..EFG4 parameter-change selectors 124, 120, 121, and 122) are now
+decoded and applied to an already-loaded memory with the same range checks;
+updates to unloaded memories are rejected rather than creating guessed state.
 
 ### DX11 PMEM effect selection
 
