@@ -526,3 +526,65 @@ and invalid-input behavior. This verifies the scalar conversion but does not
 yet model instrument selection, controller state, the Breath/Foot arithmetic,
 or the full `M7873` update loop. Those remain prerequisites for routing
 the dynamic term into the live Delay operator-level path.
+
+
+### Native Delay: decoded F_A68F controller/operator update
+
+A full instruction-level pass over the HI-bank `F_A68F` now clarifies the
+relationship between the voice-derived arrays and the live Delay contribution.
+This routine is called from the alternating CMI dispatcher after
+`F_ECFE`; it is therefore a periodic controller/effect update, not a
+one-time VCED conversion.
+
+The two VCED-derived four-operator arrays are initialized by `F_A100` and
+`F_A110`:
+- VCED offset `$43` is passed through `MUL_660` and copied to
+  `M7D1B..M7D22` (four values, eight-byte operator stride).
+- VCED offset `$4C` is passed through the same conversion and copied to
+  `M7D33..M7D3A`.
+- `MUL_660` is exactly `(value * $A5 * 4) >> 8`, with the 16-bit
+  intermediate semantics of the target CPU.
+
+For each operator index `i=0..3`, the first loop of `F_A68F` addresses
+the operator record at `M7D1B + 8*i`. Its `$18,X` operand is the
+corresponding `M7D33[i]`; the `$08,X` and `$10,X` operands are
+`M7D23[i]` and `M7D2B[i]`. The routine selects the part through
+`M793B[i]`, reads that part's breath-controller value from
+`INST_BREATH`, and performs byte multiply/subtract operations with
+carry-sensitive saturation. It then combines table values from
+`D_A82B`, the performance feedback state at `M776D`, and (when the
+performance effect flag is active) the corresponding `M7753` state.
+The resulting intermediate is converted through the `D_A82B` table and
+stored into the operator's `M7893` word pair. A bounded lookup through
+`D_A92B` then emits the per-operator control value.
+
+The second loop walks the selected operator/part combinations using
+`M7853`, `M7D23`, `M7D2B`, and `M7913`. It multiplies the selected
+`M7853` byte by the matching `M7D23` byte, complements the high-byte
+result, and maps it through `D_A82B`. The low three bits of the
+`M7913` entry select a conditional branch; branches that enable the
+dynamic addition add the matching `M7D2B` value with saturation. The
+result is stored in `M7873` at the combined part/operator index
+(`M0090`). This is the dynamic term consumed by `F_A155` when
+programming each operator's total level. The routine also uses the
+same value while updating the effect's own OPZ control output.
+
+Consequences for the emulator:
+- `M7D23` and `M7D2B` are not additional VCED fields. They are live
+  four-byte per-operator state arrays consumed and updated by the
+  controller/effect routine.
+- `M7D33` is the scaled VCED source for the breath-dependent calculation;
+  `M7D1B` supplies the other per-operator source term.
+- `M7873` is not a fixed voice parameter. It is a periodically refreshed,
+  part/operator-indexed dynamic adjustment, and the Delay operator-level
+  path must consume the value corresponding to the actual part and operator.
+- The branch decisions depend on the current part assignment, performance
+  effect state, and per-operator mode bits. A static approximation from
+  VCED alone cannot reproduce them.
+
+The host implementation has not yet connected this routine to allocated
+OPZ voices. The exact source arrays and data flow are now substantially
+better constrained, but a faithful port still needs the complete initialization
+and writer provenance for `M7D23`, `M7D2B`, and `M7853`, plus a direct
+instruction-level test model for the two loops. Do not yet describe the
+live Delay operator attenuation as firmware-exact.
