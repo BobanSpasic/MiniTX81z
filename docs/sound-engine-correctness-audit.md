@@ -265,3 +265,19 @@ The same analysis describes the envelope:
 - AMD rises on an A-shaped curve; its exact curve has not yet been transcribed from the source graph.
 
 The new helper converts the measured tick table to audio frames and computes the documented PMD ramp. Host tests cover delay values 0, 1 and 99, sample-rate scaling, the half-time boundary, intermediate PMD and completion. This is a tested timing primitive, not yet integrated into the shared LFO register streams. AMD's A-shaped curve and shared-source restart/ownership semantics remain open items. The TX81Z owner's manual quotes roughly 15 seconds at delay 99, while the register analysis measures about 21.3 seconds; the implementation preserves the register-analysis measurement pending instrument verification. A later firmware memory-map analysis identifies a per-channel LFD-derived state value, per-channel LFO source selection (including the software vibrato source), and explicit owner-instrument indices for LFO1 and LFO2. This supports modelling delay and vibrato as channel/voice state coordinated with two shared hardware LFOs, rather than treating the third source as another YM2414 LFO.
+
+
+#### Software VIB delay-counter write audit (2026-12-30)
+
+A full symbol-reference scan of the available HI-bank firmware source (raybellis/TX81Z/hi.asm) materially narrows the delay-state question:
+
+- The only direct references to M7796 are its address declaration, the two-byte clear in F_A354, and the indexed read in F_A64D. No direct store or increment to this array appears in the HI-bank source. The LO-bank source has no references to M7796.
+- F_A64D adds each M7796 word to its corresponding M780E word, saturates at $FFFF, and, on overflow, adds the same M7796 word to M77A6. It does not generate a nonzero increment itself.
+- F_A354 clears both the selected M7796 and M77A6 words whenever the selected M780E value differs from $1300. It does not set either word to a nonzero value.
+- F_9C35 initializes M780E from the selected voice's VCED LFO Delay byte. It does not initialize M7796 or M77A6.
+
+Therefore the earlier description that F_A64D advances the delay state must be read conditionally: it advances only if some other code has already provided a nonzero M7796. The published HI/LO assembly currently available does not show that producer. If the arrays are zero-initialized and no indirect writer exists, this part of the disassembled firmware would leave M780E unchanged and never advance M77A6. That apparent contradiction may indicate an indirect write through a generic pointer, missing firmware source, or an incomplete disassembly/label map. It is not safe to assume which explanation is correct.
+
+The VCED $38 conversion is clearer: F_9D12 reads that byte, calls MUL_660 (multiply by $A5, then shift the 16-bit product left twice), and writes the resulting byte sequence to M7D7B via F_9AD2. This is an exact source-value conversion for the second per-part depth array. The producer of the corresponding M7D73 array remains to be traced.
+
+Implementation consequence: keep the initial-counter helper and arithmetic unit tests, but do not create a live VIB delay envelope from the apparent F_A64D recurrence. Before integration, search for indirect writes to the RAM range containing M7796 in the full firmware image or obtain a RAM trace from hardware. This audit also means the current helper's envelope argument must remain caller-supplied; it is not yet a derived firmware delay state.
