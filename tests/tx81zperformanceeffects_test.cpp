@@ -38,6 +38,21 @@ int main()
     assert(CTX81ZDelayScheduler::IsOlderAge(0xFFFFFFF0u, 0x00000005u));
     assert(!CTX81ZDelayScheduler::IsOlderAge(0x00000005u, 0xFFFFFFF0u));
 
+    // F_EA0E computes the initial accumulator from EF1L and the
+    // source-note D_VELOCITY_MAP entry, rejecting values >= 0x78.
+    uint8_t initialDelayLevel = 0;
+    assert(CTX81ZDelayFeedback::InitializeLevel(50, 0, &initialDelayLevel)
+        && initialDelayLevel == 63);
+    assert(CTX81ZDelayFeedback::InitializeLevel(75, 64, &initialDelayLevel)
+        && initialDelayLevel == 95);
+    assert(CTX81ZDelayFeedback::InitializeLevel(99, 0, &initialDelayLevel)
+        && initialDelayLevel == 1);
+    assert(!CTX81ZDelayFeedback::InitializeLevel(0, 0, &initialDelayLevel));
+    assert(!CTX81ZDelayFeedback::InitializeLevel(50, 64, &initialDelayLevel));
+    assert(!CTX81ZDelayFeedback::InitializeLevel(50, 255, &initialDelayLevel));
+    assert(!CTX81ZDelayFeedback::InitializeLevel(100, 0, &initialDelayLevel));
+    assert(!CTX81ZDelayFeedback::InitializeLevel(50, 0, 0));
+
     // Firmware F_EB28 adds a feedback-dependent level step after each echo.
     // The next echo is allowed only when the 8-bit addition does not carry
     // and remains below the firmware's 0x78 terminal level.
