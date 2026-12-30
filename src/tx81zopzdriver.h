@@ -28,6 +28,7 @@ public:
                   const CTX81ZPerformance::TPart &part, uint8_t note, uint8_t velocity,
                   uint8_t breath = 0, uint8_t foot = 0, bool ramp = false);
     bool SetController(unsigned channel, const CTX81ZVoice &voice,
+                       const CTX81ZPerformance::TPart &part,
                        uint8_t modWheel, uint8_t breath, uint8_t foot, uint8_t aftertouch);
     bool SetPitch(unsigned channel, const CTX81ZVoice &voice,
                   const CTX81ZPerformance::TPart &part,
