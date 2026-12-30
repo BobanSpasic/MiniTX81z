@@ -23,10 +23,10 @@ public:
 
     static bool Calculate(unsigned source, unsigned direction, unsigned range,
                           uint8_t note, uint8_t velocity, uint8_t lfoValue,
-                          uint8_t *position)
+                          uint8_t *position, unsigned rangeScalePercent = 100)
     {
         if (position == 0 || source > SourceNote || direction > 1 || range > 99
-            || note > 127 || velocity > 127)
+            || rangeScalePercent > 200 || note > 127 || velocity > 127)
             return false;
 
         unsigned value = source == SourceLFO ? lfoValue
@@ -35,7 +35,9 @@ public:
 
         // Range 0 is fixed centre; 99 spans the full 0..127 control range.
         const int centred = static_cast<int>(value) - 64;
-        int result = 64 + (centred * static_cast<int>(range)) / 99;
+        unsigned effectiveRange = (range * rangeScalePercent) / 100u;
+        if (effectiveRange > 99u) effectiveRange = 99u;
+        int result = 64 + (centred * static_cast<int>(effectiveRange)) / 99;
         if (result < 0) result = 0;
         if (result > 127) result = 127;
         *position = static_cast<uint8_t>(result);
