@@ -32,6 +32,22 @@ The runtime currently constructs four `CTX81ZLLEChip` instances per tone generat
 - The LLE reset sequence already writes OPZ mode register `0x15=0x01` and `0x0A=0x04`, the stereo-capable configuration described by reverse-engineering notes. The register programmer's per-channel output assignment is retained. Exact SH1/SH2 polarity and final instrument behaviour still need reference capture validation.
 - Added host regression tests for centre balance and hard-left/right routing. Host tests passed on code commit `e5a6d5221fdd141e5c5bcf0e02dc6cc0c128f533`; Pi 4 build was still running at the time of this checkpoint.
 
+## DX11 performance effect selector resolution — 2026-12-30
+
+The engine now exposes the current PCED effect selection as a typed TSelectedEffect through GetSelectedEffect():
+- EFSEL 0 resolves to Off.
+- EFSEL 1..12 resolve in groups of three: Delay, Pan, Chord for EFG1, then EFG2, EFG3 and EFG4.
+- The result carries the selected memory index and an explicit MemoryLoaded flag. An unloaded memory is not treated as a valid zero-filled effect; the selector is still reported so the runtime can distinguish “selected but not received” from “off”.
+- When loaded, the effect parameters are copied into the result while holding the engine lock, so callers receive a consistent snapshot.
+- Regression coverage checks all 13 selectors, all four memory indices, loaded/unloaded distinction and null output rejection.
+
+This is selection/data plumbing only. It does not yet process audio or implement Delay/Pan/Chord playback. In particular, the next algorithm work must account for the DX11 manual's description of Delay as voice retriggering, Pan as routing between output I/II, and Chord as a single key mapped to up to four notes. The Delay and Chord effects act only on the first instrument; Pan's modulation source may be LFO, velocity or note number. These semantics are documented in the DX11 owner's/service material and should drive the next runtime design.
+
+Source commits:
+- 72eb995e56f7e23d86db78a7069987651733ea4e — expose resolved performance effect type/memory.
+- 7fd1bff6695ee2e04d4ee5a1b9b35c880be828f2 — implement lock-consistent selector resolution.
+- cc069d350544e1d9229f817a56f1c514c61c7bb9 — test all selector values and memory-loaded states.
+
 ## Next sound/effects work
 
 1. Verify the latest Pi 4 build for the stereo-routing changes; fix any compile/runtime issues before proceeding.
