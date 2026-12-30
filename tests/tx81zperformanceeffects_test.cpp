@@ -348,6 +348,87 @@ int main()
     assert(!CTX81ZDelayDynamicOperatorTable::CalculateOutput(
         0, 0, 0, 0, 0, &outputAddress, 0));
 
+    // Complete ordered half-cycle: phase-one controller writes precede
+    // the sixteen phase-two OPZ writes, and phase two consumes updated bytes.
+    CTX81ZDelayControllerRefresh::EntryInput cycleInputs[8] = {};
+    uint8_t cycleVoiceScale[32] = {};
+    uint8_t cycleBranchFlags[8] = {};
+    uint8_t cycleOutputBase[32] = {};
+    uint8_t cyclePreviousDynamic[32] = {};
+    for (unsigned i = 0; i < 8; ++i)
+    {
+        cycleInputs[i].operatorValue = static_cast<uint8_t>(i * 23u + 7u);
+        cycleInputs[i].operatorDepth = static_cast<uint8_t>(i * 31u + 3u);
+        cycleInputs[i].partSelector = static_cast<uint8_t>(i);
+        cycleInputs[i].partBreath0 = static_cast<uint8_t>(i * 17u + 1u);
+        cycleInputs[i].partBreath8 = static_cast<uint8_t>(i * 19u + 2u);
+        cycleInputs[i].partBreath10 = static_cast<uint8_t>(i * 13u + 4u);
+        cycleInputs[i].partEffect = static_cast<uint8_t>(i * 29u + 5u);
+        cycleInputs[i].feedback = static_cast<uint8_t>(i * 11u + 6u);
+        cycleInputs[i].effectFlags = 2;
+        cycleInputs[i].previousController = static_cast<uint16_t>(0x120u + i * 9u);
+        cycleInputs[i].previousOperatorBreath = static_cast<uint8_t>(i * 7u);
+        cycleInputs[i].previousOperatorLevel = static_cast<uint8_t>(i * 5u);
+        cycleInputs[i].outputIndex = 0xFF; // UpdateHalf derives M0097.
+    }
+    for (unsigned i = 0; i < 32; ++i)
+    {
+        cycleVoiceScale[i] = static_cast<uint8_t>(i * 9u + 1u);
+        cycleOutputBase[i] = static_cast<uint8_t>(i * 15u + 2u);
+        cyclePreviousDynamic[i] = 0x5A;
+    }
+    for (unsigned i = 0; i < 8; ++i)
+        cycleBranchFlags[i] = static_cast<uint8_t>(i);
+    CTX81ZDelayFirmwareRefresh::TResult cycleResult = {};
+    assert(CTX81ZDelayFirmwareRefresh::UpdateHalf(
+        cycleInputs, cycleVoiceScale, cycleBranchFlags, cycleOutputBase,
+        cyclePreviousDynamic, 1, 2, 1, &cycleResult));
+    assert(cycleResult.OperatorWriteCount == 16);
+    assert(cycleResult.WriteCount
+        == cycleResult.ControllerWriteCount + 16u);
+    assert(cycleResult.WriteCount <= 20u);
+    for (unsigned i = 0; i < 8; ++i)
+    {
+        if (i >= 4)
+        {
+            assert(cycleResult.OperatorBreath[i]
+                == cycleResult.ControllerEntries[i].operatorBreath);
+            assert(cycleResult.OperatorLevel[i]
+                == cycleResult.ControllerEntries[i].operatorLevel);
+        }
+        else
+        {
+            assert(cycleResult.OperatorBreath[i]
+                == cycleInputs[i].previousOperatorBreath);
+            assert(cycleResult.OperatorLevel[i]
+                == cycleInputs[i].previousOperatorLevel);
+        }
+    }
+    unsigned writeIndex = cycleResult.ControllerWriteCount;
+    for (int group = 3; group >= 0; --group)
+        for (int op = 3; op >= 0; --op)
+        {
+            const unsigned destination = static_cast<unsigned>(group) * 8u
+                + static_cast<unsigned>(op) + 4u;
+            uint8_t expectedAddress = 0;
+            uint8_t expectedValue = 0;
+            assert(CTX81ZDelayDynamicOperatorTable::CalculateOutput(
+                static_cast<unsigned>(group), cycleResult.DynamicTable[destination],
+                cycleOutputBase[destination], 2, 1,
+                &expectedAddress, &expectedValue));
+            assert(cycleResult.Writes[writeIndex].Register == expectedAddress);
+            assert(cycleResult.Writes[writeIndex].Value == expectedValue);
+            ++writeIndex;
+        }
+    assert(writeIndex == cycleResult.WriteCount);
+    CTX81ZDelayFirmwareRefresh::TResult invalidCycle = {};
+    assert(!CTX81ZDelayFirmwareRefresh::UpdateHalf(
+        cycleInputs, cycleVoiceScale, cycleBranchFlags, cycleOutputBase,
+        cyclePreviousDynamic, 2, 0, 0, &invalidCycle));
+    assert(!CTX81ZDelayFirmwareRefresh::UpdateHalf(
+        0, cycleVoiceScale, cycleBranchFlags, cycleOutputBase,
+        cyclePreviousDynamic, 0, 0, 0, &invalidCycle));
+
     // Four native firmware records advance independent echo and stop
     // countdowns. The internal accumulator is not treated as MIDI velocity.
     CTX81ZDelayRecordBank records;
