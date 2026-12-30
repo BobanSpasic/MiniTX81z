@@ -709,6 +709,41 @@ int main()
             assert(index == (mapped >> 2));
             assert(index <= 28);
         }
+        // Exhaust all 65,536 byte pairs for F_A155's ADDB/BLT
+        // octave-folding before the D_A2F0 curve lookup.
+        for (unsigned shift = 0; shift < 256; ++shift)
+            for (unsigned argument = 0; argument < 256; ++argument)
+            {
+                const int signedInitial =
+                    static_cast<int8_t>(shift) + static_cast<int8_t>(argument);
+                uint8_t expectedNote = static_cast<uint8_t>(shift + argument);
+                if (signedInitial < 0)
+                {
+                    for (;;)
+                    {
+                        const int signedStep =
+                            static_cast<int8_t>(expectedNote) + 12;
+                        expectedNote = static_cast<uint8_t>(expectedNote + 12u);
+                        if (signedStep >= 0) break;
+                    }
+                }
+                while (expectedNote >= 0x60)
+                    expectedNote = static_cast<uint8_t>(expectedNote - 0x0C);
+                uint8_t actualNote = 0xFF;
+                assert(CTX81ZDelayOperatorLevel::NormalizeNoteForAdjustment(
+                    static_cast<uint8_t>(shift), static_cast<uint8_t>(argument),
+                    &actualNote));
+                assert(actualNote == expectedNote);
+                uint8_t actualIndex = 0xFF;
+                assert(CTX81ZDelayOperatorLevel::CalculateNoteAdjustmentIndexFromBytes(
+                    static_cast<uint8_t>(shift), static_cast<uint8_t>(argument),
+                    &actualIndex));
+                unsigned mapped = noteMapReference[expectedNote];
+                mapped = mapped < 0x0E ? 0 : mapped - 0x0E;
+                if (mapped > 0x70) mapped = 0x70;
+                assert(actualIndex == (mapped >> 2));
+            }
+
         uint8_t invalidCurveIndex = 0;
         assert(!CTX81ZDelayOperatorLevel::CalculateNoteAdjustmentIndex(
             96, &invalidCurveIndex));
