@@ -222,6 +222,9 @@ int main()
     assert(engine.GetActiveVoiceCount() == 4);
     assert(engine.NoteOff(0, 60));
     assert(engine.GetActiveVoiceCount() == 0);
+    // Drain the four PR3 release trajectories before the following PEG
+    // register-order assertions, which intentionally inspect the last writes.
+    engine.AdvancePitchEnvelope(2400, 48000);
     chordGlobals.EffectSelect = 0;
     assert(engine.SetGlobals(&chordGlobals));
     chordPart.MaxNotes = 2;
