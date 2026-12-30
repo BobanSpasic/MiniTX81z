@@ -71,6 +71,23 @@ int main()
     invalidTuning.PortamentoMaximumDurationMs = 0;
     assert(!tuningEngine.SetTuningParameters(invalidTuning));
 
+    // F_A100/F_A110 use MUL_660 to scale the two VCED per-operator
+    // source parameters into M7D1B and M7D33. Compare all legal inputs to
+    // the literal 16-bit firmware multiply/shift sequence.
+    for (unsigned value = 0; value <= 99; ++value)
+    {
+        uint8_t scaled = 0;
+        assert(CTX81ZDelayOperatorLevel::ScaleVcedParameter(value, &scaled));
+        const uint16_t product = static_cast<uint16_t>(value * 0xa5u);
+        const uint8_t expected = static_cast<uint8_t>(
+            static_cast<uint16_t>(product << 2) >> 8);
+        assert(scaled == expected);
+    }
+    uint8_t untouchedScale = 0x5a;
+    assert(!CTX81ZDelayOperatorLevel::ScaleVcedParameter(100, &untouchedScale));
+    assert(!CTX81ZDelayOperatorLevel::ScaleVcedParameter(0, 0));
+    assert(untouchedScale == 0x5a);
+
     // F_9F00 builds each 29-entry operator note-level table from the
     // firmware's D_9FBC curve, high-byte multiply and saturating base add.
     uint8_t noteAdjustmentTable[CTX81ZDelayOperatorLevel::NoteAdjustmentCount];
