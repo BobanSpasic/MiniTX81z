@@ -22,6 +22,7 @@ continue to come from SysEx data or the user interface.
 | `PEGSemitonesPer50Levels` | 36 | 1..72 semitones | Pitch distance from PL=50 to either PEG endpoint. The current model is +/-36 semitones. |
 | `PEGFastestStageMs` | 50 | 1..2000 ms | PEG stage duration at PR=99. |
 | `PEGLowRateStageMs` | 3050 | 50..60000 ms | PEG stage duration at PR=0; must not be below the fastest duration. |
+| `DelayTimerTickMs` | 10 | 1..100 ms | Native Delay countdown tick; Yamaha specifies 10 ms per parameter step, adjustable for measured timing calibration. |
 | `PanRangeScalePercent` | 100 | 0..200% | Scales the native Pan effect's Range before the current linear approximation; 100 preserves current behaviour. |
 | `PortamentoMaximumDurationMs` | 30000 | 1..60000 ms | Portamento duration at PT=99 for the full configured interval. |
 | `PortamentoMaximumIntervalSemitones` | 36 | 1..96 semitones | Interval used to scale portamento time; larger intervals are capped for timing calculation. |
