@@ -18,7 +18,8 @@ class CTX81ZOPZDriver
 {
 public:
     explicit CTX81ZOPZDriver(CTX81ZRegisterSink *sink);
-    bool ProgramGlobalLFO(const CTX81ZVoice &voice);
+    bool ProgramGlobalLFO(const CTX81ZVoice &firstVoice,
+                          const CTX81ZVoice *secondVoice = 0);
     bool GetLFOValue(uint8_t *value);
     bool ProgramVoice(unsigned channel, const CTX81ZVoice &voice,
                       const CTX81ZPerformance::TPart &part,
