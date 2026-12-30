@@ -68,7 +68,7 @@ public:
 class CTX81ZDelayScheduler
 {
 public:
-    static const unsigned Capacity = 4;
+    static const unsigned Capacity = 32;
     struct TEvent
     {
         uint8_t Note;
