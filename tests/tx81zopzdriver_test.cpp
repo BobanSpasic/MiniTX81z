@@ -733,10 +733,12 @@ int main()
     sink.Writes.clear();
     assert(driver.ProgramGlobalLFO(voice, &secondVoice));
     assert(sink.Writes.size() == 7);
-    assert(sink.Writes[3].Address == 0x16 && sink.Writes[3].Data == 57);
-    assert(sink.Writes[4].Address == 0x17 && sink.Writes[4].Data == 57);
-    assert(sink.Writes[5].Address == 0x17 && sink.Writes[5].Data == 0xab);
-    assert(sink.Writes[6].Address == 0x1b && sink.Writes[6].Data == 0x39);
+    // Check by register rather than relying on the order of independent
+    // register writes; the shared 0x17 register is written once per depth.
+    assert(FindWrite(sink, 0x16) == 57);
+    assert(FindWrite(sink, 0x17, 0) == 57);
+    assert(FindWrite(sink, 0x17, 1) == 0xab);
+    assert(FindWrite(sink, 0x1b) == 0x39);
 
     return 0;
 }
