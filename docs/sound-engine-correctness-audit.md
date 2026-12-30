@@ -369,10 +369,24 @@ multiply-high operation (`M00F0 * M78D3[$20]`), saturating addition of the
 M78D3 base and M7943 note term, the M78A3 `$FF` sentinel check, conditional
 M7873 addition, and final right shift before the operator TL write. Tests
 sweep all 65,536 accumulator/coefficient pairs against five boundary values
-for each of the three additive terms. This validates the arithmetic tail,
-not yet the construction of its input tables: mapping M78D3, M7943 and M7873
-from each live VMEM voice and current note is still open, so the helper is not
-connected to live Delay voices yet.
+for each of the three additive terms. The M78D3 and M7943 construction paths are now narrowed down further.
+`F_9FEC` builds the M78D3 base/coefficient pair from the operator record's
+byte at offset `$09`; the coefficient is stored at the parallel `$20` offset.
+`F_9F00` builds 29 M7943 entries per operator and instrument (operator stride
+29 bytes, instrument stride `$74`/116 bytes), using the operator's level-scaling
+parameter, algorithm/assignment-dependent base and the `D_9FBC` curve. `F_A01B`
+builds M791B's per-instrument semitone offset from the voice transpose and,
+in performance assignment mode, the part note shift. `F_A155` adds that offset
+to the incoming note, folds it by octaves into the firmware's 0..95 note range,
+uses `D_A2F0` to select one of the 29 M7943 entries, then applies M78D3 and
+M7873. M7873 is separately updated by the controller/EG-bias path; its live
+state must be resolved rather than replaced with a constant.
+
+This validates the arithmetic tail and identifies the table-generation
+routines, but the host-side translation of the complete F_9F00 table builder
+and M7873's controller/EG state is still open. The helper is therefore not
+connected to live Delay voices yet; no provisional output-level values are
+being substituted.
 
 The firmware's `M00F1` destination is now traced one step further. `F_EB28`
 loads the record accumulator into `M00F1`; `NOTE_START` calls `F_83C0`, which
