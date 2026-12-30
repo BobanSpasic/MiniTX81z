@@ -236,9 +236,11 @@ event indices to the menu's increment/decrement actions is not fully
 reconstructed, but the routine's arithmetic is exact. The new
 `UpdateM776D` pure helper models this byte-level Master Volume update,
 including the two no-write indices and the seven-bit increment/decrement
-saturation. The host still needs a deliberate decision about where global
-master volume belongs in the output pipeline; do not confuse it with each
-performance part's `Volume` field.
+saturation. `ClampM776DForInitialization` also models the separate
+`F_C7C2` initialization cap at `0xB1`; the editor routine itself can still
+reach the full even seven-bit range. The host still needs a deliberate
+decision about where global master volume belongs in the output pipeline;
+do not confuse it with each performance part's `Volume` field.
 
 \n### Important architectural consequence
 
