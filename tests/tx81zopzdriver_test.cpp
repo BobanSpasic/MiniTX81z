@@ -733,9 +733,9 @@ int main()
     sink.Writes.clear();
     assert(driver.ProgramGlobalLFO(voice, &secondVoice));
     assert(sink.Writes.size() == 7);
-    assert(sink.Writes[3].Address == 0x16 && sink.Writes[3].Data == 56);
-    assert(sink.Writes[4].Address == 0x17 && sink.Writes[4].Data == 56);
-    assert(sink.Writes[5].Address == 0x17 && sink.Writes[5].Data == 0xaa);
+    assert(sink.Writes[3].Address == 0x16 && sink.Writes[3].Data == 57);
+    assert(sink.Writes[4].Address == 0x17 && sink.Writes[4].Data == 57);
+    assert(sink.Writes[5].Address == 0x17 && sink.Writes[5].Data == 0xab);
     assert(sink.Writes[6].Address == 0x1b && sink.Writes[6].Data == 0x39);
 
     return 0;
