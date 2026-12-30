@@ -30,8 +30,9 @@ routine twice so both halves are initialized.
 - `M793B` selects the part for each first-phase entry. A negative entry is
   skipped; otherwise it indexes `INST_BREATH`.
 - `M7853` is prepared by `F_9D68` from selected voice byte offset
-  `$07`, through the eight-value scale table `D_9D89`. It is laid out
-  with an eight-byte part stride and four operator entries.
+  `$07`, through the eight-value scale table `D_9D89`. Its index is
+  `operator * 8 + part`: eight consecutive part entries for each of four
+  operators.
 - `M7913` supplies per-entry branch flags; only its low three bits are used
   by the second phase.
 - `M7893` has eight 16-bit intermediate entries, with four refreshed on each half-cycle. `M7873` is the
@@ -317,12 +318,12 @@ all four operator slots for that part in `M7853`.
 
 The table index is the raw value of voice byte `$07`; this is a bounded
 eight-value lookup, not a continuous scale. The 32-byte table layout is
-four consecutive operator entries per part, with the per-part base
-calculated from `M006F * 8 + M0076` by the routine. In the Delay update,
-the table is read at `group * 8 + operator + halfOffset`; therefore the
-per-part/per-operator table is part of the selected voice's prepared
-operator state, not an EFG parameter and not a value to add to the tuning
-INI.
+four operator-major blocks of eight parts, with the index calculated as
+`M006F * 8 + M0076` (operator * 8 + part). The phase-two loop's
+`group * 8 + operator + halfOffset` addressing is the same physical
+layout: group is the operator block and operator is the part position
+within the selected four-part half. This is selected-voice state, not an
+EFG parameter and not a value to add to the tuning INI.
 
 ### M78A3: per-note base operator output
 
@@ -387,15 +388,16 @@ preparation routines. It resolves the selected part's voice via
 it prepares two per-part/per-operator terms:
 
 - coefficient byte: low byte of (v * 0x20), stored at
-  `M78D3[slot + 0x20]);
-- base byte: `~((2 * v) | 0xF0)`, stored at `M78D3[slot]).
+  `M78D3[slot + 0x20]`;
+- base byte: `~((2 * v) | 0xF0)`, stored at `M78D3[slot]`.
 
 For a zero voice byte, both terms are zero. The 32 slots are indexed as
-`part * 4 + operator` by the surrounding voice-preparation iteration.
-In `F_A155`, the coefficient is multiplied by `M00F0`, the high byte
-of that product is added to the base with saturation, and the result is
-then combined with the separately calculated note/operator term before
-being stored in `M78A3`.
+`operator * 8 + part`, matching the `M006F * 8 + M0076` address
+calculation. In `F_A155`, the coefficient is multiplied by `M00F0`,
+the high byte of that product is added to the base with saturation, and
+the result is then combined with the separately calculated
+`M7943` note/operator term before being stored in `M78A3` at the same
+operator-major slot index.
 
 This narrows the missing host mapping: the two `M78D3` terms originate
 from voice byte `$09`, but the firmware's `M00F0` runtime multiplier
@@ -419,3 +421,47 @@ the source note's mapped key value, while the separately calculated
 note/operator adjustment is based on the shifted note and operator
 state. The existing exact 128-entry `D_VELOCITY_MAP` transcription
 and its regression comparison are the reference for this multiplier.
+
+
+### M7943: exact 29-step note/operator curve
+
+`F_9F00` prepares one 29-byte curve for each of four logical operator
+indices and eight performance parts. The address is
+`M7943 + operator * 0x1D + part * 0x74`; this is operator-major, with
+each operator containing eight consecutive 29-byte part curves.
+
+For each part/operator pair:
+
+1. The selected VCED byte at offset `$05` is passed through
+   `MUL_660` to form `M007C` (the same multiply-by-`0xA5`, shift-left
+   twice scaling implemented by `ScaleVcedParameter`).
+2. The selected VCED byte at offset `$0A` is mapped by `F_9FD9`.
+   Values below 20 use `D_9FA8`; values 20..99 map to `99 - value`.
+   This is implemented by `MapVoiceOutputLevel`.
+3. `M007D` is formed from that mapped level and
+   `M7913[part] & 7`, with a logical operator-index-dependent offset:
+   selector 0..3 doubles the mapped level, except logical operator 3
+   takes the special-override branch; selector 4 adds 8 for operators
+   2/3; selectors 5/6 add 13 for operators 1..3; selector 7 adds 16
+   for all operators. The latter offset branches perform the firmware's
+   signed-byte clamp to 0x7F before doubling. If the special branch is
+   taken and performance-edit mode is active, the part assignment is
+   present and `M793B[part]` is negative, the final base is forced to
+   0xFF. This logic is implemented by
+   `CalculateNoteAdjustmentBase`.
+4. Each entry is
+   `min(0xFF, high(D_9FBC[index] * M007C) + M007D)`, for indices 0..28.
+   `BuildNoteAdjustmentTable` implements the exact 29-byte curve.
+
+`F_A155` selects the curve entry by adding the part's `M791B` note
+shift to the incoming note, folding by octaves into the firmware's
+0..0x5F note domain, mapping through `D_A2F0`, subtracting 0x0E,
+clamping to 0..0x70, and dividing by four. The resulting index is 0..28.
+The chosen `M7943` value is then added, with saturation, after the
+`M78D3` base-plus-key-map product.
+
+The pure helpers now model the full M7943 curve preparation from its
+explicit firmware inputs. The live adapter still needs to supply the
+selected part's raw VCED offsets, `M7913`, `M7933`, `M793B`, and the
+performance-edit flag from the correct host state. This is not yet a
+claim that the host's current `CalculateTotalLevel` is equivalent.
