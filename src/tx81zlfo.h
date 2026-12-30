@@ -35,6 +35,20 @@ inline bool GetSoftwareVibratoPhaseIncrement(uint8_t speed, uint16_t *increment)
     return true;
 }
 
+// Reproduce the signed triangular sample formed by F_AAF7 from the
+// updated 16-bit phase. The firmware doubles the phase, complements the
+// high byte in the second half-cycle, then adds 0x80.
+inline int16_t GetSoftwareVibratoTriangleSample(uint16_t phase)
+{
+    uint8_t sample = static_cast<uint8_t>(phase >> 7);
+    if ((phase & 0x8000u) != 0)
+        sample = static_cast<uint8_t>(~sample);
+    sample = static_cast<uint8_t>(sample + 0x80u);
+    return (sample & 0x80u) != 0
+        ? static_cast<int16_t>(sample) - 256
+        : static_cast<int16_t>(sample);
+}
+
 // The firmware advances each part's 16-bit software-VIB phase accumulator
 // with ordinary modulo-65536 addition.
 inline uint16_t AdvanceSoftwareVibratoPhase(uint16_t phase, uint16_t increment)
