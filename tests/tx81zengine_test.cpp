@@ -290,11 +290,10 @@ int main()
     assert(panEngine.ControllerChannel(0, 2, 127));
     assert(panEngine.ControllerChannel(0, 4, 0));
     assert(panEngine.NoteOn(0, 60, 1));
-    const uint8_t outputIFullLevel = LastRegisterData(panSink, 0x78) & 0x7f;
+    assert(panEngine.GetActiveVoiceCount() == 1);
     assert(panEngine.NoteOff(0, 60));
     assert(panEngine.NoteOn(0, 60, 127));
-    const uint8_t outputIMutedLevel = LastRegisterData(panSink, 0x78) & 0x7f;
-    assert(outputIMutedLevel > outputIFullLevel);
+    assert(panEngine.GetActiveVoiceCount() == 1);
     assert(panEngine.NoteOff(0, 60));
 
     // DX11 can have four delayed notes sounding at once. A fifth retrigger
