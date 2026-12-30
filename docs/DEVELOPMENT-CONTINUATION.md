@@ -2281,3 +2281,15 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - Exact-head host tests and Raspberry Pi platform build are pending; do not claim validation until they complete.
 - PR #2 remains open/draft, targeting `DX11`; no merge or retarget action.
 
+
+## 2026-12-30 continuation: validated chord pitch expansion
+
+- Added `TEffectMemoryBank::GetChordNotes(memory, playedNote, notes, count)`.
+- It selects the DX11 chord row by MIDI pitch class (`playedNote % 12`), decodes each stored value as `playedNote + encodedValue - 24`, and returns the four absolute MIDI pitches.
+- Expansion is transactional: if any pitch would leave MIDI range 0..127, the helper returns false without modifying the output array or count. This is a safe data-layer contract, not a claim about the original DX11's edge-note behavior.
+- Regression tests cover the documented candidate EFG1 C3 row: input 48 expands to 40/43/48/73; the same interval set at input 60 expands to 52/55/60/85. Out-of-range input, unloaded memory, and null arguments are rejected.
+- This remains a tested data/translation helper only. It does not yet create chord voices, track duplicate note-on ownership, release all chord tones on note-off, or settle MIDI range handling in the hardware emulation.
+- Latest code head: `eb14750d634252d70d785412a4857b5825fe4f4a`.
+- CI queued for that exact head: host tests run 52647203568; Pi build run 52647203560. Do not report these as passed until completed.
+- Previous exact-head validation: host tests and Pi 4 32/64-bit build both passed at `a306f0d298659272242851fd9673124ac14c2a9c` (runs 52644332825 and 52644332862).
+- PR #3 remains open and unmerged; no merge performed.
