@@ -5,7 +5,7 @@ Active integration target: `DX11`
 Work branch: `feature/audio-effects-correctness`  
 Pull request: [#3](https://github.com/BobanSpasic/MiniTX81z/pull/3) — open; host tests and Pi build were queued at the time of this checkpoint.  
 Base head: `d0ff1e1c6c2f06afc196403379f3fdadb3157f35`  
-Work head: `6108c8d7e707b3a2cf8b5f6da91c9bdfc87ca435`
+Work head: `cd2bfc9f7ee28f7ad87d3f0c185ea660cb047d24` (checkpoint to refresh after CI)
 
 ## Architecture clarification
 
@@ -34,7 +34,7 @@ The runtime currently constructs four `CTX81ZLLEChip` instances per tone generat
 ## Next sound/effects work
 
 1. Verify the latest Pi 4 build for the stereo-routing changes; fix any compile/runtime issues before proceeding.
-2. Trace DX11 EFSEL1/EFSEL2, DELAY and EFEDS data from SysEx/performance memory into playback. The DX11 Delay, Pan and Chord effect modes are distinct from MiniDexed's host plate reverb; implement the instrument's effect engine rather than treating host reverb as a substitute.
+2. DX11 EFG1..EFG4 bulk SysEx now decodes into a typed four-memory model and is retained per tone generator. Effect Parameter Change messages (selectors 124, 120, 121, 122) now update loaded memories transactionally. Remaining: consume EFSEL to select the effect, establish chord-value pitch semantics and note-off/voice-allocation behavior, then implement Pan modulation and transposed Delay repeats. These native effects remain distinct from MiniDexed's host plate reverb.
 3. Validate SH1/SH2 channel order and polarity and the four output-assignment values against a DX11 or trusted register/audio capture.
 4. Compare the LLE backend against the separately available ymfm backend using deterministic register sequences and rendered sample metrics. Do not switch runtime backend without evidence of better DX11 fidelity and acceptable Pi 4 performance.
 5. Continue sound-engine validation for PEG, portamento, LFO, operator level scaling, KVS/KLS and controller modulation; distinguish implemented approximations from verified DX11 behaviour.
