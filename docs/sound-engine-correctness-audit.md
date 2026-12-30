@@ -366,7 +366,9 @@ single-echo engine path. In particular, the event record's per-echo counter
 also drives repeated pitch transposition in `F_EB28`. The exact octave-folding
 rule is now transcribed as `CTX81ZDelayPitch::Calculate`: apply `EF1P - 24`
 once per echo, adding octaves while below MIDI note 0 and subtracting octaves
-while above MIDI note 127. Tests cover both boundaries and repeated shifts.
+while above MIDI note 127. The host test compares this helper against a
+separate literal model of the firmware's 8-bit branch sequence for all 128
+source notes, all 49 pitch settings and the first eight echo counts.
 This helper is not yet connected to live delayed-note scheduling; the event
 record still needs its echo counter, feedback state and exact level-to-voice
 mapping integrated.
