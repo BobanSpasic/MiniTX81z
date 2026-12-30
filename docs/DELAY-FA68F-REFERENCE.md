@@ -100,8 +100,9 @@ For each destination:
 5. Store the result in `M7873[M0090]`.
 6. The routine separately combines the result with the matching
    `M78A3` byte and the effect-enable / `M7767` state before writing the
-   associated operator control value. This output-side calculation must
-   not be conflated with the stored `M7873` adjustment.
+   associated operator control value. This output-side calculation is implemented separately as
+   `CTX81ZDelayDynamicOperatorTable::CalculateOutput`; it must not be
+   conflated with the stored `M7873` adjustment.
 
 This phase is a 4-by-8 layout, not a simple four-element array. A host model
 should expose the dimensions and index calculation explicitly.
