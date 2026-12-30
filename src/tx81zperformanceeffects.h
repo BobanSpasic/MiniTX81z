@@ -191,6 +191,17 @@ public:
         return true;
     }
 
+    // F_A155 addresses M7943 as part * 0x74 + operator * 0x1D:
+    // four consecutive 29-byte operator curves inside each part block.
+    static bool GetNoteAdjustmentTableOffset(unsigned part,
+                                             unsigned operatorIndex,
+                                             unsigned *offset)
+    {
+        if (offset == 0 || part >= 8 || operatorIndex >= 4) return false;
+        *offset = part * 0x74u + operatorIndex * NoteAdjustmentCount;
+        return true;
+    }
+
     // F_9FD9 maps the selected VCED operator output-level byte.
     static bool MapVoiceOutputLevel(unsigned value, uint8_t *mapped)
     {
