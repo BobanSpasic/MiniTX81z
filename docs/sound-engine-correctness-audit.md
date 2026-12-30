@@ -310,8 +310,9 @@ the envelope actually advances in the available listing.
 
 A follow-up disassembly pass located the native Delay event lifecycle in the
 published HI-bank source. `F_EA0E` allocates/initializes one of four 0x18-byte
-records at `M7751`..`M7754`; `F_EAE6` advances their countdowns;
-`F_EB28` starts each delayed note and updates its feedback level; and
+records at `M7751`..`M7754`; `F_EAE6` advances their countdowns from the
+Timer 1 output-compare interrupt path (not the alternating CMI modulation
+branch); `F_EB28` starts each delayed note and updates its feedback level; and
 `F_EBB1` stops the corresponding delayed note. This confirms the four
 simultaneously tracked delay-note records are firmware state, not a generic
 host echo buffer.
