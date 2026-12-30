@@ -962,18 +962,54 @@ bool CTX81ZEngine::RestoreMonoNoteUnlocked(unsigned partNumber)
 bool CTX81ZEngine::NoteOn(unsigned part, uint8_t note, uint8_t velocity)
 { if (part >= PartCount) return false; m_Lock.Acquire(); bool r = NoteOnUnlocked(part,note,velocity); m_Lock.Release(); return r; }
 
-bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t velocity)
+bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t velocity,
+                                  bool chordGenerated, uint8_t sourceNote,
+                                  uint32_t chordGroupAge)
 {
     if (velocity == 0) return NoteOffUnlocked(partNumber, note);
     CTX81ZPerformance::TPart part;
     if (!m_CurrentPerformance.GetPart(partNumber, &part) || part.MaxNotes == 0
-        || note < part.LowNote || note > part.HighNote) return false;
+        || (!chordGenerated && (note < part.LowNote || note > part.HighNote))) return false;
     const unsigned voiceNumber = part.VoiceNumberMSB * 128u + part.VoiceNumber;
     CTX81ZVoice voice; CTX81ZVoice::TGlobal global;
     CTX81ZPerformance::TGlobals performanceGlobals;
     if (!GetVoiceUnlocked(voiceNumber, &voice) || !voice.GetGlobalParameters(&global)
         || !m_CurrentPerformance.GetGlobals(&performanceGlobals)) return false;
     const bool monoMode = global.MonoMode || performanceGlobals.AssignMode != 0;
+
+    // DX11 Chord is a performance effect for the first instrument only.
+    // Expand one incoming key into four allocator notes, retaining a shared
+    // source-note/group identity so note-off can release the complete chord.
+    if (!chordGenerated && partNumber == 0 && !monoMode
+        && performanceGlobals.EffectSelect >= 1
+        && performanceGlobals.EffectSelect <= 12
+        && ((performanceGlobals.EffectSelect - 1u) % 3u) == 2u)
+    {
+        const unsigned memory = (performanceGlobals.EffectSelect - 1u) / 3u;
+        uint8_t chordNotes[4];
+        unsigned chordCount = 0;
+        if (m_EffectMemoryBank.IsLoaded(memory))
+        {
+            if (!m_EffectMemoryBank.GetChordNotes(memory, note, chordNotes, &chordCount))
+                return false; // Do not wrap generated pitches outside MIDI 0..127.
+            const uint32_t groupAge = ++m_AgeCounter;
+            unsigned started = 0;
+            for (; started < chordCount; ++started)
+                if (!NoteOnUnlocked(partNumber, chordNotes[started], velocity,
+                                    true, note, groupAge))
+                    break;
+            if (started != chordCount)
+            {
+                // Roll back any notes already started for this input key.
+                for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
+                    if (m_Slots[slot].Active && m_Slots[slot].Part == partNumber
+                        && m_Slots[slot].ChordGroupAge == groupAge)
+                        ReleaseSlotUnlocked(slot);
+                return false;
+            }
+            return true;
+        }
+    }
 
     if (monoMode)
     {
@@ -1064,7 +1100,9 @@ bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t vel
     TSlot &state = m_Slots[slot]; memset(&state, 0, sizeof(state));
     state.Active = true; state.KeyDown = true; state.Part = static_cast<uint8_t>(partNumber);
     state.Note = note; state.Velocity = velocity; state.VoiceNumber = static_cast<uint8_t>(voiceNumber);
-    state.Age = ++m_AgeCounter; state.PitchEGCurrentLevel = 50;
+    state.Age = ++m_AgeCounter; state.SourceNote = chordGenerated ? sourceNote : note;
+    state.ChordGroupAge = chordGenerated ? chordGroupAge : state.Age;
+    state.PitchEGCurrentLevel = 50;
     state.PortamentoActive = portamentoStartOffset != 0; state.PortamentoStartOffset = portamentoStartOffset;
     state.PortamentoOffset = portamentoStartOffset; state.PortamentoDurationMs = portamentoDurationMs;
     m_PartState[partNumber].LastNote = note; m_PartState[partNumber].HasLastNote = true;
@@ -1110,18 +1148,36 @@ bool CTX81ZEngine::NoteOffUnlocked(unsigned partNumber, uint8_t note)
         return true;
     }
 
-    int slot = -1; uint32_t oldest = 0xffffffff;
+    uint32_t oldestGroup = 0xffffffffu;
     for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
         if (m_Slots[i].Active && m_Slots[i].KeyDown && m_Slots[i].Part == partNumber
-            && m_Slots[i].Note == note && m_Slots[i].Age < oldest)
-        { oldest = m_Slots[i].Age; slot = static_cast<int>(i); }
-    if (slot < 0) return false;
-    const bool sustainSupported = GetVoiceUnlocked(m_Slots[slot].VoiceNumber, &voice)
-        && voice.GetGlobalParameters(&global) && global.SustainEnable;
-    if (sustainSupported && m_PartState[partNumber].Sustain)
-    { m_Slots[slot].KeyDown = false; m_Slots[slot].Sustained = true; }
-    else ReleaseSlotUnlocked(slot, true);
-    return true;
+            && m_Slots[i].SourceNote == note && m_Slots[i].Age < oldestGroup)
+            oldestGroup = m_Slots[i].Age;
+    if (oldestGroup == 0xffffffffu) return false;
+
+    // A chord's generated pitches share ChordGroupAge. Select the oldest
+    // matching key-down group, then release/sustain every surviving member.
+    uint32_t groupAge = 0;
+    for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
+        if (m_Slots[i].Active && m_Slots[i].KeyDown && m_Slots[i].Part == partNumber
+            && m_Slots[i].SourceNote == note && m_Slots[i].Age == oldestGroup)
+        { groupAge = m_Slots[i].ChordGroupAge; break; }
+    if (groupAge == 0) return false;
+
+    bool handled = false;
+    for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
+    {
+        if (!m_Slots[i].Active || !m_Slots[i].KeyDown
+            || m_Slots[i].Part != partNumber
+            || m_Slots[i].ChordGroupAge != groupAge) continue;
+        const bool sustainSupported = GetVoiceUnlocked(m_Slots[i].VoiceNumber, &voice)
+            && voice.GetGlobalParameters(&global) && global.SustainEnable;
+        if (sustainSupported && m_PartState[partNumber].Sustain)
+        { m_Slots[i].KeyDown = false; m_Slots[i].Sustained = true; }
+        else ReleaseSlotUnlocked(i, true);
+        handled = true;
+    }
+    return handled;
 }
 
 bool CTX81ZEngine::SetSustain(unsigned part, bool enabled)
