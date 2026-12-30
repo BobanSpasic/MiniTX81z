@@ -423,6 +423,26 @@ state. The existing exact 128-entry `D_VELOCITY_MAP` transcription
 and its regression comparison are the reference for this multiplier.
 
 
+### M791B: per-firmware-slot note offset
+
+`F_A01B` prepares the note offset from the selected VCED byte at offset
+`$3E`, subtracting `0x18`. In performance-edit mode
+(`M7772 & 4`), when the current firmware slot's `M793B` selector is
+nonnegative, it adds the slot's performance-edit byte
+`PFM_EDIT_BUF[slot * 12 + 7] - 24`. The result is copied to the allocated
+firmware slots through `F_9AD2`, which writes the same value for the
+current part's `M00F6` slot count.
+
+During `F_A155`, the slot's `M791B` byte is added to the incoming note
+argument. The note argument on the Delay OPZ path is
+`NOTE_NUMBER - 0x0D`, supplied by `F_83C0`. The firmware then uses
+signed `BLT` and unsigned `CMPB #$60` branches to fold the byte by
+octaves into 0..95. The new
+`NormalizeNoteForAdjustment` helper models the processor's signed
+overflow behavior for all 8-bit input pairs; the corresponding index helper
+then performs the `D_A2F0` lookup and 29-entry curve-index conversion.
+The 65,536 possible byte pairs are covered by an exhaustive host test.
+
 ### M7943: exact 29-step note/operator curve
 
 `F_9F00` prepares one 29-byte curve for each of four logical operator
