@@ -1,0 +1,106 @@
+# DX11 Delay slot routing: F_A354, M7846, M7850 and M7851
+
+## Scope and source
+
+This note records the slot-routing state used by the firmware's per-note
+operator-level routine. It is based on
+`raybellis/TX81Z/hi.asm` at commit
+`0e79f4c32c78cc1a2602a201be62350299cad5ad`, especially
+`HI_CALL_0F`, `F_A354`, `F_8525`, and `F_9D91`.
+
+This is a source audit, not a claim that the live MiniTX81z Delay voice path
+uses these values. The existing pure `ResolveF_A354Slot` helper reproduces
+the final redirection rule, but the performance snapshot does not yet build
+the three arrays from the same firmware inputs.
+
+## How HI_CALL_0F builds the state
+
+In performance-edit mode (`M7772 & 0x04`), `HI_CALL_0F` first obtains
+the eight-slot ownership map in `M793B` and then scans the eight physical
+slots in ascending order.
+
+For each slot:
+
+1. Read `M793B[slot]`. A negative value means the slot is unused and its
+   `M7846` entry is set to zero.
+2. For an allocated slot, use the owning part number to address
+   `PFM_EDIT_BUF[part * 12]`. Byte offset `$0A` is that part's LFO
+   Select value (0..3).
+3. While scanning, `M784E` and `M784F` retain the first and second
+   allocated physical-slot indices. These are physical OPZ slots, not
+   performance-part numbers.
+4. LFO Select 0 produces `M7846[slot] = 0`. Select 1 or 2 is encoded
+   with the corresponding first/second allocated slot as
+   `(sourceSlot * 4) + select`, provided that source slot exists.
+   If the corresponding source slot does not exist, the entry becomes 0.
+   Select 3 is stored as 3.
+5. After all eight entries have been prepared, `M7850` and `M7851`
+   are initialized to `0xFF`. A second ascending scan finds the first
+   slot whose `M7846[slot] & 3` is 1 and stores that slot in `M7850`;
+   it similarly finds the first slot whose selector is 2 and stores it in
+   `M7851`. If no slot uses a selector, its source remains `0xFF`.
+
+The source scan therefore derives the shared LFO source slots from the
+performance part's LFO Select settings and the physical-slot allocation
+map. It does not derive them from voice operator parameters.
+
+### Non-performance-edit initialization
+
+When `M7772 & 0x04` is clear, the routine follows a separate initialization
+path. It fills the `M7846` entries with selector 1 and initializes
+`M7850 = 0`, `M7851 = 0xFF`. The `M793B` ownership values are also
+initialized by the corresponding preset/default branch. This path must not
+be conflated with the performance-edit derivation above.
+
+## How F_A354 consumes it
+
+`F_A354` receives the incoming physical slot in B:
+
+1. Read `M7846[inputSlot] & 3`.
+2. Selector 0 or 3 keeps the incoming slot.
+3. Selector 1 selects `M7850`; selector 2 selects `M7851`.
+4. If the selected shared source byte has its sign bit set (normally
+   `0xFF`, meaning unavailable), fall back to the incoming slot.
+5. Otherwise use the selected source slot as `M0084`.
+
+The resulting `M0084` is the firmware slot used by the remainder of
+`F_A155`. It can differ from the original incoming slot. The same
+`M7846` selector and shared-source state are also consulted by other
+firmware paths, including `F_8525` and `F_9D91`; these values are not
+exclusive to Delay.
+
+## M7873 lifecycle and timing boundary
+
+`M7873` is not built once from a voice or performance. The second phase of
+`F_A68F` refreshes its 32 entries from the current dynamic operator state:
+`M7853`, the `M7D23` values, the per-slot `M7913` branch flags, and,
+for selected branches, `M7D2B`. The refreshed value is stored at
+`M7873[M0090]` and is immediately combined with `M78A3[M0090]` for
+the OPZ register write.
+
+The note-start path `F_A155` also reads the current `M7873` value when it
+writes the note's operator level. Thus the table is shared, mutable firmware
+state whose value depends on the CMI/effect refresh lifecycle. A static
+per-note reconstruction from VCED/PCED alone would be incorrect.
+
+The existing host helpers correctly separate the base `M78A3` calculation
+from the dynamic `M7873` addition. They are not yet connected to a
+firmware-equivalent refresh scheduler or shared live table.
+
+## Host integration decision
+
+The final redirection rule is implemented by
+`CTX81ZDelayVoiceSnapshot::ResolveF_A354Slot`, with tests for selectors
+1/2, unavailable-source fallback, selectors 0/3, and invalid slots.
+
+The new source audit establishes that the arrays are potentially derivable
+from performance state, but the current snapshot builder must not guess:
+it needs the exact firmware-equivalent LFO Select byte for each owning part,
+the same eight-slot ownership map used by `HI_CALL_0F`, and the
+performance-edit/default initialization mode. Until the engine adapter
+exposes and tests those inputs together, keep `M7846`, `M7850`, and
+`M7851` as explicit runtime inputs to the pure resolver.
+
+Do not connect the live Delay voice path until the `M7873` shared-state
+lifecycle and its CMI refresh ordering are also represented. No hardware
+or audible DX11 comparison has been performed.
