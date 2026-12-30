@@ -106,6 +106,34 @@ public:
 // The engine separately enforces four simultaneously sounding delayed voices
 // and keys off the oldest one when a fifth echo is triggered. Yamaha does not
 // specify the exact feedback velocity recurrence; callers supply velocity.
+// Yamaha DX11 Delay pitch progression. F_EB28 adds EF1P-24 for each
+// echo and folds out-of-range results by octaves into the MIDI note range.
+class CTX81ZDelayPitch
+{
+public:
+    static bool Calculate(uint8_t sourceNote, unsigned pitch,
+                          unsigned echoCount, uint8_t *result)
+    {
+        if (result == 0 || sourceNote > 127 || pitch > 48
+            || echoCount == 0 || echoCount > 255)
+            return false;
+
+        int note = sourceNote;
+        const int interval = static_cast<int>(pitch) - 24;
+        for (unsigned i = 0; i < echoCount; ++i)
+        {
+            note += interval;
+            // Firmware uses the signed result of its 8-bit subtraction.
+            // Negative notes are raised by octaves; values above 127 are
+            // lowered by octaves until the signed range is valid.
+            while (note < 0) note += 12;
+            while (note > 127) note -= 12;
+        }
+        *result = static_cast<uint8_t>(note);
+        return true;
+    }
+};
+
 class CTX81ZDelayScheduler
 {
 public:
