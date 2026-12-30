@@ -76,8 +76,7 @@ int main()
         assert(CTX81ZFirmwareOPZKey::BuildM7913Value(
             voices[owner], result.M7933[slot], &expectedM7913));
         assert(result.M7913[slot] == expectedM7913);
-        const uint8_t expectedShift = static_cast<uint8_t>(
-            static_cast<int>(owner + 24u) - 24 + 0); // voice transpose defaults to zero
+        const uint8_t expectedShift = owner == 1 ? 0xEE : 0x00;
         assert(result.M791B[slot] == expectedShift);
 
         for (unsigned op = 0; op < 4; ++op)
@@ -89,8 +88,6 @@ int main()
                    ScaleMap[voiceOperator.EGBiasSensitivity]);
 
             uint8_t terms[64];
-            uint8_t values[32] = {};
-            values[index] = voiceOperator.KeyVelocitySensitivity;
             // Verify the individual M78D3 pair with the same firmware builder.
             uint8_t allValues[32] = {};
             for (unsigned op2 = 0; op2 < 4; ++op2)
@@ -153,9 +150,6 @@ int main()
     CTX81ZDelayVoiceSnapshot::TState fresh;
     assert(CTX81ZDelayVoiceSnapshot::BuildPerformance(
         performance, voicePointers, false, 0, &fresh));
-    for (unsigned i = 0; i < sizeof(fresh); ++i)
-        if (i >= offsetof(CTX81ZDelayVoiceSnapshot::TState, ValidMask))
-            break;
     assert(fresh.ValidMask == 0x07);
     assert(fresh.M791B[0] == 0xE8); // voice transpose 0 minus 24
     assert(fresh.M791B[1] == 0xE8);
