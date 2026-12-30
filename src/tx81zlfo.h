@@ -47,7 +47,7 @@ inline bool GetFirmwareVibratoDelayInitialCounter(uint8_t delay,
     const uint8_t shift = static_cast<uint8_t>(
         7u - ((remaining & 0x70u) >> 4));
     uint16_t value = static_cast<uint16_t>(
-        (0x10u | (remaining & 0x0fu)) << 8);
+        (0x10u | (remaining & 0x0fu)) << 9);
     *counter = static_cast<uint16_t>(value >> shift);
     return true;
 }
