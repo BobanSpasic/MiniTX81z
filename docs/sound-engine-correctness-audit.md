@@ -205,6 +205,24 @@ and the exact unit conversion between `M77B6` and the pitch accumulator.
 Those are still required before connecting this path to the live engine.
 
 
+#### VIB pitch-offset insertion point
+
+The normal operator pitch routine `F_A155` calls `F_A354` before preparing
+operator pitch data. Later in that same routine it adds the selected part's
+`M77B6` word to the existing per-part pitch contribution from `M78C3`
+(with the first-part/LFO-select condition handled explicitly), then adds the
+remaining note/operator pitch offset before converting the result to the OPZ
+pitch register value. Thus `M77B6` is injected in the normal pitch-offset
+accumulation path, not by changing the OPZ hardware LFO registers.
+
+The VIB result is stored as a signed 16-bit value with its low bit cleared
+(the routine sign-extends the 8-bit product and then shifts the word left
+once). This gives a concrete representation and insertion point, but the
+absolute pitch-unit calibration still needs to be derived from the complete
+`M78C3`/pitch-register conversion path and compared against measured
+instrument behavior. Do not map the value directly to cents or semitones yet.
+
+
 ### Measured LFO delay timing
 
 The TX81Z register-level analysis by androuet (2020-11-30, “TX81Zを解析した（LFO Delay編）”) reports measured completion times for all VCED LFO Delay values 0..99. Times are expressed in 1/48-second ticks; the measured table is transcribed literally into `src/tx81zlfo.h`. The report notes approximately ±1 tick measurement variation.
