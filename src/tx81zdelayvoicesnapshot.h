@@ -164,7 +164,7 @@ public:
                         coefficient, base, curve, sizeof(curve)))
                     return false;
 
-                const unsigned destination = slot * 0x74u
+                const unsigned destination = firmwareSlot * 0x74u
                     + op * CTX81ZDelayOperatorLevel::NoteAdjustmentCount;
                 memcpy(staged.M7943 + destination, curve, sizeof(curve));
             }
@@ -184,7 +184,10 @@ public:
         uint8_t OperatorEnabled[OperatorCount];
     };
 
-    // F_A155's note-specific arithmetic for one allocated physical slot.
+    // F_A155's note-specific arithmetic for one firmware slot.
+    // firmwareSlot is M0084 after F_A354 has resolved the incoming slot
+    // through M7846/M7850/M7851. It is not necessarily the original
+    // M0053>>1 slot; the caller must supply the resolved value explicitly.
     // operatorEnableMask is deliberately explicit: its bits represent the
     // low-bit enable state of OP_ENABLE[0..3]. The host's current algorithm /
     // operator-enable state has not yet been proven equivalent.
@@ -193,15 +196,16 @@ public:
     // through D_OPERATOR_MAP={3,1,2,0} for OP_ENABLE and the M7943 curve,
     // while M78D3, M78A3 and M7873 use the unremapped loop index.
     // Output addresses are 0x60 + (loopOperator * 8 + slot).
-    static bool CalculateNoteSlot(const TState &snapshot, unsigned slot,
+    static bool CalculateNoteSlot(const TState &snapshot, unsigned firmwareSlot,
                                   unsigned sourceNote,
                                   uint8_t operatorEnableMask,
                                   const uint8_t *dynamicTable,
                                   TNoteResult *result)
     {
         static const uint8_t OperatorMap[OperatorCount] = { 3, 1, 2, 0 };
-        if (slot >= SlotCount || sourceNote > 127 || dynamicTable == 0
-            || result == 0 || (snapshot.ValidMask & (1u << slot)) == 0)
+        if (firmwareSlot >= SlotCount || sourceNote > 127 || dynamicTable == 0
+            || result == 0
+            || (snapshot.ValidMask & (1u << firmwareSlot)) == 0)
             return false;
 
         uint8_t keyMapValue = 0;
@@ -215,7 +219,7 @@ public:
              ++loopOperator)
         {
             const unsigned mappedOperator = OperatorMap[loopOperator];
-            const unsigned voiceIndex = loopOperator * SlotCount + slot;
+            const unsigned voiceIndex = loopOperator * SlotCount + firmwareSlot;
             const unsigned curveOffset = slot * 0x74u
                 + mappedOperator * CTX81ZDelayOperatorLevel::NoteAdjustmentCount;
             const bool enabled =
@@ -223,7 +227,7 @@ public:
 
             uint8_t noteIndex = 0;
             if (!CTX81ZDelayOperatorLevel::CalculateNoteAdjustmentIndexFromBytes(
-                    snapshot.M791B[slot], noteArgument, &noteIndex))
+                    snapshot.M791B[firmwareSlot], noteArgument, &noteIndex))
                 return false;
             if (noteIndex >= CTX81ZDelayOperatorLevel::NoteAdjustmentCount)
                 return false;
