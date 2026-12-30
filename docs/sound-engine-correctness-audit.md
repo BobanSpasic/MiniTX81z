@@ -340,6 +340,18 @@ not a raw MIDI velocity; it is copied into `M00F1` immediately before
 `NOTE_START`. Therefore the helper intentionally does not yet convert
 that accumulator into a user-facing velocity or schedule repeated live echoes.
 
+The initial-level calculation in `F_EA0E` is also now transcribed by
+`CTX81ZDelayFeedback::InitializeLevel`. For EFG1 Delay Level `L` and the
+source-note map byte `K = D_VELOCITY_MAP[note]`, firmware computes
+`P = L * $A5`, shifts the 16-bit product left twice, takes the high byte,
+complements it and shifts right once, then adds `K`. A carry or result
+`>= $78` rejects the first echo; a zero result is changed to one. The helper
+validates the documented 0..99 range and has boundary/acceptance tests.
+This is the firmware's internal level accumulator, not a MIDI velocity
+conversion; it is intentionally kept separate from the host engine's current
+velocity-based first-echo approximation until the complete note-start mapping
+is connected and tested.
+
 The initial accumulator is prepared in `F_EA0E` from `EF1L` and
 `M00F1` (the latter is loaded from the key-indexed `D_VELOCITY_MAP`
 for the source note). The firmware also uses the note's source-part identity
