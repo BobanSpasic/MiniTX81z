@@ -140,10 +140,8 @@ public:
 };
 
 // Fixed-capacity pending-event scheduler for DX11's retriggered-note Delay.
-// The engine separately enforces four simultaneously sounding delayed voices
-// and keys off the oldest one when a fifth echo is triggered. The firmware's
-// level accumulator recurrence is known; its final mapping through NOTE_START
-// into operator levels is still being traced.
+// The native four-record firmware lifecycle is modeled separately below; the
+// engine's live voice path is not yet fully connected to that record bank.
 // Yamaha DX11 Delay pitch progression. F_EB28 adds EF1P-24 for each
 // echo and folds out-of-range results by octaves into the MIDI note range.
 class CTX81ZDelayPitch
@@ -180,6 +178,18 @@ class CTX81ZDelayOperatorLevel
 {
 public:
     enum { NoteAdjustmentCount = 29 };
+
+    // Firmware MUL_660: VCED values 0..99 are multiplied by 0xA5,
+    // then the 16-bit product is shifted left twice; the high byte is stored.
+    // F_A100 loads this scaled value into M7D1B..M7D22 (VCED offset 0x43),
+    // and F_A110 loads M7D33..M7D3A (VCED offset 0x4C).
+    static bool ScaleVcedParameter(unsigned value, uint8_t *scaled)
+    {
+        if (scaled == 0 || value > 99) return false;
+        const uint16_t product = static_cast<uint16_t>(value * 0xA5u);
+        *scaled = static_cast<uint8_t>((static_cast<uint16_t>(product << 2)) >> 8);
+        return true;
+    }
 
     // Exact F_9F00 table tail. D_9FBC is multiplied by the prepared
     // operator level-scaling coefficient (M007C); the high product byte is
