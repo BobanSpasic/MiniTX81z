@@ -359,7 +359,7 @@ public:
     }
 
     // F_9F00's algorithm-dependent M007D preparation. operatorIndex is
-    // M006F (0..3), selector is M7913[part] & 7, and mappedLevel is the
+    // M006F (0..3), selector is M7913[slot] & 7, and mappedLevel is the
     // output of F_9FD9. The special FF override is conditional on the
     // performance-edit mode, an assigned part and a negative M793B selector.
     static bool CalculateNoteAdjustmentBase(unsigned operatorIndex,
