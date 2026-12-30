@@ -281,3 +281,12 @@ Therefore the earlier description that F_A64D advances the delay state must be r
 The VCED $38 conversion is clearer: F_9D12 reads that byte, calls MUL_660 (multiply by $A5, then shift the 16-bit product left twice), and writes the resulting byte sequence to M7D7B via F_9AD2. This is an exact source-value conversion for the second per-part depth array. The producer of the corresponding M7D73 array remains to be traced.
 
 Implementation consequence: keep the initial-counter helper and arithmetic unit tests, but do not create a live VIB delay envelope from the apparent F_A64D recurrence. Before integration, search for indirect writes to the RAM range containing M7796 in the full firmware image or obtain a RAM trace from hardware. This audit also means the current helper's envelope argument must remain caller-supplied; it is not yet a derived firmware delay state.
+
+
+#### Follow-up: per-part depth-array provenance and update dispatch
+
+A second pass over every symbol reference in the available HI-bank listing confirms that M7D73 has no direct store instruction under its symbol or absolute address. Its only labelled references are reads in F_AAF7 and F_AA1A. By contrast, M7D7B is explicitly populated by F_9D12 from VCED offset $38. This makes the two inputs asymmetric in the published listing; it would be incorrect to infer that M7D73 is populated from the adjacent VCED field without evidence.
+
+The performance-update dispatch at the CMI path alternates F_AAF7/F_AA1A with F_A64D. The part update routine calls F_9B02, F_9C35, F_9AC2, F_9C76 and F_9D12 through the common F_92E3 dispatcher. F_9C76 populates other modulation arrays (M7D13 and M7D3B) from voice offsets $39, $48, $4A, $6D, $47, $49 and $6C; it does not populate M7D73. This excludes one plausible but incorrect attribution of the missing depth-array producer.
+
+The remaining likely search path is indirect memory access in generic table-copy/update routines, or initialization/data movement performed outside the published HI-bank source. Until that path is identified, M7D73 must be treated as an externally supplied per-part modulation-depth byte. No guessed VCED offset or live VIB depth conversion has been added.
