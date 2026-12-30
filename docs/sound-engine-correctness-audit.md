@@ -357,10 +357,15 @@ and the rule that a record is retained until both feedback and stopping finish.
 This record bank is currently a tested model, not yet the engine's live event
 source. The existing 32-entry scheduler and velocity-based live echo path
 remain active until the host engine can route record events to note allocation
-and note release without losing the source-note/echo identity. The exact
-mapping from firmware `M00F1` into the host voice's velocity/operator-level
-path also remains a calibration boundary; it must not be silently treated as
-a MIDI velocity.
+and note release without losing the source-note/echo identity. The firmware's `M00F1` destination is now traced one step further. `F_EB28`
+loads the record accumulator into `M00F1`; `NOTE_START` calls `F_83C0`, which
+copies it into `M00F0`; and `F_A155` multiplies `M00F0` by each operator's
+`M78D3` coefficient, adds the corresponding `M78A3` base, clamps the result,
+and maps it through `D_A2F0` before writing the OPZ operator output-level
+registers. Therefore the accumulator is an input to per-operator output-level
+calculation, not MIDI velocity. The host engine must reproduce this adjustment
+at the operator level (or provide a deliberately provisional, separately
+tunable approximation); it must not pass the accumulator as a MIDI velocity.
 
 The feedback update in `F_EB28` is now decoded exactly. After starting an
 echo, firmware increments the per-record echo counter, adds one of eight
