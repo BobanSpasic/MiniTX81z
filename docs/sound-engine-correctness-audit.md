@@ -304,3 +304,48 @@ F_AA1A run on the other branch. This strengthens the interpretation of
 M77A6 as a shared LFO-delay/modulation-depth envelope state, but does not
 establish the units or source of M7796 and must not be treated as proof that
 the envelope actually advances in the available listing.
+
+
+#### Native Delay feedback recurrence from firmware
+
+A follow-up disassembly pass located the native Delay event lifecycle in the
+published HI-bank source. `F_EA0E` allocates/initializes one of four 0x18-byte
+records at `M7751`..`M7754`; `F_EAE6` advances their countdowns;
+`F_EB28` starts each delayed note and updates its feedback level; and
+`F_EBB1` stops the corresponding delayed note. This confirms the four
+simultaneously tracked delay-note records are firmware state, not a generic
+host echo buffer.
+
+The feedback update in `F_EB28` is now decoded exactly. After starting an
+echo, firmware increments the per-record echo counter, adds one of eight
+constants from `D_EBA9` to the record's current level, and stops the
+recurrence if the 8-bit addition carries or the result is at least `$78`.
+The table, indexed by the EFG1 feedback parameter `EF1F`, is:
+
+| Feedback | Additive step |
+|---:|---:|
+| 0 | `$FF` |
+| 1 | `$76` |
+| 2 | `$3B` |
+| 3 | `$27` |
+| 4 | `$1D` |
+| 5 | `$17` |
+| 6 | `$13` |
+| 7 | `$0E` |
+
+This recurrence is implemented as `CTX81ZDelayFeedback::Advance` and
+covered by host unit tests, including the carry and `$78` termination cases.
+The value being updated is the firmware's intermediate level accumulator,
+not a raw MIDI velocity; it is copied into `M00F1` immediately before
+`NOTE_START`. Therefore the helper intentionally does not yet convert
+that accumulator into a user-facing velocity or schedule repeated live echoes.
+
+The initial accumulator is prepared in `F_EA0E` from `EF1L` and
+`M00F1` (the latter is loaded from the key-indexed `D_VELOCITY_MAP`
+for the source note). The firmware also uses the note's source-part identity
+and an independently maintained countdown. These details still need to be
+traced through the complete event/interrupt path before replacing the current
+single-echo engine path. In particular, the event record's per-echo counter
+also drives repeated pitch transposition in `F_EB28`; pitch folding at
+range boundaries is handled by the firmware's note arithmetic and must be
+reproduced rather than approximated by rejecting out-of-range MIDI notes.
