@@ -8,6 +8,10 @@ int main()
     assert(chip.GetOutputRate() == 44100);
     assert(chip.GetChipClock() == CTX81ZLLEChip::DefaultClockHz);
     assert(chip.GetNativeSampleRate() == CTX81ZLLEChip::DefaultClockHz / 64);
+    uint8_t lfoValue = 0xff;
+    assert(chip.GetLFOValue(&lfoValue));
+    assert(lfoValue <= 127);
+    assert(!chip.GetLFOValue(0));
     assert(chip.WriteRegister(0x15, 0x01));
     assert(chip.WriteRegister(0x0a, 0x04));
 
