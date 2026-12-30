@@ -1651,12 +1651,12 @@ int main()
     // replaced: the firmware loads the complete set under its protected path.
     CTX81ZPerformance::TPart firstLivePart, secondLivePart;
     assert(performanceLiveEngine.GetPart(0, &firstLivePart));
-    assert(performanceLiveEngine.GetPart(1, &secondLivePart));
+    assert(performanceLiveEngine.GetPart(2, &secondLivePart));
     firstLivePart.VoiceNumber = 1;
     secondLivePart.VoiceNumberMSB = 1;
     secondLivePart.VoiceNumber = 0;
     assert(performanceLiveEngine.SetPart(0, &firstLivePart));
-    assert(performanceLiveEngine.SetPart(1, &secondLivePart));
+    assert(performanceLiveEngine.SetPart(2, &secondLivePart));
     assert(!performanceLiveEngine.RefreshLiveInstrumentVoicesFromPerformance());
     CTX81ZDelayVoiceSnapshot::TState failedDelaySnapshot;
     CTX81ZDelayVoiceSnapshot::TState failedDelaySnapshotBefore;
