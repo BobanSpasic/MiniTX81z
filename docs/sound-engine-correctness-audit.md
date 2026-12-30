@@ -498,3 +498,31 @@ and update cadence, including how the `M7D1B`/`M7D23`/`M7D2B`
 operator records are initialized from the voice and performance data. The
 live Delay path intentionally remains provisional until those values can
 be derived without guessing.
+
+### Follow-up: initialization of the F_A68F per-operator inputs
+
+The initialization path for two of the three per-operator arrays has now been
+identified in the HI-bank voice-parameter dispatch table:
+
+- `F_A100` reads VCED byte offset `0x43`, calls `MUL_660`, and writes
+  four values starting at `M7D1B`.
+- `F_A110` reads VCED byte offset `0x4C`, calls `MUL_660`, and writes
+  four values starting at `M7D33`.
+- `MUL_660` is the literal 16-bit sequence `value * 0xA5`, shifted left
+  twice, with the high byte retained. This maps legal VCED values 0..99 into
+  0..255.
+
+`F_A68F` addresses these arrays using the same operator index: its
+`$18,X` accesses resolve from `M7D1B` to `M7D33`. The routine
+writes the intermediate Breath-adjusted values at `$08,X` and
+`$10,X`, which resolve to `M7D23` and `M7D2B` respectively.
+Those two arrays are therefore runtime state, not additional VCED source
+fields. Their values depend on the active instrument controller state and
+must be recomputed as `F_A68F` runs.
+
+Added `CTX81ZDelayOperatorLevel::ScaleVcedParameter()` for the exact
+`MUL_660` operation, with exhaustive tests for all 100 legal VCED values
+and invalid-input behavior. This verifies the scalar conversion but does not
+yet model instrument selection, controller state, the Breath/Foot arithmetic,
+or the full `M7873` update loop. Those remain prerequisites for routing
+the dynamic term into the live Delay operator-level path.
