@@ -253,6 +253,26 @@ public:
     static const unsigned EntryCount = 32;
     static const unsigned StateCount = 8;
 
+    // F_A68F's output-side operation after storing M7873. The firmware
+    // adds M78A3 to the dynamic value with saturation, then RORA uses
+    // carry as the output's high bit. Address is 0x60 + M0090.
+    static bool CalculateOutput(unsigned destination, uint8_t dynamicAdjustment,
+                                uint8_t outputBase, uint8_t effectFlags,
+                                uint8_t effectState, uint8_t *address,
+                                uint8_t *value)
+    {
+        if (destination >= EntryCount || address == 0 || value == 0)
+            return false;
+        unsigned sum = static_cast<unsigned>(dynamicAdjustment) + outputBase;
+        if (sum > 0xFFu) sum = 0xFFu;
+        const bool modulationActive = (effectFlags & 0x02u) != 0
+            && effectState != 0;
+        *address = static_cast<uint8_t>(0x60u + destination);
+        *value = static_cast<uint8_t>((sum >> 1)
+            | (modulationActive ? 0x00u : 0x80u));
+        return true;
+    }
+
     static bool UpdateHalf(const uint8_t *voiceScale, const uint8_t *operatorBase,
                            const uint8_t *operatorExtra, const uint8_t *branchFlags,
                            unsigned half, uint8_t *dynamicTable)
