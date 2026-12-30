@@ -604,3 +604,39 @@ The available HI-bank source contains no writer to `M7D23` or
 from the VCED-derived `M7D1B`/`M7D33` inputs and the current breath and
 effect state. Their initial values and reset lifecycle therefore still need
 to be traced through RAM initialization and any low-bank or indirect writes.
+
+
+### Correction: Delay operator state layout and refresh cadence
+
+The address arithmetic in `F_A68F` makes the state layout more precise than
+the earlier description. The four-byte arrays are not independent blocks:
+`M7D23` is exactly `M7D1B + 8`, and `M7D2B` is exactly
+`M7D1B + 16`. The first loop indexes the operator record by byte and
+accesses offsets `$00`, `$08`, and `$10`; it reads the breath-scaled
+VCED input at offset `$18` from the separate `M7D33` block. Therefore
+each operator has a compact record with three live fields plus the
+corresponding `M7D33` input, rather than four separately initialized
+parameter arrays.
+
+The two VCED conversion routines are copied into the target state by
+`F_9AD2`, which writes `M007B` sequential bytes starting at `DPTR`.
+Their callers establish the copy count and destination. This confirms that
+the `M7D1B` and `M7D33` source blocks are voice-data-derived initial
+inputs; `F_A68F` then mutates the two in-record working fields
+`M7D23` and `M7D2B`.
+
+Refresh timing is also now confirmed from the call sites:
+- The normal CMI dispatcher calls `F_ECFE`, then `F_A68F`, then
+  `F_A94B` on its alternating CMI path.
+- The startup/initialization path calls `F_A68F` twice consecutively
+  after its conditional `F_ECFE` call.
+- Consequently, the dynamic operator state is periodically recomputed in
+  the firmware interrupt path, with an initialization double pass. It must
+  not be modeled as a value calculated only on Note On.
+
+The exact target update loop still needs a cycle/interrupt-safe host
+integration design. In particular, the emulator should snapshot the
+per-part breath and effect inputs consistently before updating the four
+operator records, then publish the resulting `M7873` values atomically to
+the audio path. This document corrects the earlier wording that implied
+`M7D23` and `M7D2B` were separate arrays outside the operator record.
