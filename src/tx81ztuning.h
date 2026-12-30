@@ -22,7 +22,11 @@ struct TTX81ZTuningParameters
     uint16_t PEGFastestStageMs;
     uint16_t PEGLowRateStageMs;
 
-    // Scale applied to the documented Pan range before the provisional linear\n    // transfer curve. 100 preserves the current behaviour.\n    uint8_t PanRangeScalePercent;\n\n    // Provisional portamento duration at PT=99 for a full configured interval.
+    // Scale applied to the documented Pan range before the provisional
+    // linear transfer curve. 100 preserves the current behaviour.
+    uint8_t PanRangeScalePercent;
+
+    // Provisional portamento duration at PT=99 for a full configured interval.
     uint16_t PortamentoMaximumDurationMs;
 
     // Maximum interval used when scaling portamento duration. Larger intervals
@@ -31,8 +35,9 @@ struct TTX81ZTuningParameters
 
     TTX81ZTuningParameters()
     : PEGSemitonesPer50Levels(36), PEGFastestStageMs(50),
-      PEGLowRateStageMs(3050), PortamentoMaximumDurationMs(30000),
-      PortamentoMaximumIntervalSemitones(36), PanRangeScalePercent(100)
+      PEGLowRateStageMs(3050), PanRangeScalePercent(100),
+      PortamentoMaximumDurationMs(30000),
+      PortamentoMaximumIntervalSemitones(36)
     {
     }
 };
