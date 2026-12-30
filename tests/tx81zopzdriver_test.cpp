@@ -657,6 +657,19 @@ int main()
     assert(FindWrite(sink, 0x7b) != 0xff);
     assert(driver.SetController(3, voice, part, 127, 0, 0, 0));
     assert(FindWrite(sink, 0x19) != 0xff);
+    CTX81ZPerformance::TPart lfo2ControllerPart = part;
+    lfo2ControllerPart.LFOSelect = 2;
+    CTestSink lfo2ControllerSink;
+    CTX81ZOPZDriver lfo2ControllerDriver(&lfo2ControllerSink);
+    assert(lfo2ControllerDriver.SetController(3, voice, lfo2ControllerPart, 127, 0, 0, 0));
+    assert(FindWrite(lfo2ControllerSink, 0x17) != 0xff);
+    assert(FindWrite(lfo2ControllerSink, 0x19) == 0xff);
+    CTX81ZPerformance::TPart lfoOffControllerPart = part;
+    lfoOffControllerPart.LFOSelect = 0;
+    CTestSink lfoOffControllerSink;
+    CTX81ZOPZDriver lfoOffControllerDriver(&lfoOffControllerSink);
+    assert(lfoOffControllerDriver.SetController(3, voice, lfoOffControllerPart, 127, 0, 0, 0));
+    assert(lfoOffControllerSink.Writes.empty());
 
     // TX81Z EBS is a live total-level contribution driven by Breath EG Bias
     // and EBS sensitivity. Foot Controller Volume adds attenuation to carriers.
@@ -720,7 +733,7 @@ int main()
     sink.Writes.clear();
     assert(driver.ProgramGlobalLFO(voice));
     assert(sink.Writes.size() == 4);
-    assert(sink.Writes[0].Address == 0x18 && sink.Writes[0].Data == 113);
+    assert(sink.Writes[0].Address == 0x18 && sink.Writes[0].Data == 218);
     assert(sink.Writes[1].Address == 0x19 && sink.Writes[1].Data == 99);
     assert(sink.Writes[2].Address == 0x19 && sink.Writes[2].Data == 0xd5);
     assert(sink.Writes[3].Address == 0x1b && sink.Writes[3].Data == 0x11);
@@ -738,7 +751,7 @@ int main()
     assert(sink.Writes.size() == 7);
     // Check by register rather than relying on the order of independent
     // register writes; the shared 0x17 register is written once per depth.
-    assert(FindWrite(sink, 0x16) == 57);
+    assert(FindWrite(sink, 0x16) == 185);
     assert(FindWrite(sink, 0x17, 0) == 56);
     assert(FindWrite(sink, 0x17, 1) == 0xaa);
     assert(FindWrite(sink, 0x1b) == 0x39);
