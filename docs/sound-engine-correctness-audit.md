@@ -211,7 +211,7 @@ routine computes the initial `M780E` word exactly as follows, where
 `d` is the voice delay value and `r = 99 - d`:
 
 - `shift = 7 - ((r & $70) >> 4)`
-- `M780E = (($10 | (r & $0F)) << 8) >> shift`
+- `M780E = (($10 | (r & $0F)) << 9) >> shift`
 
 The result ranges from `$1300` at delay 0 to `$0040` at delay 99.
 `GetFirmwareVibratoDelayInitialCounter()` now reproduces this conversion
