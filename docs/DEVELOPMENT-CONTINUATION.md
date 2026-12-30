@@ -5,8 +5,8 @@ Active integration target: `DX11`
 Work branch: `feature/audio-effects-correctness`  
 Pull request: [#3](https://github.com/BobanSpasic/MiniTX81z/pull/3) — open, base `DX11`; do not merge without explicit approval.  
 Base head: `d0ff1e1c6c2f06afc196403379f3fdadb3157f35`  
-Work head: `cf5275d832567670f9cd0c7ca5ecba2d94b05162`
-Latest host workflow: queued at checkpoint (run 52643039649); latest Pi build: queued (run 52643039667). SysEx parser stage passed on the preceding code head; CI caught duplicated source tails in the effect-parser and engine integrations, and both files have since been reconstructed from the last known-good head with the new APIs reapplied. Exact-head validation remains pending.
+Work head: `e5e37dc84295d729de9535cd53fb4f0bb818cc2b`
+Latest exact-head host workflow: queued (run 52643236757); latest exact-head Pi build: queued (run 52643236781). On the preceding code head, the SysEx parser stage passed; engine tests exposed a missing link dependency because the new engine effect-memory APIs use `tx81zsysex.cpp`. The engine test script now links that source. Exact-head validation remains pending.
 
 ## Architecture clarification
 
