@@ -277,3 +277,25 @@ Reference source: `raybellis/TX81Z/hi.asm`, inspected at commit
 `0e79f4c32c78cc1a2602a201be62350299cad5ad` (notably `F_9306`,
 `HI_CALL_0F`, `F_A100`, `F_A110`, `F_9D68`, `F_A68F`,
 `F_A155`, `F_AB9E`, and the `M7753` writer path).
+
+
+## Pure upstream effect-state model added
+
+`CTX81ZDelayEffectState` now models the traced upstream calculation without
+claiming to implement the firmware scheduler or hardware path:
+
+- `Refresh` reproduces the 60-enabled-tick `F_EC17` counter, maximum
+  active-slot `INST_VOLUME` selection, the `D_A82B` inverse lookup,
+  the 256-byte `D_EF41` curve, and the `M775C` rate scaling.
+- `ApplyNoteEvent` models the shared first-note gate in `F_EC77`, the
+  note-versus-velocity source selection, the centered high-rate modulation,
+  and the `F_ED1E` writeback to active `M7753` part slots.
+- `ApplyAlternateEvent` is the separate `F_ECFE` alternate-input path.
+- `EndNoteEvent` models the corresponding `F_ECDD` shared modulation
+  counter decrement.
+
+This is a pure state helper. The caller still must provide the exact
+`M775D` slot flags, `INST_VOLUME` snapshot, event source, and correct
+firmware call cadence. No live engine connection has been made. The tests
+exercise periodic refresh, shared event gating, part selection, and the
+alternate-path enable conditions. These tests are host-side only.
