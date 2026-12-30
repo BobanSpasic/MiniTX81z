@@ -190,9 +190,18 @@ The routine then:
    offset.
 
 This establishes the waveform shape and the integer arithmetic structure.
-It does not yet establish the voice-parameter-to-`M7D73` conversion,
+The same `M7D73` and `M7D7B` per-part arrays are also read by `F_AA1A`
+when composing the shared hardware-LFO AMD values: that routine combines
+source-part values with the selected LFO owner's state before writing the
+hardware depth register. This is a useful cross-check that these are shared
+modulation/depth inputs, not a standalone waveform table. `F_9D12` also
+populates `M7D7B` from the selected voice's VCED `$38` field through
+`MUL_660`; the complete meaning of this conversion and the provenance of
+`M7D73` still need tracing.
+
+The remaining unknowns are the voice-parameter-to-`M7D73` conversion,
 the intended interpretation of the `M77A6` state over the delay interval,
-or the exact unit conversion between `M77B6` and the pitch accumulator.
+and the exact unit conversion between `M77B6` and the pitch accumulator.
 Those are still required before connecting this path to the live engine.
 
 
