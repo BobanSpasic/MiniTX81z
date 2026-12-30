@@ -299,3 +299,57 @@ This is a pure state helper. The caller still must provide the exact
 firmware call cadence. No live engine connection has been made. The tests
 exercise periodic refresh, shared event gating, part selection, and the
 alternate-path enable conditions. These tests are host-side only.
+
+
+## Voice-derived inputs: M7853 and M78A3
+
+The upstream HI-bank source was re-audited at commit
+`0e79f4c32c78cc1a2602a201be62350299cad5ad`.
+
+### M7853: per-part/operator voice scale
+
+`F_9D68` is part of the normal voice-parameter preparation sequence
+(`HI_CALL_05` dispatches it for each of the eight performance parts).
+It calls `F_99EF` to resolve the selected part's voice data, reads voice
+byte offset `$07`, and maps that byte through the eight-entry table
+`D_9D89 = {00,25,49,6E,92,B7,DB,FF}`. The resulting value is written to
+all four operator slots for that part in `M7853`.
+
+The table index is the raw value of voice byte `$07`; this is a bounded
+eight-value lookup, not a continuous scale. The 32-byte table layout is
+four consecutive operator entries per part, with the per-part base
+calculated from `M006F * 8 + M0076` by the routine. In the Delay update,
+the table is read at `group * 8 + operator + halfOffset`; therefore the
+per-part/per-operator table is part of the selected voice's prepared
+operator state, not an EFG parameter and not a value to add to the tuning
+INI.
+
+### M78A3: per-note base operator output
+
+`M78A3` is not populated by the Delay table refresh. Its writer is in
+`F_A155`, the operator-level calculation path. For each of four operators,
+that routine combines the operator enable state, note/key-level adjustment
+(`M7943`, `M791B`, and the note/operator lookup path), and the prepared
+per-operator level terms in `M78D3` with the current velocity term
+(`M00F0`). The resulting saturated byte is stored in the corresponding
+`M78A3` slot.
+
+The same routine then adds the corresponding `M7873` dynamic Delay
+contribution (unless the base has reached the `$FF` sentinel), saturates,
+halves the result, and writes the OPZ output register. This confirms the
+semantic role of `M78A3`: it is the per-note, per-operator base level
+immediately before the dynamic Delay contribution, not a static voice
+parameter and not an independent EFG setting.
+
+### Integration boundary
+
+The current host Delay model correctly consumes a snapshot of `M7853`
+and `M78A3`, but the host engine does not yet expose a proven one-to-one
+snapshot corresponding to these firmware RAM arrays. In particular,
+mapping the `F_A155` intermediate arrays (`M78D3`, `M7943`,
+`M791B`, and the selected voice/operator state) to the current host
+operator-level pipeline still needs a source-to-host audit. Do not synthesize
+these arrays from similarly named host values or connect the Delay model
+until that mapping is established.
+
+No hardware or audible-output validation is implied by this source analysis.
