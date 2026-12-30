@@ -70,7 +70,7 @@ public:
                 maxNotes, slotParts))
             return false;
 
-        uint8_t scaleIndices[SlotCount] = {};
+        uint8_t scaleIndices[OperatorCount * SlotCount] = {};
         uint8_t keyVelocity[OperatorCount * SlotCount] = {};
         uint8_t levelScaling[OperatorCount * SlotCount] = {};
         uint8_t outputLevel[OperatorCount * SlotCount] = {};
@@ -120,8 +120,8 @@ public:
                 CTX81ZVoice::TOperator voiceOperator;
                 if (!voices[owner]->GetOperator(op, &voiceOperator))
                     return false;
-                scaleIndices[slot] = voiceOperator.EGBiasSensitivity;
                 const unsigned index = op * SlotCount + slot;
+                scaleIndices[index] = voiceOperator.EGBiasSensitivity;
                 keyVelocity[index] = voiceOperator.KeyVelocitySensitivity;
                 levelScaling[index] = voiceOperator.LevelScaling;
                 outputLevel[index] = voiceOperator.OutputLevel;
