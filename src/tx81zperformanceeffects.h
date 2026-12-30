@@ -245,6 +245,11 @@ public:
 class CTX81ZDelayDynamicOperatorTable
 {
 public:
+    static uint8_t LookupA82BForController(unsigned index)
+    {
+        return LookupA82B(index);
+    }
+
     static const unsigned EntryCount = 32;
     static const unsigned StateCount = 8;
 
