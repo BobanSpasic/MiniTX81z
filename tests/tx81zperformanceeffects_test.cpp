@@ -55,6 +55,16 @@ int main()
     assert(!delay.Schedule(60, 100, 128, 24, 0, 0));
     assert(!delay.Schedule(60, 100, 10, 49, 0, 0));
     assert(!delay.PopDue(0, 0));
+    // The monotonic millisecond clock wraps at uint32_t. Deadlines remain
+    // ordered correctly across the wrap because comparisons use signed
+    // modular differences (the maximum delay is only 1.28 seconds).
+    delay.Reset();
+    assert(delay.Schedule(67, 80, 0, 24, 0xFFFFFFFAu, 99));
+    assert(!delay.PopDue(0xFFFFFFFFu, &event));
+    assert(!delay.PopDue(3u, &event));
+    assert(delay.PopDue(4u, &event));
+    assert(event.Note == 67 && event.Group == 99);
+
     delay.Reset();
     assert(delay.Schedule(64, 90, 10, 24, 0, 100));
     assert(delay.Schedule(65, 90, 10, 24, 0, 101));
