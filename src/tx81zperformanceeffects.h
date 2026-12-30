@@ -172,6 +172,194 @@ public:
     }
 };
 
+// Four native DX11 Delay records (M7751..M7754). This models the firmware's
+// coupled echo and stop countdowns; it deliberately keeps the internal level
+// accumulator separate from MIDI velocity/operator output level.
+class CTX81ZDelayRecordBank
+{
+public:
+    static const unsigned Capacity = 4;
+    static const unsigned MaxEventsPerTick = Capacity * 2;
+
+    enum EEventType { EchoStart, EchoStop };
+
+    struct TEvent
+    {
+        EEventType Type;
+        uint8_t SourceNote;
+        uint8_t Note;
+        uint8_t Level;
+        uint8_t EchoIndex;
+        uint8_t InstrumentCode;
+    };
+
+    CTX81ZDelayRecordBank() : m_Age(0)
+    { memset(m_Records, 0, sizeof(m_Records)); }
+
+    void Reset()
+    { m_Age = 0; memset(m_Records, 0, sizeof(m_Records)); }
+
+    bool Allocate(uint8_t sourceNote, unsigned effectLevel,
+                  unsigned delayTime, unsigned pitch, unsigned feedback)
+    {
+        if (sourceNote > 127 || delayTime > 127 || pitch > 48 || feedback > 7)
+            return false;
+        unsigned slot = Capacity;
+        for (unsigned i = 0; i < Capacity; ++i)
+            if (!m_Records[i].Active) { slot = i; break; }
+        if (slot == Capacity) return false;
+
+        uint8_t level = 0;
+        if (!CTX81ZDelayFeedback::InitializeForNote(
+                effectLevel, sourceNote, &level))
+            return false;
+
+        TRecord record;
+        memset(&record, 0, sizeof(record));
+        record.Active = true;
+        record.SourceNote = sourceNote;
+        record.Level = level;
+        record.EchoCount = 1;
+        record.EchoCountdown = static_cast<uint8_t>(delayTime + 1u);
+        record.DelayTime = static_cast<uint8_t>(delayTime);
+        record.Pitch = static_cast<uint8_t>(pitch);
+        record.Feedback = static_cast<uint8_t>(feedback);
+        record.Age = ++m_Age;
+        m_Records[slot] = record;
+        return true;
+    }
+
+    // F_EA9B starts the stop sequence for the oldest matching record that
+    // has not already received Note Off.
+    bool NoteOff(uint8_t sourceNote)
+    {
+        int selected = -1;
+        for (unsigned i = 0; i < Capacity; ++i)
+        {
+            const TRecord &record = m_Records[i];
+            if (!record.Active || record.SourceNote != sourceNote
+                || record.StopCount != 0) continue;
+            if (selected < 0 || IsOlder(record.Age, m_Records[selected].Age))
+                selected = static_cast<int>(i);
+        }
+        if (selected < 0) return false;
+        TRecord &record = m_Records[selected];
+        record.StopCount = 1;
+        record.StopCountdown = static_cast<uint8_t>(record.DelayTime + 1u);
+        return true;
+    }
+
+    // One F_EAE6 timer service. Echo processing precedes stop processing,
+    // matching the firmware's instruction order for each record.
+    unsigned Tick(TEvent *events, unsigned capacity)
+    {
+        if (events == 0 || capacity == 0) return 0;
+        unsigned count = 0;
+        for (unsigned i = 0; i < Capacity; ++i)
+        {
+            TRecord &record = m_Records[i];
+            if (!record.Active) continue;
+
+            if (record.Level != 0)
+            {
+                --record.EchoCountdown;
+                if (record.EchoCountdown == 0)
+                {
+                    if (count < capacity)
+                    {
+                        TEvent &event = events[count++];
+                        event.Type = EchoStart;
+                        event.SourceNote = record.SourceNote;
+                        event.Level = record.Level;
+                        event.EchoIndex = record.EchoCount;
+                        event.InstrumentCode = InstrumentCode(record.EchoCount);
+                        if (!CTX81ZDelayPitch::Calculate(record.SourceNote,
+                                record.Pitch, record.EchoCount, &event.Note))
+                            --count;
+                    }
+
+                    ++record.EchoCount;
+                    uint8_t nextLevel = 0;
+                    if (!CTX81ZDelayFeedback::Advance(record.Level,
+                            record.Feedback, &nextLevel))
+                        record.Level = 0;
+                    else
+                    {
+                        record.Level = nextLevel;
+                        record.EchoCountdown =
+                            static_cast<uint8_t>(record.DelayTime + 1u);
+                    }
+                }
+            }
+
+            if (record.StopCount != 0)
+            {
+                --record.StopCountdown;
+                if (record.StopCountdown == 0)
+                {
+                    if (count < capacity)
+                    {
+                        TEvent &event = events[count++];
+                        event.Type = EchoStop;
+                        event.SourceNote = record.SourceNote;
+                        event.Level = 0;
+                        event.EchoIndex = record.StopCount;
+                        event.InstrumentCode = InstrumentCode(record.StopCount);
+                        if (!CTX81ZDelayPitch::Calculate(record.SourceNote,
+                                record.Pitch, record.StopCount, &event.Note))
+                            --count;
+                    }
+
+                    ++record.StopCount;
+                    if (record.StopCount == record.EchoCount
+                        && record.Level == 0)
+                        memset(&record, 0, sizeof(record));
+                    else
+                        record.StopCountdown =
+                            static_cast<uint8_t>(record.DelayTime + 1u);
+                }
+            }
+        }
+        return count;
+    }
+
+    unsigned GetActiveCount() const
+    {
+        unsigned count = 0;
+        for (unsigned i = 0; i < Capacity; ++i)
+            if (m_Records[i].Active) ++count;
+        return count;
+    }
+
+private:
+    struct TRecord
+    {
+        bool Active;
+        uint8_t SourceNote;
+        uint8_t Level;
+        uint8_t EchoCount;
+        uint8_t StopCount;
+        uint8_t EchoCountdown;
+        uint8_t StopCountdown;
+        uint8_t DelayTime;
+        uint8_t Pitch;
+        uint8_t Feedback;
+        uint32_t Age;
+    };
+
+    static bool IsOlder(uint32_t candidate, uint32_t reference)
+    { return static_cast<int32_t>(candidate - reference) < 0; }
+
+    static uint8_t InstrumentCode(unsigned count)
+    {
+        return count <= 1 ? 0x0C : count == 2 ? 0x14
+            : count == 3 ? 0x24 : 0x44;
+    }
+
+    TRecord m_Records[Capacity];
+    uint32_t m_Age;
+};
+
 class CTX81ZDelayScheduler
 {
 public:
