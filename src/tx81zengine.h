@@ -18,6 +18,7 @@
 #include "tx81zperformance.h"
 #include "tx81zsustain.h"
 #include "tx81zalloccontext.h"
+#include "tx81zperformanceeffects.h"
 
 class CTX81ZEngine
 {
@@ -158,6 +159,7 @@ private:
                                                        uint8_t registerValues[8],
                                                        uint8_t *validMask);
     void ProgramGlobalLFOUnlocked();
+    void ProcessPerformanceDelayUnlocked(uint32_t frames, uint32_t sampleRate);
     CTX81ZOPZDriver m_Driver[ChipCount];
     unsigned m_nChipCount;
     CSpinLock m_Lock;
@@ -174,6 +176,9 @@ private:
     TPartState m_PartState[PartCount];
     TSlot m_Slots[SlotCount];
     uint32_t m_AgeCounter;
+    uint32_t m_PerformanceEffectMilliseconds;
+    uint32_t m_PerformanceEffectFrameRemainder;
+    CTX81ZDelayScheduler m_DelayScheduler;
     int m_CurrentPerformanceNumber;
     bool m_bGlobalLFOProgrammed;
     bool m_bEditBufferVoiceValid;
