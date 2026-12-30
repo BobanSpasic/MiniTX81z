@@ -1547,6 +1547,26 @@ int main()
     }
     assert(performanceLiveEngine.RefreshLiveInstrumentVoicesFromPerformance());
 
+    // The engine-level adapter captures PCED ownership and all selected voices
+    // under one lock, then builds only the firmware's eight physical slots.
+    CTX81ZDelayVoiceSnapshot::TState delayVoiceSnapshot;
+    CTX81ZDelayVoiceSnapshot::TState previousDelayVoiceSnapshot;
+    memset(&previousDelayVoiceSnapshot, 0xA5,
+           sizeof(previousDelayVoiceSnapshot));
+    memset(&delayVoiceSnapshot, 0x5A, sizeof(delayVoiceSnapshot));
+    assert(performanceLiveEngine.BuildPerformanceDelayVoiceSnapshot(
+        false, &previousDelayVoiceSnapshot, &delayVoiceSnapshot));
+    assert(delayVoiceSnapshot.ValidMask == 0xFF);
+    const uint8_t expectedDelayOwners[8] = {0,0,2,2,2,4,4,4};
+    for (unsigned slot = 0; slot < 8; ++slot)
+        assert(delayVoiceSnapshot.M793B[slot] == expectedDelayOwners[slot]);
+    CTX81ZDelayVoiceSnapshot::TState unchangedDelaySnapshot =
+        delayVoiceSnapshot;
+    assert(!performanceLiveEngine.BuildPerformanceDelayVoiceSnapshot(
+        false, &previousDelayVoiceSnapshot, 0));
+    assert(memcmp(&delayVoiceSnapshot, &unchangedDelaySnapshot,
+                  sizeof(delayVoiceSnapshot)) == 0);
+
     // The coordinated firmware refresh resolves all eight live voices and
     // derives M793B/M7933/M7913 from one locked PCED snapshot.
     uint8_t firmwareRegisterValues[8] = {0};
