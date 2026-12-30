@@ -238,6 +238,11 @@ uint8_t CTX81ZOPZDriver::CalculateTotalLevel(const CTX81ZVoice::TOperator &op,
     return static_cast<uint8_t>(attenuation > 127 ? 127 : attenuation);
 }
 
+bool CTX81ZOPZDriver::GetLFOValue(uint8_t *value)
+{
+    return m_pSink != 0 && m_pSink->GetLFOValue(value);
+}
+
 bool CTX81ZOPZDriver::ProgramGlobalLFO(const CTX81ZVoice &voice)
 {
     CTX81ZVoice::TGlobal global;
