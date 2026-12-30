@@ -250,6 +250,34 @@ int main()
             assert(actual.outputChanged == (delta != 0));
             if (delta != 0) assert(actual.output == expectedOutput);
         }
+    CTX81ZDelayControllerRefresh::EntryInput controllerInputs[8] = {};
+    CTX81ZDelayControllerRefresh::EntryResult controllerResults[8] = {};
+    for (unsigned i = 0; i < 8; ++i)
+    {
+        controllerInputs[i].operatorDepth = static_cast<uint8_t>(i * 23u);
+        controllerInputs[i].operatorValue = static_cast<uint8_t>(i * 31u);
+        controllerInputs[i].partBreath0 = static_cast<uint8_t>(i * 17u);
+        controllerInputs[i].partBreath8 = static_cast<uint8_t>(i * 11u);
+        controllerInputs[i].partBreath10 = static_cast<uint8_t>(i * 7u);
+        controllerInputs[i].partSelector = static_cast<uint8_t>(i);
+        controllerInputs[i].feedback = static_cast<uint8_t>(i * 13u);
+        controllerInputs[i].previousController = static_cast<uint16_t>(i * 29u);
+    }
+    assert(CTX81ZDelayControllerRefresh::UpdateHalf(controllerInputs, 1,
+        controllerResults));
+    for (unsigned i = 0; i < 4; ++i)
+    {
+        CTX81ZDelayControllerRefresh::EntryResult expected = {};
+        assert(CTX81ZDelayControllerRefresh::CalculateEntry(
+            controllerInputs[i + 4], &expected));
+        assert(controllerResults[i + 4].controller == expected.controller);
+        assert(controllerResults[i + 4].output == expected.output);
+        assert(controllerResults[i + 4].outputChanged == expected.outputChanged);
+    }
+    assert(!CTX81ZDelayControllerRefresh::UpdateHalf(controllerInputs, 2,
+        controllerResults));
+    assert(!CTX81ZDelayControllerRefresh::UpdateHalf(0, 0, controllerResults));
+
     CTX81ZDelayControllerRefresh::EntryInput skippedInput = {};
     skippedInput.partSelector = 0xFF;
     CTX81ZDelayControllerRefresh::EntryResult skippedResult = {};
