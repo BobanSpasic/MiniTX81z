@@ -267,6 +267,19 @@ int main()
     assert(CTX81ZSysEx::BuildEffectGroup(1, effectData, 0, effectMessage,
         sizeof(effectMessage), &effectLength) == CTX81ZSysEx::ResultOK);
 
+
+    // The allocator can steal the original source voice before its delayed
+    // retrigger is due. A later MIDI Note Off must still cancel that pending
+    // retrigger, even though no live source slot remains.
+    for (unsigned i = 0; i < 9; ++i)
+        assert(delayEngine.NoteOn(0, static_cast<uint8_t>(70 + i), 100));
+    assert(delayEngine.GetActiveVoiceCount() == 8);
+    for (unsigned i = 1; i < 9; ++i)
+        assert(delayEngine.NoteOff(0, static_cast<uint8_t>(70 + i)));
+    assert(delayEngine.NoteOff(0, 70)); // Source 70 was already stolen.
+    delayEngine.AdvancePitchEnvelope(6240, 48000);
+    assert(delayEngine.GetActiveVoiceCount() == 0);
+
     // Velocity Pan scales only instruments assigned exclusively to output I
     // or II. A high velocity moves output I to the far side and attenuates it.
     CTestSink panSink;
