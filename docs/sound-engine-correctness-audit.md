@@ -180,14 +180,20 @@ half-cycle. It then biases the result by `$80`. This produces a signed,
 piecewise-linear triangular waveform over the 16-bit phase cycle; it is not a
 sine lookup and must not be implemented as one.
 
-The routine then:
+The routine then performs this exact byte-oriented arithmetic:
 1. Adds the two per-part depth bytes at offsets `$00` and `$08` in the
    `M7D73` record, saturating the sum at `$FF`.
-2. Multiplies that depth sum by the high byte of the part's `M77A6` word.
-3. Multiplies the resulting 8-bit scale by the absolute triangular-wave
-   sample, restoring the waveform sign.
-4. Sign-extends the resulting 8-bit value into the 16-bit `M77B6` pitch
-   offset.
+2. Multiplies that sum by the high byte of the part's `M77A6` word and keeps
+   the high byte of the 16-bit product as an 8-bit scale factor.
+3. Multiplies the absolute triangle sample by that scale. For negative
+   samples, it takes the two's-complement of the 16-bit product.
+4. Takes the signed high byte of that product, sign-extends it, then shifts
+   the resulting 16-bit value left once. The result is stored in `M77B6`.
+
+The host helper now mirrors these integer operations, including both
+truncation points and the final factor-of-two shift. It deliberately accepts
+the two decoded depth bytes and the envelope byte as inputs; the voice-data
+conversion that supplies them is still being reconstructed.
 
 This establishes the waveform shape and the integer arithmetic structure.
 The same `M7D73` and `M7D7B` per-part arrays are also read by `F_AA1A`
@@ -200,8 +206,14 @@ populates `M7D7B` from the selected voice's VCED `$38` field through
 `M7D73` still need tracing.
 
 The remaining unknowns are the voice-parameter-to-`M7D73` conversion,
-the intended interpretation of the `M77A6` state over the delay interval,
-and the exact unit conversion between `M77B6` and the pitch accumulator.
+how the per-part `M7796` increment is initialized, the intended timing and
+interpretation of the `M780E`/`M77A6` delay state machine, and the exact
+unit conversion between `M77B6` and the pitch accumulator. In the visible
+HI-bank source, `F_A64D` increments `M780E` by `M7796` with saturation;
+when `M780E` reaches `$FFFF`, it also adds `M780E` into `M77A6`.
+The source does not directly show where `M7796` is initialized, so the
+state machine must not yet be replaced by the separately measured audio-frame
+delay ramp.
 Those are still required before connecting this path to the live engine.
 
 
