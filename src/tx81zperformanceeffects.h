@@ -181,7 +181,8 @@ public:
 
     enum { FirmwareSlotCount = 8, OperatorCount = 4,
            VoiceScaleTableSize = FirmwareSlotCount * OperatorCount,
-           M78D3TableSize = VoiceScaleTableSize * 2 };
+           M78D3TableSize = VoiceScaleTableSize * 2,
+           M7943TableSize = FirmwareSlotCount * 0x74 };
 
     // F_9D68 builds M7853 from the selected voice's byte-$07 index.
     // Output is operator-major: table[operator * 8 + firmwareSlot].
@@ -447,6 +448,51 @@ public:
             if (value > 255u) value = 255u;
             table[i] = static_cast<uint8_t>(value);
         }
+        return true;
+    }
+
+    // Compose F_9F00's complete 928-byte M7943 image from the raw
+    // per-slot/operator VCED values and cached firmware slot flags.
+    // LevelScaling/OutputLevel arrays are operator-major (op * 8 + slot);
+    // the destination is slot-major (slot * 0x74 + op * 0x1D).
+    static bool BuildM7943Table(
+        const uint8_t *slotLevelScaling,
+        const uint8_t *slotOutputLevel,
+        const uint8_t *slotBranchFlags,
+        const uint8_t *slotAssignments,
+        const uint8_t *slotSelectors,
+        bool performanceEditMode,
+        uint8_t *table, unsigned tableSize)
+    {
+        if (slotLevelScaling == 0 || slotOutputLevel == 0
+            || slotBranchFlags == 0 || slotAssignments == 0
+            || slotSelectors == 0 || table == 0
+            || tableSize < M7943TableSize)
+            return false;
+
+        uint8_t staged[M7943TableSize];
+        for (unsigned slot = 0; slot < FirmwareSlotCount; ++slot)
+            for (unsigned op = 0; op < OperatorCount; ++op)
+            {
+                const unsigned source = op * FirmwareSlotCount + slot;
+                uint8_t coefficient = 0;
+                uint8_t mappedLevel = 0;
+                uint8_t base = 0;
+                if (!ScaleVcedParameter(slotLevelScaling[source], &coefficient)
+                    || !MapVoiceOutputLevel(slotOutputLevel[source], &mappedLevel)
+                    || !CalculateNoteAdjustmentBase(
+                        op, slotBranchFlags[slot] & 0x07u, mappedLevel,
+                        performanceEditMode, slotAssignments[slot] != 0,
+                        (slotSelectors[slot] & 0x80u) != 0, &base))
+                    return false;
+                const unsigned destination =
+                    slot * 0x74u + op * NoteAdjustmentCount;
+                if (!BuildNoteAdjustmentTable(
+                        coefficient, base, staged + destination,
+                        NoteAdjustmentCount))
+                    return false;
+            }
+        memcpy(table, staged, sizeof(staged));
         return true;
     }
 
