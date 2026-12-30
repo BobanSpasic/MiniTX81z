@@ -1,0 +1,179 @@
+//
+// tx81zdelayvoicesnapshot.h
+//
+// Host-side assembly of the voice-derived firmware Delay tables.
+// This is a pure snapshot builder; it performs no OPZ I/O and does not
+// connect the native Delay scheduler to the audio path.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+#ifndef _tx81zdelayvoicesnapshot_h
+#define _tx81zdelayvoicesnapshot_h
+
+#include <stdint.h>
+#include <string.h>
+#include "tx81zvoice.h"
+#include "tx81zperformance.h"
+#include "tx81zfirmwareopzkey.h"
+#include "tx81zperformanceeffects.h"
+
+class CTX81ZDelayVoiceSnapshot
+{
+public:
+    enum { SlotCount = 8, OperatorCount = 4 };
+
+    struct TState
+    {
+        uint8_t M7853[32];
+        uint8_t M78D3[64];
+        uint8_t M7943[CTX81ZDelayOperatorLevel::M7943TableSize];
+        uint8_t M791B[SlotCount];
+        uint8_t M7913[SlotCount];
+        uint8_t M7933[SlotCount];
+        uint8_t M793B[SlotCount];
+        uint8_t ValidMask;
+    };
+
+    // Build the voice-derived arrays for the eight physical firmware slots.
+    // Voices are indexed by PCED performance part, not by physical slot.
+    // The expanded M00F6 map selects the owner of each slot. Unallocated
+    // slots retain their previous table bytes because firmware preparation
+    // routines only visit slots allocated to a part.
+    //
+    // performanceEditMode represents the firmware M7772 bit-2 condition;
+    // it is explicit because the host's current runtime mode is not yet a
+    // proven equivalent of that UI/firmware flag.
+    static bool BuildPerformance(
+        const CTX81ZPerformance &performance,
+        const CTX81ZVoice *const voices[CTX81ZPerformance::PartCount],
+        bool performanceEditMode,
+        const TState *previous,
+        TState *result)
+    {
+        if (voices == 0 || result == 0) return false;
+
+        TState staged;
+        if (previous != 0)
+            memcpy(&staged, previous, sizeof(staged));
+        else
+            memset(&staged, 0, sizeof(staged));
+
+        CTX81ZPerformance::TPart parts[CTX81ZPerformance::PartCount];
+        uint8_t maxNotes[CTX81ZPerformance::PartCount];
+        int8_t slotParts[SlotCount];
+        for (unsigned part = 0; part < CTX81ZPerformance::PartCount; ++part)
+        {
+            if (!performance.GetPart(part, &parts[part])) return false;
+            maxNotes[part] = parts[part].MaxNotes;
+        }
+        if (!CTX81ZFirmwareOPZKey::BuildPerformanceSlotPartMap(
+                maxNotes, slotParts))
+            return false;
+
+        uint8_t scaleIndices[SlotCount] = {};
+        uint8_t keyVelocity[OperatorCount * SlotCount] = {};
+        uint8_t levelScaling[OperatorCount * SlotCount] = {};
+        uint8_t outputLevel[OperatorCount * SlotCount] = {};
+        uint8_t branchFlags[SlotCount] = {};
+        uint8_t assignmentFlags[SlotCount] = {};
+        uint8_t selectors[SlotCount] = {};
+        uint8_t noteShifts[SlotCount] = {};
+        uint8_t stagedMask = 0;
+
+        for (unsigned slot = 0; slot < SlotCount; ++slot)
+        {
+            const int owner = slotParts[slot];
+            selectors[slot] = owner < 0
+                ? static_cast<uint8_t>(0xFF)
+                : static_cast<uint8_t>(owner);
+            staged.M793B[slot] = selectors[slot];
+
+            // F_9A1C resolves an unused slot to performance part zero when
+            // constructing M7933, so its output-assignment flags persist.
+            const unsigned flagPart = owner < 0 ? 0u
+                : static_cast<unsigned>(owner);
+            if (!CTX81ZFirmwareOPZKey::BuildSlotFlagsFromOutputAssign(
+                    parts[flagPart].OutputAssign, &assignmentFlags[slot]))
+                return false;
+            staged.M7933[slot] = assignmentFlags[slot];
+
+            if (owner < 0) continue;
+            if (voices[owner] == 0) return false;
+
+            uint8_t m7913 = 0;
+            if (!CTX81ZFirmwareOPZKey::BuildM7913Value(
+                    *voices[owner], assignmentFlags[slot], &m7913))
+                return false;
+            branchFlags[slot] = m7913;
+            staged.M7913[slot] = m7913;
+
+            CTX81ZVoice::TGlobal global;
+            if (!voices[owner]->GetGlobalParameters(&global)) return false;
+            noteShifts[slot] =
+                CTX81ZDelayOperatorLevel::CalculateNoteShift(
+                    global.Transpose, parts[owner].NoteShift,
+                    performanceEditMode, false);
+            staged.M791B[slot] = noteShifts[slot];
+
+            for (unsigned op = 0; op < OperatorCount; ++op)
+            {
+                CTX81ZVoice::TOperator voiceOperator;
+                if (!voices[owner]->GetOperator(op, &voiceOperator))
+                    return false;
+                scaleIndices[slot] = voiceOperator.EGBiasSensitivity;
+                const unsigned index = op * SlotCount + slot;
+                keyVelocity[index] = voiceOperator.KeyVelocitySensitivity;
+                levelScaling[index] = voiceOperator.LevelScaling;
+                outputLevel[index] = voiceOperator.OutputLevel;
+            }
+            stagedMask = static_cast<uint8_t>(stagedMask | (1u << slot));
+        }
+
+        uint8_t scaleTable[OperatorCount * SlotCount];
+        uint8_t keyVelocityTerms[CTX81ZDelayOperatorLevel::M78D3TableSize];
+        if (!CTX81ZDelayOperatorLevel::BuildVoiceScaleTable(
+                scaleIndices, scaleTable, sizeof(scaleTable))
+            || !CTX81ZDelayOperatorLevel::BuildM78D3Terms(
+                keyVelocity, keyVelocityTerms, sizeof(keyVelocityTerms)))
+            return false;
+
+        for (unsigned slot = 0; slot < SlotCount; ++slot)
+        {
+            if ((stagedMask & (1u << slot)) == 0) continue;
+            for (unsigned op = 0; op < OperatorCount; ++op)
+            {
+                const unsigned index = op * SlotCount + slot;
+                staged.M7853[index] = scaleTable[index];
+                staged.M78D3[index] = keyVelocityTerms[index];
+                staged.M78D3[index + OperatorCount * SlotCount] =
+                    keyVelocityTerms[index + OperatorCount * SlotCount];
+
+                uint8_t coefficient = 0;
+                uint8_t mappedLevel = 0;
+                uint8_t base = 0;
+                uint8_t curve[CTX81ZDelayOperatorLevel::NoteAdjustmentCount];
+                if (!CTX81ZDelayOperatorLevel::ScaleVcedParameter(
+                        levelScaling[index], &coefficient)
+                    || !CTX81ZDelayOperatorLevel::MapVoiceOutputLevel(
+                        outputLevel[index], &mappedLevel)
+                    || !CTX81ZDelayOperatorLevel::CalculateNoteAdjustmentBase(
+                        op, branchFlags[slot] & 0x07u, mappedLevel,
+                        performanceEditMode, assignmentFlags[slot] != 0,
+                        false, &base)
+                    || !CTX81ZDelayOperatorLevel::BuildNoteAdjustmentTable(
+                        coefficient, base, curve, sizeof(curve)))
+                    return false;
+
+                const unsigned destination = slot * 0x74u
+                    + op * CTX81ZDelayOperatorLevel::NoteAdjustmentCount;
+                memcpy(staged.M7943 + destination, curve, sizeof(curve));
+            }
+        }
+
+        staged.ValidMask = stagedMask;
+        memcpy(result, &staged, sizeof(staged));
+        return true;
+    }
+};
+
+#endif // _tx81zdelayvoicesnapshot_h
