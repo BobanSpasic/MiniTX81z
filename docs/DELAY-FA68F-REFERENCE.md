@@ -377,3 +377,27 @@ then a deliberate comparison against the host driver. Reusing
 `CalculateTotalLevel` output as `M78A3` would collapse distinct stages
 and risks double-applying or omitting part-volume, velocity, key-scaling,
 and Delay contributions.
+
+
+### M78D3 preparation
+
+The source writer is `F_9FEC`, dispatched alongside the other voice
+preparation routines. It resolves the selected part's voice via
+`F_99EF` and reads voice byte offset `$09`. For a nonzero byte (v),
+it prepares two per-part/per-operator terms:
+
+- coefficient byte: low byte of (v * 0x20), stored at
+  `M78D3[slot + 0x20]);
+- base byte: `~((2 * v) | 0xF0)`, stored at `M78D3[slot]).
+
+For a zero voice byte, both terms are zero. The 32 slots are indexed as
+`part * 4 + operator` by the surrounding voice-preparation iteration.
+In `F_A155`, the coefficient is multiplied by `M00F0`, the high byte
+of that product is added to the base with saturation, and the result is
+then combined with the separately calculated note/operator term before
+being stored in `M78A3`.
+
+This narrows the missing host mapping: the two `M78D3` terms originate
+from voice byte `$09`, but the firmware's `M00F0` runtime multiplier
+and the note/operator term still need independent host-source mapping.
+The voice byte `$07` scale feeding `M7853` is a separate input.
