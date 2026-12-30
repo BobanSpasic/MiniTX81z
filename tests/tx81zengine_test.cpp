@@ -276,8 +276,15 @@ int main()
     uint8_t lfoControllerPCED[CTX81ZPerformance::DataSize];
     assert(lfoControllerPerformance.ExportPCED(lfoControllerPCED));
     assert(lfoControllerEngine.LoadPerformanceEdit(lfoControllerPCED));
+    lfoControllerSink.Writes.clear();
     assert(lfoControllerEngine.NoteOn(0, 60, 100));
     assert(lfoControllerEngine.NoteOn(1, 64, 100));
+    for (size_t i = 0; i < lfoControllerSink.Writes.size(); ++i)
+    {
+        // Note-on programs a voice, not the chip-global LFO depth registers.
+        assert(lfoControllerSink.Writes[i].Address != 0x17);
+        assert(lfoControllerSink.Writes[i].Address != 0x19);
+    }
     lfoControllerSink.Writes.clear();
     assert(lfoControllerEngine.ControllerChannel(0, 1, 127));
     unsigned lfo1DepthWrites = 0;
@@ -289,6 +296,18 @@ int main()
     }
     assert(lfo1DepthWrites == 2); // One AMD and one PMD write for shared LFO1.
     assert(lfo2DepthWrites == 0); // No part selects LFO2.
+
+    lfoControllerSink.Writes.clear();
+    assert(lfoControllerEngine.SetController(0, 4, 127));
+    lfo1DepthWrites = 0;
+    lfo2DepthWrites = 0;
+    for (size_t i = 0; i < lfoControllerSink.Writes.size(); ++i)
+    {
+        if (lfoControllerSink.Writes[i].Address == 0x19) ++lfo1DepthWrites;
+        if (lfoControllerSink.Writes[i].Address == 0x17) ++lfo2DepthWrites;
+    }
+    assert(lfo1DepthWrites == 2); // Direct part-controller API updates shared LFO1.
+    assert(lfo2DepthWrites == 0);
 
     CTX81ZVoice::TGlobal ebsDebugGlobal;
     CTX81ZVoice::TOperator ebsDebugOperator;
