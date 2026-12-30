@@ -189,6 +189,74 @@ int main()
                             == expected);
                     }
 
+    // F_A68F phase 1: compare the per-entry refresh with an independent
+    // byte-oriented reference, including subtract/add wrap and 16-bit delta.
+    static const uint8_t a92bReference[32] = {
+        0x30,0x30,0x30,0x20,0x1C,0x1B,0x1A,0x19,
+        0x18,0x17,0x16,0x15,0x14,0x13,0x12,0x11,
+        0x10,0x0F,0x0E,0x0D,0x0C,0x09,0x09,0x09,
+        0x09,0x08,0x08,0x08,0x08,0x06,0x04,0x02
+    };
+    for (unsigned depth = 0; depth < 256; ++depth)
+        for (unsigned breath = 0; breath < 256; ++breath)
+        {
+            CTX81ZDelayControllerRefresh::EntryInput in = {};
+            in.operatorDepth = static_cast<uint8_t>(depth);
+            in.partBreath0 = static_cast<uint8_t>(breath);
+            in.operatorValue = static_cast<uint8_t>(depth * 37u + breath);
+            in.partBreath8 = static_cast<uint8_t>(breath * 13u + depth);
+            in.partBreath10 = static_cast<uint8_t>(depth * 7u + breath * 3u);
+            in.partSelector = static_cast<uint8_t>((depth + breath) & 7u);
+            in.partEffect = static_cast<uint8_t>(depth * 11u + breath);
+            in.feedback = static_cast<uint8_t>(depth * 5u + breath * 9u);
+            in.effectFlags = static_cast<uint8_t>((depth ^ breath) & 2u);
+            in.previousController = static_cast<uint16_t>(
+                ((depth * 257u + breath * 19u) ^ 0xA55Au) & 0xFFFFu);
+            in.operatorBreath = static_cast<uint8_t>(breath ^ 0x5Au);
+            in.operatorLevel = static_cast<uint8_t>(depth ^ 0xA5u);
+
+            CTX81ZDelayControllerRefresh::EntryResult actual = {};
+            assert(CTX81ZDelayControllerRefresh::CalculateEntry(in, &actual));
+
+            const uint8_t scaledBreath = static_cast<uint8_t>(
+                (static_cast<unsigned>(in.operatorDepth) * in.partBreath0) >> 8);
+            const uint8_t expectedBreath = static_cast<uint8_t>(
+                in.operatorDepth - scaledBreath);
+            const uint8_t scaledLevel = static_cast<uint8_t>(
+                (static_cast<unsigned>(in.operatorValue) * in.partBreath8) >> 8);
+            const uint8_t sub = static_cast<uint8_t>(in.operatorValue - scaledLevel);
+            const unsigned sum = static_cast<unsigned>(sub) + in.partBreath10;
+            const uint8_t inverse = static_cast<uint8_t>(
+                ~static_cast<uint8_t>(sum > 255u ? 255u : sum));
+            unsigned level = a82bReference[inverse]
+                + a82bReference[static_cast<uint8_t>(~in.feedback)];
+            if (level > 255u) level = 255u;
+            else if ((in.effectFlags & 2u) != 0)
+            {
+                level += a82bReference[static_cast<uint8_t>(~in.partEffect)];
+                if (level > 255u) level = 255u;
+            }
+            const uint16_t expectedController = static_cast<uint16_t>(
+                level + a82bReference[static_cast<uint8_t>(~expectedBreath)]);
+            const unsigned delta = expectedController > in.previousController
+                ? expectedController - in.previousController
+                : in.previousController - expectedController;
+            const uint8_t expectedOutput = delta < 32u
+                ? a92bReference[delta] : 0;
+            assert(!actual.skipped);
+            assert(actual.operatorBreath == expectedBreath);
+            assert(actual.operatorLevel == level);
+            assert(actual.controller == expectedController);
+            assert(actual.outputChanged == (delta != 0));
+            if (delta != 0) assert(actual.output == expectedOutput);
+        }
+    CTX81ZDelayControllerRefresh::EntryInput skippedInput = {};
+    skippedInput.partSelector = 0xFF;
+    CTX81ZDelayControllerRefresh::EntryResult skippedResult = {};
+    assert(CTX81ZDelayControllerRefresh::CalculateEntry(skippedInput, &skippedResult));
+    assert(skippedResult.skipped && !skippedResult.outputChanged);
+    assert(!CTX81ZDelayControllerRefresh::CalculateEntry(skippedInput, 0));
+
     // F_A68F phase 2: compare the 16-entry half update against a
     // separate literal assembly-branch model over every byte multiply pair,
     // all eight M7913 branches, all four groups and both selected halves.
