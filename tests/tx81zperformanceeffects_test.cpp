@@ -55,5 +55,12 @@ int main()
     assert(!delay.Schedule(60, 100, 128, 24, 0, 0));
     assert(!delay.Schedule(60, 100, 10, 49, 0, 0));
     assert(!delay.PopDue(0, 0));
+    delay.Reset();
+    assert(delay.Schedule(64, 90, 10, 24, 0, 100));
+    assert(delay.Schedule(65, 90, 10, 24, 0, 101));
+    assert(delay.CancelGroup(100) == 1);
+    assert(delay.GetPendingCount() == 1);
+    assert(delay.PopDue(110, &event) && event.Note == 65 && event.Group == 101);
+    assert(delay.CancelGroup(101) == 0);
     return 0;
 }
