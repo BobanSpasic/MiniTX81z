@@ -821,6 +821,24 @@ int main()
         }
         assert(!CTX81ZDelayOperatorLevel::BuildNoteAdjustmentTable(
             scaled, noteBase, noteTable, 28));
+
+        // Exhaust every coefficient/base byte pair against the firmware
+        // multiply-high, add and carry-saturation sequence.
+        for (unsigned coefficient = 0; coefficient < 256; ++coefficient)
+            for (unsigned base = 0; base < 256; ++base)
+            {
+                assert(CTX81ZDelayOperatorLevel::BuildNoteAdjustmentTable(
+                    static_cast<uint8_t>(coefficient),
+                    static_cast<uint8_t>(base), noteTable, 29));
+                for (unsigned i = 0; i < 29; ++i)
+                {
+                    unsigned expected =
+                        (static_cast<unsigned>(curve[i]) * coefficient) >> 8;
+                    expected += base;
+                    if (expected > 255) expected = 255;
+                    assert(noteTable[i] == expected);
+                }
+            }
     }
 
     return 0;
