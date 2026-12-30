@@ -65,3 +65,11 @@ Remaining LFO limitations:
 3. Compare KVS and key-level scaling at the measured anchor rows and their interpolation boundaries.
 4. Verify LFO waveform, phase, and Pan direction/range against DX11.
 5. Keep host regression tests deterministic and separate from any claim of hardware-verified sound.
+
+
+### LFO speed and controller modulation update
+
+- LFO speed now follows the `ax81z` reverse-engineered `expo()` and 256-entry waveform-dependent lookup curve; waveform 3 uses the exponential value directly.
+- Controller PMD/AMD updates now use additive modulation-wheel, breath-controller and foot-controller contributions, with Yamaha's exponential sensitivity conversion and the nonlinear AMD lookup curve. Aftertouch is not included in these documented sums.
+- Controller updates are routed to LFO1 or LFO2 according to the performance part's `LFOSelect` value. `LFOSelect=0` and the still-unimplemented dedicated vibrato path do not rewrite shared LFO depth registers.
+- The implementation currently uses a full LFO-delay factor (delay expired). The time-varying LFO delay envelope remains outstanding; no claim of complete controller/delay emulation is made.
