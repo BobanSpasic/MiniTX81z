@@ -121,6 +121,54 @@ int main()
         }
     }
 
+
+    // F_A155 note-specific calculation: source-note D_VELOCITY_MAP,
+    // NOTE_NUMBER-$0D, per-slot M791B, remapped M7943 operator curves,
+    // and unremapped M78D3/M78A3/M7873 operator-major entries.
+    uint8_t dynamicTable[32];
+    for (unsigned i = 0; i < 32; ++i)
+        dynamicTable[i] = static_cast<uint8_t>(i * 3u);
+    CTX81ZDelayVoiceSnapshot::TNoteResult noteResult;
+    memset(&noteResult, 0xCC, sizeof(noteResult));
+    assert(CTX81ZDelayVoiceSnapshot::CalculateNoteSlot(
+        result, 0, 60, 0x0D, dynamicTable, &noteResult));
+    uint8_t mappedKey = 0, noteIndex = 0;
+    assert(CTX81ZDelayFeedback::GetKeyMapValue(60, &mappedKey));
+    assert(CTX81ZDelayOperatorLevel::CalculateNoteAdjustmentIndexFromBytes(
+        result.M791B[0], static_cast<uint8_t>(60u - 0x0Du), &noteIndex));
+    const unsigned operatorMap[4] = { 3, 1, 2, 0 };
+    for (unsigned op = 0; op < 4; ++op)
+    {
+        const unsigned voiceIndex = op * 8;
+        const unsigned curveOffset = operatorMap[op] * 0x1Du;
+        const bool enabled = (0x0Du & (1u << operatorMap[op])) != 0;
+        assert(noteResult.OperatorEnabled[op] == (enabled ? 1u : 0u));
+        assert(noteResult.NoteAdjustmentIndex[op] == noteIndex);
+        assert(noteResult.OutputAddress[op] == 0x60u + voiceIndex);
+        uint8_t expectedBase = 0xFF;
+        if (enabled)
+            assert(CTX81ZDelayOperatorLevel::CalculateBase(
+                mappedKey, result.M78D3[voiceIndex + 32],
+                result.M78D3[voiceIndex],
+                result.M7943[curveOffset + noteIndex], &expectedBase));
+        assert(noteResult.M78A3[op] == expectedBase);
+        const unsigned finalLevel = expectedBase == 0xFF ? 0xFF
+            : ((static_cast<unsigned>(expectedBase) + dynamicTable[voiceIndex]
+                > 0xFFu) ? 0xFFu
+                : static_cast<unsigned>(expectedBase) + dynamicTable[voiceIndex]);
+        assert(noteResult.OutputValue[op] == (finalLevel >> 1));
+    }
+    // Unallocated slots and invalid inputs are rejected atomically.
+    CTX81ZDelayVoiceSnapshot::TNoteResult noteUntouched;
+    memset(&noteUntouched, 0x6B, sizeof(noteUntouched));
+    CTX81ZDelayVoiceSnapshot::TNoteResult noteBefore = noteUntouched;
+    assert(!CTX81ZDelayVoiceSnapshot::CalculateNoteSlot(
+        result, 4, 60, 0x0F, dynamicTable, &noteUntouched));
+    assert(memcmp(&noteUntouched, &noteBefore, sizeof(noteUntouched)) == 0);
+    assert(!CTX81ZDelayVoiceSnapshot::CalculateNoteSlot(
+        result, 0, 128, 0x0F, dynamicTable, &noteUntouched));
+    assert(memcmp(&noteUntouched, &noteBefore, sizeof(noteUntouched)) == 0);
+
     // Unallocated slot data is deliberately retained, not zero-filled.
     for (unsigned i = 0; i < 32; ++i)
         if ((i % 8) >= 3) assert(result.M7853[i] == 0xA5);
