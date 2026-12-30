@@ -489,6 +489,106 @@ private:
 };
 
 
+// Pure, ordered half-cycle model of the complete F_A68F refresh.
+// The caller supplies one coherent firmware-state snapshot and publishes
+// the returned arrays/writes as one unit; this class performs no I/O.
+class CTX81ZDelayFirmwareRefresh
+{
+public:
+    struct TWrite
+    {
+        uint8_t Register;
+        uint8_t Value;
+    };
+
+    struct TResult
+    {
+        CTX81ZDelayControllerRefresh::EntryResult ControllerEntries[8];
+        uint8_t OperatorBreath[8];
+        uint8_t OperatorLevel[8];
+        uint8_t DynamicTable[32];
+        TWrite Writes[20];
+        unsigned WriteCount;
+        unsigned ControllerWriteCount;
+        unsigned OperatorWriteCount;
+    };
+
+    static bool UpdateHalf(
+        const CTX81ZDelayControllerRefresh::EntryInput *controllerInputs,
+        const uint8_t *voiceScale, const uint8_t *branchFlags,
+        const uint8_t *operatorOutputBase, const uint8_t *previousDynamic,
+        unsigned half, uint8_t effectFlags, uint8_t effectState,
+        TResult *result)
+    {
+        if (controllerInputs == 0 || voiceScale == 0 || branchFlags == 0
+            || operatorOutputBase == 0 || previousDynamic == 0
+            || result == 0 || half > 1)
+            return false;
+
+        result->WriteCount = 0;
+        result->ControllerWriteCount = 0;
+        result->OperatorWriteCount = 0;
+        for (unsigned i = 0; i < 8; ++i)
+        {
+            result->OperatorBreath[i] = controllerInputs[i].previousOperatorBreath;
+            result->OperatorLevel[i] = controllerInputs[i].previousOperatorLevel;
+        }
+        for (unsigned i = 0; i < 32; ++i)
+            result->DynamicTable[i] = previousDynamic[i];
+
+        if (!CTX81ZDelayControllerRefresh::UpdateHalf(
+                controllerInputs, half, result->ControllerEntries))
+            return false;
+
+        const unsigned first = half * 4u;
+        for (unsigned i = first; i < first + 4u; ++i)
+        {
+            const CTX81ZDelayControllerRefresh::EntryResult &entry =
+                result->ControllerEntries[i];
+            result->OperatorBreath[i] = entry.operatorBreath;
+            result->OperatorLevel[i] = entry.operatorLevel;
+            if (entry.outputChanged)
+            {
+                TWrite &write = result->Writes[result->WriteCount++];
+                write.Register = entry.outputIndex;
+                write.Value = entry.output;
+                ++result->ControllerWriteCount;
+            }
+        }
+
+        if (!CTX81ZDelayDynamicOperatorTable::UpdateHalf(
+                voiceScale, result->OperatorBreath, result->OperatorLevel,
+                branchFlags, half, result->DynamicTable))
+            return false;
+
+        const unsigned halfOffset = half * 4u;
+        for (int group = 3; group >= 0; --group)
+        {
+            for (int op = 3; op >= 0; --op)
+            {
+                const unsigned destination = static_cast<unsigned>(group) * 8u
+                    + static_cast<unsigned>(op) + halfOffset;
+                uint8_t address = 0;
+                uint8_t value = 0;
+                if (!CTX81ZDelayDynamicOperatorTable::CalculateOutput(
+                        static_cast<unsigned>(group),
+                        result->DynamicTable[destination],
+                        operatorOutputBase[destination], effectFlags,
+                        effectState, &address, &value))
+                    return false;
+                TWrite &write = result->Writes[result->WriteCount++];
+                write.Register = address;
+                write.Value = value;
+                ++result->OperatorWriteCount;
+            }
+        }
+        return result->WriteCount <= 20u
+            && result->ControllerWriteCount <= 4u
+            && result->OperatorWriteCount == 16u;
+    }
+};
+
+
 // Four native DX11 Delay records (M7751..M7754). This models the firmware's
 // coupled echo and stop countdowns; it deliberately keeps the internal level
 // accumulator separate from MIDI velocity/operator output level.
