@@ -722,14 +722,18 @@ int main()
         {
             static const uint8_t scaleMap[8] =
                 { 0x00,0x25,0x49,0x6E,0x92,0xB7,0xDB,0xFF };
-            uint8_t indices[8] = { 7,0,3,6,1,4,2,5 };
-            uint8_t table[32] = {};
-            assert(CTX81ZDelayOperatorLevel::BuildVoiceScaleTable(
-                indices, table, sizeof(table)));
+            uint8_t indices[32], table[32] = {};
             for (unsigned op = 0; op < 4; ++op)
                 for (unsigned slot = 0; slot < 8; ++slot)
-                    assert(table[op * 8 + slot] == scaleMap[indices[slot]]);
-            uint8_t invalidIndices[8] = { 0,1,2,3,4,5,6,8 };
+                    indices[op * 8 + slot] =
+                        static_cast<uint8_t>((op * 3u + slot) & 7u);
+            assert(CTX81ZDelayOperatorLevel::BuildVoiceScaleTable(
+                indices, table, sizeof(table)));
+            for (unsigned i = 0; i < 32; ++i)
+                assert(table[i] == scaleMap[indices[i]]);
+            uint8_t invalidIndices[32];
+            memcpy(invalidIndices, indices, sizeof(indices));
+            invalidIndices[29] = 8;
             memset(table, 0xA5, sizeof(table));
             assert(!CTX81ZDelayOperatorLevel::BuildVoiceScaleTable(
                 invalidIndices, table, sizeof(table)));
