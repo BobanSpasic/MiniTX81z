@@ -1,0 +1,50 @@
+# Sound-engine correctness audit
+
+This document separates implemented register-path behaviour from approximations that still need DX11/TX81Z reference validation. Host tests prove deterministic software behaviour; they do not prove the numerical curves match Yamaha hardware.
+
+## Pitch envelope generator
+
+The engine stores PR1/PR2/PR3 and PL1/PL2/PL3 from the DX11 VCED extension and advances the three-stage trajectory in `AdvancePitchEnvelope`. PL2 is held while the key remains down; PR3 begins after note-off. PEG pitch is added to portamento and pitch bend at the YM2414 register boundary.
+
+Current numerical model:
+- Pitch level is mapped logarithmically around PL=50, using the 1/8..8 pitch-ratio span described by DeicsOnze (approximately six octaves end-to-end).
+- Each rate is converted to a duration by a bounded quadratic approximation (about 3.05 s at PR=0 and 50 ms at PR=99).
+- Interpolation between stage endpoints is linear in pitch-level space.
+
+The level span and rate-to-time curve are not yet established from a DX11 measurement or authoritative Yamaha rate table. Tests currently verify stage transitions, representative interpolation, held PL2, PR3 release, and the broad pitch range; they validate the implementation's present model, not hardware timing accuracy.
+
+## Portamento
+
+The engine supports voice-level enable, MIDI CC65 override, poly/full-time glide, mono/fingered eligibility, and independent pitch contribution alongside PEG.
+
+Current numerical model:
+- Full-range duration is a quadratic function of the 0..99 portamento-time setting, reaching approximately 30 seconds at the maximum setting.
+- Duration is scaled linearly by the interval, capped at 36 semitones.
+- Pitch trajectory is linear in semitone/log-frequency space.
+
+The test uses a 12-semitone interval at maximum time and verifies the initial, halfway, and final register pitches. The test comment explicitly identifies the time curve as provisional. Do not treat this curve as a measured Yamaha TX81Z/DX11 portamento law.
+
+## Operator level and key scaling
+
+The driver combines output-level attenuation, carrier/algorithm offsets, key-velocity sensitivity, key-level scaling, and controller-derived EG bias before writing operator total-level registers.
+
+- Velocity sensitivity uses 17 measured anchor rows and interpolates between them.
+- Key-level scaling uses five measured sensitivity rows and interpolates between them.
+- Both curves are compact approximations of published/measured TX81Z register data, not full per-value captured tables.
+- The DX11/TX81Z VMEM path treats KVS and level scaling as non-negative values. The signed extension fields in the internal operator structure are not evidence that negative settings exist in this format.
+
+Regression coverage should continue to compare register-level outputs at anchor points and edge notes/velocities. Avoid changing the curves without retaining the source data and provenance for each measurement.
+
+## LFO and modulation
+
+The YM2414-LLE backend exposes its live primary LFO PM sample for native Pan. That sample is currently converted from sign/magnitude into a centred 0..127 control value. The Pan path is deliberately inactive on register backends that cannot provide a live LFO sample.
+
+This proves a live software signal path exists; it does not establish that Yamaha routes the exact same waveform, phase, polarity, or depth into DX11 Pan. Pitch/amp modulation depth, waveform, delay and phase still need comparison against a DX11 capture or instrument.
+
+## Next validation priorities
+
+1. Obtain reference register traces or controlled audio captures for PEG rate endpoints and intermediate values.
+2. Measure portamento time at several settings and intervals, including up/down glides, before replacing the provisional law.
+3. Compare KVS and key-level scaling at the measured anchor rows and their interpolation boundaries.
+4. Verify LFO waveform, phase, and Pan direction/range against DX11.
+5. Keep host regression tests deterministic and separate from any claim of hardware-verified sound.
