@@ -242,6 +242,41 @@ int main()
     engine.AdvancePitchEnvelope(7200, 48000);
     assert(engine.GetActiveVoiceCount() == 0);
 
+    // Velocity Pan scales only instruments assigned exclusively to output I
+    // or II. A high velocity moves output I to the far side and attenuates it.
+    CTestSink panSink;
+    CTX81ZEngine panEngine(&panSink);
+    assert(panEngine.LoadVoiceBank(0, voiceBank));
+    assert(panEngine.LoadEffectGroup(1, effectMessage, effectLength));
+    assert(panEngine.SetEffectParameter(1, 5, 0)); // Direction I -> II.
+    assert(panEngine.SetEffectParameter(1, 6, 99)); // Full pan range.
+    CTX81ZPerformance panPerformance;
+    for (unsigned i = 1; i < 8; ++i)
+    {
+        assert(panPerformance.GetPart(i, &part));
+        part.MaxNotes = 0;
+        assert(panPerformance.SetPart(i, &part));
+    }
+    assert(panPerformance.GetPart(0, &part));
+    part.MaxNotes = 2; part.VoiceNumber = 0; part.OutputAssign = 1;
+    assert(panPerformance.SetPart(0, &part));
+    CTX81ZPerformance::TGlobals panGlobals;
+    assert(panPerformance.GetGlobals(&panGlobals));
+    panGlobals.EffectSelect = 2; // Pan1.
+    assert(panPerformance.SetGlobals(&panGlobals));
+    uint8_t panPced[CTX81ZPerformance::DataSize];
+    assert(panPerformance.ExportPCED(panPced));
+    assert(panEngine.LoadPerformanceEdit(panPced));
+    assert(panEngine.ControllerChannel(0, 2, 127));
+    assert(panEngine.ControllerChannel(0, 4, 0));
+    assert(panEngine.NoteOn(0, 60, 1));
+    const uint8_t outputIFullLevel = LastRegisterData(panSink, 0x78) & 0x7f;
+    assert(panEngine.NoteOff(0, 60));
+    assert(panEngine.NoteOn(0, 60, 127));
+    const uint8_t outputIMutedLevel = LastRegisterData(panSink, 0x78) & 0x7f;
+    assert(outputIMutedLevel > outputIFullLevel);
+    assert(panEngine.NoteOff(0, 60));
+
     // Drain the four PR3 release trajectories before the following PEG
     // register-order assertions, which intentionally inspect the last writes.
     engine.AdvancePitchEnvelope(2400, 48000);
