@@ -147,6 +147,22 @@ public:
         return removed;
     }
 
+    // A source voice may have been stolen by the allocator before MIDI
+    // Note Off arrives. In that case the pending native Delay event still
+    // needs to be cancelled by matching the oldest queued event for the key.
+    unsigned CancelOldestGroupForNote(uint8_t note)
+    {
+        int selected = -1;
+        for (unsigned i = 0; i < m_Count; ++i)
+        {
+            if (m_Events[i].Note != note) continue;
+            if (selected < 0 || m_Events[i].Age < m_Events[selected].Age)
+                selected = static_cast<int>(i);
+        }
+        if (selected < 0) return 0;
+        return CancelGroup(m_Events[selected].Group);
+    }
+
     unsigned GetPendingCount() const { return m_Count; }
 
 private:
