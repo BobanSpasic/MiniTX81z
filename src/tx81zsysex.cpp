@@ -214,6 +214,69 @@ CTX81ZSysEx::TResult CTX81ZSysEx::ParseEffectGroup(
     return result;
 }
 
+
+CTX81ZSysEx::TEffectMemoryBank::TEffectMemoryBank()
+{
+    Reset();
+}
+
+void CTX81ZSysEx::TEffectMemoryBank::Reset()
+{
+    memset(m_Memories, 0, sizeof(m_Memories));
+    memset(m_Loaded, 0, sizeof(m_Loaded));
+}
+
+bool CTX81ZSysEx::TEffectMemoryBank::Load(unsigned memory, const uint8_t data[EffectGroupSize])
+{
+    if (memory >= 4 || data == 0) return false;
+    for (unsigned i = 0; i < EffectGroupSize; ++i)
+        if (data[i] & 0x80) return false;
+
+    if (data[0] > 127 || data[1] > 48 || data[2] > 7 || data[3] > 99
+        || data[4] > 2 || data[5] > 1 || data[6] > 99)
+        return false;
+    for (unsigned i = 7; i < EffectGroupSize; ++i)
+        if (data[i] > 49) return false;
+
+    TMemory decoded = {};
+    decoded.DelayTime = data[0];
+    decoded.DelayPitch = data[1];
+    decoded.DelayFeedback = data[2];
+    decoded.DelayLevel = data[3];
+    decoded.PanSelect = data[4];
+    decoded.PanDirection = data[5];
+    decoded.PanRange = data[6];
+    for (unsigned key = 0; key < 12; ++key)
+        for (unsigned note = 0; note < 4; ++note)
+            decoded.ChordNotes[key][note] = data[7 + key * 4 + note];
+
+    // Commit only after every parameter has passed validation.
+    m_Memories[memory] = decoded;
+    m_Loaded[memory] = true;
+    return true;
+}
+
+bool CTX81ZSysEx::TEffectMemoryBank::LoadSysEx(
+    unsigned memory, const uint8_t *message, size_t length)
+{
+    if (memory >= 4) return false;
+    uint8_t data[EffectGroupSize];
+    if (ParseEffectGroup(memory, message, length, data) != ResultOK) return false;
+    return Load(memory, data);
+}
+
+bool CTX81ZSysEx::TEffectMemoryBank::Get(unsigned memory, TMemory *result) const
+{
+    if (memory >= 4 || result == 0 || !m_Loaded[memory]) return false;
+    *result = m_Memories[memory];
+    return true;
+}
+
+bool CTX81ZSysEx::TEffectMemoryBank::IsLoaded(unsigned memory) const
+{
+    return memory < 4 && m_Loaded[memory];
+}
+
 CTX81ZSysEx::TResult CTX81ZSysEx::ParseSystemSetup(
     const uint8_t *message, size_t length, TSystemSetup *setup)
 {
