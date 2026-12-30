@@ -9,8 +9,12 @@ class CTestSink : public CTX81ZRegisterSink
 public:
     struct TWrite { uint8_t Address; uint8_t Data; };
     std::vector<TWrite> Writes;
+    bool HasLFO = false;
+    uint8_t LFOValue = 64;
     bool WriteRegister(uint8_t address, uint8_t data) override
     { TWrite w = { address, data }; Writes.push_back(w); return true; }
+    bool GetLFOValue(uint8_t *value) override
+    { if (!HasLFO || value == 0) return false; *value = LFOValue; return true; }
 };
 
 static uint8_t LastRegisterData(const CTestSink &sink, uint8_t address)
@@ -268,6 +272,8 @@ int main()
     CTX81ZEngine panEngine(&panSink);
     assert(panEngine.LoadVoiceBank(0, voiceBank));
     assert(panEngine.LoadEffectGroup(1, effectMessage, effectLength));
+    panSink.HasLFO = true; panSink.LFOValue = 127;
+    assert(panEngine.SetEffectParameter(1, 4, 0)); // LFO Pan source.
     assert(panEngine.SetEffectParameter(1, 5, 0)); // Direction I -> II.
     assert(panEngine.SetEffectParameter(1, 6, 99)); // Full pan range.
     CTX81ZPerformance panPerformance;
@@ -294,6 +300,11 @@ int main()
     assert(panEngine.NoteOff(0, 60));
     assert(panEngine.NoteOn(0, 60, 127));
     assert(panEngine.GetActiveVoiceCount() == 1);
+    assert(panEngine.NoteOff(0, 60));
+    assert(panEngine.NoteOn(0, 60, 100));
+    panEngine.AdvancePitchEnvelope(128, 48000);
+    // LFO at its positive extreme pans output-I fully away (carrier TL=127).
+    assert((LastRegisterData(panSink, 0x78) & 0x7f) == 127);
     assert(panEngine.NoteOff(0, 60));
 
     // DX11 can have four delayed notes sounding at once. The single-chip
