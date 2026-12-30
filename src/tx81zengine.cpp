@@ -771,6 +771,60 @@ void CTX81ZEngine::ProgramGlobalLFOUnlocked()
     m_bGlobalLFOProgrammed = programmed;
 }
 
+// Firmware resolves the two shared LFO sources from the first two active
+// performance instruments, then routes each part's LFO Select to one of those
+// owners. Controller sensitivities belong to the source voice, while the
+// live controller values belong to the first part selecting that resource.
+// Do this once per shared resource, not once per sounding voice: otherwise a
+// later part can overwrite the same global OPZ depth registers.
+bool CTX81ZEngine::UpdateGlobalLFOControllerDepthsUnlocked()
+{
+    CTX81ZVoice ownerVoice[2];
+    bool ownerValid[2] = {false, false};
+    unsigned ownerCount = 0;
+    for (unsigned partIndex = 0; partIndex < PartCount && ownerCount < 2; ++partIndex)
+    {
+        CTX81ZPerformance::TPart part;
+        if (!m_CurrentPerformance.GetPart(partIndex, &part) || part.MaxNotes == 0)
+            continue;
+        CTX81ZVoice candidate;
+        const unsigned voiceNumber =
+            static_cast<unsigned>(part.VoiceNumberMSB) * 128u + part.VoiceNumber;
+        if (!GetVoiceUnlocked(voiceNumber, &candidate))
+            continue;
+        ownerVoice[ownerCount] = candidate;
+        ownerValid[ownerCount] = true;
+        ++ownerCount;
+    }
+
+    bool result = true;
+    for (unsigned resource = 1; resource <= 2; ++resource)
+    {
+        const unsigned owner = resource - 1u;
+        if (!ownerValid[owner]) continue;
+
+        for (unsigned partIndex = 0; partIndex < PartCount; ++partIndex)
+        {
+            CTX81ZPerformance::TPart controllerPart;
+            if (!m_CurrentPerformance.GetPart(partIndex, &controllerPart)
+                || controllerPart.MaxNotes == 0
+                || controllerPart.LFOSelect != resource)
+                continue;
+
+            // The firmware stores the lowest-numbered part selecting each
+            // resource and uses that part's live MIDI controller values.
+            const TPartState &controllerState = m_PartState[partIndex];
+            for (unsigned chip = 0; chip < m_nChipCount; ++chip)
+                result = m_Driver[chip].SetController(0, ownerVoice[owner],
+                    controllerPart, controllerState.ModWheel,
+                    controllerState.Breath, controllerState.Foot,
+                    controllerState.Aftertouch) && result;
+            break;
+        }
+    }
+    return result;
+}
+
 
 // Apply the documented DX11 Pan effect to velocity- and note-controlled
 // performance parts. LFO-driven Pan is handled separately by the modulation
@@ -1814,11 +1868,6 @@ bool CTX81ZEngine::ControllerChannel(uint8_t channel, uint8_t controller, uint8_
             CTX81ZVoice voice;
             if (!GetVoiceUnlocked(m_Slots[slot].VoiceNumber, &voice))
             { result = false; continue; }
-            if (effectiveController == 1 || effectiveController == 2
-                || effectiveController == 4 || effectiveController == 0xd0)
-                result = m_Driver[slot / ChannelsPerChip].SetController(slot % ChannelsPerChip, voice, part,
-                    m_PartState[p].ModWheel, m_PartState[p].Breath, m_PartState[p].Foot,
-                    m_PartState[p].Aftertouch) && result;
             if (effectiveController == 2 || effectiveController == 4
                 || effectiveController == 7 || effectiveController == 11)
             {
@@ -1831,6 +1880,12 @@ bool CTX81ZEngine::ControllerChannel(uint8_t channel, uint8_t controller, uint8_
             }
         }
     }
+
+    // The OPZ has two shared modulation-depth register pairs. Recompute them
+    // once after the matching part controller state has been updated.
+    if (effectiveController == 1 || effectiveController == 2 || effectiveController == 4)
+        result = UpdateGlobalLFOControllerDepthsUnlocked() && result;
+
     m_Lock.Release();
     return handled && result;
 }
