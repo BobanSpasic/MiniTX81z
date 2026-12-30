@@ -1,4 +1,5 @@
 #include "../src/tx81zopzdriver.h"
+#include "../src/tx81zlfo.h"
 #include <assert.h>
 #include <vector>
 #include <string.h>
@@ -27,6 +28,32 @@ static uint8_t FindWrite(const CTestSink &sink, uint8_t address, unsigned occurr
 
 int main()
 {
+    // Measured TX81Z LFO delay completion times (1/48 s ticks) and the
+    // documented zero-then-linear pitch-depth ramp.
+    uint32_t delayFrames = 0;
+    assert(CTX81ZLFO::GetDelayCompletionFrames(0, 48000, &delayFrames));
+    assert(delayFrames == 0);
+    assert(CTX81ZLFO::GetDelayCompletionFrames(1, 48000, &delayFrames));
+    assert(delayFrames == 15000);
+    assert(CTX81ZLFO::GetDelayCompletionFrames(99, 48000, &delayFrames));
+    assert(delayFrames == 1022000);
+    assert(CTX81ZLFO::GetDelayCompletionFrames(1, 96000, &delayFrames));
+    assert(delayFrames == 30000);
+    uint8_t delayScale = 0xff;
+    assert(CTX81ZLFO::GetPitchDelayScale(1, 0, 48000, &delayScale));
+    assert(delayScale == 0);
+    assert(CTX81ZLFO::GetPitchDelayScale(1, 7500, 48000, &delayScale));
+    assert(delayScale == 0);
+    assert(CTX81ZLFO::GetPitchDelayScale(1, 12000, 48000, &delayScale));
+    assert(delayScale == 76);
+    assert(CTX81ZLFO::GetPitchDelayScale(1, 15000, 48000, &delayScale));
+    assert(delayScale == 127);
+    assert(CTX81ZLFO::GetPitchDelayScale(0, 0, 48000, &delayScale));
+    assert(delayScale == 127);
+    assert(!CTX81ZLFO::GetDelayCompletionFrames(100, 48000, &delayFrames));
+    assert(!CTX81ZLFO::GetDelayCompletionFrames(1, 0, &delayFrames));
+    assert(!CTX81ZLFO::GetPitchDelayScale(1, 0, 48000, 0));
+
     uint8_t raw[CTX81ZVoice::DataSize] = {0};
     raw[40] = 0x6d;
     raw[41] = 44; raw[42] = 55; raw[43] = 66; raw[44] = 77;
