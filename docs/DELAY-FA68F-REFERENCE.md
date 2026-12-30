@@ -163,26 +163,28 @@ routine to the live audio path.
 
 | Firmware state | Firmware construction/use | Current MiniTX81z candidate | Status |
 |---|---|---|---|
-| Eight live instrument records | `F_9306` iterates the eight `M00F6` instrument slots; `F_A100` and `F_A110` read VCED offsets `$43` and `$4C` for each slot, scale them with `MUL_660`, and populate the corresponding eight-byte blocks. | `m_LiveInstrumentVoice[8]`; each `CTX81ZVoice` can export VCED. | Strong structural match. Must use live instrument slots, not `m_Slots[32]`. |
-| `M793B[slot]` | `HI_CALL_0F` expands the eight `M00F6` note-limit entries into slot-to-performance-part selectors; unused slots receive a negative marker. | PCED part assignment and `RefreshFirmwareOPZRegisterDataUnlocked` already resolve the eight live instruments. | Mapping algorithm must be shared with or independently checked against `CTX81ZFirmwareOPZKey`; do not assume array index equals part number. |
-| `INST_BREATH[part]` | `F_A68F` indexes this array using the part selector, not the live-instrument slot. | `m_PartState[part].Breath` is updated by MIDI CC2. | Likely direct correspondence, but confirm firmware scaling/storage convention before use. |
-| `M7D1B[slot]`, `M7D33[slot]` | Built from VCED offsets `$43` and `$4C`, respectively, through `MUL_660`. | `m_LiveInstrumentVoice[slot].ExportVCED()` exposes the source parameters. | Exact source offsets and scaling are known; add a tested adapter rather than reading VMEM bytes by assumed offsets. |
+| Eight firmware OPZ instrument slots | `HI_CALL_0F` expands each part's `M00F6` MaxNotes count into up to eight physical slot selectors; a part can therefore occupy multiple slots. Unused slots are marked negative. | `CTX81ZFirmwareOPZKey::BuildPerformanceSlotPartMap` already implements this exact expansion from PCED MaxNotes. | Exact host counterpart exists. Do not confuse these eight firmware slots with the engine's 32 software allocator slots. |
+| `M793B[slot]` | The expanded `M00F6` map selects the owning performance part for each physical slot. | `CTX81ZFirmwareOPZKey::BuildPerformanceSlotPartMap`. | Exact mapping already implemented and reusable by the snapshot adapter. |
+| `INST_BREATH[part]` | `F_A68F` indexes this array using the part selector from `M793B`, not the physical slot index. | `m_PartState[part].Breath` is updated by MIDI CC2. | Strong candidate correspondence; confirm firmware scaling/storage convention before use. |
+| `M7D1B[slot]`, `M7D33[slot]` | `F_A100/F_A110` scale VCED offsets `$43` and `$4C`; `F_9AD2` repeats each part's scaled value into its allocated slots using `M007B=M00F6[part]`. | `m_LiveInstrumentVoice[part].ExportVCED()` plus the firmware slot map. | Exact offsets/scaling and expansion are now implemented by `BuildInstrumentParameterArrays`; host tests exhaust all 10,000 legal value/depth pairs and check repeated slots and failure atomicity. |
 | `M7753[part]` | Per-part values are written by the effect-state update path using `M7751/M7752` and `M775D`; they are cleared when the corresponding part effect is inactive. | EFG memory is represented by `TEffectMemoryBank::TMemory`; current live Delay scheduling uses its Delay fields. | Not a direct EFG parameter. The firmware's per-part derivation and effect-state lifetime must be ported first. |
 | `M776D` | Global 8-bit effect term used by the phase-one lookup; adjusted by `F_AB9E` and initialized/clamped during firmware setup. | No proven direct engine field. | Unresolved. Do not substitute DelayFeedback, DelayLevel, MIDI volume, or another similarly named parameter. |
 | `M776B & 2`, `M7767` | Effect enable/state bits gate the extra phase-one term and phase-two RORA carry. Note-on logic sets `M7767` to 3 and the update path consumes it. | No exact engine-owned equivalent. | Requires a dedicated firmware-state model and lifecycle tests. |
-| `M7853[part/operator]` | `F_9D68` derives the 32-entry part/operator table from selected voice byte `$07` using `D_9D89`. | Eight live voice objects and their operator data. | Source formula is known, but the complete slot/part/operator indexing adapter still needs a reference test. |
-| `M7913[part/operator]` | Low three bits select the phase-two branch; entries are also read by OPZ IRQ logic. | Voice/performance model plus OPZ configuration. | Do not derive from algorithm number without tracing the firmware writer and proving equivalence. |
-| `M78A3[part/operator]` | Written by `F_A155` after its note/operator level calculation; consumed by phase two as the base value. | Driver's total-level path and active note state. | Dynamic per-part/operator state, not a static VMEM value. Need a shared calculation result or explicit state capture. |
+| `M7853[operator/slot]` | `F_9D68` derives a 32-entry table from the selected VCED field through `D_9D89`, expanding values according to the active slot count. | Per-part VCED voice data plus the eight-slot part map. | Source curve is known; the operator-major, eight-slot indexing adapter still needs a dedicated reference test. |
+| `M7913[slot]` | `F_9A41` builds each allocated slot's cached byte from the owning voice's algorithm/feedback and slot flags; the phase-two branch uses its low three bits. | `CTX81ZFirmwareOPZKey::BuildPerformanceSlotRegisterData` and `RefreshPerformanceOPZRegisterData` already construct the eight slot values. | Exact host counterpart exists. Pass its per-slot values as the phase-two branch flags; do not recalculate from the 32 software voices. |
+| `M78A3[operator/slot]` | Written by `F_A155` after its note/operator level calculation; consumed by phase two as the base value. | Driver's total-level path and active note state. | Dynamic per-slot/operator state, not a static VMEM value. Need a shared calculation result or explicit state capture. |
 
 ### Important architectural consequence
 
-The phase-one loop is four live-instrument slots per half-cycle, but it
-resolves breath and `M7753` through `M793B` to the owning performance part.
-The phase-two loop is a 4-by-8 traversal over part/operator destinations.
-Therefore the current pure helper inputs should be populated from one locked
-or otherwise coherent engine snapshot containing both live-instrument and
-performance-part ownership. A snapshot made from the 32 allocator slots would
-duplicate or omit instruments whenever a part has multiple active notes.
+The phase-one loop is four of the eight firmware OPZ slots per half-cycle,
+but it resolves breath and `M7753` through `M793B` to the owning performance
+part. The phase-two loop is a 4-by-8 traversal over operator/slot destinations.
+The existing `BuildPerformanceSlotPartMap` and
+`BuildPerformanceSlotRegisterData` helpers already reproduce the firmware's
+eight-slot ownership and `M7913` construction. The new VCED adapter accepts
+per-part voice data plus that slot map, then expands the scaled `$43/$4C`
+values into physical slots. Do not use the 32 software allocator slots as a
+substitute for the firmware's eight-slot state.
 
 The existing engine already owns the candidate data in separate places:
 live voices in `m_LiveInstrumentVoice[8]`, part controller values in
@@ -195,17 +197,17 @@ audio callback.
 
 ### Next integration steps
 
-1. **Completed:** add a pure eight-live-instrument VCED adapter for offsets
-   `$43` and `$4C`, using the exact `MUL_660` helper. Its host test exhausts
-   all 10,000 pairs of legal source values and verifies failure leaves both
-   output arrays unchanged.
-2. Reuse the exact eight-slot part-selector construction from the firmware
-   `M00F6`/`M793B` path; add tests for disabled parts, repeated part
-   assignments, and both selected halves.
+1. **Completed:** add the exact eight-slot `M00F6`/`M793B` map to the
+   VCED adapter and expand each part's scaled `$43/$4C` values into its
+   allocated firmware slots. Tests cover all 10,000 legal value/depth pairs,
+   repeated slots, unused slots, invalid ownership, and failure atomicity.
+2. Reuse `CTX81ZFirmwareOPZKey::BuildPerformanceSlotRegisterData` for the
+   existing `M7913` per-slot values and pass them as phase-two branch flags.
+   Confirm the same coherent map is used by both snapshot inputs.
 3. Trace and model the writers/lifecycle for `M7753`, `M776D`,
    `M776B`, and `M7767`. Do not infer them from EFG parameter names.
-4. Derive `M7853`, `M7913`, and `M78A3` using the actual 8-part by
-   4-operator indexing and the existing voice/register-level calculations.
+4. Derive `M7853` and `M78A3` using the actual 4-operator by 8-slot
+   indexing and the existing voice/register-level calculations.
 5. Only after the remaining adapter inputs have complete independent tests,
    copy the minimal snapshot under the engine lock, run the pure calculation
    outside the lock, and publish/apply the returned ordered writes through a
