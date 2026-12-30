@@ -307,10 +307,12 @@ int main()
         {0,1,1,1,2,2,3,3,4,5,6,7,8,10,12,14,17,21,25,30,35,42,50,60,71,84,96},
         {0,1,1,2,2,3,3,4,5,6,7,9,11,13,16,19,23,28,33,39,47,56,66,79,94,111,127}
     };
+    uint8_t lsAnchorRaw[CTX81ZVoice::DataSize] = {0};
+    lsAnchorRaw[37] = 99;
     for (unsigned row = 0; row < 5; ++row)
     {
-        klsRaw[35] = lsSettings[row];
-        CTX81ZVoice anchorVoice(klsRaw);
+        lsAnchorRaw[35] = lsSettings[row];
+        CTX81ZVoice anchorVoice(lsAnchorRaw);
         for (unsigned column = 0; column < 27; ++column)
         {
             CTestSink anchorSink;
