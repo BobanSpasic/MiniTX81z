@@ -3,9 +3,10 @@
 Repository: https://github.com/BobanSpasic/MiniTX81z  
 Active integration target: `DX11`  
 Work branch: `feature/audio-effects-correctness`  
-Pull request: [#3](https://github.com/BobanSpasic/MiniTX81z/pull/3) — open; host tests and Pi build were queued at the time of this checkpoint.  
+Pull request: [#3](https://github.com/BobanSpasic/MiniTX81z/pull/3) — open, base `DX11`; do not merge without explicit approval.  
 Base head: `d0ff1e1c6c2f06afc196403379f3fdadb3157f35`  
-Work head: `cd2bfc9f7ee28f7ad87d3f0c185ea660cb047d24` (checkpoint to refresh after CI)
+Work head: `cf5275d832567670f9cd0c7ca5ecba2d94b05162`
+Latest host workflow: queued at checkpoint (run 52643039649); latest Pi build: queued (run 52643039667). SysEx parser stage passed on the preceding code head; CI caught duplicated source tails in the effect-parser and engine integrations, and both files have since been reconstructed from the last known-good head with the new APIs reapplied. Exact-head validation remains pending.
 
 ## Architecture clarification
 
