@@ -3,6 +3,20 @@
 
 int main()
 {
+    // DX11 F_EB28 applies the pitch interval once per echo and folds
+    // values crossing either MIDI boundary by octaves.
+    uint8_t foldedNote = 0;
+    assert(CTX81ZDelayPitch::Calculate(60, 0, 1, &foldedNote) && foldedNote == 36);
+    assert(CTX81ZDelayPitch::Calculate(60, 0, 2, &foldedNote) && foldedNote == 12);
+    assert(CTX81ZDelayPitch::Calculate(60, 0, 3, &foldedNote) && foldedNote == 0);
+    assert(CTX81ZDelayPitch::Calculate(0, 0, 1, &foldedNote) && foldedNote == 0);
+    assert(CTX81ZDelayPitch::Calculate(10, 0, 1, &foldedNote) && foldedNote == 10);
+    assert(CTX81ZDelayPitch::Calculate(120, 48, 1, &foldedNote) && foldedNote == 120);
+    assert(CTX81ZDelayPitch::Calculate(127, 48, 1, &foldedNote) && foldedNote == 127);
+    assert(CTX81ZDelayPitch::Calculate(60, 48, 2, &foldedNote) && foldedNote == 108);
+    assert(!CTX81ZDelayPitch::Calculate(60, 49, 1, &foldedNote));
+    assert(!CTX81ZDelayPitch::Calculate(60, 24, 0, &foldedNote));
+    assert(!CTX81ZDelayPitch::Calculate(60, 24, 1, 0));
     uint8_t pan = 0;
     assert(CTX81ZPanEffect::Calculate(CTX81ZPanEffect::SourceVelocity, 0,
         99, 0, 0, 64, &pan) && pan == 0);
