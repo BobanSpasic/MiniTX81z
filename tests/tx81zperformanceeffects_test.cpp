@@ -684,6 +684,23 @@ int main()
             0x7F,0x7A,0x76,0x72,0x6E,0x6B,0x68,0x66,0x64,0x62,
             0x60,0x5E,0x5C,0x5A,0x58,0x56,0x55,0x54,0x52,0x51
         };
+        for (unsigned part = 0; part < 8; ++part)
+            for (unsigned op = 0; op < 4; ++op)
+            {
+                unsigned offset = 0;
+                assert(CTX81ZDelayOperatorLevel::GetNoteAdjustmentTableOffset(
+                    part, op, &offset));
+                assert(offset == part * 0x74u + op * 0x1Du);
+                assert(offset + 28u < 8u * 0x74u);
+            }
+        unsigned invalidOffset = 0;
+        assert(!CTX81ZDelayOperatorLevel::GetNoteAdjustmentTableOffset(
+            8, 0, &invalidOffset));
+        assert(!CTX81ZDelayOperatorLevel::GetNoteAdjustmentTableOffset(
+            0, 4, &invalidOffset));
+        assert(!CTX81ZDelayOperatorLevel::GetNoteAdjustmentTableOffset(
+            0, 0, 0));
+
         for (unsigned raw = 0; raw <= 99; ++raw)
         {
             uint8_t mapped = 0;
