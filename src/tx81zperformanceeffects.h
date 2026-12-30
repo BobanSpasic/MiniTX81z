@@ -1,0 +1,126 @@
+//
+// tx81zperformanceeffects.h
+//
+// Native DX11 performance-effect runtime primitives.
+// This module deliberately models voice events and part routing; it is not
+// an audio-buffer delay or a host DSP effect.
+//
+// Copyright (C) 2026 MiniDexed TX81Z emulation contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+#ifndef _tx81zperformanceeffects_h
+#define _tx81zperformanceeffects_h
+
+#include <stdint.h>
+#include <string.h>
+
+// The manuals document the Pan source and range but not its exact numeric
+// transfer curve. This implementation uses a linear, centred approximation.
+class CTX81ZPanEffect
+{
+public:
+    enum ESource { SourceLFO = 0, SourceVelocity = 1, SourceNote = 2 };
+
+    static bool Calculate(unsigned source, unsigned direction, unsigned range,
+                          uint8_t note, uint8_t velocity, uint8_t lfoValue,
+                          uint8_t *position)
+    {
+        if (position == 0 || source > SourceNote || direction > 1 || range > 99
+            || note > 127 || velocity > 127)
+            return false;
+
+        unsigned value = source == SourceLFO ? lfoValue
+            : source == SourceVelocity ? velocity : note;
+        if (direction != 0) value = 127u - value;
+
+        // Range 0 is fixed centre; 99 spans the full 0..127 control range.
+        const int centred = static_cast<int>(value) - 64;
+        int result = 64 + (centred * static_cast<int>(range)) / 99;
+        if (result < 0) result = 0;
+        if (result > 127) result = 127;
+        *position = static_cast<uint8_t>(result);
+        return true;
+    }
+};
+
+// Fixed-capacity scheduler for DX11's retriggered-note Delay. The hardware
+// documentation specifies four simultaneous delayed notes and oldest-note
+// replacement; it does not specify the exact feedback velocity recurrence.
+// Velocity is therefore supplied by the caller rather than fabricated here.
+class CTX81ZDelayScheduler
+{
+public:
+    static const unsigned Capacity = 4;
+    struct TEvent
+    {
+        uint8_t Note;
+        uint8_t Velocity;
+        int8_t PitchSemitones;
+        uint32_t DueMilliseconds;
+        uint32_t Age;
+        uint32_t Group;
+    };
+
+    CTX81ZDelayScheduler() : m_Age(0), m_Count(0)
+    { memset(m_Events, 0, sizeof(m_Events)); }
+
+    void Reset()
+    { m_Age = 0; m_Count = 0; memset(m_Events, 0, sizeof(m_Events)); }
+
+    // delayTime is the DX11 parameter 0..127 (10 ms..1280 ms).
+    // pitch is the DX11 parameter 0..48 (24 semitones below..above).
+    bool Schedule(uint8_t note, uint8_t velocity, unsigned delayTime,
+                  unsigned pitch, uint32_t nowMilliseconds, uint32_t group)
+    {
+        if (note > 127 || velocity > 127 || delayTime > 127 || pitch > 48)
+            return false;
+
+        unsigned slot = m_Count;
+        if (m_Count == Capacity)
+        {
+            slot = 0;
+            for (unsigned i = 1; i < Capacity; ++i)
+                if (m_Events[i].Age < m_Events[slot].Age) slot = i;
+        }
+        else ++m_Count;
+
+        TEvent event;
+        event.Note = note;
+        event.Velocity = velocity;
+        event.PitchSemitones = static_cast<int8_t>(static_cast<int>(pitch) - 24);
+        event.DueMilliseconds = nowMilliseconds + (delayTime + 1u) * 10u;
+        event.Age = ++m_Age;
+        event.Group = group;
+        m_Events[slot] = event;
+        return true;
+    }
+
+    // Remove and return the oldest event whose deadline has arrived.
+    bool PopDue(uint32_t nowMilliseconds, TEvent *event)
+    {
+        if (event == 0) return false;
+        int selected = -1;
+        for (unsigned i = 0; i < m_Count; ++i)
+        {
+            if (static_cast<int32_t>(nowMilliseconds - m_Events[i].DueMilliseconds) < 0)
+                continue;
+            if (selected < 0 || m_Events[i].Age < m_Events[selected].Age)
+                selected = static_cast<int>(i);
+        }
+        if (selected < 0) return false;
+        *event = m_Events[selected];
+        for (unsigned i = static_cast<unsigned>(selected) + 1; i < m_Count; ++i)
+            m_Events[i - 1] = m_Events[i];
+        --m_Count;
+        return true;
+    }
+
+    unsigned GetPendingCount() const { return m_Count; }
+
+private:
+    TEvent m_Events[Capacity];
+    uint32_t m_Age;
+    unsigned m_Count;
+};
+
+#endif // _tx81zperformanceeffects_h
