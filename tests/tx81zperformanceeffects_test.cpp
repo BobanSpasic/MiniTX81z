@@ -610,6 +610,23 @@ int main()
     assert(delay.CancelOldestGroupForNote(66) == 0);
 
 
+    uint8_t assignmentBytes[8] = { 0x02,0x04,0x00,0x06,0x03,0x08,0x0A,0x0C };
+    uint8_t selectorBytes[8] = { 0x00,0x00,0x00,0x80,0x00,0x00,0x00,0x00 };
+    uint8_t builtPartFlags[8] = {};
+    assert(CTX81ZDelayEffectState::BuildPartFlags(
+        assignmentBytes, selectorBytes, builtPartFlags));
+    assert(builtPartFlags[0] == 0x03);
+    assert(builtPartFlags[1] == 0x05);
+    assert(builtPartFlags[2] == 0x00);
+    assert(builtPartFlags[3] == 0x00);
+    assert(builtPartFlags[4] == 0x00); // odd assignment is skipped
+    assert(builtPartFlags[5] == 0x09);
+    assert(builtPartFlags[6] == 0x0B);
+    assert(builtPartFlags[7] == 0x0D);
+    uint8_t inactiveAssignment[8] = {};
+    assert(!CTX81ZDelayEffectState::BuildPartFlags(
+        inactiveAssignment, selectorBytes, builtPartFlags));
+
     // F_EC17/F_EC77/F_ECFE/F_ED1E: periodic shared state and per-part
     // modulation are tested independently of live CMI scheduling.
     CTX81ZDelayEffectState::TState effectState;
