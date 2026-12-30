@@ -144,6 +144,10 @@ the selected four entries in ascending order. It returns the updated
 `M7D23`/`M7D2B` bytes, 16-bit controller value, and conditional output
 selector/data without writing the OPZ port. The phase-2 `M78A3`/`RORA`
 calculation is implemented in `CTX81ZDelayDynamicOperatorTable::CalculateOutput`.
-Live CMI scheduling, atomic publication of refreshed state, and the final
-connection to the live Delay voice path are not yet integrated. No physical DX11 comparison has
+The two phases are also composed by `CTX81ZDelayFirmwareRefresh::UpdateHalf`.
+It returns the phase-one writes followed by the sixteen phase-two writes in
+firmware order, while keeping the updated operator and dynamic tables in a
+caller-owned result snapshot. Live CMI scheduling, atomic publication of
+refreshed state, and the final connection to the live Delay voice path are
+not yet integrated. No physical DX11 comparison has
 been performed.
