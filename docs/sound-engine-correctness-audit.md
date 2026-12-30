@@ -359,6 +359,10 @@ for the source note). The firmware also uses the note's source-part identity
 and an independently maintained countdown. These details still need to be
 traced through the complete event/interrupt path before replacing the current
 single-echo engine path. In particular, the event record's per-echo counter
-also drives repeated pitch transposition in `F_EB28`; pitch folding at
-range boundaries is handled by the firmware's note arithmetic and must be
-reproduced rather than approximated by rejecting out-of-range MIDI notes.
+also drives repeated pitch transposition in `F_EB28`. The exact octave-folding
+rule is now transcribed as `CTX81ZDelayPitch::Calculate`: apply `EF1P - 24`
+once per echo, adding octaves while below MIDI note 0 and subtracting octaves
+while above MIDI note 127. Tests cover both boundaries and repeated shifts.
+This helper is not yet connected to live delayed-note scheduling; the event
+record still needs its echo counter, feedback state and exact level-to-voice
+mapping integrated.
