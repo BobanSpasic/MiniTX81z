@@ -630,6 +630,214 @@ public:
 };
 
 
+
+ 
+// Pure model of the upstream F_EC17/F_EC77/F_ECFE/F_ED1E state
+// construction feeding M7753. Caller supplies firmware slot flags and
+// INST_VOLUME snapshots; this class performs no scheduling or hardware I/O.
+class CTX81ZDelayEffectState
+{
+public:
+    enum { SlotCount = 8, RefreshPeriod = 60 };
+
+    struct TState
+    {
+        uint8_t M775B;
+        uint8_t M775C;
+        uint8_t M7753[SlotCount];
+        uint8_t RefreshCounter;
+        uint8_t ModulationCounter;
+    };
+
+    struct TInputs
+    {
+        uint8_t PartFlags[SlotCount]; // M775D; bit 0 active, bit 1 selects M7752
+        uint8_t InstrumentVolume[SlotCount];
+        uint8_t EffectDepth;          // EF2D
+        uint8_t EffectRate;           // EF2R_VALUE
+        uint8_t EffectSwap;           // EF2S
+        uint8_t NoteNumber;
+        uint8_t NoteVelocity;
+        uint8_t AlternateValue;       // M7836
+    };
+
+    static void Reset(TState *state)
+    {
+        if (state == 0) return;
+        memset(state, 0, sizeof(*state));
+    }
+
+    // F_EC17: refreshes M775B/M775C and the periodic counter. It returns
+    // true only on the 60th enabled tick, when a new snapshot is produced.
+    static bool Refresh(TState *state, const TInputs &in)
+    {
+        if (state == 0 || (in.EffectDepth & 0x02u) == 0) return false;
+        state->RefreshCounter = static_cast<uint8_t>(state->RefreshCounter + 1u);
+        if (state->RefreshCounter != RefreshPeriod) return false;
+        state->RefreshCounter = 0;
+
+        uint8_t maximumVolume = 0;
+        for (unsigned i = 0; i < SlotCount; ++i)
+            if (in.PartFlags[i] != 0 && in.InstrumentVolume[i] > maximumVolume)
+                maximumVolume = in.InstrumentVolume[i];
+
+        const uint8_t inverse = CTX81ZDelayDynamicOperatorTable::
+            LookupA82BForController(static_cast<uint8_t>(~maximumVolume));
+        const uint8_t curveIndex = static_cast<uint8_t>(~inverse);
+        state->M775B = LookupEF41(curveIndex);
+
+        if (in.EffectDepth == 0)
+            state->M775C = HighProduct(state->M775B, in.EffectRate);
+        else if (in.EffectRate >= 0x40u)
+            state->M775C = state->M775B;
+        else
+            state->M775C = HighProduct(state->M775B,
+                static_cast<uint8_t>(in.EffectRate << 2));
+        return true;
+    }
+
+    // F_EC77's note/velocity path. It updates the two shared scratch values
+    // through F_ED1E; caller models F_ECDD's matching decrement separately.
+    static bool ApplyNoteEvent(TState *state, const TInputs &in,
+                               unsigned slotIndex)
+    {
+        if (state == 0 || slotIndex >= SlotCount
+            || (in.EffectDepth & 0x02u) == 0 || in.EffectDepth == 0
+            || in.PartFlags[slotIndex] == 0)
+            return false;
+        state->ModulationCounter = static_cast<uint8_t>(
+            state->ModulationCounter + 1u);
+        if (state->ModulationCounter != 1u) return false;
+
+        uint8_t modulation = static_cast<uint8_t>(
+            (in.EffectDepth == 1u ? in.NoteVelocity : in.NoteNumber) << 1);
+        if (in.EffectRate >= 0x41u && modulation != 0x80u)
+        {
+            if (modulation < 0x80u)
+            {
+                const uint8_t centered = static_cast<uint8_t>(modulation - 0x80u);
+                const uint8_t productHigh = HighProduct(centered, in.EffectRate);
+                if (productHigh >= 0x20u) modulation = 0xFF;
+                else modulation = static_cast<uint8_t>(
+                    HighProduct16(centered, in.EffectRate) * 4u / 256u + 0x80u);
+            }
+            else
+            {
+                const uint8_t centered = static_cast<uint8_t>(
+                    static_cast<uint8_t>(0u - modulation) - 0x80u);
+                const uint16_t product = static_cast<uint16_t>(
+                    static_cast<unsigned>(centered) * in.EffectRate);
+                if ((product >> 8) >= 0x20u) modulation = 0;
+                else modulation = static_cast<uint8_t>(
+                    0u - static_cast<uint8_t>(((product << 2) >> 8) + 0x80u));
+            }
+        }
+        ApplyED1E(state, in, modulation);
+        return true;
+    }
+
+    // F_ECFE's alternate M7836 path, only called when EF2D is zero.
+    static bool ApplyAlternateEvent(TState *state, const TInputs &in)
+    {
+        if (state == 0 || in.EffectDepth != 0
+            || (in.EffectDepth & 0x02u) == 0) return false;
+        const uint8_t difference = static_cast<uint8_t>(
+            in.AlternateValue - 0x3Fu);
+        const uint8_t magnitude = difference < 0x80u
+            ? static_cast<uint8_t>(difference << 1)
+            : static_cast<uint8_t>(static_cast<uint8_t>(~difference) << 1);
+        ApplyED1E(state, in, magnitude);
+        return true;
+    }
+
+    static void EndNoteEvent(TState *state, const TInputs &in,
+                             unsigned slotIndex)
+    {
+        if (state == 0 || slotIndex >= SlotCount
+            || (in.EffectDepth & 0x02u) == 0 || in.EffectDepth == 0
+            || in.PartFlags[slotIndex] == 0) return;
+        if (state->ModulationCounter != 0)
+            --state->ModulationCounter;
+    }
+
+private:
+    static uint16_t HighProduct16(uint8_t a, uint8_t b)
+    { return static_cast<uint16_t>(static_cast<unsigned>(a) * b); }
+
+    static uint8_t HighProduct(uint8_t a, uint8_t b)
+    { return static_cast<uint8_t>(HighProduct16(a, b) >> 8); }
+
+    static uint8_t LookupEF41(unsigned index)
+    {
+        static const uint8_t Table[256] = {
+            0x00,0x08,0x0c,0x13,0x18,0x1d,0x20,0x27,
+            0x2b,0x30,0x33,0x38,0x3c,0x3f,0x43,0x47,
+            0x4b,0x50,0x54,0x58,0x5b,0x5f,0x63,0x65,
+            0x68,0x6c,0x6f,0x72,0x75,0x78,0x7b,0x7d,
+            0x80,0x83,0x9a,0x9c,0x8b,0x8d,0x90,0x92,
+            0x94,0x96,0x99,0x9b,0x9d,0x9f,0xa1,0xa3,
+            0xa5,0xa7,0xa9,0xab,0xad,0xae,0xb0,0xb2,
+            0xb3,0xb5,0xb7,0xb8,0xba,0xbb,0xbd,0xbe,
+            0xbf,0xc1,0xc2,0xc4,0xc5,0xc6,0xc7,0xc9,
+            0xca,0xcb,0xcc,0xcd,0xce,0xcf,0xd1,0xd1,
+            0xd2,0xd3,0xd4,0xd5,0xd6,0xd7,0xd8,0xd8,
+            0xd9,0xda,0xdb,0xdc,0xdc,0xdd,0xde,0xde,
+            0xdf,0xe0,0xe1,0xe1,0xe2,0xe2,0xe3,0xe4,
+            0xe4,0xe5,0xe5,0xe6,0xe6,0xe7,0xe7,0xe8,
+            0xe8,0xe9,0xe9,0xea,0xea,0xeb,0xeb,0xeb,
+            0xec,0xec,0xed,0xed,0xed,0xee,0xee,0xee,
+            0xef,0xef,0xf0,0xf0,0xf0,0xf0,0xf1,0xf1,
+            0xf1,0xf2,0xf2,0xf2,0xf2,0xf3,0xf3,0xf3,
+            0xf3,0xf4,0xf4,0xf4,0xf4,0xf5,0xf5,0xf5,
+            0xf5,0xf5,0xf6,0xf6,0xf6,0xf6,0xf6,0xf6,
+            0xf7,0xf7,0xf7,0xf7,0xf7,0xf7,0xf8,0xf8,
+            0xf8,0xf8,0xf8,0xf8,0xf8,0xf9,0xf9,0xf9,
+            0xf9,0xf9,0xf9,0xf9,0xf9,0xfa,0xfa,0xfa,
+            0xfa,0xfa,0xfa,0xfa,0xfa,0xfa,0xfa,0xfa,
+            0xfb,0xfb,0xfb,0xfb,0xfb,0xfb,0xfb,0xfb,
+            0xfb,0xfb,0xfb,0xfb,0xfb,0xfc,0xfc,0xfc,
+            0xfc,0xfc,0xfc,0xfc,0xfc,0xfc,0xfc,0xfc,
+            0xfc,0xfc,0xfc,0xfc,0xfc,0xfc,0xfc,0xfc,
+            0xfd,0xfd,0xfd,0xfd,0xfd,0xfd,0xfd,0xfd,
+            0xfd,0xfd,0xfd,0xfd,0xfd,0xfd,0xfd,0xfd,
+            0xfd,0xfd,0xfd,0xfd,0xfd,0xfd,0xfd,0xfd,
+            0xfd,0xfd,0xfd,0xfd,0xfd,0xfe,0xfe,0xff
+        };
+        return Table[index & 0xFFu];
+    }
+
+    static void ApplyED1E(TState *state, const TInputs &in,
+                          uint8_t modulation)
+    {
+        uint8_t productHigh;
+        if (in.EffectDepth == 0)
+            productHigh = HighProduct(modulation, in.EffectRate);
+        else if (in.EffectRate < 0x40u)
+            productHigh = HighProduct(modulation,
+                static_cast<uint8_t>(in.EffectRate << 2));
+        else
+            productHigh = HighProduct(modulation, state->M775B);
+
+        uint8_t first = static_cast<uint8_t>(state->M775C - productHigh);
+        uint8_t second = productHigh;
+        if (in.EffectSwap != 0)
+        {
+            const uint8_t temporary = first;
+            first = second;
+            second = temporary;
+        }
+        for (unsigned i = 0; i < SlotCount; ++i)
+        {
+            if (in.PartFlags[i] == 0)
+                state->M7753[i] = 0;
+            else
+                state->M7753[i] = (in.PartFlags[i] & 0x02u)
+                    ? second : first;
+        }
+    }
+};
+
+
 // Four native DX11 Delay records (M7751..M7754). This models the firmware's
 // coupled echo and stop countdowns; it deliberately keeps the internal level
 // accumulator separate from MIDI velocity/operator output level.
