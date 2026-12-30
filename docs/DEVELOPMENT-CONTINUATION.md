@@ -5,8 +5,8 @@ Active integration target: `DX11`
 Work branch: `feature/audio-effects-correctness`  
 Pull request: [#3](https://github.com/BobanSpasic/MiniTX81z/pull/3) — open, base `DX11`; do not merge without explicit approval.  
 Base head: `d0ff1e1c6c2f06afc196403379f3fdadb3157f35`  
-Work head: `e5e37dc84295d729de9535cd53fb4f0bb818cc2b`
-Latest exact-head host workflow: queued (run 52643236757); latest exact-head Pi build: queued (run 52643236781). On the preceding code head, the SysEx parser stage passed; engine tests exposed a missing link dependency because the new engine effect-memory APIs use `tx81zsysex.cpp`. The engine test script now links that source. Exact-head validation remains pending.
+Work head: `e05c3e38a26061f8e05842fee989b852b248279a`
+Latest exact-head host workflow: queued (run 52644289654); latest exact-head Pi build: queued (run 52644289604). Host tests passed on selector-resolution commit `4bc2aa3f65f546aced0135ba4e60ccf8b88edb29` (run 52644128461). Full Pi build workflow passed on earlier code head `befa298c16c055166b6521a2be20746918f8d50e` (run 52643335676), including Pi 4 64-bit. The newer selector and chord-decoding changes still require exact-head host and Pi validation.
 
 ## Architecture clarification
 
