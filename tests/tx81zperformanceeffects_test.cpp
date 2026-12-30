@@ -680,6 +680,59 @@ int main()
     // Firmware F_9FD9/F_9F00 preparation of the 29-entry M7943
     // note-adjustment curve. Keep the reference branch model independent.
     {
+        // F_9D68: every legal D_9D89 selector is expanded to four
+        // operator-major copies across the eight firmware slots.
+        {
+            static const uint8_t scaleMap[8] =
+                { 0x00,0x25,0x49,0x6E,0x92,0xB7,0xDB,0xFF };
+            uint8_t indices[8] = { 7,0,3,6,1,4,2,5 };
+            uint8_t table[32] = {};
+            assert(CTX81ZDelayOperatorLevel::BuildVoiceScaleTable(
+                indices, table, sizeof(table)));
+            for (unsigned op = 0; op < 4; ++op)
+                for (unsigned slot = 0; slot < 8; ++slot)
+                    assert(table[op * 8 + slot] == scaleMap[indices[slot]]);
+            uint8_t invalidIndices[8] = { 0,1,2,3,4,5,6,8 };
+            memset(table, 0xA5, sizeof(table));
+            assert(!CTX81ZDelayOperatorLevel::BuildVoiceScaleTable(
+                invalidIndices, table, sizeof(table)));
+            for (unsigned i = 0; i < sizeof(table); ++i)
+                assert(table[i] == 0xA5);
+            assert(!CTX81ZDelayOperatorLevel::BuildVoiceScaleTable(
+                indices, table, 31));
+            assert(!CTX81ZDelayOperatorLevel::BuildVoiceScaleTable(
+                0, table, sizeof(table)));
+        }
+
+        // F_9FEC: exhaust every possible voice byte-$09 value and ensure
+        // the special zero case and both 32-byte M78D3 halves match assembly.
+        {
+            uint8_t values[32] = {};
+            uint8_t terms[64] = {};
+            for (unsigned raw = 0; raw < 256; ++raw)
+            {
+                for (unsigned i = 0; i < 32; ++i)
+                    values[i] = static_cast<uint8_t>(raw);
+                assert(CTX81ZDelayOperatorLevel::BuildM78D3Terms(
+                    values, terms, sizeof(terms)));
+                for (unsigned i = 0; i < 32; ++i)
+                {
+                    const unsigned value = raw;
+                    const uint8_t expectedBase = value == 0 ? 0
+                        : static_cast<uint8_t>(
+                            ~((static_cast<uint8_t>(value << 1)) | 0xF0u));
+                    const uint8_t expectedCoefficient = value == 0 ? 0
+                        : static_cast<uint8_t>(value * 0x20u);
+                    assert(terms[i] == expectedBase);
+                    assert(terms[i + 32] == expectedCoefficient);
+                }
+            }
+            assert(!CTX81ZDelayOperatorLevel::BuildM78D3Terms(
+                values, terms, 63));
+            assert(!CTX81ZDelayOperatorLevel::BuildM78D3Terms(
+                0, terms, sizeof(terms)));
+        }
+
         static const uint8_t lowCurve[20] = {
             0x7F,0x7A,0x76,0x72,0x6E,0x6B,0x68,0x66,0x64,0x62,
             0x60,0x5E,0x5C,0x5A,0x58,0x56,0x55,0x54,0x52,0x51
