@@ -174,6 +174,13 @@ int main()
                         expected += note;
                         if (expected > 255) expected = 255;
                         const unsigned stored = expected;
+                        uint8_t actualBase = 0;
+                        assert(CTX81ZDelayOperatorLevel::CalculateBase(
+                            static_cast<uint8_t>(accumulator),
+                            static_cast<uint8_t>(coefficient),
+                            static_cast<uint8_t>(base),
+                            static_cast<uint8_t>(note), &actualBase));
+                        assert(actualBase == stored);
                         if (stored != 255)
                         {
                             expected += dynamic;
@@ -187,6 +194,8 @@ int main()
                             static_cast<uint8_t>(note),
                             static_cast<uint8_t>(dynamic))
                             == expected);
+                        assert(!CTX81ZDelayOperatorLevel::CalculateBase(
+                            0, 0, 0, 0, 0));
                     }
 
     // F_A68F phase 2: compare the 16-entry half update against a
