@@ -835,7 +835,8 @@ bool CTX81ZEngine::UpdateGlobalLFOControllerDepthsUnlocked()
 static void ApplyNativePanToPart(
     const CTX81ZSysEx::TEffectMemoryBank &bank,
     const CTX81ZPerformance::TGlobals &globals,
-    CTX81ZPerformance::TPart *part, uint8_t note, uint8_t velocity)
+    CTX81ZPerformance::TPart *part, uint8_t note, uint8_t velocity,
+    unsigned panRangeScalePercent)
 {
     if (part == 0 || globals.EffectSelect == 0 || globals.EffectSelect > 12
         || ((globals.EffectSelect - 1u) % 3u) != 1u)
@@ -855,7 +856,7 @@ static void ApplyNativePanToPart(
     if (!CTX81ZPanEffect::Calculate(parameters.PanSelect,
             parameters.PanDirection, parameters.PanRange,
             note, velocity, 64, &position,
-            m_TuningParameters.PanRangeScalePercent))
+            panRangeScalePercent))
         return;
     uint8_t gain = 127;
     if (!CTX81ZPanEffect::GetPartGain(part->OutputAssign, position, &gain))
@@ -934,7 +935,8 @@ bool CTX81ZEngine::StartMonoNoteUnlocked(unsigned partNumber, uint8_t note, uint
         || !voice.GetGlobalParameters(&global)
         || !m_CurrentPerformance.GetGlobals(&performanceGlobals)) return false;
 
-    ApplyNativePanToPart(m_EffectMemoryBank, performanceGlobals, &part, note, velocity);
+    ApplyNativePanToPart(m_EffectMemoryBank, performanceGlobals, &part, note, velocity,
+                         m_TuningParameters.PanRangeScalePercent);
 
     if (slot < 0)
     {
