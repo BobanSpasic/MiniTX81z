@@ -8,6 +8,9 @@ class CTX81ZRegisterSink
 public:
     virtual ~CTX81ZRegisterSink() {}
     virtual bool WriteRegister(uint8_t address, uint8_t data) = 0;
+    // Optional live YM2414 LFO sample for native performance Pan. Backends
+    // without an exposed LFO state may keep the default unsupported result.
+    virtual bool GetLFOValue(uint8_t *value) { (void) value; return false; }
 };
 
 #endif // _tx81zregister_h
