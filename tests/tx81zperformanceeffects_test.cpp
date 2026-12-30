@@ -762,6 +762,23 @@ int main()
             assert(index == (mapped >> 2));
             assert(index <= 28);
         }
+        // F_A01B's voice/performance note-shift arithmetic wraps at 8 bits.
+        for (unsigned voice = 0; voice < 256; ++voice)
+            for (unsigned performance = 0; performance < 256; ++performance)
+                for (unsigned flags = 0; flags < 4; ++flags)
+                {
+                    const bool edit = (flags & 1u) != 0;
+                    const bool negative = (flags & 2u) != 0;
+                    uint8_t expected = static_cast<uint8_t>(voice - 0x18u);
+                    if (edit && !negative)
+                        expected = static_cast<uint8_t>(expected
+                            + static_cast<uint8_t>(performance - 0x18u));
+                    assert(CTX81ZDelayOperatorLevel::CalculateNoteShift(
+                        static_cast<uint8_t>(voice),
+                        static_cast<uint8_t>(performance), edit, negative)
+                        == expected);
+                }
+
         // Exhaust all 65,536 byte pairs for F_A155's ADDB/BLT
         // octave-folding before the D_A2F0 curve lookup.
         for (unsigned shift = 0; shift < 256; ++shift)
