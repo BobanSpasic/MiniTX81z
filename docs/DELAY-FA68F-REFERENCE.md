@@ -171,7 +171,7 @@ routine to the live audio path.
 | `M7753[part]` | `F_ED1E` selects `M7751` or `M7752` for each active part marked by `M775D`, using bit 1 of that slot's `M7933` flags; inactive parts are cleared. `M7751/M7752` are calculated from `M775B/M775C`, `EF2R_VALUE`, `EF2D`, and `EF2S`. | EFG memory is represented by `TEffectMemoryBank::TMemory`; the live Delay scheduler consumes its Delay fields. | The per-part selection is now understood; the upstream parameter/state calculation and its exact connection to the selected EFG memory still need to be traced. Do not copy a raw EFG parameter into `M7753`. |
 | `M776D` | Even-scaled seven-bit controller state updated by `F_AB9E`; phase one indexes `D_A82B[~M776D]`. | Controller dispatch path, once its CC mapping and initialization are identified. | Arithmetic and special controller indices are traced; host controller ownership and initialization remain unresolved. |
 | `M776B & 2`, `M7767` | `F_E963` sets bit 1 when an active firmware slot is assigned exclusively to output I or II (not I+II). On Note On, if bit 1 is set and `M7767` is zero, firmware sets it to 3 and performs two immediate `F_A68F` passes. On the alternating CMI path, nonzero `M7767` is masked to two bits, decremented, and the refresh is skipped; once zero, `F_ECFE` and `F_A68F` run. `F_EC17` also uses this flag to refresh `M775B/M775C` and the active per-part `M7753` bytes every 60 ticks. | Performance part Output Assign and the existing CMI/audio scheduling path. | The gating and three-step refresh delay are traced. The separate 60-tick effect-state refresh and its relationship to CMI scheduling still need a dedicated host model; do not replace them with wall-clock milliseconds. |
-| `M7853[operator/slot]` | `F_9D68` derives a 32-entry table from the selected VCED field through `D_9D89`, expanding values according to the active slot count. | Per-part VCED voice data plus the eight-slot part map. | Source curve is known; the operator-major, eight-slot indexing adapter still needs a dedicated reference test. |
+| `M7853[operator/slot]` | `F_9D68` derives a 32-entry table from the selected VCED field through `D_9D89`, expanding values according to the active slot count. | Selected VCED voice data resolved through the eight-slot part map. | Source curve is known; the operator-major, eight-slot indexing adapter still needs a dedicated reference test. |
 | `M7913[slot]` | `F_9A41` builds each allocated slot's cached byte from the owning voice's algorithm/feedback and slot flags; the phase-two branch uses its low three bits. | `CTX81ZFirmwareOPZKey::BuildPerformanceSlotRegisterData` and `RefreshPerformanceOPZRegisterData` already construct the eight slot values. | Exact host counterpart exists. Pass its per-slot values as the phase-two branch flags; do not recalculate from the 32 software voices. |
 | `M78A3[operator/slot]` | Written by `F_A155` after its note/operator level calculation; consumed by phase two as the base value. | Driver's total-level path and active note state. | Dynamic per-slot/operator state, not a static VMEM value. Need a shared calculation result or explicit state capture. |
 
@@ -307,14 +307,14 @@ alternate-path enable conditions. These tests are host-side only.
 The upstream HI-bank source was re-audited at commit
 `0e79f4c32c78cc1a2602a201be62350299cad5ad`.
 
-### M7853: per-part/operator voice scale
+### M7853: per-slot/operator voice scale
 
 `F_9D68` is part of the normal voice-parameter preparation sequence
-(`HI_CALL_05` dispatches it for each of the eight performance parts).
+(`HI_CALL_05` dispatches it across the eight firmware slots).
 It calls `F_99EF` to resolve the selected part's voice data, reads voice
 byte offset `$07`, and maps that byte through the eight-entry table
 `D_9D89 = {00,25,49,6E,92,B7,DB,FF}`. The resulting value is written to
-all four operator slots for that part in `M7853`.
+all four operator entries for that firmware slot in `M7853`.
 
 The table index is the raw value of voice byte `$07`; this is a bounded
 eight-value lookup, not a continuous scale. The 32-byte table layout is
@@ -385,7 +385,7 @@ and Delay contributions.
 The source writer is `F_9FEC`, dispatched alongside the other voice
 preparation routines. It resolves the selected part's voice via
 `F_99EF` and reads voice byte offset `$09`. For a nonzero byte (v),
-it prepares two per-part/per-operator terms:
+it prepares two per-slot/per-operator terms:
 
 - coefficient byte: low byte of (v * 0x20), stored at
   `M78D3[slot + 0x20]`;
@@ -426,7 +426,7 @@ and its regression comparison are the reference for this multiplier.
 ### M7943: exact 29-step note/operator curve
 
 `F_9F00` prepares one 29-byte curve for each of four logical operator
-indices and eight performance parts. The address is
+indices and eight firmware slots. The address is
 `M7943 + slot * 0x74 + operator * 0x1D`; this is firmware-slot-major,
 with four consecutive 29-byte operator curves inside each 0x74-byte
 slot block.
