@@ -60,6 +60,10 @@ int main()
     assert(engine.GetEffectMemory(1, &retainedEffect));
     assert(retainedEffect.DelayTime == 12 && retainedEffect.DelayLevel == 80);
     assert(retainedEffect.PanSelect == 1 && retainedEffect.PanDirection == 1);
+    assert(engine.SetEffectParameter(1, 3, 77));
+    assert(engine.GetEffectMemory(1, &retainedEffect) && retainedEffect.DelayLevel == 77);
+    assert(!engine.SetEffectParameter(1, 3, 100));
+    assert(engine.GetEffectMemory(1, &retainedEffect) && retainedEffect.DelayLevel == 77);
     assert(retainedEffect.ChordNotes[11][3] == 49);
     effectData[54] = 50;
     assert(CTX81ZSysEx::BuildEffectGroup(1, effectData, 0, effectMessage,
