@@ -386,6 +386,49 @@ bool CTX81ZEngine::RefreshPerformanceOPZRegisterData(
     return result;
 }
 
+bool CTX81ZEngine::BuildPerformanceDelayVoiceSnapshot(
+    bool performanceEditMode,
+    const CTX81ZDelayVoiceSnapshot::TState *previous,
+    CTX81ZDelayVoiceSnapshot::TState *result) const
+{
+    if (result == 0) return false;
+
+    CTX81ZEngine *self = const_cast<CTX81ZEngine *>(this);
+    self->m_Lock.Acquire();
+
+    CTX81ZVoice candidate[PartCount];
+    const CTX81ZVoice *voicePointers[PartCount] = {0};
+    bool valid = true;
+    for (unsigned partNumber = 0; partNumber < PartCount; ++partNumber)
+    {
+        CTX81ZPerformance::TPart part;
+        if (!m_CurrentPerformance.GetPart(partNumber, &part))
+        {
+            valid = false;
+            break;
+        }
+        if (part.MaxNotes == 0) continue;
+
+        const unsigned target =
+            static_cast<unsigned>(part.VoiceNumberMSB) * 128u
+            + part.VoiceNumber;
+        if (!GetVoiceUnlocked(target, &candidate[partNumber]))
+        {
+            valid = false;
+            break;
+        }
+        voicePointers[partNumber] = &candidate[partNumber];
+    }
+
+    if (valid)
+        valid = CTX81ZDelayVoiceSnapshot::BuildPerformance(
+            m_CurrentPerformance, voicePointers, performanceEditMode,
+            previous, result);
+
+    self->m_Lock.Release();
+    return valid;
+}
+
 bool CTX81ZEngine::RefreshSingleModeOPZRegisterData(
     bool twoInstrumentEditor, uint8_t registerValues[8], uint8_t *validMask)
 {
