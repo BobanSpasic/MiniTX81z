@@ -295,8 +295,10 @@ bool CTX81ZOPZDriver::ProgramGlobalLFO(const CTX81ZVoice &firstVoice,
     const uint8_t firstSpeed = first.LFOWaveform == 3
         ? firstIndex : static_cast<uint8_t>(255u - s_LFOCurve[firstIndex]);
     if (!Write(0x18, firstSpeed)) return false;
-    if (!Write(0x19, Scale(first.AmplitudeModDepth, 99, 127))) return false;
-    if (!Write(0x19, static_cast<uint8_t>(0x80 | Scale(first.PitchModDepth, 99, 127)))) return false;
+    const uint8_t firstAMD = static_cast<uint8_t>(s_LFOCurve[255u - TX81ZBaseModulation(first.AmplitudeModDepth)] >> 1);
+    const uint8_t firstPMD = static_cast<uint8_t>(TX81ZBaseModulation(first.PitchModDepth) >> 1);
+    if (!Write(0x19, firstAMD)) return false;
+    if (!Write(0x19, static_cast<uint8_t>(0x80 | firstPMD))) return false;
 
     uint8_t control = static_cast<uint8_t>((first.Sync << 4) | first.LFOWaveform);
     if (haveSecond)
@@ -305,8 +307,10 @@ bool CTX81ZOPZDriver::ProgramGlobalLFO(const CTX81ZVoice &firstVoice,
         const uint8_t secondSpeed = second.LFOWaveform == 3
             ? secondIndex : static_cast<uint8_t>(255u - s_LFOCurve[secondIndex]);
         if (!Write(0x16, secondSpeed)) return false;
-        if (!Write(0x17, Scale(second.AmplitudeModDepth, 99, 127))) return false;
-        if (!Write(0x17, static_cast<uint8_t>(0x80 | Scale(second.PitchModDepth, 99, 127)))) return false;
+        const uint8_t secondAMD = static_cast<uint8_t>(s_LFOCurve[255u - TX81ZBaseModulation(second.AmplitudeModDepth)] >> 1);
+        const uint8_t secondPMD = static_cast<uint8_t>(TX81ZBaseModulation(second.PitchModDepth) >> 1);
+        if (!Write(0x17, secondAMD)) return false;
+        if (!Write(0x17, static_cast<uint8_t>(0x80 | secondPMD))) return false;
         control = static_cast<uint8_t>(control | (second.Sync << 5)
                                       | (second.LFOWaveform << 2));
     }
