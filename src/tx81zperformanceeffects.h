@@ -380,6 +380,8 @@ public:
         uint8_t feedback;            // M776D
         uint8_t effectFlags;         // M776B
         uint16_t previousController; // M7893[index]
+        uint8_t previousOperatorBreath; // current M7D23 + index
+        uint8_t previousOperatorLevel;  // current M7D2B + index
         uint8_t outputIndex;         // M0097, 0..7 (OPZ_OUT_A selector)
     };
 
@@ -410,8 +412,8 @@ public:
     static bool CalculateEntry(const EntryInput &in, EntryResult *out)
     {
         if (out == 0 || in.outputIndex > 7u) return false;
-        out->operatorBreath = 0;
-        out->operatorLevel = 0;
+        out->operatorBreath = in.previousOperatorBreath;
+        out->operatorLevel = in.previousOperatorLevel;
         out->controller = in.previousController;
         out->outputIndex = in.outputIndex;
         out->output = 0;
