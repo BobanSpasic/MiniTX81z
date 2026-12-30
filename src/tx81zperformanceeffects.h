@@ -191,6 +191,43 @@ public:
         return true;
     }
 
+    // F_A155 adds M791B[firmwareSlot] to the incoming note byte,
+    // then uses BLT/CMPB loops to fold the 8-bit result into 0..0x5F.
+    // BLT follows the processor's signed-overflow condition, so preserve
+    // the signed interpretation of both ADDB operands and each +12 step.
+    static bool NormalizeNoteForAdjustment(uint8_t noteShift,
+                                           uint8_t noteArgument,
+                                           uint8_t *normalizedNote)
+    {
+        if (normalizedNote == 0) return false;
+        const int signedInitial =
+            static_cast<int8_t>(noteShift) + static_cast<int8_t>(noteArgument);
+        uint8_t value = static_cast<uint8_t>(noteShift + noteArgument);
+        if (signedInitial < 0)
+        {
+            for (;;)
+            {
+                const int signedStep = static_cast<int8_t>(value) + 12;
+                value = static_cast<uint8_t>(value + 12u);
+                if (signedStep >= 0) break;
+            }
+        }
+        while (value >= 0x60)
+            value = static_cast<uint8_t>(value - 0x0C);
+        *normalizedNote = value;
+        return true;
+    }
+
+    static bool CalculateNoteAdjustmentIndexFromBytes(uint8_t noteShift,
+                                                       uint8_t noteArgument,
+                                                       uint8_t *index)
+    {
+        uint8_t normalized = 0;
+        return index != 0
+            && NormalizeNoteForAdjustment(noteShift, noteArgument, &normalized)
+            && CalculateNoteAdjustmentIndex(normalized, index);
+    }
+
     // F_A155's D_A2F0 lookup and final M7943 curve-index conversion.
     // normalizedNote is the already octave-folded 0..95 value.
     static bool CalculateNoteAdjustmentIndex(unsigned normalizedNote,
