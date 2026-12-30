@@ -466,3 +466,35 @@ so notes at either MIDI boundary are octave-folded instead of being dropped.
 The event structure also carries an echo counter for the eventual recurrence
 path, but the live scheduler still creates only the first echo; feedback state
 and the exact level-to-voice mapping remain to be integrated.
+
+### Follow-up: native Delay note-level table and dynamic term
+
+The F_9F00 table builder is now translated one step further. After deriving
+its voice-dependent coefficient and algorithm-dependent base, firmware walks
+the 29-byte D_9FBC curve. For each entry it stores:
+
+`min(255, ((D_9FBC[i] * M007C) >> 8) + M007D)`
+
+The new `CTX81ZDelayOperatorLevel::BuildNoteAdjustmentTable()` helper
+implements that exact arithmetic and curve. Host tests exhaustively compare
+all 256 coefficient values, all 256 base values, and all 29 entries against
+an independent integer reference (1,900,544 output comparisons). This verifies
+the table's arithmetic tail, not the derivation of the two voice-dependent
+inputs; those still need to be connected to the selected VCED operator and
+performance assignment.
+
+The direct writer of `M7873` is in `F_A68F`. The CMI dispatcher calls
+`F_A68F` after its controller/envelope update path, and the Note On path
+can call it twice after `F_ECFE`. It loops over the four operators of the
+selected instrument, uses the per-operator records rooted at `M7D1B`,
+`M7D23` and `M7D2B`, and incorporates the instrument's Breath and
+Foot controller values. The resulting per-operator dynamic value is stored
+in `M7873` and consumed by `F_A155` unless the earlier `$FF`
+sentinel suppresses that addition. This confirms that `M7873` is a live,
+controller/envelope-dependent contribution rather than a fixed voice constant.
+
+The remaining task is to translate the complete `F_A68F` state inputs
+and update cadence, including how the `M7D1B`/`M7D23`/`M7D2B`
+operator records are initialized from the voice and performance data. The
+live Delay path intentionally remains provisional until those values can
+be derived without guessing.
