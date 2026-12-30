@@ -222,8 +222,11 @@ public:
 
         unsigned value = mappedLevel;
         bool specialCheck = false;
+        bool signedCheck = false;
         if (selector < 4)
         {
+            // The operator-3 branch jumps straight to ASLA; it does not
+            // execute the signed-overflow clamp at label 6.
             specialCheck = operatorIndex == 3;
         }
         else if (selector == 4)
@@ -232,6 +235,7 @@ public:
             {
                 value += 8;
                 specialCheck = true;
+                signedCheck = true;
             }
         }
         else if (selector == 5 || selector == 6)
@@ -240,19 +244,21 @@ public:
             {
                 value += 13;
                 specialCheck = true;
+                signedCheck = true;
             }
         }
         else
         {
             value += 16;
             specialCheck = true;
+            signedCheck = true;
         }
 
         if (specialCheck)
         {
             // The assembly tests the sign bit after the offset addition,
             // clamps negative values to 0x7F, then doubles the byte.
-            if ((value & 0x80u) != 0) value = 0x7F;
+            if (signedCheck && (value & 0x80u) != 0) value = 0x7F;
             value = (value << 1) & 0xFFu;
             if (performanceEditMode && partAssigned && selectorNegative)
                 value = 0xFF;
