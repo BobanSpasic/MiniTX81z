@@ -348,10 +348,11 @@ int main()
     assert(!CTX81ZDelayDynamicOperatorTable::CalculateOutput(
         0, 0, 0, 0, 0, &outputAddress, 0));
 
-    // F_A100/F_A110 export the two source VCED parameters for each of
-    // the eight live instruments, using the exact MUL_660 arithmetic.
+    // F_A100/F_A110 export source VCED values per performance part;
+    // F_9AD2 expands them into physical slots through M793B.
     uint8_t sourceVced[8][93] = {};
     const uint8_t *sourceVcedPointers[8] = {};
+    int8_t sourceSlotParts[8] = {0, 0, 1, 1, 2, 2, 3, 3};
     uint8_t sourceValues[8] = {};
     uint8_t sourceDepths[8] = {};
     for (unsigned i = 0; i < 8; ++i)
@@ -362,45 +363,48 @@ int main()
             sourceVced[0][0x43] = static_cast<uint8_t>(value);
             sourceVced[0][0x4C] = static_cast<uint8_t>(depth);
             assert(CTX81ZDelayFirmwareRefresh::BuildInstrumentParameterArrays(
-                sourceVcedPointers, sourceValues, sourceDepths));
-            const uint16_t valueProduct =
-                static_cast<uint16_t>(value * 0xA5u);
-            const uint16_t depthProduct =
-                static_cast<uint16_t>(depth * 0xA5u);
-            assert(sourceValues[0]
-                == static_cast<uint8_t>((valueProduct << 2) >> 8));
-            assert(sourceDepths[0]
-                == static_cast<uint8_t>((depthProduct << 2) >> 8));
+                sourceVcedPointers, sourceSlotParts, sourceValues, sourceDepths));
+            const uint16_t valueProduct = static_cast<uint16_t>(value * 0xA5u);
+            const uint16_t depthProduct = static_cast<uint16_t>(depth * 0xA5u);
+            const uint8_t expectedValue =
+                static_cast<uint8_t>((valueProduct << 2) >> 8);
+            const uint8_t expectedDepth =
+                static_cast<uint8_t>((depthProduct << 2) >> 8);
+            assert(sourceValues[0] == expectedValue && sourceValues[1] == expectedValue);
+            assert(sourceDepths[0] == expectedDepth && sourceDepths[1] == expectedDepth);
         }
     for (unsigned i = 0; i < 8; ++i)
     {
         sourceVced[i][0x43] = static_cast<uint8_t>(i * 13u);
         sourceVced[i][0x4C] = static_cast<uint8_t>(i * 11u);
+        sourceSlotParts[i] = static_cast<int8_t>(i);
     }
+    sourceSlotParts[7] = -1; // unused physical slot
     assert(CTX81ZDelayFirmwareRefresh::BuildInstrumentParameterArrays(
-        sourceVcedPointers, sourceValues, sourceDepths));
-    for (unsigned i = 0; i < 8; ++i)
+        sourceVcedPointers, sourceSlotParts, sourceValues, sourceDepths));
+    for (unsigned i = 0; i < 7; ++i)
     {
         assert(sourceValues[i] == static_cast<uint8_t>(
             (static_cast<uint16_t>(i * 13u * 0xA5u) << 2) >> 8));
         assert(sourceDepths[i] == static_cast<uint8_t>(
             (static_cast<uint16_t>(i * 11u * 0xA5u) << 2) >> 8));
     }
+    assert(sourceValues[7] == 0 && sourceDepths[7] == 0);
     uint8_t savedSourceValues[8], savedSourceDepths[8];
     memcpy(savedSourceValues, sourceValues, sizeof(sourceValues));
     memcpy(savedSourceDepths, sourceDepths, sizeof(sourceDepths));
-    sourceVced[3][0x43] = 100;
+    sourceSlotParts[3] = 8;
     assert(!CTX81ZDelayFirmwareRefresh::BuildInstrumentParameterArrays(
-        sourceVcedPointers, sourceValues, sourceDepths));
+        sourceVcedPointers, sourceSlotParts, sourceValues, sourceDepths));
     assert(memcmp(savedSourceValues, sourceValues, sizeof(sourceValues)) == 0);
     assert(memcmp(savedSourceDepths, sourceDepths, sizeof(sourceDepths)) == 0);
-    sourceVced[3][0x43] = 39;
-    sourceVcedPointers[5] = 0;
+    sourceSlotParts[3] = 3;
+    sourceVcedPointers[3] = 0;
     assert(!CTX81ZDelayFirmwareRefresh::BuildInstrumentParameterArrays(
-        sourceVcedPointers, sourceValues, sourceDepths));
+        sourceVcedPointers, sourceSlotParts, sourceValues, sourceDepths));
     assert(memcmp(savedSourceValues, sourceValues, sizeof(sourceValues)) == 0);
     assert(memcmp(savedSourceDepths, sourceDepths, sizeof(sourceDepths)) == 0);
-    sourceVcedPointers[5] = sourceVced[5];
+    sourceVcedPointers[3] = sourceVced[3];
 
     // Complete ordered half-cycle: phase-one controller writes precede
     // the sixteen phase-two OPZ writes, and phase two consumes updated bytes.
