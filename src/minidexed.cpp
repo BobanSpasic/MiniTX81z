@@ -142,6 +142,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 			}
 			m_pTX81Z[i] = new CTX81ZEngine(chipSinks);
 			assert(m_pTX81Z[i]);
+			m_pTX81Z[i]->SetTuningParameters(pConfig->GetTuningParameters());
 			m_pTX81Z[i]->SetSustainNotePriority(
 				pConfig->GetSustainNotePriority() == 0
 					? CTX81ZEngine::PhysicalKeysOnly
