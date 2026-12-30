@@ -310,7 +310,6 @@ int main()
     }
     assert(!CTX81ZDelayControllerRefresh::UpdateHalf(halfInputs, 2, halfResults));
     assert(!CTX81ZDelayControllerRefresh::UpdateHalf(0, 0, halfResults));
-    CTX81ZDelayControllerRefresh::EntryResult invalidEntry = {};
     assert(!CTX81ZDelayControllerRefresh::CalculateEntry(halfInputs[0], 0));
 
     // F_A68F output-side calculation: saturating M7873+M78A3,
