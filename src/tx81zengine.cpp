@@ -1047,6 +1047,8 @@ bool CTX81ZEngine::SetTuningParameters(const TTX81ZTuningParameters &parameters)
         || parameters.PEGFastestStageMs > 2000
         || parameters.PEGLowRateStageMs < parameters.PEGFastestStageMs
         || parameters.PEGLowRateStageMs > 60000
+        || parameters.DelayTimerTickMs < 1
+        || parameters.DelayTimerTickMs > 100
         || parameters.PanRangeScalePercent > 200
         || parameters.PortamentoMaximumDurationMs < 1
         || parameters.PortamentoMaximumDurationMs > 60000
@@ -1267,7 +1269,7 @@ bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t vel
             if (echoVelocity != 0)
                 m_DelayScheduler.Schedule(note, echoVelocity, effect.DelayTime,
                     effect.DelayPitch, m_PerformanceEffectMilliseconds,
-                    state.ChordGroupAge);
+                    state.ChordGroupAge, m_TuningParameters.DelayTimerTickMs);
         }
     }
     state.PortamentoActive = portamentoStartOffset != 0; state.PortamentoStartOffset = portamentoStartOffset;
