@@ -67,6 +67,10 @@ void CConfig::Load (void)
 		static_cast<uint16_t> (value >= m_TuningParameters.PEGFastestStageMs
 			&& value <= 60000 ? value : 3050);
 
+	value = m_TuningProperties.GetNumber ("DelayTimerTickMs", 10);
+	m_TuningParameters.DelayTimerTickMs =
+		static_cast<uint8_t> (value >= 1 && value <= 100 ? value : 10);
+
 	value = m_TuningProperties.GetNumber ("PanRangeScalePercent", 100);
 	m_TuningParameters.PanRangeScalePercent =
 		static_cast<uint8_t> (value <= 200 ? value : 100);
