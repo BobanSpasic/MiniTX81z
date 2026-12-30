@@ -404,7 +404,9 @@ public:
         for (unsigned offset = 0; offset < 4; ++offset)
         {
             const unsigned index = first + offset;
-            if (!CalculateEntry(inputs[index], &results[index])) return false;
+            EntryInput input = inputs[index];
+            input.outputIndex = static_cast<uint8_t>(index);
+            if (!CalculateEntry(input, &results[index])) return false;
         }
         return true;
     }
