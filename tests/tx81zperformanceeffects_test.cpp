@@ -17,6 +17,17 @@ int main()
     assert(!CTX81ZDelayPitch::Calculate(60, 49, 1, &foldedNote));
     assert(!CTX81ZDelayPitch::Calculate(60, 24, 0, &foldedNote));
     assert(!CTX81ZDelayPitch::Calculate(60, 24, 1, 0));
+
+    // Firmware D_VELOCITY_MAP is indexed directly by source MIDI note.
+    uint8_t keyMapValue = 0;
+    assert(CTX81ZDelayFeedback::GetKeyMapValue(0, &keyMapValue) && keyMapValue == 0xFE);
+    assert(CTX81ZDelayFeedback::GetKeyMapValue(127, &keyMapValue) && keyMapValue == 0x00);
+    assert(!CTX81ZDelayFeedback::GetKeyMapValue(128, &keyMapValue));
+    assert(!CTX81ZDelayFeedback::GetKeyMapValue(60, 0));
+    uint8_t noteInitialLevel = 0;
+    assert(CTX81ZDelayFeedback::InitializeForNote(99, 127, &noteInitialLevel)
+        && noteInitialLevel == 1);
+    assert(!CTX81ZDelayFeedback::InitializeForNote(99, 0, &noteInitialLevel));
     uint8_t pan = 0;
     assert(CTX81ZPanEffect::Calculate(CTX81ZPanEffect::SourceVelocity, 0,
         99, 0, 0, 64, &pan) && pan == 0);
