@@ -350,7 +350,7 @@ int main()
 
     // F_A100/F_A110 export the two source VCED parameters for each of
     // the eight live instruments, using the exact MUL_660 arithmetic.
-    uint8_t sourceVced[8][CTX81ZVoice::VCEDSize] = {};
+    uint8_t sourceVced[8][93] = {};
     const uint8_t *sourceVcedPointers[8] = {};
     uint8_t sourceValues[8] = {};
     uint8_t sourceDepths[8] = {};
