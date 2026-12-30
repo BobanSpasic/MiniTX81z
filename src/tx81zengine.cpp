@@ -167,6 +167,7 @@ bool CTX81ZEngine::SetPerformance(unsigned performanceNumber)
     m_CurrentPerformanceNumber = static_cast<int>(performanceNumber);
     m_bGlobalLFOProgrammed = false;
     ProgramGlobalLFOUnlocked();
+    UpdateGlobalLFOControllerDepthsUnlocked();
     m_Lock.Release();
     return true;
 }
@@ -177,7 +178,9 @@ bool CTX81ZEngine::LoadPerformanceEdit(const uint8_t *pcedData)
     if (pcedData == 0 || !temp.LoadPCED(pcedData)) return false;
     m_Lock.Acquire(); ClearSlotsUnlocked(); m_CurrentPerformance = temp;
     m_CurrentPerformanceNumber = -1; m_bGlobalLFOProgrammed = false;
-    ProgramGlobalLFOUnlocked(); m_Lock.Release();
+    ProgramGlobalLFOUnlocked();
+    UpdateGlobalLFOControllerDepthsUnlocked();
+    m_Lock.Release();
     return true;
 }
 
@@ -989,11 +992,6 @@ bool CTX81ZEngine::StartMonoNoteUnlocked(unsigned partNumber, uint8_t note, uint
                             m_PartState[partNumber].Breath, m_PartState[partNumber].Foot)
         || (portamentoStartOffset != 0
             && !driver.SetPitch(channel, voice, part, note, m_PartState[partNumber].PitchBend, portamentoStartOffset))
-        || ((m_PartState[partNumber].ModWheel || m_PartState[partNumber].Breath
-             || m_PartState[partNumber].Foot || m_PartState[partNumber].Aftertouch)
-            && !driver.SetController(channel, voice, part, m_PartState[partNumber].ModWheel,
-                m_PartState[partNumber].Breath, m_PartState[partNumber].Foot,
-                m_PartState[partNumber].Aftertouch))
         || !driver.KeyOn(channel)) return false;
 
     TSlot &state = m_Slots[slot];
@@ -1496,6 +1494,8 @@ bool CTX81ZEngine::SetController(unsigned part, uint8_t controller, uint8_t valu
     case 123: result = AllNotesOffUnlocked(part); break;
     default: break;
     }
+    if (controller == 1 || controller == 2 || controller == 4)
+        result = UpdateGlobalLFOControllerDepthsUnlocked() && result;
     m_Lock.Release(); return result;
 }
 
