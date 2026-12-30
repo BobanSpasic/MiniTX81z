@@ -130,10 +130,12 @@ each CMI entry. The negative branch calls `F_A390`, `F_AAF7`,
 `F_AA1A` and `F_A538`; the other branch calls `F_A64D`, then the
 controller/effects work. Consequently, `F_AAF7` executes on alternating CMI
 interrupts, not on every CMI and not on the OPZ IRQ1 note-event interrupt.
-The timer is configured for the E clock divided by 128. This source establishes
-the divide-by-two relationship between CMI entries and VIB updates, but the
-absolute VIB update frequency still needs the Timer 2 counter-match period to
-be established; do not assume 96 Hz or a sample-rate-based update.
+The timer is configured for the E clock divided by 128, and its initialization
+sets the Timer 2 counter-match register `TCONR` to 72. This source establishes
+the divide-by-two relationship between CMI entries and VIB updates and the
+hardware divider/match setting. The absolute frequency still depends on the
+instrument's E-clock rate and the counter's match-count convention; do not
+assume 96 Hz or a sample-rate-based update.
 
 The data path now established from the disassembly is:
 
@@ -155,7 +157,11 @@ VIB result is an additive pitch offset rather than a hardware-LFO sensitivity
 register write. The exact meaning/scaling of the intermediate fields
 `M7D73`, `M77A6`, `M7796`, and the complete waveform/depth envelope still
 needs instruction-level reconstruction before the pitch offset can safely be
-implemented. The absolute CMI rate and delay restart semantics also remain
+implemented. The note/pitch programming helper `F_A354` also shows a concrete
+restart condition: when the selected part's `M780E` delay state differs from
+`$1300`, it clears that part's `M7796` and `M77A6` state. The meaning of the
+terminal value and the precise state transition around it are not yet fully
+resolved. The absolute CMI rate and delay restart semantics also remain
 open. No waveform, depth curve, or update rate is inferred from the phase
 table alone.
 
