@@ -243,14 +243,32 @@ bool CTX81ZOPZDriver::GetLFOValue(uint8_t *value)
     return m_pSink != 0 && m_pSink->GetLFOValue(value);
 }
 
-bool CTX81ZOPZDriver::ProgramGlobalLFO(const CTX81ZVoice &voice)
+bool CTX81ZOPZDriver::ProgramGlobalLFO(const CTX81ZVoice &firstVoice,
+                                         const CTX81ZVoice *secondVoice)
 {
-    CTX81ZVoice::TGlobal global;
-    if (!voice.GetGlobalParameters(&global)) return false;
-    if (!Write(0x18, Scale(global.LFOSpeed, 99, 255))) return false;
-    if (!Write(0x19, Scale(global.AmplitudeModDepth, 99, 127))) return false;
-    if (!Write(0x19, static_cast<uint8_t>(0x80 | Scale(global.PitchModDepth, 99, 127)))) return false;
-    return Write(0x1b, static_cast<uint8_t>((global.Sync << 4) | global.LFOWaveform));
+    CTX81ZVoice::TGlobal first;
+    if (!firstVoice.GetGlobalParameters(&first)) return false;
+
+    CTX81ZVoice::TGlobal second;
+    const bool haveSecond = secondVoice != 0;
+    if (haveSecond && !secondVoice->GetGlobalParameters(&second)) return false;
+
+    // OPZ has two global LFO generators. LFO1 is sourced from the first
+    // active performance instrument; LFO2 is sourced from the second.
+    if (!Write(0x18, Scale(first.LFOSpeed, 99, 255))) return false;
+    if (!Write(0x19, Scale(first.AmplitudeModDepth, 99, 127))) return false;
+    if (!Write(0x19, static_cast<uint8_t>(0x80 | Scale(first.PitchModDepth, 99, 127)))) return false;
+
+    uint8_t control = static_cast<uint8_t>((first.Sync << 4) | first.LFOWaveform);
+    if (haveSecond)
+    {
+        if (!Write(0x16, Scale(second.LFOSpeed, 99, 255))) return false;
+        if (!Write(0x17, Scale(second.AmplitudeModDepth, 99, 127))) return false;
+        if (!Write(0x17, static_cast<uint8_t>(0x80 | Scale(second.PitchModDepth, 99, 127)))) return false;
+        control = static_cast<uint8_t>(control | (second.Sync << 5)
+                                      | (second.LFOWaveform << 2));
+    }
+    return Write(0x1b, control);
 }
 
 bool CTX81ZOPZDriver::ProgramVoice(unsigned channel, const CTX81ZVoice &voice,
@@ -267,9 +285,20 @@ bool CTX81ZOPZDriver::ProgramVoice(unsigned channel, const CTX81ZVoice &voice,
     const uint8_t channelReg = static_cast<uint8_t>((right << 7)
         | (global.Feedback << 3) | global.Algorithm);
     if (!Write(static_cast<uint8_t>(0x20 + channel), channelReg)) return false;
-    if (!Write(static_cast<uint8_t>(0x38 + channel),
-               static_cast<uint8_t>((global.PitchModSensitivity << 4)
-                                    | global.AmplitudeModSensitivity))) return false;
+    // PCED LFO Select: 0=off, 1=first active instrument, 2=second
+    // active instrument, 3=vibrato (pitch only). The dedicated per-instrument
+    // vibrato oscillator is not yet reproduced; value 3 currently uses LFO1
+    // for pitch only and is therefore an explicit approximation.
+    uint8_t lfoControl = 0;
+    if (part.LFOSelect == 1)
+        lfoControl = static_cast<uint8_t>((global.PitchModSensitivity << 4)
+                                         | global.AmplitudeModSensitivity);
+    else if (part.LFOSelect == 2)
+        lfoControl = static_cast<uint8_t>(0x88
+            | (global.PitchModSensitivity << 4) | global.AmplitudeModSensitivity);
+    else if (part.LFOSelect == 3)
+        lfoControl = static_cast<uint8_t>(global.PitchModSensitivity << 4);
+    if (!Write(static_cast<uint8_t>(0x38 + channel), lfoControl)) return false;
 
     static const uint8_t operatorOffsets[4] = { 24, 16, 8, 0 };
     for (unsigned opIndex = 0; opIndex < 4; ++opIndex)
