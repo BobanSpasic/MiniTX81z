@@ -52,7 +52,7 @@ int main()
     assert(CTX81ZLFO::GetSoftwareVibratoTriangleSample(0xe000) == -65);
     assert(CTX81ZLFO::GetSoftwareVibratoTriangleSample(0xffff) == -128);
     // F_AAF7 saturates the two depth bytes, multiplies by the high byte
-    // of M77A6, keeps the low scale byte, then uses the signed high byte
+    // of M77A6, keeps the high scale byte, then uses the signed high byte
     // of the sample product and doubles it.
     assert(CTX81ZLFO::GetSoftwareVibratoPitchOffset(
         0x0000, 0, 0, 255) == 0);
