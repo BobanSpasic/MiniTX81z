@@ -231,14 +231,25 @@ public:
     { m_Age = 0; memset(m_Records, 0, sizeof(m_Records)); }
 
     bool Allocate(uint8_t sourceNote, unsigned effectLevel,
-                  unsigned delayTime, unsigned pitch, unsigned feedback)
+                  unsigned delayTime, unsigned pitch, unsigned feedback,
+                  bool *stopInstrumentVoices = 0)
     {
+        if (stopInstrumentVoices) *stopInstrumentVoices = false;
         if (sourceNote > 127 || delayTime > 127 || pitch > 48 || feedback > 7)
             return false;
         unsigned slot = Capacity;
         for (unsigned i = 0; i < Capacity; ++i)
             if (!m_Records[i].Active) { slot = i; break; }
-        if (slot == Capacity) return false;
+        // F_EA0E does not reject a fifth record: it clears M7751 (record 0)
+        // and calls F_E821 to stop the instrument's current notes before
+        // reusing that record. Signal the caller to perform that instrument-
+        // wide stop; the other three firmware records remain allocated.
+        if (slot == Capacity)
+        {
+            slot = 0;
+            memset(&m_Records[slot], 0, sizeof(m_Records[slot]));
+            if (stopInstrumentVoices) *stopInstrumentVoices = true;
+        }
 
         uint8_t level = 0;
         if (!CTX81ZDelayFeedback::InitializeForNote(
