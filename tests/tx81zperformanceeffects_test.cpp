@@ -714,13 +714,13 @@ int main()
             96, &invalidCurveIndex));
         assert(!CTX81ZDelayOperatorLevel::CalculateNoteAdjustmentIndex(0, 0));
 
-        for (unsigned part = 0; part < 8; ++part)
+        for (unsigned slot = 0; slot < 8; ++slot)
             for (unsigned op = 0; op < 4; ++op)
             {
                 unsigned offset = 0;
                 assert(CTX81ZDelayOperatorLevel::GetNoteAdjustmentTableOffset(
-                    part, op, &offset));
-                assert(offset == part * 0x74u + op * 0x1Du);
+                    slot, op, &offset));
+                assert(offset == slot * 0x74u + op * 0x1Du);
                 assert(offset + 28u < 8u * 0x74u);
             }
         unsigned invalidOffset = 0;
