@@ -348,10 +348,14 @@ source-note map byte `K = D_VELOCITY_MAP[note]`, firmware computes
 complements it and shifts right once, then adds `K`. A carry or result
 `>= $78` rejects the first echo; a zero result is changed to one. The helper
 validates the documented 0..99 range and has boundary/acceptance tests.
-This is the firmware's internal level accumulator, not a MIDI velocity
-conversion; it is intentionally kept separate from the host engine's current
-velocity-based first-echo approximation until the complete note-start mapping
-is connected and tested.
+The exact 128-byte `D_VELOCITY_MAP` is also transcribed as
+`CTX81ZDelayFeedback::GetKeyMapValue`, and `InitializeForNote` combines it
+with the firmware calculation. The map is indexed by the original MIDI note,
+not by the transposed echo pitch. This is still the firmware's internal level
+accumulator, not MIDI velocity or a directly calibrated operator output
+level; it remains separate from the host engine's current velocity-based
+first-echo approximation until the complete `NOTE_START` level mapping is
+connected and tested.
 
 The initial accumulator is prepared in `F_EA0E` from `EF1L` and
 `M00F1` (the latter is loaded from the key-indexed `D_VELOCITY_MAP`
