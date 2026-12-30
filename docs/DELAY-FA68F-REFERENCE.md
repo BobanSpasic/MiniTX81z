@@ -260,9 +260,12 @@ audio callback.
 2. Reuse `CTX81ZFirmwareOPZKey::BuildPerformanceSlotRegisterData` for the
    existing `M7913` per-slot values and pass them as phase-two branch flags.
    Confirm the same coherent map is used by both snapshot inputs.
-3. Port the `M7751/M7752/M775D` derivation into `M7753`, and model
-   the confirmed `M776B & 2` / `M7767` CMI refresh gating. Trace the
-   remaining `M776D` writer and do not infer it from EFG parameter names.
+3. Implement and test the now-traced `F_EC17`/`F_EC77`/`F_ECFE`/
+   `F_ED1E` state construction for `M775B`, `M775C`, and `M7753`, including
+   the 60-tick refresh and the eight-part assignment flags. Model the
+   confirmed `M776B & 2` / `M7767` CMI refresh gating separately. Keep the
+   `M776D` controller mapping unresolved until its incoming event index and
+   initialization source are independently identified.
 4. Derive `M7853` and `M78A3` using the actual 4-operator by 8-slot
    indexing and the existing voice/register-level calculations.
 5. Only after the remaining adapter inputs have complete independent tests,
