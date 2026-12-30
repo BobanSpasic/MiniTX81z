@@ -133,6 +133,20 @@ public:
         return true;
     }
 
+    unsigned CancelGroup(uint32_t group)
+    {
+        unsigned removed = 0;
+        for (unsigned i = 0; i < m_Count; )
+        {
+            if (m_Events[i].Group != group) { ++i; continue; }
+            for (unsigned j = i + 1; j < m_Count; ++j)
+                m_Events[j - 1] = m_Events[j];
+            --m_Count;
+            ++removed;
+        }
+        return removed;
+    }
+
     unsigned GetPendingCount() const { return m_Count; }
 
 private:
