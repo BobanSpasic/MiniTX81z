@@ -609,5 +609,49 @@ int main()
     assert(delay.PopDue(110, &event) && event.Group == 103);
     assert(delay.CancelOldestGroupForNote(66) == 0);
 
+
+    // F_EC17/F_EC77/F_ECFE/F_ED1E: periodic shared state and per-part
+    // modulation are tested independently of live CMI scheduling.
+    CTX81ZDelayEffectState::TState effectState;
+    CTX81ZDelayEffectState::Reset(&effectState);
+    CTX81ZDelayEffectState::TInputs effectInputs = {};
+    effectInputs.EffectDepth = 2;
+    effectInputs.EffectRate = 0x20;
+    effectInputs.PartFlags[0] = 0x01;
+    effectInputs.PartFlags[1] = 0x03;
+    effectInputs.InstrumentVolume[0] = 80;
+    effectInputs.InstrumentVolume[1] = 100;
+    for (unsigned tick = 0; tick < 59; ++tick)
+        assert(!CTX81ZDelayEffectState::Refresh(&effectState, effectInputs));
+    assert(effectState.RefreshCounter == 59);
+    assert(CTX81ZDelayEffectState::Refresh(&effectState, effectInputs));
+    assert(effectState.RefreshCounter == 0);
+    assert(effectState.M775B != 0);
+    assert(effectState.M775C == static_cast<uint8_t>(
+        (static_cast<unsigned>(effectState.M775B) * 0x80u) >> 8));
+    effectInputs.NoteNumber = 60;
+    effectInputs.NoteVelocity = 100;
+    assert(CTX81ZDelayEffectState::ApplyNoteEvent(
+        &effectState, effectInputs, 0));
+    assert(effectState.M7753[0] != effectState.M7753[1]
+        || effectInputs.EffectSwap == 0);
+    assert(!CTX81ZDelayEffectState::ApplyNoteEvent(
+        &effectState, effectInputs, 1));
+    CTX81ZDelayEffectState::EndNoteEvent(&effectState, effectInputs, 0);
+    assert(effectState.ModulationCounter == 0);
+    effectInputs.EffectSwap = 1;
+    assert(CTX81ZDelayEffectState::ApplyNoteEvent(
+        &effectState, effectInputs, 1));
+    CTX81ZDelayEffectState::EndNoteEvent(&effectState, effectInputs, 1);
+    effectInputs.EffectDepth = 0;
+    effectInputs.AlternateValue = 0x3F;
+    assert(!CTX81ZDelayEffectState::ApplyAlternateEvent(
+        &effectState, effectInputs)); // disabled by M776B bit 1
+    effectInputs.EffectDepth = 2; // M776B bit 1 enabled, EF2D nonzero
+    assert(!CTX81ZDelayEffectState::ApplyAlternateEvent(
+        &effectState, effectInputs));
+    effectInputs.EffectDepth = 0;
+    assert(!CTX81ZDelayEffectState::Refresh(&effectState, effectInputs));
+
     return 0;
 }
