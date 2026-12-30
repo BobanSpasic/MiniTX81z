@@ -48,6 +48,7 @@ public:
     bool LoadPerformanceBank(const CTX81ZSysEx::TPerformanceBank &bank);
     // Retain one of the four native DX11 EFG performance-effect memories.
     bool LoadEffectGroup(unsigned group, const uint8_t *message, size_t length);
+    bool SetEffectParameter(unsigned group, unsigned parameter, uint8_t value);
     bool GetEffectMemory(unsigned group, CTX81ZSysEx::TEffectMemoryBank::TMemory *memory) const;
     bool IsEffectMemoryLoaded(unsigned group) const;
     bool SetPerformance(unsigned performanceNumber);
