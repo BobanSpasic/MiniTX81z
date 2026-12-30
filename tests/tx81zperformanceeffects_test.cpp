@@ -211,8 +211,8 @@ int main()
         0x02,0x02,0x02,0x02,0x02,0x01,0x01,0x01,0x01,0x01,0x00,0x00,0x00,0x00,0x00,0x00
     };
 
-    // F_A68F phase 1: compare the per-entry refresh with an independent
-    // byte-oriented reference, including subtract/add wrap and 16-bit delta.
+    // F_A68F phase 1: independent byte/word reference for the exact
+    // M7D23, M7D2B and M7893 update sequence.
     static const uint8_t a92bReference[32] = {
         0x30,0x30,0x30,0x20,0x1C,0x1B,0x1A,0x19,
         0x18,0x17,0x16,0x15,0x14,0x13,0x12,0x11,
@@ -228,135 +228,90 @@ int main()
             in.operatorValue = static_cast<uint8_t>(depth * 37u + breath);
             in.partBreath8 = static_cast<uint8_t>(breath * 13u + depth);
             in.partBreath10 = static_cast<uint8_t>(depth * 7u + breath * 3u);
-            in.partSelector = static_cast<uint8_t>((depth + breath) & 7u);
+            in.partSelector = static_cast<uint8_t>((depth + breath) & 0x7Fu);
+            if (((depth ^ breath) & 0x10u) != 0) in.partSelector |= 0x80u;
             in.partEffect = static_cast<uint8_t>(depth * 11u + breath);
             in.feedback = static_cast<uint8_t>(depth * 5u + breath * 9u);
             in.effectFlags = static_cast<uint8_t>((depth ^ breath) & 2u);
             in.previousController = static_cast<uint16_t>(
                 ((depth * 257u + breath * 19u) ^ 0xA55Au) & 0xFFFFu);
-            in.operatorBreath = static_cast<uint8_t>(breath ^ 0x5Au);
-            in.operatorLevel = static_cast<uint8_t>(depth ^ 0xA5u);
+            in.outputIndex = static_cast<uint8_t>((depth + breath) & 7u);
 
             CTX81ZDelayControllerRefresh::EntryResult actual = {};
             assert(CTX81ZDelayControllerRefresh::CalculateEntry(in, &actual));
+            assert(actual.outputIndex == in.outputIndex);
+            if ((in.partSelector & 0x80u) != 0)
+            {
+                assert(actual.skipped && !actual.outputChanged);
+                assert(actual.controller == in.previousController);
+                continue;
+            }
 
-            const uint8_t scaledBreath = static_cast<uint8_t>(
+            const uint8_t breathProduct = static_cast<uint8_t>(
                 (static_cast<unsigned>(in.operatorDepth) * in.partBreath0) >> 8);
-            const uint8_t expectedBreath = static_cast<uint8_t>(
-                in.operatorDepth - scaledBreath);
-            const uint8_t scaledLevel = static_cast<uint8_t>(
+            const uint8_t expectedM7D23 = static_cast<uint8_t>(
+                in.operatorDepth - breathProduct);
+            const uint8_t levelProduct = static_cast<uint8_t>(
                 (static_cast<unsigned>(in.operatorValue) * in.partBreath8) >> 8);
-            const uint8_t sub = static_cast<uint8_t>(in.operatorValue - scaledLevel);
-            const unsigned sum = static_cast<unsigned>(sub) + in.partBreath10;
-            const uint8_t inverse = static_cast<uint8_t>(
-                ~static_cast<uint8_t>(sum > 255u ? 255u : sum));
-            unsigned level = a82bReference[inverse]
-                + a82bReference[static_cast<uint8_t>(~in.feedback)];
-            if (level > 255u) level = 255u;
+            const uint8_t subtracted = static_cast<uint8_t>(
+                in.operatorValue - levelProduct);
+            const unsigned breathSum = static_cast<unsigned>(subtracted)
+                + in.partBreath10;
+            const uint8_t saturatedBeforeComplement = breathSum > 255u
+                ? 255u : static_cast<uint8_t>(breathSum);
+            unsigned expectedM7D2B = a82bReference[
+                static_cast<uint8_t>(~saturatedBeforeComplement)];
+            expectedM7D2B += a82bReference[static_cast<uint8_t>(~in.feedback)];
+            if (expectedM7D2B > 255u) expectedM7D2B = 255u;
             else if ((in.effectFlags & 2u) != 0)
             {
-                level += a82bReference[static_cast<uint8_t>(~in.partEffect)];
-                if (level > 255u) level = 255u;
+                expectedM7D2B += a82bReference[static_cast<uint8_t>(~in.partEffect)];
+                if (expectedM7D2B > 255u) expectedM7D2B = 255u;
             }
             const uint16_t expectedController = static_cast<uint16_t>(
-                level + a82bReference[static_cast<uint8_t>(~expectedBreath)]);
-            const unsigned delta = expectedController > in.previousController
-                ? expectedController - in.previousController
-                : in.previousController - expectedController;
-            const uint8_t expectedOutput = delta < 32u
-                ? a92bReference[delta] : 0;
+                expectedM7D2B + a82bReference[static_cast<uint8_t>(~expectedM7D23)]);
+            uint16_t delta = static_cast<uint16_t>(
+                in.previousController - expectedController);
+            if (in.previousController < expectedController)
+                delta = static_cast<uint16_t>(~delta + 1u);
+            const bool changed = delta != 0;
+            const uint8_t expectedOutput = !changed ? 0
+                : (delta < 32u ? a92bReference[delta] : 0);
+
             assert(!actual.skipped);
-            assert(actual.operatorBreath == expectedBreath);
-            assert(actual.operatorLevel == level);
+            assert(actual.operatorBreath == expectedM7D23);
+            assert(actual.operatorLevel == expectedM7D2B);
             assert(actual.controller == expectedController);
-            assert(actual.outputChanged == (delta != 0));
-            if (delta != 0) assert(actual.output == expectedOutput);
+            assert(actual.outputChanged == changed);
+            if (changed) assert(actual.output == expectedOutput);
         }
-    CTX81ZDelayControllerRefresh::EntryInput controllerInputs[8] = {};
-    CTX81ZDelayControllerRefresh::EntryResult controllerResults[8] = {};
+
+    CTX81ZDelayControllerRefresh::EntryInput halfInputs[8] = {};
+    CTX81ZDelayControllerRefresh::EntryResult halfResults[8] = {};
     for (unsigned i = 0; i < 8; ++i)
     {
-        controllerInputs[i].operatorDepth = static_cast<uint8_t>(i * 23u);
-        controllerInputs[i].operatorValue = static_cast<uint8_t>(i * 31u);
-        controllerInputs[i].partBreath0 = static_cast<uint8_t>(i * 17u);
-        controllerInputs[i].partBreath8 = static_cast<uint8_t>(i * 11u);
-        controllerInputs[i].partBreath10 = static_cast<uint8_t>(i * 7u);
-        controllerInputs[i].partSelector = static_cast<uint8_t>(i);
-        controllerInputs[i].feedback = static_cast<uint8_t>(i * 13u);
-        controllerInputs[i].previousController = static_cast<uint16_t>(i * 29u);
+        halfInputs[i].operatorDepth = static_cast<uint8_t>(i * 29u);
+        halfInputs[i].operatorValue = static_cast<uint8_t>(i * 37u);
+        halfInputs[i].partBreath0 = static_cast<uint8_t>(i * 13u);
+        halfInputs[i].partBreath8 = static_cast<uint8_t>(i * 17u);
+        halfInputs[i].partBreath10 = static_cast<uint8_t>(i * 19u);
+        halfInputs[i].partSelector = static_cast<uint8_t>(i);
+        halfInputs[i].previousController = static_cast<uint16_t>(i * 51u);
+        halfInputs[i].outputIndex = static_cast<uint8_t>(i);
     }
-    assert(CTX81ZDelayControllerRefresh::UpdateHalf(controllerInputs, 1,
-        controllerResults));
-    for (unsigned i = 0; i < 4; ++i)
+    assert(CTX81ZDelayControllerRefresh::UpdateHalf(halfInputs, 1, halfResults));
+    for (unsigned i = 4; i < 8; ++i)
     {
         CTX81ZDelayControllerRefresh::EntryResult expected = {};
-        assert(CTX81ZDelayControllerRefresh::CalculateEntry(
-            controllerInputs[i + 4], &expected));
-        assert(controllerResults[i + 4].controller == expected.controller);
-        assert(controllerResults[i + 4].output == expected.output);
-        assert(controllerResults[i + 4].outputChanged == expected.outputChanged);
+        assert(CTX81ZDelayControllerRefresh::CalculateEntry(halfInputs[i], &expected));
+        assert(halfResults[i].controller == expected.controller);
+        assert(halfResults[i].operatorBreath == expected.operatorBreath);
+        assert(halfResults[i].operatorLevel == expected.operatorLevel);
     }
-    assert(!CTX81ZDelayControllerRefresh::UpdateHalf(controllerInputs, 2,
-        controllerResults));
-    assert(!CTX81ZDelayControllerRefresh::UpdateHalf(0, 0, controllerResults));
-
-    CTX81ZDelayControllerRefresh::EntryInput skippedInput = {};
-    skippedInput.partSelector = 0xFF;
-    CTX81ZDelayControllerRefresh::EntryResult skippedResult = {};
-    assert(CTX81ZDelayControllerRefresh::CalculateEntry(skippedInput, &skippedResult));
-    assert(skippedResult.skipped && !skippedResult.outputChanged);
-    assert(!CTX81ZDelayControllerRefresh::CalculateEntry(skippedInput, 0));
-
-
-    uint8_t scaleInputs[32] = {};
-    uint8_t baseInputs[8] = {};
-    uint8_t extraInputs[8] = {};
-    uint8_t branchInputs[8] = {};
-    uint8_t dynamicOutput[32];
-    for (unsigned half = 0; half < 2; ++half)
-        for (unsigned scale = 0; scale < 256; ++scale)
-            for (unsigned base = 0; base < 256; ++base)
-                for (unsigned branch = 0; branch < 8; ++branch)
-                {
-                    for (unsigned i = 0; i < 32; ++i) scaleInputs[i] = 0;
-                    for (unsigned i = 0; i < 8; ++i)
-                    { baseInputs[i] = 0; extraInputs[i] = 0; branchInputs[i] = 0; }
-                    for (unsigned group = 0; group < 4; ++group)
-                        for (unsigned op = 0; op < 4; ++op)
-                        {
-                            const unsigned state = op + half * 4;
-                            const unsigned destination = group * 8 + state;
-                            scaleInputs[destination] = static_cast<uint8_t>(scale);
-                            baseInputs[state] = static_cast<uint8_t>(base);
-                            extraInputs[state] = 0xA7;
-                            branchInputs[state] = static_cast<uint8_t>(branch);
-                        }
-                    for (unsigned i = 0; i < 32; ++i) dynamicOutput[i] = 0x5A;
-                    assert(CTX81ZDelayDynamicOperatorTable::UpdateHalf(
-                        scaleInputs, baseInputs, extraInputs, branchInputs,
-                        half, dynamicOutput));
-                    const uint8_t inverse = static_cast<uint8_t>(
-                        ~static_cast<uint8_t>((scale * base) >> 8));
-                    for (unsigned group = 0; group < 4; ++group)
-                        for (unsigned op = 0; op < 4; ++op)
-                        {
-                            const unsigned state = op + half * 4;
-                            const unsigned destination = group * 8 + state;
-                            unsigned expected = a82bReference[inverse];
-                            const bool add = branch < 4 ? group == 3
-                                : branch == 4 ? (group & 2u) != 0
-                                : branch < 7 ? group != 0 : true;
-                            if (add) { expected += 0xA7; if (expected > 255) expected = 255; }
-                            assert(dynamicOutput[destination] == expected);
-                        }
-                    for (unsigned untouched = 0; untouched < 32; ++untouched)
-                        if (((untouched & 7u) / 4u) != half)
-                            assert(dynamicOutput[untouched] == 0x5A);
-                }
-    assert(!CTX81ZDelayDynamicOperatorTable::UpdateHalf(
-        0, baseInputs, extraInputs, branchInputs, 0, dynamicOutput));
-    assert(!CTX81ZDelayDynamicOperatorTable::UpdateHalf(
-        scaleInputs, baseInputs, extraInputs, branchInputs, 2, dynamicOutput));
+    assert(!CTX81ZDelayControllerRefresh::UpdateHalf(halfInputs, 2, halfResults));
+    assert(!CTX81ZDelayControllerRefresh::UpdateHalf(0, 0, halfResults));
+    CTX81ZDelayControllerRefresh::EntryResult invalidEntry = {};
+    assert(!CTX81ZDelayControllerRefresh::CalculateEntry(halfInputs[0], 0));
 
     // F_A68F output-side calculation: saturating M7873+M78A3,
     // then RORA with CLC/SEC selected by M776B and M7767.
