@@ -399,9 +399,9 @@ public:
     {
         if (inputs == 0 || results == 0 || half > 1) return false;
         const unsigned first = half * 4u;
-        for (int offset = 3; offset >= 0; --offset)
+        for (unsigned offset = 0; offset < 4; ++offset)
         {
-            const unsigned index = first + static_cast<unsigned>(offset);
+            const unsigned index = first + offset;
             if (!CalculateEntry(inputs[index], &results[index])) return false;
         }
         return true;
