@@ -14,7 +14,8 @@
 CTX81ZEngine::CTX81ZEngine(CTX81ZRegisterSink *sink)
 : m_Driver{CTX81ZOPZDriver(sink), CTX81ZOPZDriver(0),
            CTX81ZOPZDriver(0), CTX81ZOPZDriver(0)},
-  m_nChipCount(1), m_AgeCounter(0), m_CurrentPerformanceNumber(-1),
+  m_nChipCount(1), m_AgeCounter(0), m_PerformanceEffectMilliseconds(0),
+  m_PerformanceEffectFrameRemainder(0), m_CurrentPerformanceNumber(-1),
   m_bGlobalLFOProgrammed(false), m_bEditBufferVoiceValid(false),
   m_SustainNotePriority(IncludeSustainedNotes),
   m_FingeredPortamentoUses(FingeredPhysicalKeysOnly),
@@ -33,7 +34,8 @@ CTX81ZEngine::CTX81ZEngine(CTX81ZRegisterSink *sink)
 CTX81ZEngine::CTX81ZEngine(CTX81ZRegisterSink *const sinks[ChipCount])
 : m_Driver{CTX81ZOPZDriver(sinks[0]), CTX81ZOPZDriver(sinks[1]),
            CTX81ZOPZDriver(sinks[2]), CTX81ZOPZDriver(sinks[3])},
-  m_nChipCount(ChipCount), m_AgeCounter(0), m_CurrentPerformanceNumber(-1),
+  m_nChipCount(ChipCount), m_AgeCounter(0), m_PerformanceEffectMilliseconds(0),
+  m_PerformanceEffectFrameRemainder(0), m_CurrentPerformanceNumber(-1),
   m_bGlobalLFOProgrammed(false), m_bEditBufferVoiceValid(false),
   m_SustainNotePriority(IncludeSustainedNotes),
   m_FingeredPortamentoUses(FingeredPhysicalKeysOnly),
@@ -832,6 +834,9 @@ void CTX81ZEngine::EndNotesForVoiceUnlocked(unsigned voiceNumber)
 
 void CTX81ZEngine::ClearSlotsUnlocked()
 {
+    m_DelayScheduler.Reset();
+    m_PerformanceEffectMilliseconds = 0;
+    m_PerformanceEffectFrameRemainder = 0;
     for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
         ReleaseSlotUnlocked(i);
     for (unsigned part = 0; part < PartCount; ++part)
@@ -1142,6 +1147,27 @@ bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t vel
     state.Age = ++m_AgeCounter; state.SourceNote = chordGenerated ? sourceNote : note;
     state.ChordGroupAge = chordGenerated ? chordGroupAge : state.Age;
     state.PitchEGCurrentLevel = 50;
+
+    // Native Delay is a retriggered voice event, not a sample-buffer echo.
+    // The manual specifies the first echo's velocity directly via Effect
+    // Level; the undocumented feedback recurrence is intentionally not guessed.
+    if (!chordGenerated && partNumber == 0
+        && performanceGlobals.EffectSelect >= 1
+        && performanceGlobals.EffectSelect <= 12
+        && ((performanceGlobals.EffectSelect - 1u) % 3u) == 0u)
+    {
+        const unsigned memory = (performanceGlobals.EffectSelect - 1u) / 3u;
+        CTX81ZSysEx::TEffectMemoryBank::TMemory effect;
+        if (m_EffectMemoryBank.Get(memory, &effect))
+        {
+            const uint8_t echoVelocity = static_cast<uint8_t>(
+                (static_cast<unsigned>(velocity) * effect.DelayLevel + 49u) / 99u);
+            if (echoVelocity != 0)
+                m_DelayScheduler.Schedule(note, echoVelocity, effect.DelayTime,
+                    effect.DelayPitch, m_PerformanceEffectMilliseconds,
+                    state.ChordGroupAge);
+        }
+    }
     state.PortamentoActive = portamentoStartOffset != 0; state.PortamentoStartOffset = portamentoStartOffset;
     state.PortamentoOffset = portamentoStartOffset; state.PortamentoDurationMs = portamentoDurationMs;
     m_PartState[partNumber].LastNote = note; m_PartState[partNumber].HasLastNote = true;
@@ -1213,7 +1239,11 @@ bool CTX81ZEngine::NoteOffUnlocked(unsigned partNumber, uint8_t note)
             && voice.GetGlobalParameters(&global) && global.SustainEnable;
         if (sustainSupported && m_PartState[partNumber].Sustain)
         { m_Slots[i].KeyDown = false; m_Slots[i].Sustained = true; }
-        else ReleaseSlotUnlocked(i, true);
+        else
+        {
+            m_DelayScheduler.CancelGroup(groupAge);
+            ReleaseSlotUnlocked(i, true);
+        }
         handled = true;
     }
     return handled;
@@ -1395,10 +1425,38 @@ static int16_t PitchLevelToOffset(uint8_t level)
         (static_cast<int>(level) - 50) * 4608 / 50);
 }
 
+void CTX81ZEngine::ProcessPerformanceDelayUnlocked(uint32_t frames, uint32_t sampleRate)
+{
+    // Carry the fractional millisecond remainder so small audio blocks do not
+    // accumulate timing drift. The engine clock is monotonic modulo uint32_t.
+    const uint64_t numerator = static_cast<uint64_t>(frames) * 1000u
+        + m_PerformanceEffectFrameRemainder;
+    m_PerformanceEffectMilliseconds += static_cast<uint32_t>(numerator / sampleRate);
+    m_PerformanceEffectFrameRemainder = static_cast<uint32_t>(numerator % sampleRate);
+
+    CTX81ZDelayScheduler::TEvent event;
+    while (m_DelayScheduler.PopDue(m_PerformanceEffectMilliseconds, &event))
+    {
+        // DX11's stated pitch range is about eight octaves. The exact fold-back
+        // boundary is not documented in the service data, so reject pitches
+        // outside MIDI's representable range rather than invent a fold rule.
+        const int shifted = static_cast<int>(event.Note)
+            + static_cast<int>(event.PitchSemitones);
+        if (shifted < 0 || shifted > 127)
+            continue;
+        // Generated echoes retain their source-note/group identity. This lets
+        // Note Off and sustain release the original and its delayed retrigger
+        // together, while preventing the echo from recursively scheduling.
+        NoteOnUnlocked(0, static_cast<uint8_t>(shifted), event.Velocity,
+                       true, event.Note, event.Group);
+    }
+}
+
 void CTX81ZEngine::AdvancePitchEnvelope(uint32_t frames, uint32_t sampleRate)
 {
     if (frames == 0 || sampleRate == 0) return;
     m_Lock.Acquire();
+    ProcessPerformanceDelayUnlocked(frames, sampleRate);
     for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
     {
         TSlot &state = m_Slots[slot];
