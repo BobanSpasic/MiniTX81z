@@ -62,5 +62,14 @@ int main()
     assert(delay.GetPendingCount() == 1);
     assert(delay.PopDue(110, &event) && event.Note == 65 && event.Group == 101);
     assert(delay.CancelGroup(101) == 0);
+    // If the original source voice was stolen, Note Off can still identify
+    // and cancel its oldest queued event by source key.
+    assert(delay.Schedule(66, 80, 10, 24, 0, 102));
+    assert(delay.Schedule(66, 70, 10, 24, 0, 103));
+    assert(delay.CancelOldestGroupForNote(66) == 1);
+    assert(delay.GetPendingCount() == 1);
+    assert(delay.PopDue(110, &event) && event.Group == 103);
+    assert(delay.CancelOldestGroupForNote(66) == 0);
+
     return 0;
 }
