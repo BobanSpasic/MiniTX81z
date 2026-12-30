@@ -174,6 +174,89 @@ public:
         memcpy(result, &staged, sizeof(staged));
         return true;
     }
+
+    struct TNoteResult
+    {
+        uint8_t M78A3[OperatorCount];
+        uint8_t OutputAddress[OperatorCount];
+        uint8_t OutputValue[OperatorCount];
+        uint8_t NoteAdjustmentIndex[OperatorCount];
+        uint8_t OperatorEnabled[OperatorCount];
+    };
+
+    // F_A155's note-specific arithmetic for one allocated physical slot.
+    // operatorEnableMask is deliberately explicit: its bits represent the
+    // low-bit enable state of OP_ENABLE[0..3]. The host's current algorithm /
+    // operator-enable state has not yet been proven equivalent.
+    //
+    // The loop operator order is M0085=0..3. Firmware remaps that order
+    // through D_OPERATOR_MAP={3,1,2,0} for OP_ENABLE and the M7943 curve,
+    // while M78D3, M78A3 and M7873 use the unremapped loop index.
+    // Output addresses are 0x60 + (loopOperator * 8 + slot).
+    static bool CalculateNoteSlot(const TState &snapshot, unsigned slot,
+                                  unsigned sourceNote,
+                                  uint8_t operatorEnableMask,
+                                  const uint8_t *dynamicTable,
+                                  TNoteResult *result)
+    {
+        static const uint8_t OperatorMap[OperatorCount] = { 3, 1, 2, 0 };
+        if (slot >= SlotCount || sourceNote > 127 || dynamicTable == 0
+            || result == 0 || (snapshot.ValidMask & (1u << slot)) == 0)
+            return false;
+
+        uint8_t keyMapValue = 0;
+        if (!CTX81ZDelayFeedback::GetKeyMapValue(sourceNote, &keyMapValue))
+            return false;
+        const uint8_t noteArgument =
+            static_cast<uint8_t>(sourceNote - 0x0Du);
+
+        TNoteResult staged;
+        for (unsigned loopOperator = 0; loopOperator < OperatorCount;
+             ++loopOperator)
+        {
+            const unsigned mappedOperator = OperatorMap[loopOperator];
+            const unsigned voiceIndex = loopOperator * SlotCount + slot;
+            const unsigned curveOffset = slot * 0x74u
+                + mappedOperator * CTX81ZDelayOperatorLevel::NoteAdjustmentCount;
+            const bool enabled =
+                (operatorEnableMask & (1u << mappedOperator)) != 0;
+
+            uint8_t noteIndex = 0;
+            if (!CTX81ZDelayOperatorLevel::CalculateNoteAdjustmentIndexFromBytes(
+                    snapshot.M791B[slot], noteArgument, &noteIndex))
+                return false;
+            if (noteIndex >= CTX81ZDelayOperatorLevel::NoteAdjustmentCount)
+                return false;
+
+            uint8_t base = 0xFF;
+            if (enabled
+                && !CTX81ZDelayOperatorLevel::CalculateBase(
+                    keyMapValue,
+                    snapshot.M78D3[voiceIndex + OperatorCount * SlotCount],
+                    snapshot.M78D3[voiceIndex],
+                    snapshot.M7943[curveOffset + noteIndex],
+                    &base))
+                return false;
+
+            unsigned finalLevel = base;
+            if (base != 0xFF)
+            {
+                finalLevel += dynamicTable[voiceIndex];
+                if (finalLevel > 0xFFu) finalLevel = 0xFFu;
+            }
+
+            staged.M78A3[loopOperator] = base;
+            staged.OutputAddress[loopOperator] =
+                static_cast<uint8_t>(0x60u + voiceIndex);
+            staged.OutputValue[loopOperator] =
+                static_cast<uint8_t>(finalLevel >> 1);
+            staged.NoteAdjustmentIndex[loopOperator] = noteIndex;
+            staged.OperatorEnabled[loopOperator] = enabled ? 1u : 0u;
+        }
+        memcpy(result, &staged, sizeof(staged));
+        return true;
+    }
+
 };
 
 #endif // _tx81zdelayvoicesnapshot_h
