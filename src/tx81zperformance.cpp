@@ -21,6 +21,7 @@ CTX81ZPerformance::CTX81ZPerformance()
         m_Data[part * ParametersPerPart + 7] = 24;
         m_Data[part * ParametersPerPart + 8] = 99;
         m_Data[part * ParametersPerPart + 9] = 1;
+        m_Data[part * ParametersPerPart + 10] = part == 0 ? 1 : 0;
     }
     memset(m_Data + GlobalOffset + 4, ' ', 10);
 }
