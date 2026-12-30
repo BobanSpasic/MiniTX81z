@@ -61,10 +61,10 @@ public:
     }
 };
 
-// Fixed-capacity scheduler for DX11's retriggered-note Delay. The hardware
-// documentation specifies four simultaneous delayed notes and oldest-note
-// replacement; it does not specify the exact feedback velocity recurrence.
-// Velocity is therefore supplied by the caller rather than fabricated here.
+// Fixed-capacity pending-event scheduler for DX11's retriggered-note Delay.
+// The engine separately enforces four simultaneously sounding delayed voices
+// and keys off the oldest one when a fifth echo is triggered. Yamaha does not
+// specify the exact feedback velocity recurrence; callers supply velocity.
 class CTX81ZDelayScheduler
 {
 public:
