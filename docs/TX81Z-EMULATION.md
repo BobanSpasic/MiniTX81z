@@ -54,8 +54,10 @@ budget is not expected to reproduce on physical TX81Z hardware.
 
 
 
-The SysEx layer now also exposes a typed, transactional four-memory model
-(`CTX81ZSysEx::TEffectMemoryBank`). Each 55-byte EFG payload is decoded as:
+The SysEx layer exposes a typed, transactional four-memory model
+(`CTX81ZSysEx::TEffectMemoryBank`), and the runtime engine retains each
+validated EFG group independently per tone generator when its bulk SysEx
+message arrives. Each 55-byte EFG payload is decoded as:
 
 - bytes 0–3: Delay time, pitch, feedback, and output level;
 - bytes 4–6: Pan source, direction, and range;
@@ -64,8 +66,10 @@ The SysEx layer now also exposes a typed, transactional four-memory model
 The decoder validates the documented parameter ranges (including chord value
 49 as the documented unused value) and retains Yamaha's encoded chord values;
 it does not yet convert them into MIDI note offsets or schedule extra voices.
-This is deliberately a data-model milestone, not a claim that the native
-Delay/Pan/Chord audio and note-dispatch algorithms are implemented.
+This is deliberately a data-model and SysEx-retention milestone, not a
+claim that the native Delay/Pan/Chord audio and note-dispatch algorithms are
+implemented. Runtime effect selection and playback still need to consume
+these retained memories.
 
 ### DX11 PMEM effect selection
 
