@@ -200,6 +200,55 @@ int main()
     assert(performance.ExportPCED(pced));
     assert(engine.LoadPerformanceEdit(pced));
 
+    // Dual-LFO performance routing follows the first and second ACTIVE
+    // instruments, not fixed part numbers. Leave part 0 inactive, place the
+    // first source on part 1, leave part 2 inactive, and use part 3 as source 2.
+    // Distinct voice parameters make a swapped or fixed-index implementation
+    // visible in the global OPZ register writes.
+    CTestSink dualLfoSink;
+    CTX81ZEngine dualLfoEngine(&dualLfoSink);
+    CTX81ZSysEx::TVoiceBank dualLfoBank = {};
+    uint8_t dualFirstRaw[CTX81ZVoice::DataSize];
+    uint8_t dualSecondRaw[CTX81ZVoice::DataSize];
+    MakeVoice(dualLfoBank.Voice[0]);
+    MakeVoice(dualFirstRaw);
+    MakeVoice(dualSecondRaw);
+    dualFirstRaw[40] = 0x50 | 0x01; // sync + algorithm 1
+    dualFirstRaw[41] = 20; dualFirstRaw[42] = 10;
+    dualFirstRaw[43] = 40; dualFirstRaw[44] = 30; dualFirstRaw[45] = 0x15;
+    dualSecondRaw[40] = 0x02; // no sync, algorithm 2
+    dualSecondRaw[41] = 60; dualSecondRaw[42] = 20;
+    dualSecondRaw[43] = 80; dualSecondRaw[44] = 70; dualSecondRaw[45] = 0x0a;
+    memcpy(dualLfoBank.Voice[1], dualFirstRaw, sizeof(dualFirstRaw));
+    memcpy(dualLfoBank.Voice[2], dualSecondRaw, sizeof(dualSecondRaw));
+    assert(dualLfoEngine.LoadVoiceBank(0, dualLfoBank));
+    CTX81ZPerformance dualLfoPerformance;
+    CTX81ZPerformance::TPart dualLfoPart;
+    for (unsigned i = 0; i < 8; ++i)
+    {
+        assert(dualLfoPerformance.GetPart(i, &dualLfoPart));
+        dualLfoPart.MaxNotes = 0;
+        dualLfoPart.VoiceNumberMSB = 0;
+        dualLfoPart.VoiceNumber = 0;
+        assert(dualLfoPerformance.SetPart(i, &dualLfoPart));
+    }
+    assert(dualLfoPerformance.GetPart(1, &dualLfoPart));
+    dualLfoPart.MaxNotes = 2;
+    dualLfoPart.VoiceNumber = 1;
+    assert(dualLfoPerformance.SetPart(1, &dualLfoPart));
+    assert(dualLfoPerformance.GetPart(3, &dualLfoPart));
+    dualLfoPart.MaxNotes = 2;
+    dualLfoPart.VoiceNumber = 2;
+    assert(dualLfoPerformance.SetPart(3, &dualLfoPart));
+    uint8_t dualLfoPCED[CTX81ZPerformance::DataSize];
+    assert(dualLfoPerformance.ExportPCED(dualLfoPCED));
+    assert(dualLfoEngine.LoadPerformanceEdit(dualLfoPCED));
+    assert(LastRegisterData(dualLfoSink, 0x18) == 52); // first source speed 20
+    assert(LastRegisterData(dualLfoSink, 0x19) == 0x80 | 51); // first source PMD 40
+    assert(LastRegisterData(dualLfoSink, 0x16) == 154); // second source speed 60
+    assert(LastRegisterData(dualLfoSink, 0x17) == 0x80 | 103); // second source PMD 80
+    assert(LastRegisterData(dualLfoSink, 0x1b) == 0x19); // sync1 + wave1 + wave2
+
     CTX81ZVoice::TGlobal ebsDebugGlobal;
     CTX81ZVoice::TOperator ebsDebugOperator;
     CTX81ZVoice ebsDebugVoice(voiceBank.Voice[0]);
