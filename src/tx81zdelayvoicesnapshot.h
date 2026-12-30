@@ -184,6 +184,41 @@ public:
         uint8_t OperatorEnabled[OperatorCount];
     };
 
+    // Exact F_A354 selection performed before F_A155. slotControl is
+    // M7846[0..7]; lfo1SourceSlot/lfo2SourceSlot are M7850/M7851.
+    // A source with its sign bit set is unavailable and falls back to the
+    // original input slot. A nonnegative source must be a physical slot 0..7.
+    static bool ResolveF_A354Slot(unsigned inputSlot,
+                                  const uint8_t *slotControl,
+                                  uint8_t lfo1SourceSlot,
+                                  uint8_t lfo2SourceSlot,
+                                  uint8_t *resolvedSlot)
+    {
+        if (inputSlot >= SlotCount || slotControl == 0
+            || resolvedSlot == 0)
+            return false;
+        const unsigned selector = slotControl[inputSlot] & 0x03u;
+        uint8_t selected = static_cast<uint8_t>(inputSlot);
+        if (selector == 1u)
+        {
+            if (lfo1SourceSlot < 0x80u)
+            {
+                if (lfo1SourceSlot >= SlotCount) return false;
+                selected = lfo1SourceSlot;
+            }
+        }
+        else if (selector == 2u)
+        {
+            if (lfo2SourceSlot < 0x80u)
+            {
+                if (lfo2SourceSlot >= SlotCount) return false;
+                selected = lfo2SourceSlot;
+            }
+        }
+        *resolvedSlot = selected;
+        return true;
+    }
+
     // F_A155's note-specific arithmetic for one firmware slot.
     // firmwareSlot is M0084 after F_A354 has resolved the incoming slot
     // through M7846/M7850/M7851. It is not necessarily the original
