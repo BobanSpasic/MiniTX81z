@@ -179,6 +179,61 @@ class CTX81ZDelayOperatorLevel
 public:
     enum { NoteAdjustmentCount = 29 };
 
+    enum { FirmwareSlotCount = 8, OperatorCount = 4,
+           VoiceScaleTableSize = FirmwareSlotCount * OperatorCount,
+           M78D3TableSize = VoiceScaleTableSize * 2 };
+
+    // F_9D68 builds M7853 from the selected voice's byte-$07 index.
+    // Output is operator-major: table[operator * 8 + firmwareSlot].
+    static bool BuildVoiceScaleTable(const uint8_t *slotScaleIndices,
+                                     uint8_t *table, unsigned tableSize)
+    {
+        static const uint8_t Scale[8] =
+            { 0x00,0x25,0x49,0x6E,0x92,0xB7,0xDB,0xFF };
+        if (slotScaleIndices == 0 || table == 0
+            || tableSize < VoiceScaleTableSize)
+            return false;
+        uint8_t staged[VoiceScaleTableSize];
+        for (unsigned slot = 0; slot < FirmwareSlotCount; ++slot)
+        {
+            if (slotScaleIndices[slot] >= 8) return false;
+            for (unsigned op = 0; op < OperatorCount; ++op)
+                staged[op * FirmwareSlotCount + slot] =
+                    Scale[slotScaleIndices[slot]];
+        }
+        memcpy(table, staged, sizeof(staged));
+        return true;
+    }
+
+    // F_9FEC builds the base and coefficient halves of M78D3 from the
+    // selected voice's byte-$09 values, supplied in operator-major slot order.
+    // table[0..31] is the base; table[32..63] is the multiply coefficient.
+    static bool BuildM78D3Terms(const uint8_t *voiceValues,
+                                uint8_t *table, unsigned tableSize)
+    {
+        if (voiceValues == 0 || table == 0 || tableSize < M78D3TableSize)
+            return false;
+        uint8_t staged[M78D3TableSize];
+        for (unsigned i = 0; i < VoiceScaleTableSize; ++i)
+        {
+            const uint8_t value = voiceValues[i];
+            if (value == 0)
+            {
+                staged[i] = 0;
+                staged[i + VoiceScaleTableSize] = 0;
+            }
+            else
+            {
+                staged[i] = static_cast<uint8_t>(
+                    ~((static_cast<uint8_t>(value << 1)) | 0xF0u));
+                staged[i + VoiceScaleTableSize] =
+                    static_cast<uint8_t>(value * 0x20u);
+            }
+        }
+        memcpy(table, staged, sizeof(staged));
+        return true;
+    }
+
     // Firmware MUL_660: VCED values 0..99 are multiplied by 0xA5,
     // then the 16-bit product is shifted left twice; the high byte is stored.
     // F_A100 loads this scaled value into M7D1B..M7D22 (VCED offset 0x43),
