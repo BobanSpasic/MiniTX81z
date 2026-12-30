@@ -1556,12 +1556,13 @@ void CTX81ZEngine::ProcessPerformanceDelayUnlocked(uint32_t frames, uint32_t sam
     CTX81ZDelayScheduler::TEvent event;
     while (m_DelayScheduler.PopDue(m_PerformanceEffectMilliseconds, &event))
     {
-        // DX11's stated pitch range is about eight octaves. The exact fold-back
-        // boundary is not documented in the service data, so reject pitches
-        // outside MIDI's representable range rather than invent a fold rule.
-        const int shifted = static_cast<int>(event.Note)
-            + static_cast<int>(event.PitchSemitones);
-        if (shifted < 0 || shifted > 127)
+        // F_EB28 applies the pitch interval once per echo and folds notes
+        // outside MIDI's range by octaves. Use the firmware-derived helper.
+        uint8_t shifted = 0;
+        const unsigned pitchParameter =
+            static_cast<unsigned>(event.PitchSemitones + 24);
+        if (!CTX81ZDelayPitch::Calculate(event.Note, pitchParameter,
+                                         event.EchoCount, &shifted))
             continue;
         // Generated echoes retain their source-note/group identity. This lets
         // Note Off and sustain release the original and its delayed retrigger
@@ -1584,7 +1585,7 @@ void CTX81ZEngine::ProcessPerformanceDelayUnlocked(uint32_t frames, uint32_t sam
         if (activeDelayed >= 4 && oldestDelayedSlot >= 0)
             ReleaseSlotUnlocked(static_cast<unsigned>(oldestDelayedSlot), true);
 
-        NoteOnUnlocked(0, static_cast<uint8_t>(shifted), event.Velocity,
+        NoteOnUnlocked(0, shifted, event.Velocity,
                        true, event.Note, event.Group, true);
     }
 }
