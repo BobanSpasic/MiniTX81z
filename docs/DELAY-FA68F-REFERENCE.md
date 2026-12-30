@@ -43,7 +43,7 @@ routine twice so both halves are initialized.
 The starting index is zero or four, selected by `M0091`. Four entries are
 visited, wrapping within that selected group.
 
-For each entry:
+For each entry, the index advances from 0 to 3 or from 4 to 7 (ascending):
 
 1. Read the record's `$18` field and look up the part in `M793B`.
    Skip the entry if the part selector is negative.
@@ -66,9 +66,10 @@ For each entry:
    half-step using the firmware's 16-bit carry path.
 8. Compare that 16-bit value with the previous `M7893[index]` value.
    The absolute difference is bounded to the 32-entry `D_A92B` table;
-   differences at or above 32 select zero. The selected table byte is
-   written to the operator output port under the firmware's short
-   interrupt-disabled write window.
+   differences at or above 32 select zero. If the difference is nonzero, the selected table byte (or zero for a
+   difference of 32 or more) is written using `OPZ_OUT_A` with `M0097` as
+   the register selector, under the firmware's short interrupt-disabled
+   write window. A zero difference skips the write entirely.
 
 The exact `D_A82B` and `D_A92B` byte tables are in `hi.asm` immediately
 after `F_A68F`. The host translation must preserve the 8-bit lookup
@@ -98,11 +99,12 @@ For each destination:
    When selected, add `M7D2B[M0097 + M0092]` with 8-bit saturation
    at `$FF`.
 5. Store the result in `M7873[M0090]`.
-6. The routine separately combines the result with the matching
-   `M78A3` byte and the effect-enable / `M7767` state before writing the
-   associated operator control value. This output-side calculation is implemented separately as
-   `CTX81ZDelayDynamicOperatorTable::CalculateOutput`; it must not be
-   conflated with the stored `M7873` adjustment.
+6. The routine separately adds the matching `M78A3[M0090]` byte to the
+   dynamic value, saturates at `$FF`, and performs `RORA`. Carry is cleared
+   only when `M776B & 2` is set and `M7767` is nonzero; otherwise carry is
+   set. The output register selector is `0x60 + M0097`, not `M0090`.
+   This operation is implemented separately as
+   `CTX81ZDelayDynamicOperatorTable::CalculateOutput`.
 
 This phase is a 4-by-8 layout, not a simple four-element array. A host model
 should expose the dimensions and index calculation explicitly.
@@ -136,10 +138,12 @@ The source-level data flow and table contents have been traced. The phase-2
 `CTX81ZDelayDynamicOperatorTable::UpdateHalf` helper. Its host test compares
 all 256-by-256 multiply input pairs, all eight `M7913` branch values, all
 four groups, and both selected halves against a separate literal-table
-reference. The per-entry phase-1 `M7893` arithmetic is implemented in
-`CTX81ZDelayControllerRefresh::CalculateEntry`, and `UpdateHalf` applies it
-to the selected four-entry half. The helper returns the output byte and
-change flag without writing the OPZ port. Live CMI scheduling, atomic
-publication of refreshed state, and the separate phase-2 output-side
-`M78A3` calculation are not yet integrated. No physical DX11 comparison has
+reference. The phase-1 `M7893` arithmetic is implemented in
+`CTX81ZDelayControllerRefresh::CalculateEntry`, and its `UpdateHalf` walks
+the selected four entries in ascending order. It returns the updated
+`M7D23`/`M7D2B` bytes, 16-bit controller value, and conditional output
+selector/data without writing the OPZ port. The phase-2 `M78A3`/`RORA`
+calculation is implemented in `CTX81ZDelayDynamicOperatorTable::CalculateOutput`.
+Live CMI scheduling, atomic publication of refreshed state, and the final
+connection to the live Delay voice path are not yet integrated. No physical DX11 comparison has
 been performed.
