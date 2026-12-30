@@ -389,6 +389,8 @@ once per echo, adding octaves while below MIDI note 0 and subtracting octaves
 while above MIDI note 127. The host test compares this helper against a
 separate literal model of the firmware's 8-bit branch sequence for all 128
 source notes, all 49 pitch settings and the first eight echo counts.
-This helper is not yet connected to live delayed-note scheduling; the event
-record still needs its echo counter, feedback state and exact level-to-voice
-mapping integrated.
+The helper is now used when the engine starts the first live delayed note,
+so notes at either MIDI boundary are octave-folded instead of being dropped.
+The event structure also carries an echo counter for the eventual recurrence
+path, but the live scheduler still creates only the first echo; feedback state
+and the exact level-to-voice mapping remain to be integrated.
