@@ -51,6 +51,21 @@ int main()
     assert(CTX81ZLFO::GetSoftwareVibratoTriangleSample(0xc000) == -1);
     assert(CTX81ZLFO::GetSoftwareVibratoTriangleSample(0xe000) == -65);
     assert(CTX81ZLFO::GetSoftwareVibratoTriangleSample(0xffff) == -128);
+    // F_AAF7 saturates the two depth bytes, multiplies by the high byte
+    // of M77A6, keeps the low scale byte, then uses the signed high byte
+    // of the sample product and doubles it.
+    bool vibratoValid = false;
+    assert(CTX81ZLFO::GetSoftwareVibratoPitchOffset(
+        0x0000, 0, 0, 255, &vibratoValid) == 0 && vibratoValid);
+    assert(CTX81ZLFO::GetSoftwareVibratoPitchOffset(
+        0x0000, 255, 0, 255) == -256);
+    assert(CTX81ZLFO::GetSoftwareVibratoPitchOffset(
+        0x8000, 255, 0, 255) == 254);
+    assert(CTX81ZLFO::GetSoftwareVibratoPitchOffset(
+        0x0000, 200, 100, 255) == -256); // depth sum saturates at 255.
+    assert(CTX81ZLFO::GetSoftwareVibratoPitchOffset(
+        0x4000, 255, 0, 255) == 0);
+
 
     uint32_t delayFrames = 0;
     assert(CTX81ZLFO::GetDelayCompletionFrames(0, 48000, &delayFrames));
