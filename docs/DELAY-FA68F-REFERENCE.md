@@ -232,6 +232,10 @@ menu item, corresponding host setting and initial value source are still
 unproven; do not select a host MIDI controller field based on the routine's
 index alone.
 
+The new `UpdateM776D` pure helper models this byte-level editor update,
+including the two no-write indices and the seven-bit increment/decrement
+saturation. It does not assign the value to a host menu item or MIDI CC.
+
 \n### Important architectural consequence
 
 The phase-one loop is four of the eight firmware OPZ slots per half-cycle,
