@@ -28,6 +28,7 @@
 #include <Properties/propertiesfatfsfile.h>
 #include <circle/sysconfig.h>
 #include <string>
+#include "tx81ztuning.h"
 
 #define SPI_INACTIVE	255
 #define SPI_DEF_CLOCK	15000	// kHz
@@ -87,6 +88,7 @@ public:
 	// Runtime engine compatibility policy (not voice/performance patch data)
 	unsigned GetSustainNotePriority (void) const;
 	unsigned GetFingeredPortamentoUses (void) const;
+	const TTX81ZTuningParameters &GetTuningParameters (void) const;
 
 	// Tone generators
 	unsigned GetToneGenerators (void) const;
@@ -249,6 +251,8 @@ public:
 
 private:
 	CPropertiesFatFsFile m_Properties;
+	CPropertiesFatFsFile m_TuningProperties;
+	TTX81ZTuningParameters m_TuningParameters;
 	
 	unsigned m_nToneGenerators;
 	unsigned m_nSustainNotePriority;
