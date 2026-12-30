@@ -41,3 +41,5 @@ jobs:
         run: sh -x tests/run_tx81zperformanceeffects_tests.sh
       - name: Firmware Delay voice snapshot tests
         run: sh -x tests/run_tx81zdelayvoicesnapshot_tests.sh
+      - name: Firmware Delay refresh scheduler tests
+        run: sh -x tests/run_tx81zdelayrefreshscheduler_tests.sh
