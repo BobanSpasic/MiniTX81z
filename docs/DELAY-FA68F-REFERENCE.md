@@ -401,3 +401,21 @@ This narrows the missing host mapping: the two `M78D3` terms originate
 from voice byte `$09`, but the firmware's `M00F0` runtime multiplier
 and the note/operator term still need independent host-source mapping.
 The voice byte `$07` scale feeding `M7853` is a separate input.
+
+
+### M00F0 runtime multiplier
+
+The note-start path loads `M00F1` from `D_VELOCITY_MAP` using the
+source `NOTE_NUMBER` as its index. The Delay setup routine also uses
+this same table entry when calculating the initial internal echo-level
+accumulator. In the OPZ update path, `F_83C0` copies `M00F1` into
+`M00F0` immediately before calling `F_A155`, passing
+`NOTE_NUMBER - 0x0D` as the note argument.
+
+Therefore, in this path, `M00F0` is the source note's firmware
+key-map value, not raw MIDI velocity. This is a crucial distinction for
+the host mapping: the firmware combines the `M78D3` coefficient with
+the source note's mapped key value, while the separately calculated
+note/operator adjustment is based on the shifted note and operator
+state. The existing exact 128-entry `D_VELOCITY_MAP` transcription
+and its regression comparison are the reference for this multiplier.
