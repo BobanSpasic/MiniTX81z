@@ -65,6 +65,40 @@ int main()
     assert(!engine.SetEffectParameter(1, 3, 100));
     assert(engine.GetEffectMemory(1, &retainedEffect) && retainedEffect.DelayLevel == 77);
     assert(retainedEffect.ChordNotes[11][3] == 49);
+
+    // EFSEL resolves independently of whether the selected EFG memory has
+    // arrived yet. The selector sequence is off, then Delay/Pan/Chord for
+    // memories 1 through 4.
+    CTX81ZEngine effectSelectionEngine(&sink);
+    assert(effectSelectionEngine.LoadEffectGroup(1, effectMessage, effectLength));
+    CTX81ZPerformance::TGlobals effectGlobals;
+    assert(effectSelectionEngine.GetGlobals(&effectGlobals));
+    CTX81ZEngine::TSelectedEffect selectedEffect = {};
+    assert(!effectSelectionEngine.GetSelectedEffect(0));
+    for (unsigned selector = 0; selector <= 12; ++selector)
+    {
+        effectGlobals.EffectSelect = static_cast<uint8_t>(selector);
+        assert(effectSelectionEngine.SetGlobals(&effectGlobals));
+        assert(effectSelectionEngine.GetSelectedEffect(&selectedEffect));
+        if (selector == 0)
+        {
+            assert(selectedEffect.Type == CTX81ZEngine::PerformanceEffectOff);
+            assert(selectedEffect.Memory == 0 && !selectedEffect.MemoryLoaded);
+        }
+        else
+        {
+            const unsigned index = selector - 1;
+            assert(selectedEffect.Type == static_cast<CTX81ZEngine::EPerformanceEffectType>(
+                (index % 3) + 1));
+            assert(selectedEffect.Memory == index / 3);
+            assert(selectedEffect.MemoryLoaded == (selectedEffect.Memory == 1));
+            if (selectedEffect.MemoryLoaded)
+                assert(selectedEffect.Parameters.DelayTime == 12);
+            else
+                assert(selectedEffect.Parameters.DelayTime == 0);
+        }
+    }
+
     effectData[54] = 50;
     assert(CTX81ZSysEx::BuildEffectGroup(1, effectData, 0, effectMessage,
         sizeof(effectMessage), &effectLength) == CTX81ZSysEx::ResultOK);
