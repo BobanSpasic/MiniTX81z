@@ -59,6 +59,21 @@ int main()
     assert(chordBank.GetChordInterval(0, 0, 1, &chordInterval) && chordInterval == -5);
     assert(chordBank.GetChordInterval(0, 0, 2, &chordInterval) && chordInterval == 0);
     assert(chordBank.GetChordInterval(0, 0, 3, &chordInterval) && chordInterval == 25);
+    uint8_t expandedChord[4] = {};
+    unsigned expandedChordCount = 0;
+    assert(chordBank.GetChordNotes(0, 48, expandedChord, &expandedChordCount));
+    assert(expandedChordCount == 4);
+    assert(expandedChord[0] == 40 && expandedChord[1] == 43
+        && expandedChord[2] == 48 && expandedChord[3] == 73);
+    // The same row is selected for any octave; the intervals are relative
+    // to the incoming note, and an unrepresentable MIDI pitch is rejected.
+    assert(chordBank.GetChordNotes(0, 60, expandedChord, &expandedChordCount));
+    assert(expandedChord[0] == 52 && expandedChord[1] == 55
+        && expandedChord[2] == 60 && expandedChord[3] == 85);
+    assert(!chordBank.GetChordNotes(0, 0, expandedChord, &expandedChordCount));
+    assert(!chordBank.GetChordNotes(1, 48, expandedChord, &expandedChordCount));
+    assert(!chordBank.GetChordNotes(0, 48, 0, &expandedChordCount));
+    assert(!chordBank.GetChordNotes(0, 48, expandedChord, 0));
     assert(!chordBank.GetChordInterval(1, 0, 0, &chordInterval));
     assert(!chordBank.GetChordInterval(0, 12, 0, &chordInterval));
     assert(!chordBank.GetChordInterval(0, 0, 4, &chordInterval));
