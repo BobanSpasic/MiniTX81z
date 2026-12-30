@@ -179,6 +179,32 @@ public:
 class CTX81ZDelayOperatorLevel
 {
 public:
+    enum { NoteAdjustmentCount = 29 };
+
+    // Exact F_9F00 table tail. D_9FBC is multiplied by the prepared
+    // operator level-scaling coefficient (M007C); the high product byte is
+    // added to the algorithm-dependent base (M007D), saturating at 0xFF.
+    // The caller must still derive those two inputs from the selected voice.
+    static bool BuildNoteAdjustmentTable(uint8_t coefficient, uint8_t base,
+                                         uint8_t *table, unsigned tableSize)
+    {
+        static const uint8_t Curve[NoteAdjustmentCount] = {
+            0x00,0x01,0x02,0x03,0x04,0x05,0x06,0x07,0x08,0x09,
+            0x0B,0x0E,0x10,0x13,0x17,0x1C,0x21,0x27,0x2F,0x39,
+            0x43,0x50,0x5F,0x71,0x86,0xA0,0xBE,0xE0,0xFF
+        };
+        if (table == 0 || tableSize < NoteAdjustmentCount) return false;
+
+        for (unsigned i = 0; i < NoteAdjustmentCount; ++i)
+        {
+            unsigned value = (static_cast<unsigned>(Curve[i]) * coefficient) >> 8;
+            value += base;
+            if (value > 255u) value = 255u;
+            table[i] = static_cast<uint8_t>(value);
+        }
+        return true;
+    }
+
     static uint8_t Calculate(uint8_t delayAccumulator,
                              uint8_t operatorCoefficient,
                              uint8_t operatorBase,
