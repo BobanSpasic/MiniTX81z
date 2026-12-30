@@ -374,6 +374,17 @@ public:
         bool outputChanged;
     };
 
+    static bool UpdateHalf(const EntryInput *inputs, unsigned half,
+                           EntryResult *results)
+    {
+        if (inputs == 0 || results == 0 || half > 1) return false;
+        const unsigned first = half * 4u;
+        for (unsigned i = 0; i < 4; ++i)
+            if (!CalculateEntry(inputs[first + i], &results[first + i]))
+                return false;
+        return true;
+    }
+
     static bool CalculateEntry(const EntryInput &in, EntryResult *out)
     {
         if (out == 0) return false;
