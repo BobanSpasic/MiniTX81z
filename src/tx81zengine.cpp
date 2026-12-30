@@ -1456,7 +1456,6 @@ void CTX81ZEngine::AdvancePitchEnvelope(uint32_t frames, uint32_t sampleRate)
 {
     if (frames == 0 || sampleRate == 0) return;
     m_Lock.Acquire();
-    ProcessPerformanceDelayUnlocked(frames, sampleRate);
     for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
     {
         TSlot &state = m_Slots[slot];
@@ -1571,6 +1570,9 @@ void CTX81ZEngine::AdvancePitchEnvelope(uint32_t frames, uint32_t sampleRate)
             }
         }
     }
+    // Events due within this block are started at the block boundary;
+    // they must not have their pitch envelope advanced retroactively.
+    ProcessPerformanceDelayUnlocked(frames, sampleRate);
     m_Lock.Release();
 }
 
