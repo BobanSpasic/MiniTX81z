@@ -34,7 +34,7 @@ routine twice so both halves are initialized.
   with an eight-byte part stride and four operator entries.
 - `M7913` supplies per-entry branch flags; only its low three bits are used
   by the second phase.
-- `M7893` has four 16-bit intermediate entries. `M7873` is the
+- `M7893` has eight 16-bit intermediate entries, with four refreshed on each half-cycle. `M7873` is the
   32-byte dynamic per-part/operator adjustment consumed downstream by
   `F_A155`.
 
