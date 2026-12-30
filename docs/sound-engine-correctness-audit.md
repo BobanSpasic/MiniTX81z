@@ -337,6 +337,12 @@ milliseconds. The user-facing Yamaha time parameter is documented in 10 ms
 steps; DelayTimerTickMs keeps that nominal value adjustable until the timer
 clock and dispatch cadence are fully calibrated.
 
+The current host scheduler still has a 32-entry pending queue. That is a
+software staging limit, not a claim of firmware equivalence: Yamaha has four
+coupled records, each tracking both echo creation and delayed note stopping.
+Replacing the queue with those four complete records is part of the remaining
+native Delay lifecycle work.
+
 The feedback update in `F_EB28` is now decoded exactly. After starting an
 echo, firmware increments the per-record echo counter, adds one of eight
 constants from `D_EBA9` to the record's current level, and stops the
