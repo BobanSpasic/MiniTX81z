@@ -19,6 +19,16 @@ int main()
     assert(!CTX81ZPanEffect::Calculate(0, 0, 100, 60, 100, 64, &pan));
     assert(!CTX81ZPanEffect::Calculate(0, 0, 99, 60, 100, 64, 0));
 
+    // The provisional tuning scale can reduce Pan travel without changing
+    // the Yamaha Pan Range parameter or the centre position.
+    assert(CTX81ZPanEffect::Calculate(CTX81ZPanEffect::SourceVelocity, 0,
+        99, 60, 0, 64, &pan, 50) && pan == 32);
+    assert(CTX81ZPanEffect::Calculate(CTX81ZPanEffect::SourceVelocity, 0,
+        99, 60, 127, 64, &pan, 50) && pan == 96);
+    assert(CTX81ZPanEffect::Calculate(CTX81ZPanEffect::SourceVelocity, 0,
+        99, 60, 0, 64, &pan, 200) && pan == 0);
+    assert(!CTX81ZPanEffect::Calculate(0, 0, 99, 60, 100, 64, &pan, 201));
+
     uint8_t gain = 0;
     assert(CTX81ZPanEffect::GetPartGain(1, 0, &gain) && gain == 127);
     assert(CTX81ZPanEffect::GetPartGain(1, 64, &gain) && gain == 127);
