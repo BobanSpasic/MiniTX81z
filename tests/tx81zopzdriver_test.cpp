@@ -87,8 +87,8 @@ int main()
     assert(FindWrite(sink, 0x2b) == 0x50);
     assert(FindWrite(sink, 0x33) == 0x01);
 
-    // PCED LFO Select routes both PM and AM to LFO1 or LFO2; off disables
-    // both, while vib currently uses the LFO1 pitch path only.
+    // PCED LFO Select routes PM and AM to shared LFO1/LFO2; off and
+    // software VIB do not enable either shared hardware LFO.
     CTX81ZPerformance::TPart lfoPart = part;
     lfoPart.LFOSelect = 0;
     CTestSink lfoOffSink;
@@ -104,7 +104,7 @@ int main()
     CTestSink vibSink;
     CTX81ZOPZDriver vibDriver(&vibSink);
     assert(vibDriver.ProgramVoice(0, voice, lfoPart, 60, 100));
-    assert(FindWrite(vibSink, 0x38) == 0x30);
+    assert(FindWrite(vibSink, 0x38) == 0x00);
 
 
 
