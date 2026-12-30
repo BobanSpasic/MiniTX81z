@@ -249,6 +249,47 @@ int main()
     assert(LastRegisterData(dualLfoSink, 0x17) == (0x80 | 102)); // second source PMD 80
     assert(LastRegisterData(dualLfoSink, 0x1b) == 0x19); // sync1 + wave1 + wave2
 
+    // Controller modulation is routed once per shared LFO, using the first
+    // active instrument as the LFO1 sensitivity owner and the first part
+    // selecting LFO1 as the controller-value source. Two parts share MIDI
+    // channel 0 and LFO1; they must not overwrite the same global registers.
+    CTestSink lfoControllerSink;
+    CTX81ZEngine lfoControllerEngine(&lfoControllerSink);
+    assert(lfoControllerEngine.LoadVoiceBank(0, dualLfoBank));
+    CTX81ZPerformance lfoControllerPerformance;
+    for (unsigned i = 0; i < 8; ++i)
+    {
+        assert(lfoControllerPerformance.GetPart(i, &dualLfoPart));
+        dualLfoPart.MaxNotes = 0;
+        dualLfoPart.VoiceNumber = 0;
+        assert(lfoControllerPerformance.SetPart(i, &dualLfoPart));
+    }
+    for (unsigned i = 0; i < 2; ++i)
+    {
+        assert(lfoControllerPerformance.GetPart(i, &dualLfoPart));
+        dualLfoPart.MaxNotes = 2;
+        dualLfoPart.VoiceNumber = static_cast<uint8_t>(i + 1);
+        dualLfoPart.ReceiveChannel = 0;
+        dualLfoPart.LFOSelect = 1;
+        assert(lfoControllerPerformance.SetPart(i, &dualLfoPart));
+    }
+    uint8_t lfoControllerPCED[CTX81ZPerformance::DataSize];
+    assert(lfoControllerPerformance.ExportPCED(lfoControllerPCED));
+    assert(lfoControllerEngine.LoadPerformanceEdit(lfoControllerPCED));
+    assert(lfoControllerEngine.NoteOn(0, 60, 100));
+    assert(lfoControllerEngine.NoteOn(1, 64, 100));
+    lfoControllerSink.Writes.clear();
+    assert(lfoControllerEngine.ControllerChannel(0, 1, 127));
+    unsigned lfo1DepthWrites = 0;
+    unsigned lfo2DepthWrites = 0;
+    for (size_t i = 0; i < lfoControllerSink.Writes.size(); ++i)
+    {
+        if (lfoControllerSink.Writes[i].Address == 0x19) ++lfo1DepthWrites;
+        if (lfoControllerSink.Writes[i].Address == 0x17) ++lfo2DepthWrites;
+    }
+    assert(lfo1DepthWrites == 2); // One AMD and one PMD write for shared LFO1.
+    assert(lfo2DepthWrites == 0); // No part selects LFO2.
+
     CTX81ZVoice::TGlobal ebsDebugGlobal;
     CTX81ZVoice::TOperator ebsDebugOperator;
     CTX81ZVoice ebsDebugVoice(voiceBank.Voice[0]);
