@@ -427,8 +427,8 @@ and its regression comparison are the reference for this multiplier.
 
 `F_9F00` prepares one 29-byte curve for each of four logical operator
 indices and eight performance parts. The address is
-`M7943 + operator * 0x1D + part * 0x74`; this is operator-major, with
-each operator containing eight consecutive 29-byte part curves.
+`M7943 + part * 0x74 + operator * 0x1D`; this is part-major, with
+four consecutive 29-byte operator curves inside each 0x74-byte part block.
 
 For each part/operator pair:
 
@@ -458,7 +458,11 @@ shift to the incoming note, folding by octaves into the firmware's
 0..0x5F note domain, mapping through `D_A2F0`, subtracting 0x0E,
 clamping to 0..0x70, and dividing by four. The resulting index is 0..28.
 The chosen `M7943` value is then added, with saturation, after the
-`M78D3` base-plus-key-map product.
+`M78D3` base-plus-key-map product. Its table address is
+`part * 0x74 + operator * 0x1D`, intentionally different from the
+operator-major eight-slot indexing used by `M7853`, `M78D3`, and
+`M78A3`. The helper `GetNoteAdjustmentTableOffset` exposes this
+firmware address calculation.
 
 The pure helpers now model the full M7943 curve preparation from its
 explicit firmware inputs. The live adapter still needs to supply the
