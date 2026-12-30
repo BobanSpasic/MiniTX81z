@@ -1007,7 +1007,7 @@ bool CTX81ZEngine::NoteOn(unsigned part, uint8_t note, uint8_t velocity)
 
 bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t velocity,
                                   bool chordGenerated, uint8_t sourceNote,
-                                  uint32_t chordGroupAge)
+                                  uint32_t chordGroupAge, bool delayGenerated)
 {
     if (velocity == 0) return NoteOffUnlocked(partNumber, note);
     CTX81ZPerformance::TPart part;
@@ -1146,6 +1146,7 @@ bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t vel
     state.Note = note; state.Velocity = velocity; state.VoiceNumber = static_cast<uint8_t>(voiceNumber);
     state.Age = ++m_AgeCounter; state.SourceNote = chordGenerated ? sourceNote : note;
     state.ChordGroupAge = chordGenerated ? chordGroupAge : state.Age;
+    state.DelayGenerated = delayGenerated;
     state.PitchEGCurrentLevel = 50;
 
     // Native Delay is a retriggered voice event, not a sample-buffer echo.
@@ -1452,8 +1453,26 @@ void CTX81ZEngine::ProcessPerformanceDelayUnlocked(uint32_t frames, uint32_t sam
         // Generated echoes retain their source-note/group identity. This lets
         // Note Off and sustain release the original and its delayed retrigger
         // together, while preventing the echo from recursively scheduling.
+        // DX11 allows four delayed voices to sound at once. When a fifth
+        // retrigger arrives, key off the oldest still-sounding delayed voice.
+        unsigned activeDelayed = 0;
+        int oldestDelayedSlot = -1;
+        uint32_t oldestDelayedAge = 0xffffffffu;
+        for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
+        {
+            if (!m_Slots[slot].Active || !m_Slots[slot].DelayGenerated) continue;
+            ++activeDelayed;
+            if (m_Slots[slot].Age < oldestDelayedAge)
+            {
+                oldestDelayedAge = m_Slots[slot].Age;
+                oldestDelayedSlot = static_cast<int>(slot);
+            }
+        }
+        if (activeDelayed >= 4 && oldestDelayedSlot >= 0)
+            ReleaseSlotUnlocked(static_cast<unsigned>(oldestDelayedSlot), true);
+
         NoteOnUnlocked(0, static_cast<uint8_t>(shifted), event.Velocity,
-                       true, event.Note, event.Group);
+                       true, event.Note, event.Group, true);
     }
 }
 
