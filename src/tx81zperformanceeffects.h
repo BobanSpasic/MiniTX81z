@@ -70,6 +70,23 @@ public:
     static const unsigned FeedbackLevels = 8;
     static const uint8_t StopThreshold = 0x78;
 
+    // Reproduce F_EA0E's initial level calculation. keyMapValue is the
+    // source-note entry from D_VELOCITY_MAP, already loaded into M00F1.
+    // False means firmware rejects creation of the first echo.
+    static bool InitializeLevel(unsigned effectLevel, uint8_t keyMapValue,
+                                uint8_t *initialLevel)
+    {
+        if (initialLevel == 0 || effectLevel > 99) return false;
+        const uint16_t product = static_cast<uint16_t>(effectLevel * 0xA5u);
+        const uint16_t shifted = static_cast<uint16_t>(product << 2);
+        uint8_t level = static_cast<uint8_t>(~static_cast<uint8_t>(shifted >> 8));
+        level = static_cast<uint8_t>(level >> 1);
+        const unsigned sum = static_cast<unsigned>(level) + keyMapValue;
+        if (sum > 0xFFu || sum >= StopThreshold) return false;
+        *initialLevel = static_cast<uint8_t>(sum == 0 ? 1 : sum);
+        return true;
+    }
+
     static bool Advance(uint8_t currentLevel, unsigned feedback,
                         uint8_t *nextLevel)
     {
