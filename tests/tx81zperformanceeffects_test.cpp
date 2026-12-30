@@ -627,6 +627,37 @@ int main()
     assert(!CTX81ZDelayEffectState::BuildPartFlags(
         inactiveAssignment, selectorBytes, builtPartFlags));
 
+    // F_AB9E: exhaustive byte/event-index coverage of M776D editing.
+    for (unsigned current = 0; current < 256; ++current)
+        for (unsigned eventIndex = 0; eventIndex < 256; ++eventIndex)
+        {
+            uint8_t next = 0;
+            bool updateFlag = false;
+            assert(CTX81ZDelayEffectState::UpdateM776D(
+                static_cast<uint8_t>(current),
+                static_cast<uint8_t>(eventIndex), &next, &updateFlag));
+            if (eventIndex == 0x0D || eventIndex == 0x0E)
+            {
+                assert(next == current && !updateFlag);
+            }
+            else
+            {
+                unsigned expected = current >> 1;
+                if (eventIndex == 0x0B)
+                {
+                    if (expected != 0) --expected;
+                }
+                else if (expected != 0x7F)
+                    ++expected;
+                assert(next == (expected << 1));
+                assert(updateFlag);
+            }
+        }
+    uint8_t ignoredM776D = 0;
+    bool ignoredFlag = false;
+    assert(!CTX81ZDelayEffectState::UpdateM776D(0, 0, 0, &ignoredFlag));
+    assert(!CTX81ZDelayEffectState::UpdateM776D(0, 0, &ignoredM776D, 0));
+
     // F_EC17/F_EC77/F_ECFE/F_ED1E: periodic shared state and per-part
     // modulation are tested independently of live CMI scheduling.
     CTX81ZDelayEffectState::TState effectState;
