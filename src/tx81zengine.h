@@ -31,6 +31,14 @@ public:
     static const unsigned SlotCount = ChipCount * ChannelsPerChip;
     static const unsigned PerformanceCount = 32;
 
+    enum EPerformanceEffectType { PerformanceEffectOff = 0, PerformanceEffectDelay = 1, PerformanceEffectPan = 2, PerformanceEffectChord = 3 };
+    struct TSelectedEffect
+    {
+        EPerformanceEffectType Type;
+        unsigned Memory; // 0..3, corresponding to EFG1..EFG4
+        bool MemoryLoaded;
+        CTX81ZSysEx::TEffectMemoryBank::TMemory Parameters;
+    };
     enum ESustainNotePriority { PhysicalKeysOnly = 0, IncludeSustainedNotes = 1 };
     enum EFingeredPortamentoUses { FingeredPhysicalKeysOnly = 0, FingeredSoundingNotes = 1 };
     enum EControllerChangeMode { ControllerChangeOff = 0, ControllerChangeNormal = 1, ControllerChangeGlobal = 2 };
@@ -51,6 +59,8 @@ public:
     bool SetEffectParameter(unsigned group, unsigned parameter, uint8_t value);
     bool GetEffectMemory(unsigned group, CTX81ZSysEx::TEffectMemoryBank::TMemory *memory) const;
     bool IsEffectMemoryLoaded(unsigned group) const;
+    // Resolve the active PCED EFSEL value (0=off, 1..12=Delay/Pan/Chord across EFG1..4).
+    bool GetSelectedEffect(TSelectedEffect *effect) const;
     bool SetPerformance(unsigned performanceNumber);
     bool LoadPerformanceEdit(const uint8_t *pcedData);
     bool ExportPerformanceEdit(uint8_t *pcedData) const;
