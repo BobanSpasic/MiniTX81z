@@ -343,6 +343,25 @@ coupled records, each tracking both echo creation and delayed note stopping.
 Replacing the queue with those four complete records is part of the remaining
 native Delay lifecycle work.
 
+A standalone `CTX81ZDelayRecordBank` now models the four 0x18-byte records.
+Each record carries the source note, internal level accumulator, echo count,
+stop count, echo/stop countdowns, delay, pitch and feedback. `Tick()` follows
+the F_EAE6 order: process an expiring echo first, then an expiring stop for
+that record. Echo events use F_EB28's pitch fold, instrument-code selection
+and feedback recurrence; stop events use F_EBB1's pitch/count progression.
+`NoteOff()` starts the independent stop countdown for the oldest matching
+record. Tests exercise four-record capacity, the complete nine-echo feedback-7
+sequence for a low initial level, delayed stopping of all generated notes,
+and the rule that a record is retained until both feedback and stopping finish.
+
+This record bank is currently a tested model, not yet the engine's live event
+source. The existing 32-entry scheduler and velocity-based live echo path
+remain active until the host engine can route record events to note allocation
+and note release without losing the source-note/echo identity. The exact
+mapping from firmware `M00F1` into the host voice's velocity/operator-level
+path also remains a calibration boundary; it must not be silently treated as
+a MIDI velocity.
+
 The feedback update in `F_EB28` is now decoded exactly. After starting an
 echo, firmware increments the per-record echo counter, adds one of eight
 constants from `D_EBA9` to the record's current level, and stops the
