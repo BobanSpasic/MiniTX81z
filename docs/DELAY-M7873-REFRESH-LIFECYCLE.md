@@ -1,93 +1,46 @@
-# DX11 Delay dynamic operator table: M7873 refresh lifecycle
+# DX11 Delay refresh scheduler model
 
-## Source scope
+The host-side scheduler in `tx81zdelayrefreshscheduler.h` models the
+firmware's trigger ordering for the `M7873` dynamic operator-table refresh.
+It is intentionally separate from audio generation and does not calculate
+or store `M7873`.
 
-This note records the firmware update cadence and consumers of the 32-byte
-`M7873` dynamic operator table. Source is
-`raybellis/TX81Z/hi.asm` at commit
-`0e79f4c32c78cc1a2602a201be62350299cad5ad`, particularly the CMI handler,
-`F_A68F`, `F_A155`, and the post-note-start polling path.
+## State and phase
 
-This is a software-source audit. It does not claim that the current host
-Delay implementation has the same timer phase, interrupt cadence, or
-audible output.
+- `NextCMIRefreshEligible` is an explicit initial phase input. The model
+  does not assume a firmware power-on value for `M006D`.
+- The phase toggles on every CMI.
+- Only the eligible alternating CMI branch examines or decrements `M7767`.
+- `M7767` is initialized by the caller; no undocumented reset behavior is
+  inferred.
 
-## What F_A68F does
+## Actions
 
-Each call to `F_A68F` performs two related refresh phases:
+Each call returns an ordered action list:
 
-1. It refreshes the eight controller-side values (`M7D23`, `M7D2B`,
-   and `M7893`) for the selected four-slot half.
-2. It refreshes the corresponding 16 `M7873` entries and writes their
-   combined output with `M78A3`.
+- `ActionECFE`: perform the firmware's effect/controller preparation.
+- `ActionA68F`: perform one half-table refresh operation as implemented by
+  the caller's refresh worker.
 
-The two halves cover all 32 operator/physical-slot entries. The destination
-is `M0090`, the complete operator-major table index 0..31; the dynamic
-value is stored at `M7873[M0090]`. The write uses register
-`0x60 + M0090`.
+On a CMI, an eligible branch with Delay disabled, or with Delay enabled and
+zero countdown, returns ECFE then one A68F. With Delay enabled and a positive
+countdown it decrements the countdown and returns no actions. An ineligible
+CMI returns no actions and does not decrement the countdown.
 
-The table is mutable shared state. It is not a function of VCED/PCED alone:
-it also depends on the current controller-derived `M7D23`/`M7D2B`,
-`M7913`, effect flags, and per-part effect contribution `M7753`.
+After Note On, a burst occurs only when Delay is enabled and the countdown
+is zero. It sets the countdown to three, then returns two consecutive A68F
+actions. ECFE is prepended only when the caller reports EF2D is zero. A
+Note On while the countdown is nonzero does nothing.
 
-## CMI refresh cadence
+## Integration boundary
 
-The CMI handler toggles `M006D` on every CMI entry. Only one of the two
-alternating branches runs the periodic Delay refresh gate.
+The action list is deterministic and hardware-independent. A future
+coordinator must execute actions in returned order and own the persistent
+32-byte `M7873` table, coherent inputs to each half refresh, and any
+synchronization needed between CMI and Note On paths. Do not connect this
+scheduler directly to live audio until that table lifecycle is implemented
+and tested. The special two-instrument editor override remains outside the
+general snapshot builder.
 
-On the branch that reaches the gate:
-
-- If `M776B & 0x02` is clear, the firmware calls `F_ECFE` and then
-  `F_A68F` on that CMI.
-- If the bit is set and `M7767` is nonzero, it decrements `M7767` and
-  skips `F_A68F` for that visit.
-- If the bit is set and `M7767` is zero, it calls `F_ECFE` and then
-  `F_A68F`.
-
-The other alternating CMI branch does not run this gate; it executes the
-other effect/voice maintenance routines and then rejoins at `F_A94B`.
-Consequently, the decrement is not performed on every CMI. The exact wall
-clock refresh interval depends on the CMI period and the phase of
-`M006D`; it must not be inferred from the Timer 2 divisor alone.
-
-## Note-start refresh burst
-
-After processing a Note On, the main polling path checks `M776B & 0x02`.
-If the bit is set and `M7767 == 0`, it sets `M7767 = 3`. If `EF2D`
-is zero it first calls `F_ECFE`; it then calls `F_A68F` twice
-consecutively.
-
-This is a separate refresh trigger from the alternating CMI gate. The
-counter value of three then causes the periodic branch to skip its next
-three eligible visits while decrementing the counter. The following
-eligible visit performs the normal `F_ECFE` + `F_A68F` refresh.
-
-When the Delay effect bit is clear, the note-start burst does not run.
-
-## Note-start consumer
-
-`F_A155` calls `F_A354` to resolve the physical slot, calculates the
-note-specific base level `M78A3`, then adds the current
-`M7873[M0080]` unless the base is the `0xFF` disabled-operator
-sentinel. It saturates, halves, and writes the operator register.
-
-Therefore the note-start result depends on whichever `M7873` state was
-most recently produced by the CMI refresh or note-start refresh burst.
-Reconstructing a fresh dynamic value solely from the incoming note and
-voice parameters would not reproduce this stateful dependency.
-
-## Host implementation boundary
-
-The existing `CTX81ZDelayFirmwareRefresh::UpdateHalf` models the ordered
-arithmetic and register writes for one half-refresh when supplied with a
-coherent input snapshot. `CTX81ZDelayVoiceSnapshot::CalculateNoteSlot`
-consumes a caller-supplied 32-byte dynamic table.
-
-The host does not yet own a firmware-equivalent `M006D` phase,
-`M7767` countdown, note-start burst coordinator, or shared persistent
-`M7873` table. Those pieces must be represented and tested before wiring
-the refresh into live Delay note handling. In particular, do not replace
-the current explicit dynamic-table input with a static value derived from
-the voice snapshot.
-
-No hardware or audible DX11 comparison has been performed.
+Host test: `tests/run_tx81zdelayrefreshscheduler_tests.sh`.
+No Pi build or physical audio validation is implied.
