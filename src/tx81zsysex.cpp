@@ -311,6 +311,28 @@ bool CTX81ZSysEx::TEffectMemoryBank::GetChordInterval(
     return true;
 }
 
+bool CTX81ZSysEx::TEffectMemoryBank::GetChordNotes(
+    unsigned memory, uint8_t playedNote, uint8_t notes[4], unsigned *count) const
+{
+    if (memory >= 4 || notes == 0 || count == 0 || !m_Loaded[memory])
+        return false;
+
+    uint8_t expanded[4];
+    const unsigned keyIndex = playedNote % 12u;
+    for (unsigned i = 0; i < 4; ++i)
+    {
+        const int pitch = static_cast<int>(playedNote)
+            + static_cast<int>(m_Memories[memory].ChordNotes[keyIndex][i]) - 24;
+        if (pitch < 0 || pitch > 127)
+            return false;
+        expanded[i] = static_cast<uint8_t>(pitch);
+    }
+
+    for (unsigned i = 0; i < 4; ++i) notes[i] = expanded[i];
+    *count = 4;
+    return true;
+}
+
 bool CTX81ZSysEx::TEffectMemoryBank::IsLoaded(unsigned memory) const
 {
     return memory < 4 && m_Loaded[memory];
