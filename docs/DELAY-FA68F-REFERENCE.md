@@ -356,6 +356,45 @@ semantic role of `M78A3`: it is the per-note, per-operator base level
 immediately before the dynamic Delay contribution, not a static voice
 parameter and not an independent EFG setting.
 
+### Note-specific F_A155 calculation
+
+The snapshot now exposes `CTX81ZDelayVoiceSnapshot::CalculateNoteSlot`,
+a pure per-note calculation for one allocated firmware slot. It resolves
+`M00F0` from the source MIDI note through the exact
+`D_VELOCITY_MAP`, passes the firmware note argument
+`NOTE_NUMBER - 0x0D`, combines it with the slot's `M791B`, and applies
+the `D_A2F0` note-index conversion before selecting the 29-entry
+`M7943` curve.
+
+A source audit of `F_A155` established an important distinction between
+its operator indices:
+
+- The four-operator loop index (`M0085`) addresses `M78D3`,
+  `M78A3`, and `M7873` as `loopOperator * 8 + slot`.
+- `D_OPERATOR_MAP = {3,1,2,0}` remaps that loop index when reading
+  `OP_ENABLE` and when selecting the operator curve inside `M7943`.
+- The final output register address is
+  `0x60 + loopOperator * 8 + slot`.
+
+The helper therefore accepts an explicit `operatorEnableMask`. Its bits
+represent the low-bit state of `OP_ENABLE[0..3]` in the remapped
+operator order. The firmware initializes all four enable bytes to one,
+but its later editor state can change them. The host's current algorithm
+and operator-enable state have not yet been proven equivalent, so this mask
+is caller-supplied rather than inferred.
+
+For each operator the result exposes the pre-dynamic `M78A3` byte, the
+note-curve index, the output register address, and the final level byte.
+Disabled operators reproduce the firmware's `$FF` sentinel and skip the
+`M7873` addition. Enabled operators add the supplied dynamic-table byte
+with saturation, then shift right once exactly as in `F_A155`.
+
+This calculation remains standalone: it performs no OPZ writes and is not
+connected to the live Delay voice path. Host tests cover operator remapping,
+enable-mask behavior, note mapping, output addressing, dynamic addition,
+sentinel handling, and failure atomicity. The operator-enable mask's
+runtime source and equivalence to host voice/algorithm state remain open.
+
 ### Integration boundary
 
 The current host Delay model correctly consumes a snapshot of `M7853`
