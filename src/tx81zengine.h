@@ -19,6 +19,7 @@
 #include "tx81zsustain.h"
 #include "tx81zalloccontext.h"
 #include "tx81zperformanceeffects.h"
+#include "tx81ztuning.h"
 
 class CTX81ZEngine
 {
@@ -50,6 +51,7 @@ public:
     bool ApplySystemSetup(const CTX81ZSysEx::TSystemSetup &setup);
     bool SetSustainNotePriority(ESustainNotePriority priority);
     bool SetFingeredPortamentoUses(EFingeredPortamentoUses policy);
+    bool SetTuningParameters(const TTX81ZTuningParameters &parameters);
 
     explicit CTX81ZEngine(CTX81ZRegisterSink *sink);
     explicit CTX81ZEngine(CTX81ZRegisterSink *const sinks[ChipCount]);
@@ -176,6 +178,7 @@ private:
     CTX81ZSustainState m_LiveInstrumentSustain[LiveInstrumentCount];
     TPartState m_PartState[PartCount];
     TSlot m_Slots[SlotCount];
+    TTX81ZTuningParameters m_TuningParameters;
     uint32_t m_AgeCounter;
     uint32_t m_PerformanceEffectMilliseconds;
     uint32_t m_PerformanceEffectFrameRemainder;
