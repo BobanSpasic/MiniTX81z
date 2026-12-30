@@ -256,6 +256,71 @@ int main()
     assert(kvsOneDriver.ProgramVoice(0, kvsOneVoice, part, 60, 1));
     assert(FindWrite(kvsOneSink, 0x78) == 18);
 
+
+    // Regression-check every published TX81Z KVS measurement anchor, for
+    // all seven sensitivity settings. These are measured hardware values;
+    // interpolation is tested separately by the production helper's use.
+    static const uint8_t kvsVelocities[17] = {
+        1, 9, 17, 25, 33, 41, 49, 57, 65,
+        73, 81, 89, 97, 105, 113, 121, 127
+    };
+    static const uint8_t kvsAnchors[17][7] = {
+        {18,29,40,51,62,73,84},
+        {15,23,31,39,47,55,63},
+        {13,20,26,33,39,46,52},
+        {12,18,23,28,34,39,44},
+        {11,16,20,25,29,33,38},
+        {11,14,18,22,25,29,33},
+        {10,13,16,19,22,25,28},
+        {10,12,15,17,20,22,25},
+        {9,11,13,15,17,19,21},
+        {8,10,11,13,14,16,17},
+        {8,9,10,11,11,12,13},
+        {8,8,9,9,10,10,11},
+        {7,7,7,8,8,8,8},
+        {7,7,6,6,6,6,5},
+        {6,6,5,5,4,4,3},
+        {6,5,5,4,3,2,1},
+        {6,5,4,3,2,1,0}
+    };
+    for (unsigned sensitivity = 1; sensitivity <= 7; ++sensitivity)
+    {
+        kvsRaw[36] = static_cast<uint8_t>(sensitivity);
+        CTX81ZVoice anchorVoice(kvsRaw);
+        for (unsigned row = 0; row < 17; ++row)
+        {
+            CTestSink anchorSink;
+            CTX81ZOPZDriver anchorDriver(&anchorSink);
+            assert(anchorDriver.ProgramVoice(0, anchorVoice, part, 60,
+                                             kvsVelocities[row]));
+            assert(FindWrite(anchorSink, 0x78) == kvsAnchors[row][sensitivity - 1]);
+        }
+    }
+
+    // Verify all 27 measured note-group anchors in each of the five measured
+    // key-level-scaling rows (LS 0, 25, 50, 75, 99).
+    static const uint8_t lsSettings[5] = {0, 25, 50, 75, 99};
+    static const uint8_t lsAnchors[5][27] = {
+        {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0},
+        {0,0,0,0,0,0,1,1,1,1,2,2,2,3,4,4,5,7,8,10,11,14,16,20,23,28,31},
+        {0,0,1,1,1,1,2,2,2,3,4,4,5,7,8,9,11,14,16,20,23,28,33,40,47,56,63},
+        {0,1,1,1,2,2,3,3,4,5,6,7,8,10,12,14,17,21,25,30,35,42,50,60,71,84,96},
+        {0,1,1,2,2,3,3,4,5,6,7,9,11,13,16,19,23,28,33,39,47,56,66,79,94,111,127}
+    };
+    for (unsigned row = 0; row < 5; ++row)
+    {
+        klsRaw[35] = lsSettings[row];
+        CTX81ZVoice anchorVoice(klsRaw);
+        for (unsigned column = 0; column < 27; ++column)
+        {
+            CTestSink anchorSink;
+            CTX81ZOPZDriver anchorDriver(&anchorSink);
+            const uint8_t note = static_cast<uint8_t>(30 + 3 * column);
+            assert(anchorDriver.ProgramVoice(0, anchorVoice, part, note, 127));
+            assert(FindWrite(anchorSink, 0x78) == lsAnchors[row][column]);
+        }
+    }
+
     // High VMEM byte-9 bits are reserved in DX11/TX81Z and must not be
     // interpreted as negative KVS/LS flags (those belong to another profile).
     kvsRaw[36] = 7;
