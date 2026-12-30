@@ -237,8 +237,12 @@ int main()
     for (unsigned i = 0; i < CTX81ZDelayRecordBank::Capacity; ++i)
         assert(records.Allocate(static_cast<uint8_t>(120 + i), 99, 1, 24, 0));
     assert(records.GetActiveCount() == 4);
-    assert(!records.Allocate(100, 99, 1, 24, 0));
-    assert(records.NoteOff(120));
+    bool stopInstrumentVoices = false;
+    assert(records.Allocate(100, 99, 1, 24, 0, &stopInstrumentVoices));
+    assert(stopInstrumentVoices); // F_EA0E clears M7751 and calls F_E821
+    assert(records.GetActiveCount() == 4);
+    assert(!records.NoteOff(120)); // record zero was replaced
+    assert(records.NoteOff(100));
     assert(records.NoteOff(121));
     assert(records.NoteOff(122));
     assert(records.NoteOff(123));
