@@ -246,6 +246,25 @@ public:
         return true;
     }
 
+    // F_A01B prepares each M791B byte from VCED offset $3E - 0x18.
+    // In performance-edit mode, a nonnegative M793B slot selector enables
+    // addition of PFM_EDIT_BUF[slot * 12 + 7] - 0x18. All arithmetic wraps
+    // as an 8-bit accumulator, matching SUBA/SUBB/ABA in the firmware.
+    static uint8_t CalculateNoteShift(uint8_t voiceNoteByte,
+                                      uint8_t performanceNoteByte,
+                                      bool performanceEditMode,
+                                      bool selectorNegative)
+    {
+        uint8_t result = static_cast<uint8_t>(voiceNoteByte - 0x18u);
+        if (performanceEditMode && !selectorNegative)
+        {
+            const uint8_t performanceShift =
+                static_cast<uint8_t>(performanceNoteByte - 0x18u);
+            result = static_cast<uint8_t>(result + performanceShift);
+        }
+        return result;
+    }
+
     // F_A155 adds M791B[firmwareSlot] to the incoming note byte,
     // then uses BLT/CMPB loops to fold the 8-bit result into 0..0x5F.
     // BLT follows the processor's signed-overflow condition, so preserve
