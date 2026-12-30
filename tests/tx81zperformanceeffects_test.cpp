@@ -155,6 +155,40 @@ int main()
     assert(!CTX81ZDelayFeedback::Advance(0, 8, &feedbackLevel));
     assert(!CTX81ZDelayFeedback::Advance(0, 7, 0));
 
+    // F_A155 operator-level arithmetic: multiply-high, saturating adds,
+    // the M78A3 sentinel rule, then the firmware's final divide-by-two.
+    for (unsigned accumulator = 0; accumulator < 256; ++accumulator)
+        for (unsigned coefficient = 0; coefficient < 256; ++coefficient)
+            for (unsigned baseIndex = 0; baseIndex < 5; ++baseIndex)
+                for (unsigned noteIndex = 0; noteIndex < 5; ++noteIndex)
+                    for (unsigned dynamicIndex = 0; dynamicIndex < 5; ++dynamicIndex)
+                    {
+                        static const uint8_t values[5] = { 0, 1, 127, 254, 255 };
+                        const unsigned base = values[baseIndex];
+                        const unsigned note = values[noteIndex];
+                        const unsigned dynamic = values[dynamicIndex];
+                        unsigned expected =
+                            (accumulator * coefficient) >> 8;
+                        expected += base;
+                        if (expected > 255) expected = 255;
+                        expected += note;
+                        if (expected > 255) expected = 255;
+                        const unsigned stored = expected;
+                        if (stored != 255)
+                        {
+                            expected += dynamic;
+                            if (expected > 255) expected = 255;
+                        }
+                        expected >>= 1;
+                        assert(CTX81ZDelayOperatorLevel::Calculate(
+                            static_cast<uint8_t>(accumulator),
+                            static_cast<uint8_t>(coefficient),
+                            static_cast<uint8_t>(base),
+                            static_cast<uint8_t>(note),
+                            static_cast<uint8_t>(dynamic))
+                            == expected);
+                    }
+
     // Four native firmware records advance independent echo and stop
     // countdowns. The internal accumulator is not treated as MIDI velocity.
     CTX81ZDelayRecordBank records;
