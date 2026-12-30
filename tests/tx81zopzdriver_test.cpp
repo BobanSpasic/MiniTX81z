@@ -655,7 +655,7 @@ int main()
     sink.Writes.clear();
     assert(driver.SetLevel(3, voice, part, 60, 100));
     assert(FindWrite(sink, 0x7b) != 0xff);
-    assert(driver.SetController(3, voice, 127, 0, 0, 0));
+    assert(driver.SetController(3, voice, part, 127, 0, 0, 0));
     assert(FindWrite(sink, 0x19) != 0xff);
 
     // TX81Z EBS is a live total-level contribution driven by Breath EG Bias
