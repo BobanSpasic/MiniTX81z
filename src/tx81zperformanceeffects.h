@@ -191,6 +191,81 @@ public:
         return true;
     }
 
+    // F_9FD9 maps the selected VCED operator output-level byte.
+    static bool MapVoiceOutputLevel(unsigned value, uint8_t *mapped)
+    {
+        static const uint8_t LowCurve[20] = {
+            0x7F,0x7A,0x76,0x72,0x6E,0x6B,0x68,0x66,0x64,0x62,
+            0x60,0x5E,0x5C,0x5A,0x58,0x56,0x55,0x54,0x52,0x51
+        };
+        if (mapped == 0 || value > 99) return false;
+        *mapped = value < 20 ? LowCurve[value]
+            : static_cast<uint8_t>(99u - value);
+        return true;
+    }
+
+    // F_9F00's algorithm-dependent M007D preparation. operatorIndex is
+    // M006F (0..3), selector is M7913[part] & 7, and mappedLevel is the
+    // output of F_9FD9. The special FF override is conditional on the
+    // performance-edit mode, an assigned part and a negative M793B selector.
+    static bool CalculateNoteAdjustmentBase(unsigned operatorIndex,
+                                            unsigned selector,
+                                            uint8_t mappedLevel,
+                                            bool performanceEditMode,
+                                            bool partAssigned,
+                                            bool selectorNegative,
+                                            uint8_t *base)
+    {
+        if (base == 0 || operatorIndex > 3 || selector > 7
+            || mappedLevel > 0x7F)
+            return false;
+
+        unsigned value = mappedLevel;
+        bool specialCheck = false;
+        if (selector < 4)
+        {
+            specialCheck = operatorIndex == 3;
+        }
+        else if (selector == 4)
+        {
+            if ((operatorIndex & 2u) != 0)
+            {
+                value += 8;
+                specialCheck = true;
+            }
+        }
+        else if (selector == 5 || selector == 6)
+        {
+            if (operatorIndex != 0)
+            {
+                value += 13;
+                specialCheck = true;
+            }
+        }
+        else
+        {
+            value += 16;
+            specialCheck = true;
+        }
+
+        if (specialCheck)
+        {
+            // The assembly tests the sign bit after the offset addition,
+            // clamps negative values to 0x7F, then doubles the byte.
+            if ((value & 0x80u) != 0) value = 0x7F;
+            value = (value << 1) & 0xFFu;
+            if (performanceEditMode && partAssigned && selectorNegative)
+                value = 0xFF;
+        }
+        else
+        {
+            value = (value << 1) & 0xFFu;
+        }
+
+        *base = static_cast<uint8_t>(value);
+        return true;
+    }
+
     // Exact F_9F00 table tail. D_9FBC is multiplied by the prepared
     // operator level-scaling coefficient (M007C); the high product byte is
     // added to the algorithm-dependent base (M007D), saturating at 0xFF.
