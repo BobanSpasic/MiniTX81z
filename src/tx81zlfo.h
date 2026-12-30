@@ -35,6 +35,23 @@ inline bool GetSoftwareVibratoPhaseIncrement(uint8_t speed, uint16_t *increment)
     return true;
 }
 
+// Reproduce F_9CF5's conversion of the VCED LFO Delay value into
+// the initial 16-bit M780E state. This is firmware state, not an elapsed
+// audio-frame duration. The input range is the Yamaha voice-data range 0..99.
+inline bool GetFirmwareVibratoDelayInitialCounter(uint8_t delay,
+                                                  uint16_t *counter)
+{
+    if (delay > 99 || counter == 0)
+        return false;
+    const uint8_t remaining = static_cast<uint8_t>(99u - delay);
+    const uint8_t shift = static_cast<uint8_t>(
+        7u - ((remaining & 0x70u) >> 4));
+    uint16_t value = static_cast<uint16_t>(
+        (0x10u | (remaining & 0x0fu)) << 8);
+    *counter = static_cast<uint16_t>(value >> shift);
+    return true;
+}
+
 // Reproduce the signed triangular sample formed by F_AAF7 from the
 // updated 16-bit phase. The firmware doubles the phase, complements the
 // high byte in the second half-cycle, then adds 0x80.
