@@ -257,6 +257,11 @@ int main()
     engine.AdvancePitchEnvelope(7200, 48000);
     assert(engine.GetActiveVoiceCount() == 0);
 
+    // Restore a valid EFG fixture after the preceding atomic-rejection test.
+    effectData[54] = 49;
+    assert(CTX81ZSysEx::BuildEffectGroup(1, effectData, 0, effectMessage,
+        sizeof(effectMessage), &effectLength) == CTX81ZSysEx::ResultOK);
+
     // Velocity Pan scales only instruments assigned exclusively to output I
     // or II. A high velocity moves output I to the far side and attenuates it.
     CTestSink panSink;
