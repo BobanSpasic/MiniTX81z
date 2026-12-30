@@ -669,7 +669,28 @@ int main()
     CTestSink lfoOffControllerSink;
     CTX81ZOPZDriver lfoOffControllerDriver(&lfoOffControllerSink);
     assert(lfoOffControllerDriver.SetController(3, voice, lfoOffControllerPart, 127, 0, 0, 0));
+
     assert(lfoOffControllerSink.Writes.empty());
+
+    // Controller contributions are additive (MW + BC + FC), not a max of
+    // the three sources. These expected register values follow the TX81Z
+    // expo(), PMD accumulation and nonlinear AMD lookup-table equations.
+    uint8_t controllerRaw[CTX81ZVoice::DataSize];
+    for (unsigned i = 0; i < CTX81ZVoice::DataSize; ++i)
+        controllerRaw[i] = raw[i];
+    controllerRaw[43] = 66; // Basic PMD.
+    controllerRaw[44] = 77; // Basic AMD.
+    controllerRaw[51] = 10; controllerRaw[52] = 11; // MW pitch / amplitude.
+    controllerRaw[53] = 12; controllerRaw[54] = 13; // BC pitch / amplitude.
+    controllerRaw[82] = 14; controllerRaw[83] = 15; // FC pitch / amplitude.
+    CTX81ZVoice controllerVoice(controllerRaw);
+    CTestSink additiveControllerSink;
+    CTX81ZOPZDriver additiveControllerDriver(&additiveControllerSink);
+    assert(additiveControllerDriver.SetController(3, controllerVoice, part,
+        127, 64, 32, 0));
+    assert(FindWrite(additiveControllerSink, 0x19, 0) == 86); // AMD.
+    assert(FindWrite(additiveControllerSink, 0x19, 1) == 0xec); // PMD = 108.
+
 
     // TX81Z EBS is a live total-level contribution driven by Breath EG Bias
     // and EBS sensitivity. Foot Controller Volume adds attenuation to carriers.
