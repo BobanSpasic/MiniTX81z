@@ -41,6 +41,23 @@ The YM2414-LLE backend exposes its live primary LFO PM sample for native Pan. Th
 
 This proves a live software signal path exists; it does not establish that Yamaha routes the exact same waveform, phase, polarity, or depth into DX11 Pan. Pitch/amp modulation depth, waveform, delay and phase still need comparison against a DX11 capture or instrument.
 
+## Performance LFO routing
+
+The PCED LFO Select field is not a simple enable flag. Yamaha documents four choices: off, the first active instrument's LFO, the second active instrument's LFO, and vibrato. The first and second active instruments are determined by non-zero Max Notes, not fixed part numbers.
+
+Current register-path implementation:
+- LFO1 global registers are programmed from the first active instrument's voice.
+- LFO2 global registers are programmed from the second active instrument's voice when one exists.
+- Per-channel PMS/AMS selector bits route LFO Select 1 to LFO1 and LFO Select 2 to LFO2.
+- LFO Select 0 clears both sensitivities.
+- LFO Select 3 currently maps to LFO1 pitch modulation with amplitude modulation disabled. This is only a compatibility approximation: Yamaha's dedicated per-instrument vibrato mode, which uses each instrument's own voice LFO settings, is not yet reproduced.
+
+Remaining LFO limitations:
+- LFO speed is still linearly scaled in the driver; the TX81Z firmware uses waveform-dependent nonlinear mapping.
+- Live controller contributions are not yet modeled as the firmware's additive PMD/AMD calculations, and LFO delay is not yet applied as a per-source envelope.
+- The exact controller ownership rules when several instruments share one LFO need reference validation.
+- Host tests validate register routing and deterministic register programming, not acoustic equivalence.
+
 ## Next validation priorities
 
 1. Obtain reference register traces or controlled audio captures for PEG rate endpoints and intermediate values.
