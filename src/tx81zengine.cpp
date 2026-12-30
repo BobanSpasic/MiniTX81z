@@ -1118,7 +1118,8 @@ bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t vel
     CTX81ZPerformance::TGlobals performanceGlobals;
     if (!GetVoiceUnlocked(voiceNumber, &voice) || !voice.GetGlobalParameters(&global)
         || !m_CurrentPerformance.GetGlobals(&performanceGlobals)) return false;
-    ApplyNativePanToPart(m_EffectMemoryBank, performanceGlobals, &part, note, velocity);
+    ApplyNativePanToPart(m_EffectMemoryBank, performanceGlobals, &part, note, velocity,
+                         m_TuningParameters.PanRangeScalePercent);
     const bool monoMode = global.MonoMode || performanceGlobals.AssignMode != 0;
 
     // DX11 Chord is a performance effect for the first instrument only.
