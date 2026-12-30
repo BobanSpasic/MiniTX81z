@@ -1258,7 +1258,10 @@ bool CTX81ZEngine::SetSustainUnlocked(unsigned part, bool enabled)
     {
         for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
             if (m_Slots[i].Active && m_Slots[i].Part == part && m_Slots[i].Sustained)
+            {
+                if (part == 0) m_DelayScheduler.CancelGroup(m_Slots[i].ChordGroupAge);
                 ReleaseSlotUnlocked(i, true);
+            }
         for (unsigned i = 0; i < m_PartState[part].MonoNoteCount; )
         {
             if (m_PartState[part].MonoNotes[i].Sustained)
@@ -1305,6 +1308,7 @@ bool CTX81ZEngine::AllNotesOff(unsigned part)
 { if (part >= PartCount) return false; m_Lock.Acquire(); bool r = AllNotesOffUnlocked(part); m_Lock.Release(); return r; }
 bool CTX81ZEngine::AllNotesOffUnlocked(unsigned part)
 {
+    if (part == 0) m_DelayScheduler.Reset();
     for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
         if (m_Slots[i].Active && m_Slots[i].Part == part)
             ReleaseSlotUnlocked(i, true);
@@ -1314,6 +1318,7 @@ bool CTX81ZEngine::AllNotesOffUnlocked(unsigned part)
 }
 bool CTX81ZEngine::AllSoundOffUnlocked(unsigned part)
 {
+    if (part == 0) m_DelayScheduler.Reset();
     // MIDI CC120 is an immediate mute: unlike CC123, it also discards
     // software pitch-envelope release state left by already-keyed-off notes.
     for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
