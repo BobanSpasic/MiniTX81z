@@ -2,6 +2,7 @@
 #include <assert.h>
 #include <vector>
 #include <string.h>
+#include <stdio.h>
 
 class CTestSink : public CTX81ZRegisterSink
 {
@@ -735,6 +736,7 @@ int main()
     assert(sink.Writes.size() == 7);
     // Check by register rather than relying on the order of independent
     // register writes; the shared 0x17 register is written once per depth.
+    fprintf(stderr, "LFO2 speed actual=%u\n", FindWrite(sink, 0x16));
     assert(FindWrite(sink, 0x16) == 57);
     assert(FindWrite(sink, 0x17, 0) == 57);
     assert(FindWrite(sink, 0x17, 1) == 0xab);
