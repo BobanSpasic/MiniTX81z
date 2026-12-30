@@ -40,7 +40,7 @@ int main()
     raw[74] = raw[76] = raw[78] = 0x10;
 
     CTX81ZVoice voice(raw);
-    CTX81ZPerformance::TPart part = {1, 0, 0, 0, 0, 127, 7, 24, 99, 3, 0, 0};
+    CTX81ZPerformance::TPart part = {1, 0, 0, 0, 0, 127, 7, 24, 99, 3, 1, 0};
     CTestSink sink;
     CTX81ZOPZDriver driver(&sink);
     assert(driver.ProgramVoice(3, voice, part, 60, 127, 0));
@@ -58,6 +58,27 @@ int main()
     assert(FindWrite(sink, 0xdb, 1) == 0xa7);
     assert(FindWrite(sink, 0x2b) == 0x50);
     assert(FindWrite(sink, 0x33) == 0x01);
+
+    // PCED LFO Select routes both PM and AM to LFO1 or LFO2; off disables
+    // both, while vib currently uses the LFO1 pitch path only.
+    CTX81ZPerformance::TPart lfoPart = part;
+    lfoPart.LFOSelect = 0;
+    CTestSink lfoOffSink;
+    CTX81ZOPZDriver lfoOffDriver(&lfoOffSink);
+    assert(lfoOffDriver.ProgramVoice(0, voice, lfoPart, 60, 100));
+    assert(FindWrite(lfoOffSink, 0x38) == 0x00);
+    lfoPart.LFOSelect = 2;
+    CTestSink lfo2Sink;
+    CTX81ZOPZDriver lfo2Driver(&lfo2Sink);
+    assert(lfo2Driver.ProgramVoice(0, voice, lfoPart, 60, 100));
+    assert(FindWrite(lfo2Sink, 0x38) == 0xb9);
+    lfoPart.LFOSelect = 3;
+    CTestSink vibSink;
+    CTX81ZOPZDriver vibDriver(&vibSink);
+    assert(vibDriver.ProgramVoice(0, voice, lfoPart, 60, 100));
+    assert(FindWrite(vibSink, 0x38) == 0x30);
+
+
 
 
     // Yamaha DET=0..6 maps to the chip's DT1 encoding with 3 as neutral.
@@ -702,5 +723,19 @@ int main()
     assert(sink.Writes[1].Address == 0x19 && sink.Writes[1].Data == 99);
     assert(sink.Writes[2].Address == 0x19 && sink.Writes[2].Data == 0xd5);
     assert(sink.Writes[3].Address == 0x1b && sink.Writes[3].Data == 0x11);
+
+    uint8_t secondRaw[CTX81ZVoice::DataSize];
+    memcpy(secondRaw, raw, sizeof(secondRaw));
+    secondRaw[41] = 22; secondRaw[43] = 33; secondRaw[44] = 44;
+    secondRaw[45] = 0x82; // LFO2 sync on, triangle waveform.
+    CTX81ZVoice secondVoice(secondRaw);
+    sink.Writes.clear();
+    assert(driver.ProgramGlobalLFO(voice, &secondVoice));
+    assert(sink.Writes.size() == 7);
+    assert(sink.Writes[3].Address == 0x16 && sink.Writes[3].Data == 56);
+    assert(sink.Writes[4].Address == 0x17 && sink.Writes[4].Data == 56);
+    assert(sink.Writes[5].Address == 0x17 && sink.Writes[5].Data == 0xaa);
+    assert(sink.Writes[6].Address == 0x1b && sink.Writes[6].Data == 0x39);
+
     return 0;
 }
