@@ -119,7 +119,11 @@ Before connecting this calculation to live voices:
 
 ## Validation status
 
-The source-level data flow and table contents have been traced. This note
-does not claim a host implementation of the complete `F_A68F` routine,
-nor a physical DX11 comparison. Host exhaustive tests are still required
-for the two phases before integration.
+The source-level data flow and table contents have been traced. The phase-2
+`M7873` calculation is now implemented as the standalone
+`CTX81ZDelayDynamicOperatorTable::UpdateHalf` helper. Its host test compares
+all 256-by-256 multiply input pairs, all eight `M7913` branch values, all
+four groups, and both selected halves against a separate literal-table
+reference. The phase-1 `M7893` controller refresh and the separate output
+write calculation are not yet implemented. No physical DX11 comparison has
+been performed.
