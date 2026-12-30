@@ -653,6 +653,7 @@ public:
     {
         uint8_t PartFlags[SlotCount]; // M775D; bit 0 active, bit 1 selects M7752
         uint8_t InstrumentVolume[SlotCount];
+        uint8_t EffectFlags;          // M776B
         uint8_t EffectDepth;          // EF2D
         uint8_t EffectRate;           // EF2R_VALUE
         uint8_t EffectSwap;           // EF2S
@@ -671,7 +672,7 @@ public:
     // true only on the 60th enabled tick, when a new snapshot is produced.
     static bool Refresh(TState *state, const TInputs &in)
     {
-        if (state == 0 || (in.EffectDepth & 0x02u) == 0) return false;
+        if (state == 0 || (in.EffectFlags & 0x02u) == 0) return false;
         state->RefreshCounter = static_cast<uint8_t>(state->RefreshCounter + 1u);
         if (state->RefreshCounter != RefreshPeriod) return false;
         state->RefreshCounter = 0;
@@ -702,7 +703,7 @@ public:
                                unsigned slotIndex)
     {
         if (state == 0 || slotIndex >= SlotCount
-            || (in.EffectDepth & 0x02u) == 0 || in.EffectDepth == 0
+            || (in.EffectFlags & 0x02u) == 0 || in.EffectDepth == 0
             || in.PartFlags[slotIndex] == 0)
             return false;
         state->ModulationCounter = static_cast<uint8_t>(
@@ -740,7 +741,7 @@ public:
     static bool ApplyAlternateEvent(TState *state, const TInputs &in)
     {
         if (state == 0 || in.EffectDepth != 0
-            || (in.EffectDepth & 0x02u) == 0) return false;
+            || (in.EffectFlags & 0x02u) == 0) return false;
         const uint8_t difference = static_cast<uint8_t>(
             in.AlternateValue - 0x3Fu);
         const uint8_t magnitude = difference < 0x80u
@@ -754,7 +755,7 @@ public:
                              unsigned slotIndex)
     {
         if (state == 0 || slotIndex >= SlotCount
-            || (in.EffectDepth & 0x02u) == 0 || in.EffectDepth == 0
+            || (in.EffectFlags & 0x02u) == 0 || in.EffectDepth == 0
             || in.PartFlags[slotIndex] == 0) return;
         if (state->ModulationCounter != 0)
             --state->ModulationCounter;
