@@ -75,6 +75,43 @@ public:
     // Reproduce F_EA0E's initial level calculation. keyMapValue is the
     // source-note entry from D_VELOCITY_MAP, already loaded into M00F1.
     // False means firmware rejects creation of the first echo.
+    // Exact 128-entry D_VELOCITY_MAP transcription indexed by MIDI note.
+    static bool GetKeyMapValue(unsigned note, uint8_t *keyMapValue)
+    {
+        static const uint8_t Map[128] = {
+            0xFE,0xC0,0xB4,0xAE,0xA8,0xA2,0x9E,0x98,
+            0x94,0x90,0x8D,0x8A,0x86,0x82,0x80,0x7D,
+            0x7A,0x77,0x74,0x72,0x70,0x6D,0x6B,0x69,
+            0x67,0x65,0x63,0x61,0x5F,0x5D,0x5C,0x5A,
+            0x58,0x56,0x55,0x53,0x52,0x51,0x4F,0x4E,
+            0x4C,0x4B,0x4A,0x48,0x47,0x46,0x44,0x43,
+            0x42,0x41,0x40,0x3F,0x3E,0x3C,0x3B,0x3A,
+            0x39,0x38,0x37,0x36,0x35,0x34,0x32,0x31,
+            0x30,0x2F,0x2E,0x2D,0x2C,0x2B,0x2A,0x29,
+            0x28,0x27,0x26,0x25,0x24,0x23,0x22,0x21,
+            0x20,0x1F,0x1E,0x1D,0x1C,0x1B,0x1A,0x1A,
+            0x19,0x18,0x17,0x16,0x16,0x15,0x14,0x13,
+            0x12,0x12,0x11,0x10,0x10,0x0F,0x0E,0x0E,
+            0x0D,0x0C,0x0C,0x0B,0x0B,0x0A,0x09,0x09,
+            0x08,0x07,0x07,0x06,0x06,0x05,0x05,0x04,
+            0x04,0x03,0x03,0x02,0x02,0x01,0x01,0x00
+        };
+        if (keyMapValue == 0 || note > 127) return false;
+        *keyMapValue = Map[note];
+        return true;
+    }
+
+    // Combine the exact key-indexed firmware map with F_EA0E's initial level
+    // calculation. The result is still an internal level accumulator, not
+    // MIDI velocity or a directly calibrated operator output level.
+    static bool InitializeForNote(unsigned effectLevel, unsigned note,
+                                  uint8_t *initialLevel)
+    {
+        uint8_t keyMapValue = 0;
+        return GetKeyMapValue(note, &keyMapValue)
+            && InitializeLevel(effectLevel, keyMapValue, initialLevel);
+    }
+
     static bool InitializeLevel(unsigned effectLevel, uint8_t keyMapValue,
                                 uint8_t *initialLevel)
     {
@@ -104,8 +141,9 @@ public:
 
 // Fixed-capacity pending-event scheduler for DX11's retriggered-note Delay.
 // The engine separately enforces four simultaneously sounding delayed voices
-// and keys off the oldest one when a fifth echo is triggered. Yamaha does not
-// specify the exact feedback velocity recurrence; callers supply velocity.
+// and keys off the oldest one when a fifth echo is triggered. The firmware's
+// level accumulator recurrence is known; its final mapping through NOTE_START
+// into operator levels is still being traced.
 // Yamaha DX11 Delay pitch progression. F_EB28 adds EF1P-24 for each
 // echo and folds out-of-range results by octaves into the MIDI note range.
 class CTX81ZDelayPitch
