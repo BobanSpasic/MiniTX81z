@@ -1253,8 +1253,10 @@ bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t vel
     state.PitchEGCurrentLevel = 50;
 
     // Native Delay is a retriggered voice event, not a sample-buffer echo.
-    // The manual specifies the first echo's velocity directly via Effect
-    // Level; the undocumented feedback recurrence is intentionally not guessed.
+    // This live path still uses a provisional velocity approximation. The
+    // exact firmware four-record/feedback/operator-level model is tested in
+    // CTX81ZDelayRecordBank and CTX81ZDelayOperatorLevel but is not yet routed
+    // through the allocated OPZ voices. Keep the two paths visibly separate.
     if (!chordGenerated && partNumber == 0
         && performanceGlobals.EffectSelect >= 1
         && performanceGlobals.EffectSelect <= 12
