@@ -42,6 +42,15 @@ int main()
     assert(!CTX81ZLFO::GetSoftwareVibratoPhaseIncrement(100, &vibratoIncrement));
     assert(!CTX81ZLFO::GetSoftwareVibratoPhaseIncrement(1, 0));
     assert(CTX81ZLFO::AdvanceSoftwareVibratoPhase(0xffff, 2) == 1);
+    assert(CTX81ZLFO::GetSoftwareVibratoTriangleSample(0x0000) == -128);
+    assert(CTX81ZLFO::GetSoftwareVibratoTriangleSample(0x2000) == -64);
+    assert(CTX81ZLFO::GetSoftwareVibratoTriangleSample(0x4000) == 0);
+    assert(CTX81ZLFO::GetSoftwareVibratoTriangleSample(0x6000) == 64);
+    assert(CTX81ZLFO::GetSoftwareVibratoTriangleSample(0x8000) == 127);
+    assert(CTX81ZLFO::GetSoftwareVibratoTriangleSample(0xa000) == 63);
+    assert(CTX81ZLFO::GetSoftwareVibratoTriangleSample(0xc000) == -1);
+    assert(CTX81ZLFO::GetSoftwareVibratoTriangleSample(0xe000) == -65);
+    assert(CTX81ZLFO::GetSoftwareVibratoTriangleSample(0xffff) == -128);
 
     uint32_t delayFrames = 0;
     assert(CTX81ZLFO::GetDelayCompletionFrames(0, 48000, &delayFrames));
