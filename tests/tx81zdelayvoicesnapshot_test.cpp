@@ -158,6 +158,16 @@ int main()
                 : static_cast<unsigned>(expectedBase) + dynamicTable[voiceIndex]);
         assert(noteResult.OutputValue[op] == (finalLevel >> 1));
     }
+    // F_A354 may resolve an incoming note slot to another physical
+    // firmware slot through the shared LFO owner. The caller passes that
+    // resolved M0084 explicitly; all per-slot tables and output addresses
+    // must then follow it (slot 2 here, not the original slot 0).
+    CTX81ZDelayVoiceSnapshot::TNoteResult remappedResult;
+    assert(CTX81ZDelayVoiceSnapshot::CalculateNoteSlot(
+        result, 2, 60, 0x0D, dynamicTable, &remappedResult));
+    for (unsigned op = 0; op < 4; ++op)
+        assert(remappedResult.OutputAddress[op] == 0x60u + op * 8u + 2u);
+
     // Unallocated slots and invalid inputs are rejected atomically.
     CTX81ZDelayVoiceSnapshot::TNoteResult noteUntouched;
     memset(&noteUntouched, 0x6B, sizeof(noteUntouched));
