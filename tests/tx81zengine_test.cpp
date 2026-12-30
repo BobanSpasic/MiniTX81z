@@ -71,6 +71,52 @@ int main()
     invalidTuning.PortamentoMaximumDurationMs = 0;
     assert(!tuningEngine.SetTuningParameters(invalidTuning));
 
+    // F_9F00 builds each 29-entry operator note-level table from the
+    // firmware's D_9FBC curve, high-byte multiply and saturating base add.
+    uint8_t noteAdjustmentTable[CTX81ZDelayOperatorLevel::NoteAdjustmentCount];
+    assert(CTX81ZDelayOperatorLevel::BuildNoteAdjustmentTable(
+        0xff, 0, noteAdjustmentTable, sizeof(noteAdjustmentTable)));
+    assert(noteAdjustmentTable[0] == 0);
+    assert(noteAdjustmentTable[10] == 10);
+    assert(noteAdjustmentTable[28] == 254);
+    assert(CTX81ZDelayOperatorLevel::BuildNoteAdjustmentTable(
+        0, 0xff, noteAdjustmentTable, sizeof(noteAdjustmentTable)));
+    for (unsigned i = 0; i < CTX81ZDelayOperatorLevel::NoteAdjustmentCount; ++i)
+        assert(noteAdjustmentTable[i] == 0xff);
+    uint8_t untouchedTable[CTX81ZDelayOperatorLevel::NoteAdjustmentCount];
+    memset(untouchedTable, 0x5a, sizeof(untouchedTable));
+    assert(!CTX81ZDelayOperatorLevel::BuildNoteAdjustmentTable(
+        1, 2, 0, sizeof(untouchedTable)));
+    assert(!CTX81ZDelayOperatorLevel::BuildNoteAdjustmentTable(
+        1, 2, untouchedTable, sizeof(untouchedTable) - 1));
+    for (unsigned i = 0; i < sizeof(untouchedTable); ++i)
+        assert(untouchedTable[i] == 0x5a);
+
+    // Exhaustively compare every coefficient/base pair against an independent
+    // integer reference for all 29 firmware curve entries.
+    static const uint8_t firmwareCurve[29] = {
+        0x00,0x01,0x02,0x03,0x04,0x05,0x06,0x07,0x08,0x09,
+        0x0B,0x0E,0x10,0x13,0x17,0x1C,0x21,0x27,0x2F,0x39,
+        0x43,0x50,0x5F,0x71,0x86,0xA0,0xBE,0xE0,0xFF
+    };
+    for (unsigned coefficient = 0; coefficient <= 255; ++coefficient)
+    {
+        for (unsigned base = 0; base <= 255; ++base)
+        {
+            assert(CTX81ZDelayOperatorLevel::BuildNoteAdjustmentTable(
+                static_cast<uint8_t>(coefficient), static_cast<uint8_t>(base),
+                noteAdjustmentTable, sizeof(noteAdjustmentTable)));
+            for (unsigned i = 0; i < 29; ++i)
+            {
+                unsigned expected = (static_cast<unsigned>(firmwareCurve[i])
+                    * coefficient) >> 8;
+                expected += base;
+                if (expected > 255) expected = 255;
+                assert(noteAdjustmentTable[i] == expected);
+            }
+        }
+    }
+
     // Native DX11 EFG data is retained per engine after validated bulk SysEx.
     uint8_t effectData[CTX81ZSysEx::EffectGroupSize] = {};
     effectData[0] = 12; effectData[1] = 24; effectData[2] = 1;
