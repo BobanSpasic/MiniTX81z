@@ -358,6 +358,38 @@ int main()
     assert(!CTX81ZDelayDynamicOperatorTable::UpdateHalf(
         scaleInputs, baseInputs, extraInputs, branchInputs, 2, dynamicOutput));
 
+    // F_A68F output-side calculation: saturating M7873+M78A3,
+    // then RORA with CLC/SEC selected by M776B and M7767.
+    for (unsigned dynamic = 0; dynamic < 256; ++dynamic)
+        for (unsigned base = 0; base < 256; ++base)
+            for (unsigned enabled = 0; enabled < 2; ++enabled)
+                for (unsigned state = 0; state < 2; ++state)
+                {
+                    const unsigned destination = (dynamic + base) & 31u;
+                    uint8_t address = 0;
+                    uint8_t output = 0;
+                    assert(CTX81ZDelayDynamicOperatorTable::CalculateOutput(
+                        destination, static_cast<uint8_t>(dynamic),
+                        static_cast<uint8_t>(base),
+                        static_cast<uint8_t>(enabled ? 2 : 0),
+                        static_cast<uint8_t>(state ? 1 : 0),
+                        &address, &output));
+                    unsigned sum = dynamic + base;
+                    if (sum > 255u) sum = 255u;
+                    const uint8_t expected = static_cast<uint8_t>(
+                        (sum >> 1) | ((enabled && state) ? 0u : 0x80u));
+                    assert(address == 0x60u + destination);
+                    assert(output == expected);
+                }
+    uint8_t outputAddress = 0;
+    uint8_t outputValue = 0;
+    assert(!CTX81ZDelayDynamicOperatorTable::CalculateOutput(
+        32, 0, 0, 0, 0, &outputAddress, &outputValue));
+    assert(!CTX81ZDelayDynamicOperatorTable::CalculateOutput(
+        0, 0, 0, 0, 0, 0, &outputValue));
+    assert(!CTX81ZDelayDynamicOperatorTable::CalculateOutput(
+        0, 0, 0, 0, 0, &outputAddress, 0));
+
     // Four native firmware records advance independent echo and stop
     // countdowns. The internal accumulator is not treated as MIDI velocity.
     CTX81ZDelayRecordBank records;
