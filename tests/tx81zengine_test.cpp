@@ -42,6 +42,32 @@ int main()
     CTestSink sink;
     CTX81ZEngine engine(&sink);
 
+    // Native DX11 EFG data is retained per engine after validated bulk SysEx.
+    uint8_t effectData[CTX81ZSysEx::EffectGroupSize] = {};
+    effectData[0] = 12; effectData[1] = 24; effectData[2] = 1;
+    effectData[3] = 80; effectData[4] = 1; effectData[5] = 1;
+    effectData[6] = 45;
+    for (unsigned i = 7; i < CTX81ZSysEx::EffectGroupSize; ++i) effectData[i] = 24;
+    effectData[54] = 49;
+    uint8_t effectMessage[73]; size_t effectLength = 0;
+    assert(CTX81ZSysEx::BuildEffectGroup(1, effectData, 0, effectMessage,
+        sizeof(effectMessage), &effectLength) == CTX81ZSysEx::ResultOK);
+    assert(effectLength == sizeof(effectMessage));
+    assert(!engine.IsEffectMemoryLoaded(1));
+    assert(engine.LoadEffectGroup(1, effectMessage, effectLength));
+    CTX81ZSysEx::TEffectMemoryBank::TMemory retainedEffect = {};
+    assert(engine.IsEffectMemoryLoaded(1));
+    assert(engine.GetEffectMemory(1, &retainedEffect));
+    assert(retainedEffect.DelayTime == 12 && retainedEffect.DelayLevel == 80);
+    assert(retainedEffect.PanSelect == 1 && retainedEffect.PanDirection == 1);
+    assert(retainedEffect.ChordNotes[11][3] == 49);
+    effectData[54] = 50;
+    assert(CTX81ZSysEx::BuildEffectGroup(1, effectData, 0, effectMessage,
+        sizeof(effectMessage), &effectLength) == CTX81ZSysEx::ResultOK);
+    assert(!engine.LoadEffectGroup(1, effectMessage, effectLength));
+    assert(engine.GetEffectMemory(1, &retainedEffect));
+    assert(retainedEffect.ChordNotes[11][3] == 49);
+
     // Exercise atomic Yamaha VCED/ACED/ACED2 group updates independently
     // from the MIDI parser's consecutive-message state machine.
     uint8_t compactVoice[CTX81ZVoice::DataSize]; MakeVoice(compactVoice);
