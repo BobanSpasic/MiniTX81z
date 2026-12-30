@@ -103,8 +103,9 @@ For each destination:
 6. The routine separately adds the matching `M78A3[M0090]` byte to the
    dynamic value, saturates at `$FF`, and performs `RORA`. Carry is cleared
    only when `M776B & 2` is set and `M7767` is nonzero; otherwise carry is
-   set. The output register selector is `0x60 + M0097`, not `M0090`.
-   This operation is implemented separately as
+   set. The output register is `0x60 + M0090`, covering the full
+   `0x60..0x7F` range. `M0097` is only the physical-slot component of
+   `M0090`. This operation is implemented separately as
    `CTX81ZDelayDynamicOperatorTable::CalculateOutput`.
 
 This phase is a 4-by-8 layout, not a simple four-element array. A host model
