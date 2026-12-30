@@ -108,8 +108,9 @@ hardware LFO has been introduced.
 ### Dedicated software VIB routing
 
 The firmware's VIB selection is a per-instrument software pitch-modulation
-path. Its Timer2/OPZ interrupt work computes a per-part pitch offset and the
-normal pitch update path adds that offset to the channel frequency. It does
+path. The phase and pitch-offset calculation runs in the CMI (Timer 2 counter-
+match) interrupt, and the normal pitch update path adds that offset to the
+channel frequency. It does
 not use a third YM2414 LFO. The current emulator does not yet reproduce that
 software calculation. Until it does, PCED LFO Select 3 now leaves the shared
 hardware LFO sensitivity register disabled instead of incorrectly borrowing
@@ -120,6 +121,43 @@ The firmware's 100-entry `D_9B6D` table has now been transcribed as
 and the 16-bit wrapping phase-advance primitive tested. This establishes the
 exact speed-to-phase-increment stage, but not the complete VIB waveform or
 depth/delay calculation; the helper is not yet connected to live voices.
+
+
+#### CMI cadence and decoded VIB data flow
+
+The interrupt dispatcher in `raybellis/TX81Z/hi.asm` toggles `M006D` on
+each CMI entry. The negative branch calls `F_A390`, `F_AAF7`,
+`F_AA1A` and `F_A538`; the other branch calls `F_A64D`, then the
+controller/effects work. Consequently, `F_AAF7` executes on alternating CMI
+interrupts, not on every CMI and not on the OPZ IRQ1 note-event interrupt.
+The timer is configured for the E clock divided by 128. This source establishes
+the divide-by-two relationship between CMI entries and VIB updates, but the
+absolute VIB update frequency still needs the Timer 2 counter-match period to
+be established; do not assume 96 Hz or a sample-rate-based update.
+
+The data path now established from the disassembly is:
+
+- `F_9B02` reads the voice LFO speed at VCED offset `$36`, indexes
+  `D_9B6D`, and stores the resulting 16-bit increment in the per-instrument
+  `M781E` array.
+- `F_AAF7` adds that increment to the per-instrument 16-bit phase in
+  `M7836`. It derives a signed intermediate from the updated phase, combines
+  it with per-instrument state at `M7D73` and `M77A6`, and writes the
+  resulting signed pitch-offset value to `M77B6`.
+- `F_A354`, called by the ordinary operator pitch calculation, selects the
+  applicable per-part pitch-offset state and resets the relevant delay state
+  when the LFO delay has not reached its terminal value. The ordinary pitch
+  calculation then adds the selected `M77B6` contribution to the channel's
+  base pitch and other pitch offsets.
+
+This confirms the phase table is an increment per *VIB update*, and that the
+VIB result is an additive pitch offset rather than a hardware-LFO sensitivity
+register write. The exact meaning/scaling of the intermediate fields
+`M7D73`, `M77A6`, `M7796`, and the complete waveform/depth envelope still
+needs instruction-level reconstruction before the pitch offset can safely be
+implemented. The absolute CMI rate and delay restart semantics also remain
+open. No waveform, depth curve, or update rate is inferred from the phase
+table alone.
 
 
 ### Measured LFO delay timing
