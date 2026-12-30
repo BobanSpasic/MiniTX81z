@@ -235,6 +235,8 @@ int main()
             in.effectFlags = static_cast<uint8_t>((depth ^ breath) & 2u);
             in.previousController = static_cast<uint16_t>(
                 ((depth * 257u + breath * 19u) ^ 0xA55Au) & 0xFFFFu);
+            in.previousOperatorBreath = static_cast<uint8_t>(depth ^ 0x5Au);
+            in.previousOperatorLevel = static_cast<uint8_t>(breath ^ 0xA5u);
             in.outputIndex = static_cast<uint8_t>((depth + breath) & 7u);
 
             CTX81ZDelayControllerRefresh::EntryResult actual = {};
@@ -244,6 +246,8 @@ int main()
             {
                 assert(actual.skipped && !actual.outputChanged);
                 assert(actual.controller == in.previousController);
+                assert(actual.operatorBreath == in.previousOperatorBreath);
+                assert(actual.operatorLevel == in.previousOperatorLevel);
                 continue;
             }
 
