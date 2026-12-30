@@ -515,6 +515,36 @@ public:
         unsigned OperatorWriteCount;
     };
 
+    static const unsigned LiveInstrumentCount = 8;
+    static const unsigned VcedOperatorValueOffset = 0x43;
+    static const unsigned VcedOperatorDepthOffset = 0x4C;
+
+    // F_A100/F_A110 build one value/depth pair per live instrument from
+    // VCED offsets 0x43/0x4C. Stage all eight outputs before publishing so a
+    // missing or invalid voice cannot leave a partially refreshed snapshot.
+    static bool BuildInstrumentParameterArrays(
+        const uint8_t *const vcedData[LiveInstrumentCount],
+        uint8_t operatorValues[LiveInstrumentCount],
+        uint8_t operatorDepths[LiveInstrumentCount])
+    {
+        if (vcedData == 0 || operatorValues == 0 || operatorDepths == 0)
+            return false;
+        uint8_t stagedValues[LiveInstrumentCount];
+        uint8_t stagedDepths[LiveInstrumentCount];
+        for (unsigned i = 0; i < LiveInstrumentCount; ++i)
+        {
+            if (vcedData[i] == 0
+                || !CTX81ZDelayOperatorLevel::ScaleVcedParameter(
+                    vcedData[i][VcedOperatorValueOffset], &stagedValues[i])
+                || !CTX81ZDelayOperatorLevel::ScaleVcedParameter(
+                    vcedData[i][VcedOperatorDepthOffset], &stagedDepths[i]))
+                return false;
+        }
+        memcpy(operatorValues, stagedValues, sizeof(stagedValues));
+        memcpy(operatorDepths, stagedDepths, sizeof(stagedDepths));
+        return true;
+    }
+
     static bool UpdateHalf(
         const CTX81ZDelayControllerRefresh::EntryInput *controllerInputs,
         const uint8_t *voiceScale, const uint8_t *branchFlags,
