@@ -44,13 +44,23 @@ The source scan therefore derives the shared LFO source slots from the
 performance part's LFO Select settings and the physical-slot allocation
 map. It does not derive them from voice operator parameters.
 
-### Non-performance-edit initialization
+### Special two-instrument editor override
 
-When `M7772 & 0x04` is clear, the routine follows a separate initialization
-path. It fills the `M7846` entries with selector 1 and initializes
-`M7850 = 0`, `M7851 = 0xFF`. The `M793B` ownership values are also
-initialized by the corresponding preset/default branch. This path must not
-be conflated with the performance-edit derivation above.
+The LFO routing derivation above is performed after the allocation map is
+built. It is not itself gated by `M7772 & 0x04`.
+
+There is a later special-case override when the performance-edit bit is
+clear and the UI state is `M7774 == 0x1A` with `M7788 != 0`. That branch
+fills `M793B` with the editor's special ownership value, fills all eight
+`M7846` entries with selector 1, and sets `M7850 = 0`,
+`M7851 = 0xFF`. Other non-performance UI paths continue through
+`F_C7FF`; they must not be assumed to use this two-instrument override.
+
+The host snapshot builder now models the ordinary performance-derived
+routing from PCED LFO Select values and the allocated physical-slot map.
+The special two-instrument editor override remains outside that builder
+until its UI-state predicates and ownership semantics are represented by
+an explicit API input.
 
 ## How F_A354 consumes it
 
@@ -90,16 +100,19 @@ firmware-equivalent refresh scheduler or shared live table.
 ## Host integration decision
 
 The final redirection rule is implemented by
-`CTX81ZDelayVoiceSnapshot::ResolveF_A354Slot`, with tests for selectors
-1/2, unavailable-source fallback, selectors 0/3, and invalid slots.
+`CTX81ZDelayVoiceSnapshot::ResolveF_A354Slot`. The snapshot builder now
+also constructs `M7846`, `M7850`, and `M7851` from each allocated
+part's PCED LFO Select value and the same eight-slot ownership map used by
+`HI_CALL_0F`. The first and second allocated physical slots are encoded
+into `M7846` for selectors 1 and 2; the first slot using each selector
+becomes the corresponding shared source in `M7850`/`M7851`. Tests
+exercise a two-slot LFO1 source and a separate LFO2 source, as well as
+unallocated-slot defaults.
 
-The new source audit establishes that the arrays are potentially derivable
-from performance state, but the current snapshot builder must not guess:
-it needs the exact firmware-equivalent LFO Select byte for each owning part,
-the same eight-slot ownership map used by `HI_CALL_0F`, and the
-performance-edit/default initialization mode. Until the engine adapter
-exposes and tests those inputs together, keep `M7846`, `M7850`, and
-`M7851` as explicit runtime inputs to the pure resolver.
+The special two-instrument editor override remains unmodeled because its
+UI-state predicates are not currently an input to the snapshot builder.
+Keep that distinction explicit rather than silently applying the override
+to all non-performance-edit states.
 
 Do not connect the live Delay voice path until the `M7873` shared-state
 lifecycle and its CMI refresh ordering are also represented. No hardware
