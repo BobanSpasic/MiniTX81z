@@ -222,6 +222,26 @@ int main()
     assert(engine.GetActiveVoiceCount() == 4);
     assert(engine.NoteOff(0, 60));
     assert(engine.GetActiveVoiceCount() == 0);
+
+    // Native DX11 Delay schedules a transposed voice retrigger, not an audio
+    // buffer. EFG2 above has 120ms (parameter 12 -> 130ms) and level 80.
+    chordGlobals.EffectSelect = 4; // Delay, EFG2.
+    assert(engine.SetGlobals(&chordGlobals));
+    assert(engine.NoteOn(0, 60, 100));
+    assert(engine.GetActiveVoiceCount() == 1);
+    engine.AdvancePitchEnvelope(6000, 48000); // 125ms: not due yet.
+    assert(engine.GetActiveVoiceCount() == 1);
+    engine.AdvancePitchEnvelope(240, 48000); // another 5ms: echo at 130ms.
+    assert(engine.GetActiveVoiceCount() == 2);
+    assert(engine.NoteOff(0, 60)); // Releases original and generated echo as one group.
+    assert(engine.GetActiveVoiceCount() == 0);
+
+    // Releasing the source key before its deadline cancels its pending echo.
+    assert(engine.NoteOn(0, 62, 100));
+    assert(engine.NoteOff(0, 62));
+    engine.AdvancePitchEnvelope(7200, 48000);
+    assert(engine.GetActiveVoiceCount() == 0);
+
     // Drain the four PR3 release trajectories before the following PEG
     // register-order assertions, which intentionally inspect the last writes.
     engine.AdvancePitchEnvelope(2400, 48000);
