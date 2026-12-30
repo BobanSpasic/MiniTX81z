@@ -203,6 +203,30 @@ int main()
     assert(ebsDebugGlobal.BreathEGBias == 99);
     assert(ebsDebugGlobal.FootControllerVolume == 99);
     assert(ebsDebugOperator.EGBiasSensitivity == 7);
+    // Native DX11 Chord expands the first performance part into four
+    // allocator voices. Repeated identical input notes retain independent
+    // groups, so each note-off releases only its matching chord.
+    CTX81ZPerformance::TGlobals chordGlobals;
+    assert(engine.GetGlobals(&chordGlobals));
+    chordGlobals.EffectSelect = 6; // Chord, EFG2 (memory index 1).
+    assert(engine.SetGlobals(&chordGlobals));
+    CTX81ZPerformance::TPart chordPart;
+    assert(engine.GetPart(0, &chordPart));
+    chordPart.MaxNotes = 8;
+    assert(engine.SetPart(0, &chordPart));
+    assert(engine.NoteOn(0, 60, 100));
+    assert(engine.GetActiveVoiceCount() == 4);
+    assert(engine.NoteOn(0, 60, 90));
+    assert(engine.GetActiveVoiceCount() == 8);
+    assert(engine.NoteOff(0, 60));
+    assert(engine.GetActiveVoiceCount() == 4);
+    assert(engine.NoteOff(0, 60));
+    assert(engine.GetActiveVoiceCount() == 0);
+    chordGlobals.EffectSelect = 0;
+    assert(engine.SetGlobals(&chordGlobals));
+    chordPart.MaxNotes = 2;
+    assert(engine.SetPart(0, &chordPart));
+
     assert(engine.ControllerChannel(0, 2, 127)); // Full breath before the first note.
     // No CC#4 has arrived: the firmware-compatible default foot value is 127.
     assert(engine.NoteOn(0, 60, 100));
