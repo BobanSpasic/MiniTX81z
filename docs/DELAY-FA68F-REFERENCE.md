@@ -135,6 +135,10 @@ The source-level data flow and table contents have been traced. The phase-2
 `CTX81ZDelayDynamicOperatorTable::UpdateHalf` helper. Its host test compares
 all 256-by-256 multiply input pairs, all eight `M7913` branch values, all
 four groups, and both selected halves against a separate literal-table
-reference. The phase-1 `M7893` controller refresh and the separate output
-write calculation are not yet implemented. No physical DX11 comparison has
+reference. The per-entry phase-1 `M7893` arithmetic is implemented in
+`CTX81ZDelayControllerRefresh::CalculateEntry`, and `UpdateHalf` applies it
+to the selected four-entry half. The helper returns the output byte and
+change flag without writing the OPZ port. Live CMI scheduling, atomic
+publication of refreshed state, and the separate phase-2 output-side
+`M78A3` calculation are not yet integrated. No physical DX11 comparison has
 been performed.
