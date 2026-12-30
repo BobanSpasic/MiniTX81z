@@ -6,7 +6,7 @@ The native DX11 performance effects are voice/performance behaviours selected by
 
 - **Chord:** the engine expands an input note using the selected EFG chord row, allocates the generated pitches through the normal voice allocator, and groups them for note-off and sustain. Out-of-range generated MIDI pitches are rejected rather than wrapped. The current implementation does not expand mono/alternate-assign notes.
 - **Pan:** velocity- and note-controlled Pan is connected to the performance note-on path. It derives the shared position from the selected EFG memory and scales only parts assigned exclusively to output I or II; output-off and I+II assignments are left untouched. The balance law keeps both sides at unity in the centre. The exact Yamaha transfer curve is undocumented, so position movement remains a linear approximation. LFO-driven Pan is not yet connected.
-- **Delay:** the first delayed note is now scheduled by the performance engine and retriggered through the normal voice allocator when due. It uses the documented 10..1280 ms timing, -24..+24 semitone pitch interval, and Effect Level scaling. Pending echoes are cancelled when their source note is released (unless sustain holds it), and generated echoes share the source note's release group. The four-entry scheduler replaces its oldest pending event when full.
+- **Delay:** the first delayed note is now scheduled by the performance engine and retriggered through the normal voice allocator when due. It uses the documented 10..1280 ms timing, -24..+24 semitone pitch interval, and Effect Level scaling. Pending echoes are cancelled when their source note is released (unless sustain holds it); pedal-up, All Notes Off, and All Sound Off also cancel pending events. Generated echoes share the source note's release group. The four-entry scheduler replaces its oldest pending event when full.
 
 ## Not yet complete
 
@@ -16,4 +16,4 @@ The numeric Pan curve and the exact Delay feedback recurrence remain approximate
 
 ## Tests
 
-The script tests/run_tx81zperformanceeffects_tests.sh checks Pan source/direction/range mapping, output-I/output-II balance gains, Delay timing, pitch interval, first-echo scheduling, source-note cancellation, and argument validation. The test is included in the host-test workflow.
+The script tests/run_tx81zperformanceeffects_tests.sh checks Pan source/direction/range mapping, output-I/output-II balance gains, Delay timing, pitch interval, first-echo scheduling, source-note/sustain/All Notes Off cancellation, and argument validation. The test is included in the host-test workflow.
