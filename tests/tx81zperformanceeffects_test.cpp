@@ -320,11 +320,11 @@ int main()
             for (unsigned enabled = 0; enabled < 2; ++enabled)
                 for (unsigned state = 0; state < 2; ++state)
                 {
-                    const unsigned destination = (dynamic + base) & 31u;
+                    const unsigned outputIndex = (dynamic + base) & 3u;
                     uint8_t address = 0;
                     uint8_t output = 0;
                     assert(CTX81ZDelayDynamicOperatorTable::CalculateOutput(
-                        destination, static_cast<uint8_t>(dynamic),
+                        outputIndex, static_cast<uint8_t>(dynamic),
                         static_cast<uint8_t>(base),
                         static_cast<uint8_t>(enabled ? 2 : 0),
                         static_cast<uint8_t>(state ? 1 : 0),
@@ -333,13 +333,13 @@ int main()
                     if (sum > 255u) sum = 255u;
                     const uint8_t expected = static_cast<uint8_t>(
                         (sum >> 1) | ((enabled && state) ? 0u : 0x80u));
-                    assert(address == 0x60u + destination);
+                    assert(address == 0x60u + outputIndex);
                     assert(output == expected);
                 }
     uint8_t outputAddress = 0;
     uint8_t outputValue = 0;
     assert(!CTX81ZDelayDynamicOperatorTable::CalculateOutput(
-        32, 0, 0, 0, 0, &outputAddress, &outputValue));
+        4, 0, 0, 0, 0, &outputAddress, &outputValue));
     assert(!CTX81ZDelayDynamicOperatorTable::CalculateOutput(
         0, 0, 0, 0, 0, 0, &outputValue));
     assert(!CTX81ZDelayDynamicOperatorTable::CalculateOutput(
