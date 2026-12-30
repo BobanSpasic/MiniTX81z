@@ -162,7 +162,7 @@ public:
         for (unsigned i = 0; i < m_Count; ++i)
         {
             if (m_Events[i].Note != note) continue;
-            if (selected < 0 || m_Events[i].Age < m_Events[selected].Age)
+            if (selected < 0 || IsOlderAge(m_Events[i].Age, m_Events[selected].Age))
                 selected = static_cast<int>(i);
         }
         if (selected < 0) return 0;
