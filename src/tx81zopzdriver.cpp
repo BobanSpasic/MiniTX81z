@@ -332,9 +332,11 @@ bool CTX81ZOPZDriver::ProgramVoice(unsigned channel, const CTX81ZVoice &voice,
         | (global.Feedback << 3) | global.Algorithm);
     if (!Write(static_cast<uint8_t>(0x20 + channel), channelReg)) return false;
     // PCED LFO Select: 0=off, 1=first active instrument, 2=second
-    // active instrument, 3=vibrato (pitch only). The dedicated per-instrument
-    // vibrato oscillator is not yet reproduced; value 3 currently uses LFO1
-    // for pitch only and is therefore an explicit approximation.
+    // active instrument, 3=software vibrato (pitch only). The firmware's
+    // VIB path is calculated per instrument and added to channel pitch; it
+    // is not a third YM2414 LFO and must not be routed through shared LFO1.
+    // Until that software path is implemented, leave the hardware LFO
+    // sensitivity disabled rather than applying the wrong shared oscillator.
     uint8_t lfoControl = 0;
     if (part.LFOSelect == 1)
         lfoControl = static_cast<uint8_t>((global.PitchModSensitivity << 4)
@@ -342,8 +344,6 @@ bool CTX81ZOPZDriver::ProgramVoice(unsigned channel, const CTX81ZVoice &voice,
     else if (part.LFOSelect == 2)
         lfoControl = static_cast<uint8_t>(0x88
             | (global.PitchModSensitivity << 4) | global.AmplitudeModSensitivity);
-    else if (part.LFOSelect == 3)
-        lfoControl = static_cast<uint8_t>(global.PitchModSensitivity << 4);
     if (!Write(static_cast<uint8_t>(0x38 + channel), lfoControl)) return false;
 
     static const uint8_t operatorOffsets[4] = { 24, 16, 8, 0 };
