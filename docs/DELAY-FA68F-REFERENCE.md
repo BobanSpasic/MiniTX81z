@@ -169,7 +169,7 @@ routine to the live audio path.
 | `INST_BREATH[part]` | `F_A68F` indexes this array using the part selector from `M793B`, not the physical slot index. | `m_PartState[part].Breath` is updated by MIDI CC2. | Strong candidate correspondence; confirm firmware scaling/storage convention before use. |
 | `M7D1B[slot]`, `M7D33[slot]` | `F_A100/F_A110` scale VCED offsets `$43` and `$4C`; `F_9AD2` repeats each part's scaled value into its allocated slots using `M007B=M00F6[part]`. | `m_LiveInstrumentVoice[part].ExportVCED()` plus the firmware slot map. | Exact offsets/scaling and expansion are now implemented by `BuildInstrumentParameterArrays`; host tests exhaust all 10,000 legal value/depth pairs and check repeated slots and failure atomicity. |
 | `M7753[part]` | `F_ED1E` selects `M7751` or `M7752` for each active part marked by `M775D`, using bit 1 of that slot's `M7933` flags; inactive parts are cleared. `M7751/M7752` are calculated from `M775B/M775C`, `EF2R_VALUE`, `EF2D`, and `EF2S`. | EFG memory is represented by `TEffectMemoryBank::TMemory`; the live Delay scheduler consumes its Delay fields. | The per-part selection is now understood; the upstream parameter/state calculation and its exact connection to the selected EFG memory still need to be traced. Do not copy a raw EFG parameter into `M7753`. |
-| `M776D` | Even-scaled seven-bit controller state updated by `F_AB9E`; phase one indexes `D_A82B[~M776D]`. | Controller dispatch path, once its CC mapping and initialization are identified. | Arithmetic and special controller indices are traced; host controller ownership and initialization remain unresolved. |
+| `M776D` | Even-scaled seven-bit controller state updated by `F_AB9E`; phase one indexes `D_A82B[~M776D]`. | UI/menu editor state; the corresponding host setting and initialization source are still unproven. | Arithmetic and special controller indices are traced; host controller ownership and initialization remain unresolved. |
 | `M776B & 2`, `M7767` | `F_E963` sets bit 1 when an active firmware slot is assigned exclusively to output I or II (not I+II). On Note On, if bit 1 is set and `M7767` is zero, firmware sets it to 3 and performs two immediate `F_A68F` passes. On the alternating CMI path, nonzero `M7767` is masked to two bits, decremented, and the refresh is skipped; once zero, `F_ECFE` and `F_A68F` run. `F_EC17` also uses this flag to refresh `M775B/M775C` and the active per-part `M7753` bytes every 60 ticks. | Performance part Output Assign and the existing CMI/audio scheduling path. | The gating and three-step refresh delay are traced. The separate 60-tick effect-state refresh and its relationship to CMI scheduling still need a dedicated host model; do not replace them with wall-clock milliseconds. |
 | `M7853[operator/slot]` | `F_9D68` derives a 32-entry table from the selected VCED field through `D_9D89`, expanding values according to the active slot count. | Selected VCED voice data resolved through the eight-slot part map. | Source curve is known; the operator-major, eight-slot indexing adapter still needs a dedicated reference test. |
 | `M7913[slot]` | `F_9A41` builds each allocated slot's cached byte from the owning voice's algorithm/feedback and slot flags; the phase-two branch uses its low three bits. | `CTX81ZFirmwareOPZKey::BuildPerformanceSlotRegisterData` and `RefreshPerformanceOPZRegisterData` already construct the eight slot values. | Exact host counterpart exists. Pass its per-slot values as the phase-two branch flags; do not recalculate from the 32 software voices. |
@@ -218,7 +218,7 @@ the host CMI tick until its scheduler relationship is mapped.
 
 ## M776D controller update
 
-`F_AB9E` updates `M776D` from a controller index passed in B.
+`F_AB9E` updates `M776D` from an editor-event index passed in B.
 For the controller index `0x0B`, the high seven bits are decremented
 unless already zero. For other accepted controller indices, they are
 incremented unless already at 0x7F. The seven-bit value is doubled and
@@ -226,10 +226,11 @@ stored, so `M776D` is an even 8-bit scaled controller state. Indices
 `0x0D` and `0x0E` take the early return and clear the controller-update
 flag instead. During the initialization path around `F_C7C2`, firmware
 clamps `M776D` to at most `0xB1` (the compare/store sequence only lowers
-values above that threshold). The event-dispatch caller reaches `F_AB9E`
-through `C_8B9E`, but the exact incoming event-to-MIDI-CC mapping and
-initial value source are not yet proven; do not select a host controller
-field based on the routine's index alone.
+values above that threshold). The direct caller reaches `F_AB9E` through `C_8B9E` in the UI/menu
+editor dispatch path. This is not evidence of a MIDI CC handler. The exact
+menu item, corresponding host setting and initial value source are still
+unproven; do not select a host MIDI controller field based on the routine's
+index alone.
 
 \n### Important architectural consequence
 
