@@ -205,15 +205,34 @@ populates `M7D7B` from the selected voice's VCED `$38` field through
 `MUL_660`; the complete meaning of this conversion and the provenance of
 `M7D73` still need tracing.
 
-The remaining unknowns are the voice-parameter-to-`M7D73` conversion,
-how the per-part `M7796` increment is initialized, the intended timing and
-interpretation of the `M780E`/`M77A6` delay state machine, and the exact
-unit conversion between `M77B6` and the pitch accumulator. In the visible
-HI-bank source, `F_A64D` increments `M780E` by `M7796` with saturation;
-when `M780E` reaches `$FFFF`, it also adds `M780E` into `M77A6`.
-The source does not directly show where `M7796` is initialized, so the
-state machine must not yet be replaced by the separately measured audio-frame
-delay ramp.
+The initialization path is now partly decoded. `F_9C35` reads the
+voice's LFO Delay byte at VCED offset `$37` and calls `F_9CF5`. That
+routine computes the initial `M780E` word exactly as follows, where
+`d` is the voice delay value and `r = 99 - d`:
+
+- `shift = 7 - ((r & $70) >> 4)`
+- `M780E = (($10 | (r & $0F)) << 8) >> shift`
+
+The result ranges from `$1300` at delay 0 to `$0040` at delay 99.
+`GetFirmwareVibratoDelayInitialCounter()` now reproduces this conversion
+and has boundary and intermediate-value tests. This counter is a firmware
+fixed-point state, not an audio-frame duration; it must not be confused with
+the independently measured completion-time table.
+
+The CMI dispatcher calls `F_AAF7` on one alternating branch and
+`F_A64D` on the other. Therefore phase/pitch calculation and delay-state
+advancement occur on alternate CMI entries, each at half the CMI entry rate.
+`F_A64D` increments `M780E` by the selected part's `M7796` word with
+saturation; when `M780E` reaches `$FFFF`, it also increments `M77A6`
+using the saturated counter value.
+
+The remaining unknowns are where a nonzero `M7796` is assigned (the
+available assembly contains only its reset and read references), the
+voice-parameter-to-`M7D73` conversion, the precise `M77A6` progression
+and restart semantics, and the exact unit conversion between `M77B6` and
+the pitch accumulator. The helper deliberately models only the proven
+initial-counter conversion; the live software-VIB state machine remains
+unintegrated pending those answers.
 Those are still required before connecting this path to the live engine.
 
 
