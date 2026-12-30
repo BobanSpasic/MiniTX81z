@@ -22,6 +22,11 @@ struct TTX81ZTuningParameters
     uint16_t PEGFastestStageMs;
     uint16_t PEGLowRateStageMs;
 
+    // Native Delay countdown tick in milliseconds. The Yamaha parameter
+    // table specifies 10 ms per step; this remains adjustable for clock/audio
+    // calibration against a real instrument.
+    uint8_t DelayTimerTickMs;
+
     // Scale applied to the documented Pan range before the provisional
     // linear transfer curve. 100 preserves the current behaviour.
     uint8_t PanRangeScalePercent;
@@ -35,7 +40,7 @@ struct TTX81ZTuningParameters
 
     TTX81ZTuningParameters()
     : PEGSemitonesPer50Levels(36), PEGFastestStageMs(50),
-      PEGLowRateStageMs(3050), PanRangeScalePercent(100),
+      PEGLowRateStageMs(3050), DelayTimerTickMs(10), PanRangeScalePercent(100),
       PortamentoMaximumDurationMs(30000),
       PortamentoMaximumIntervalSemitones(36)
     {
