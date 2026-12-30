@@ -490,7 +490,10 @@ For each firmware-slot/operator pair:
    `CalculateNoteAdjustmentBase`.
 4. Each entry is
    `min(0xFF, high(D_9FBC[index] * M007C) + M007D)`, for indices 0..28.
-   `BuildNoteAdjustmentTable` implements the exact 29-byte curve.
+   `BuildNoteAdjustmentTable` implements the exact 29-byte curve. The composed
+`BuildM7943Table` helper builds all 32 slot/operator curves into the firmware's
+928-byte slot-major memory image, preserving the distinction between its
+operator-major voice input arrays and slot-major destination layout.
 
 `F_A155` selects the curve entry by adding the slot's `M791B` note
 shift to the incoming note, folding by octaves into the firmware's
