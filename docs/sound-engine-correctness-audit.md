@@ -588,3 +588,19 @@ better constrained, but a faithful port still needs the complete initialization
 and writer provenance for `M7D23`, `M7D2B`, and `M7853`, plus a direct
 instruction-level test model for the two loops. Do not yet describe the
 live Delay operator attenuation as firmware-exact.
+
+
+A subsequent writer-reference scan resolves the remaining `M7853` provenance:
+`F_9D68` reads the selected voice byte at offset `$07`, maps it through
+`D_9D89 = {00,25,49,6E,92,B7,DB,FF}`, and writes the result into
+`M7853` using an eight-byte part stride and a four-entry operator loop.
+Thus `M7853` is a voice-derived per-part/per-operator eight-level scaling
+array, not an unknown controller input. This also shows that the
+`F_A68F` second loop combines a voice-derived scale with the dynamic
+`M7D23` state, then conditionally adds `M7D2B`.
+
+The available HI-bank source contains no writer to `M7D23` or
+`M7D2B` outside `F_A68F`; that routine updates these arrays in place
+from the VCED-derived `M7D1B`/`M7D33` inputs and the current breath and
+effect state. Their initial values and reset lifecycle therefore still need
+to be traced through RAM initialization and any low-bank or indirect writes.
