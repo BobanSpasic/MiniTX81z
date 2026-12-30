@@ -42,6 +42,22 @@ int main()
     assert(!CTX81ZLFO::GetSoftwareVibratoPhaseIncrement(100, &vibratoIncrement));
     assert(!CTX81ZLFO::GetSoftwareVibratoPhaseIncrement(1, 0));
     assert(CTX81ZLFO::AdvanceSoftwareVibratoPhase(0xffff, 2) == 1);
+    // F_9CF5 maps the voice's LFO Delay parameter to the initial M780E
+    // fixed-point counter; this is distinct from measured wall-clock delay.
+    uint16_t firmwareDelayCounter = 0;
+    assert(CTX81ZLFO::GetFirmwareVibratoDelayInitialCounter(
+        0, &firmwareDelayCounter));
+    assert(firmwareDelayCounter == 0x1300);
+    assert(CTX81ZLFO::GetFirmwareVibratoDelayInitialCounter(
+        99, &firmwareDelayCounter));
+    assert(firmwareDelayCounter == 0x0040);
+    assert(CTX81ZLFO::GetFirmwareVibratoDelayInitialCounter(
+        50, &firmwareDelayCounter));
+    assert(firmwareDelayCounter == 0x0c00);
+    assert(!CTX81ZLFO::GetFirmwareVibratoDelayInitialCounter(
+        100, &firmwareDelayCounter));
+    assert(!CTX81ZLFO::GetFirmwareVibratoDelayInitialCounter(0, 0));
+
     assert(CTX81ZLFO::GetSoftwareVibratoTriangleSample(0x0000) == -128);
     assert(CTX81ZLFO::GetSoftwareVibratoTriangleSample(0x2000) == -64);
     assert(CTX81ZLFO::GetSoftwareVibratoTriangleSample(0x4000) == 0);
