@@ -184,23 +184,22 @@ public:
            M78D3TableSize = VoiceScaleTableSize * 2,
            M7943TableSize = FirmwareSlotCount * 0x74 };
 
-    // F_9D68 builds M7853 from the selected voice's byte-$07 index.
-    // Output is operator-major: table[operator * 8 + firmwareSlot].
-    static bool BuildVoiceScaleTable(const uint8_t *slotScaleIndices,
+    // F_9D68 builds M7853 from VCED byte-$07 independently for each
+    // operator and physical firmware slot. Input and output are both
+    // operator-major: [operator * 8 + firmwareSlot].
+    static bool BuildVoiceScaleTable(const uint8_t *operatorSlotScaleIndices,
                                      uint8_t *table, unsigned tableSize)
     {
         static const uint8_t Scale[8] =
             { 0x00,0x25,0x49,0x6E,0x92,0xB7,0xDB,0xFF };
-        if (slotScaleIndices == 0 || table == 0
+        if (operatorSlotScaleIndices == 0 || table == 0
             || tableSize < VoiceScaleTableSize)
             return false;
         uint8_t staged[VoiceScaleTableSize];
-        for (unsigned slot = 0; slot < FirmwareSlotCount; ++slot)
+        for (unsigned i = 0; i < VoiceScaleTableSize; ++i)
         {
-            if (slotScaleIndices[slot] >= 8) return false;
-            for (unsigned op = 0; op < OperatorCount; ++op)
-                staged[op * FirmwareSlotCount + slot] =
-                    Scale[slotScaleIndices[slot]];
+            if (operatorSlotScaleIndices[i] >= 8) return false;
+            staged[i] = Scale[operatorSlotScaleIndices[i]];
         }
         memcpy(table, staged, sizeof(staged));
         return true;
