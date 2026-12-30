@@ -201,13 +201,18 @@ public:
     {
         if (normalizedNote == 0) return false;
         const int signedInitial =
-            static_cast<int8_t>(noteShift) + static_cast<int8_t>(noteArgument);
+            (noteShift < 0x80 ? static_cast<int>(noteShift)
+                             : static_cast<int>(noteShift) - 0x100)
+            + (noteArgument < 0x80 ? static_cast<int>(noteArgument)
+                                   : static_cast<int>(noteArgument) - 0x100);
         uint8_t value = static_cast<uint8_t>(noteShift + noteArgument);
         if (signedInitial < 0)
         {
             for (;;)
             {
-                const int signedStep = static_cast<int8_t>(value) + 12;
+                const int signedStep = (value < 0x80
+                    ? static_cast<int>(value)
+                    : static_cast<int>(value) - 0x100) + 12;
                 value = static_cast<uint8_t>(value + 12u);
                 if (signedStep >= 0) break;
             }
