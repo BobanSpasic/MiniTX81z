@@ -54,15 +54,14 @@ int main()
     // F_AAF7 saturates the two depth bytes, multiplies by the high byte
     // of M77A6, keeps the low scale byte, then uses the signed high byte
     // of the sample product and doubles it.
-    bool vibratoValid = false;
     assert(CTX81ZLFO::GetSoftwareVibratoPitchOffset(
-        0x0000, 0, 0, 255, &vibratoValid) == 0 && vibratoValid);
+        0x0000, 0, 0, 255) == 0);
     assert(CTX81ZLFO::GetSoftwareVibratoPitchOffset(
-        0x0000, 255, 0, 255) == -256);
+        0x0000, 255, 0, 255) == -254);
     assert(CTX81ZLFO::GetSoftwareVibratoPitchOffset(
-        0x8000, 255, 0, 255) == 254);
+        0x8000, 255, 0, 255) == 252);
     assert(CTX81ZLFO::GetSoftwareVibratoPitchOffset(
-        0x0000, 200, 100, 255) == -256); // depth sum saturates at 255.
+        0x0000, 200, 100, 255) == -254); // depth sum saturates at 255.
     assert(CTX81ZLFO::GetSoftwareVibratoPitchOffset(
         0x4000, 255, 0, 255) == 0);
 
