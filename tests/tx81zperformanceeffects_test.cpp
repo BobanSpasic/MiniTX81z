@@ -715,14 +715,18 @@ int main()
             for (unsigned argument = 0; argument < 256; ++argument)
             {
                 const int signedInitial =
-                    static_cast<int8_t>(shift) + static_cast<int8_t>(argument);
+                    (shift < 0x80 ? static_cast<int>(shift)
+                                  : static_cast<int>(shift) - 0x100)
+                    + (argument < 0x80 ? static_cast<int>(argument)
+                                       : static_cast<int>(argument) - 0x100);
                 uint8_t expectedNote = static_cast<uint8_t>(shift + argument);
                 if (signedInitial < 0)
                 {
                     for (;;)
                     {
-                        const int signedStep =
-                            static_cast<int8_t>(expectedNote) + 12;
+                        const int signedStep = (expectedNote < 0x80
+                            ? static_cast<int>(expectedNote)
+                            : static_cast<int>(expectedNote) - 0x100) + 12;
                         expectedNote = static_cast<uint8_t>(expectedNote + 12u);
                         if (signedStep >= 0) break;
                     }
