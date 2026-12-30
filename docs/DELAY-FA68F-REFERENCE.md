@@ -168,13 +168,65 @@ routine to the live audio path.
 | `INST_BREATH[part]` | `F_A68F` indexes this array using the part selector from `M793B`, not the physical slot index. | `m_PartState[part].Breath` is updated by MIDI CC2. | Strong candidate correspondence; confirm firmware scaling/storage convention before use. |
 | `M7D1B[slot]`, `M7D33[slot]` | `F_A100/F_A110` scale VCED offsets `$43` and `$4C`; `F_9AD2` repeats each part's scaled value into its allocated slots using `M007B=M00F6[part]`. | `m_LiveInstrumentVoice[part].ExportVCED()` plus the firmware slot map. | Exact offsets/scaling and expansion are now implemented by `BuildInstrumentParameterArrays`; host tests exhaust all 10,000 legal value/depth pairs and check repeated slots and failure atomicity. |
 | `M7753[part]` | `F_ED1E` selects `M7751` or `M7752` for each active part marked by `M775D`, using bit 1 of that slot's `M7933` flags; inactive parts are cleared. `M7751/M7752` are calculated from `M775B/M775C`, `EF2R_VALUE`, `EF2D`, and `EF2S`. | EFG memory is represented by `TEffectMemoryBank::TMemory`; the live Delay scheduler consumes its Delay fields. | The per-part selection is now understood; the upstream parameter/state calculation and its exact connection to the selected EFG memory still need to be traced. Do not copy a raw EFG parameter into `M7753`. |
-| `M776D` | Global 8-bit effect term used by the phase-one lookup; adjusted by `F_AB9E` and initialized/clamped during firmware setup. | No proven direct engine field. | Unresolved. Do not substitute DelayFeedback, DelayLevel, MIDI volume, or another similarly named parameter. |
-| `M776B & 2`, `M7767` | `F_E963` sets bit 1 when an active firmware slot is assigned exclusively to output I or II (not I+II). On Note On, if bit 1 is set and `M7767` is zero, firmware sets it to 3 and performs two immediate `F_A68F` passes. On the alternating CMI path, nonzero `M7767` is masked to two bits, decremented, and the refresh is skipped; once zero, `F_ECFE` and `F_A68F` run. | Performance part Output Assign and the existing CMI/audio scheduling path. | The gating and three-step refresh delay are now traced. The CMI cadence and effect-state lifecycle still need a dedicated host model; do not replace them with wall-clock milliseconds. |
+| `M776D` | Even-scaled seven-bit controller state updated by `F_AB9E`; phase one indexes `D_A82B[~M776D]`. | Controller dispatch path, once its CC mapping and initialization are identified. | Arithmetic and special controller indices are traced; host controller ownership and initialization remain unresolved. |
+| `M776B & 2`, `M7767` | `F_E963` sets bit 1 when an active firmware slot is assigned exclusively to output I or II (not I+II). On Note On, if bit 1 is set and `M7767` is zero, firmware sets it to 3 and performs two immediate `F_A68F` passes. On the alternating CMI path, nonzero `M7767` is masked to two bits, decremented, and the refresh is skipped; once zero, `F_ECFE` and `F_A68F` run. `F_EC17` also uses this flag to refresh `M775B/M775C` and the active per-part `M7753` bytes every 60 ticks. | Performance part Output Assign and the existing CMI/audio scheduling path. | The gating and three-step refresh delay are traced. The separate 60-tick effect-state refresh and its relationship to CMI scheduling still need a dedicated host model; do not replace them with wall-clock milliseconds. |
 | `M7853[operator/slot]` | `F_9D68` derives a 32-entry table from the selected VCED field through `D_9D89`, expanding values according to the active slot count. | Per-part VCED voice data plus the eight-slot part map. | Source curve is known; the operator-major, eight-slot indexing adapter still needs a dedicated reference test. |
 | `M7913[slot]` | `F_9A41` builds each allocated slot's cached byte from the owning voice's algorithm/feedback and slot flags; the phase-two branch uses its low three bits. | `CTX81ZFirmwareOPZKey::BuildPerformanceSlotRegisterData` and `RefreshPerformanceOPZRegisterData` already construct the eight slot values. | Exact host counterpart exists. Pass its per-slot values as the phase-two branch flags; do not recalculate from the 32 software voices. |
 | `M78A3[operator/slot]` | Written by `F_A155` after its note/operator level calculation; consumed by phase two as the base value. | Driver's total-level path and active note state. | Dynamic per-slot/operator state, not a static VMEM value. Need a shared calculation result or explicit state capture. |
 
-### Important architectural consequence
+
+
+## Upstream effect-state construction: M7753, M775B, M775C
+
+The per-part byte read by phase one as `M7753[part]` is not a raw
+EFG parameter. It is built from a shared pair of intermediate values and
+the eight part-assignment flags.
+
+- `F_EC17` runs only when `M776B & 0x02` is set. It advances a
+  60-tick counter, then finds the greatest `INST_VOLUME` among entries
+  marked active in `M775D[0..7]`. It converts the complement of that
+  maximum through `D_A82B` and `D_EF41`, storing the result in
+  `M775B`.
+- Still in `F_EC17`, `M775C` is derived from `M775B` and
+  `EF2R_VALUE`. If `EF2D == 0`, the high product byte is used. If
+  `EF2D != 0`, the product is scaled by four when
+  `EF2R_VALUE < 0x40`; at or above that threshold the high product byte
+  is stored directly.
+- `F_EC77` reacts to the note or velocity modulation selected by
+  `EF2D`. It derives a signed modulation around 0x80, scales it by
+  `EF2R_VALUE`, and calls `F_ED1E`.
+- `F_ECFE` is the alternate path when `EF2D == 0`. It derives a
+  signed value from `M7836 - 0x3F`, doubles the magnitude, then calls
+  `F_ED1E`.
+- `F_ED1E` combines the modulation with `M775B` and
+  `EF2R_VALUE`, subtracts the result from `M775C`, and stores the
+  two possible outputs in `M7751` and `M7752`. If `EF2S` is
+  nonzero, the two bytes are swapped.
+- It then visits all eight `M775D` flags. An inactive part has its
+  `M7753` byte cleared. An active part receives `M7751` or
+  `M7752`: the choice is controlled by bit 1 of that part's
+  `M775D` flag.
+
+Thus the phase-one effect term is a per-part, periodically refreshed
+modulation result, derived from active part volume, EF2R/EF2D/EF2S,
+and the current note/velocity or alternate modulation input. It must not
+be replaced with a direct copy of Delay Level, Delay Feedback, or a
+similarly named host parameter. The 60-tick refresh is part of the firmware
+state lifecycle; it is not a millisecond timer and should not be folded into
+the host CMI tick until its scheduler relationship is mapped.
+
+## M776D controller update
+
+`F_AB9E` updates `M776D` from a controller index passed in B.
+For the controller index `0x0B`, the high seven bits are decremented
+unless already zero. For other accepted controller indices, they are
+incremented unless already at 0x7F. The seven-bit value is doubled and
+stored, so `M776D` is an even 8-bit scaled controller state. Indices
+`0x0D` and `0x0E` take the early return and clear the controller-update
+flag instead. The caller-to-MIDI-CC mapping and initial value path still
+need to be traced before selecting a host controller field.
+
+\n### Important architectural consequence
 
 The phase-one loop is four of the eight firmware OPZ slots per half-cycle,
 but it resolves breath and `M7753` through `M793B` to the owning performance
