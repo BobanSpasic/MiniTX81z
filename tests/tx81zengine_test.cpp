@@ -49,6 +49,20 @@ int main()
     effectData[6] = 45;
     for (unsigned i = 7; i < CTX81ZSysEx::EffectGroupSize; ++i) effectData[i] = 24;
     effectData[54] = 49;
+    // Candidate factory EFG1 dump documents C3 -> E2/G2/C3/C#5.
+    // The raw chord bytes 16/19/24/49 therefore decode to -8/-5/0/+25 semitones.
+    effectData[7] = 16; effectData[8] = 19; effectData[9] = 24; effectData[10] = 49;
+    CTX81ZSysEx::TEffectMemoryBank chordBank;
+    assert(chordBank.Load(0, effectData));
+    int8_t chordInterval = 0;
+    assert(chordBank.GetChordInterval(0, 0, 0, &chordInterval) && chordInterval == -8);
+    assert(chordBank.GetChordInterval(0, 0, 1, &chordInterval) && chordInterval == -5);
+    assert(chordBank.GetChordInterval(0, 0, 2, &chordInterval) && chordInterval == 0);
+    assert(chordBank.GetChordInterval(0, 0, 3, &chordInterval) && chordInterval == 25);
+    assert(!chordBank.GetChordInterval(1, 0, 0, &chordInterval));
+    assert(!chordBank.GetChordInterval(0, 12, 0, &chordInterval));
+    assert(!chordBank.GetChordInterval(0, 0, 4, &chordInterval));
+    assert(!chordBank.GetChordInterval(0, 0, 0, 0));
     uint8_t effectMessage[73]; size_t effectLength = 0;
     assert(CTX81ZSysEx::BuildEffectGroup(1, effectData, 0, effectMessage,
         sizeof(effectMessage), &effectLength) == CTX81ZSysEx::ResultOK);
