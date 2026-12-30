@@ -1,6 +1,33 @@
 #include "../src/tx81zperformanceeffects.h"
 #include <assert.h>
 
+// Literal control-flow model of the HI-bank F_EB28 8-bit note arithmetic.
+// Kept in the test only as an independent reference for the production helper.
+static uint8_t FirmwareDelayPitchReference(uint8_t note, unsigned pitch,
+                                           unsigned echoCount)
+{
+    for (unsigned echo = 0; echo < echoCount; ++echo)
+    {
+        uint8_t value = static_cast<uint8_t>(
+            static_cast<int>(pitch) + note - 0x18);
+        if ((value & 0x80u) != 0)
+        {
+            if (value < 0xC0u)
+            {
+                do { value = static_cast<uint8_t>(value - 0x0Cu); }
+                while ((value & 0x80u) != 0);
+            }
+            else
+            {
+                do { value = static_cast<uint8_t>(value + 0x0Cu); }
+                while ((value & 0x80u) != 0);
+            }
+        }
+        note = value;
+    }
+    return note;
+}
+
 int main()
 {
     // DX11 F_EB28 applies the pitch interval once per echo and folds
@@ -17,6 +44,18 @@ int main()
     assert(!CTX81ZDelayPitch::Calculate(60, 49, 1, &foldedNote));
     assert(!CTX81ZDelayPitch::Calculate(60, 24, 0, &foldedNote));
     assert(!CTX81ZDelayPitch::Calculate(60, 24, 1, 0));
+
+    // Exhaustively compare the production helper with the firmware branch
+    // sequence for every MIDI note, pitch setting and first eight echoes.
+    for (unsigned source = 0; source < 128; ++source)
+        for (unsigned pitch = 0; pitch <= 48; ++pitch)
+            for (unsigned count = 1; count <= 8; ++count)
+            {
+                assert(CTX81ZDelayPitch::Calculate(
+                    static_cast<uint8_t>(source), pitch, count, &foldedNote));
+                assert(foldedNote == FirmwareDelayPitchReference(
+                    static_cast<uint8_t>(source), pitch, count));
+            }
 
     // Firmware D_VELOCITY_MAP is indexed directly by source MIDI note.
     uint8_t keyMapValue = 0;
