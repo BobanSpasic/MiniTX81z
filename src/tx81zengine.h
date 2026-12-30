@@ -19,6 +19,7 @@
 #include "tx81zsustain.h"
 #include "tx81zalloccontext.h"
 #include "tx81zperformanceeffects.h"
+#include "tx81zdelayvoicesnapshot.h"
 #include "tx81ztuning.h"
 
 class CTX81ZEngine
@@ -94,6 +95,13 @@ public:
     // Atomically reload live voices, derive firmware slot ownership and build the
     // performance-mode M7913 register snapshot. No OPZ bus writes are performed.
     bool RefreshPerformanceOPZRegisterData(uint8_t registerValues[8], uint8_t *validMask);
+    // Build a coherent firmware Delay voice-table snapshot from the current
+    // PCED and voice bank. This is data preparation only; no live audio path
+    // or OPZ bus state is changed.
+    bool BuildPerformanceDelayVoiceSnapshot(
+        bool performanceEditMode,
+        const CTX81ZDelayVoiceSnapshot::TState *previous,
+        CTX81ZDelayVoiceSnapshot::TState *result) const;
     // Single-mode counterpart. twoInstrumentEditor is the firmware UI-state
     // predicate (M7774 == 0x1A && M7788 != 0), supplied by the caller.
     bool RefreshSingleModeOPZRegisterData(bool twoInstrumentEditor,
