@@ -115,6 +115,24 @@ public:
         return true;
     }
 
+    // Convert the shared Pan position into the gain of one performance part.
+    // Output assignment: 1=I, 2=II; 0=off and 3=I+II are not controlled by Pan.
+    // This is a balance law: the centre keeps both sides at unity.
+    static bool GetPartGain(unsigned outputAssign, uint8_t position,
+                            uint8_t *gain)
+    {
+        if (gain == 0 || outputAssign > 3 || position > 127) return false;
+        if (outputAssign == 1)
+            *gain = static_cast<uint8_t>(position <= 64 ? 127
+                : (127u * (127u - position) + 31u) / 63u);
+        else if (outputAssign == 2)
+            *gain = static_cast<uint8_t>(position >= 64 ? 127
+                : (127u * position + 32u) / 64u);
+        else
+            *gain = 127;
+        return true;
+    }
+
     unsigned GetPendingCount() const { return m_Count; }
 
 private:
