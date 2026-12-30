@@ -171,6 +171,36 @@ public:
         EState m_State;
     };
 
+
+    // Semantic DX11 performance-effect memories. Each 55-byte EFG payload
+    // contains Delay (0..3), Pan (4..6), and 12 four-note chord mappings
+    // (7..54). Values remain in Yamaha's encoded representation.
+    class TEffectMemoryBank
+    {
+    public:
+        struct TMemory
+        {
+            uint8_t DelayTime;       // 0..127, units of 10 ms
+            uint8_t DelayPitch;      // 0..48, centre 24
+            uint8_t DelayFeedback;   // 0..7
+            uint8_t DelayLevel;      // 0..99
+            uint8_t PanSelect;       // 0=LFO, 1=velocity, 2=note
+            uint8_t PanDirection;    // 0=I->II, 1=II->I
+            uint8_t PanRange;        // 0..99
+            uint8_t ChordNotes[12][4]; // C3..B3, four encoded note values per key
+        };
+
+        TEffectMemoryBank();
+        void Reset();
+        bool Load(unsigned memory, const uint8_t data[EffectGroupSize]);
+        bool LoadSysEx(unsigned memory, const uint8_t *message, size_t length);
+        bool Get(unsigned memory, TMemory *result) const;
+        bool IsLoaded(unsigned memory) const;
+    private:
+        TMemory m_Memories[4];
+        bool m_Loaded[4];
+    };
+
 private:
     static TResult ValidateBulk(const uint8_t *message, size_t length, uint8_t format,
                                 uint16_t dataLength, uint8_t sizeHigh, uint8_t sizeLow,
