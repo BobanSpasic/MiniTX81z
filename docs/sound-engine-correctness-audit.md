@@ -39,7 +39,7 @@ Regression coverage should continue to compare register-level outputs at anchor 
 
 The YM2414-LLE backend exposes its live primary LFO PM sample for native Pan. That sample is currently converted from sign/magnitude into a centred 0..127 control value. The Pan path is deliberately inactive on register backends that cannot provide a live LFO sample.
 
-This proves a live software signal path exists; it does not establish that Yamaha routes the exact same waveform, phase, polarity, or depth into DX11 Pan. Pitch/amp modulation depth, waveform, delay and phase still need comparison against a DX11 capture or instrument.
+This proves a live software signal path exists; it does not establish that Yamaha routes the exact same waveform, phase, polarity, or depth into DX11 Pan. Pitch/amp modulation depth, waveform and phase still need comparison against a DX11 capture or instrument.
 
 ## Performance LFO routing
 
@@ -73,3 +73,16 @@ Remaining LFO limitations:
 - Controller PMD/AMD updates now use additive modulation-wheel, breath-controller and foot-controller contributions, with Yamaha's exponential sensitivity conversion and the nonlinear AMD lookup curve. Aftertouch is not included in these documented sums.
 - Controller updates are routed to LFO1 or LFO2 according to the performance part's `LFOSelect` value. `LFOSelect=0` and the still-unimplemented dedicated vibrato path do not rewrite shared LFO depth registers.
 - The implementation currently uses a full LFO-delay factor (delay expired). The time-varying LFO delay envelope remains outstanding; no claim of complete controller/delay emulation is made.
+
+
+### Measured LFO delay timing
+
+The TX81Z register-level analysis by androuet (2020-11-30, “TX81Zを解析した（LFO Delay編）”) reports measured completion times for all VCED LFO Delay values 0..99. Times are expressed in 1/48-second ticks; the measured table is transcribed literally into `src/tx81zlfo.h`. The report notes approximately ±1 tick measurement variation.
+
+The same analysis describes the envelope:
+- Delay 0 applies full modulation immediately.
+- For nonzero delay, PMD and AMD remain at zero through the first half of the completion interval.
+- PMD then rises linearly to its converted 0..127 depth at completion.
+- AMD rises on an A-shaped curve; its exact curve has not yet been transcribed from the source graph.
+
+The new helper converts the measured tick table to audio frames and computes the documented PMD ramp. Host tests cover delay values 0, 1 and 99, sample-rate scaling, the half-time boundary, intermediate PMD and completion. This is a tested timing primitive, not yet integrated into the two shared LFO register streams. AMD's A-shaped curve and shared-source restart/ownership semantics remain open items. The TX81Z owner's manual quotes roughly 15 seconds at delay 99, while the register analysis measures about 21.3 seconds; the implementation preserves the register-analysis measurement pending instrument verification.
