@@ -353,3 +353,27 @@ these arrays from similarly named host values or connect the Delay model
 until that mapping is established.
 
 No hardware or audible-output validation is implied by this source analysis.
+
+
+### Host operator-level comparison (not yet an equivalent mapping)
+
+The current host path in `CTX81ZOPZDriver::CalculateTotalLevel` computes
+an attenuation from output level, algorithm/carrier offset, a 17-anchor
+velocity-sensitivity approximation, and an interpolated key-level-scaling
+approximation. It then combines this with part volume before writing the
+operator level register.
+
+That is not yet demonstrated to be arithmetically equivalent to firmware
+`F_A155`. The firmware path uses prepared per-part arrays
+(`M78D3`, `M7943`, `M791B`, and related state), performs fixed-width
+multiply-high and saturation operations, and stores an intermediate in
+`M78A3` before adding `M7873`. The host path currently writes a final
+operator level directly and does not retain a proven equivalent of the
+firmware's pre-dynamic intermediate.
+
+Consequently, the safe next step is a separate firmware-equivalent
+operator-level calculation model with explicit inputs and arithmetic tests,
+then a deliberate comparison against the host driver. Reusing
+`CalculateTotalLevel` output as `M78A3` would collapse distinct stages
+and risks double-applying or omitting part-volume, velocity, key-scaling,
+and Delay contributions.
