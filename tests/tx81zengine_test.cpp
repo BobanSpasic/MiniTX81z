@@ -296,8 +296,9 @@ int main()
     assert(panEngine.GetActiveVoiceCount() == 1);
     assert(panEngine.NoteOff(0, 60));
 
-    // DX11 can have four delayed notes sounding at once. A fifth retrigger
-    // keys off the oldest delayed voice while preserving the five source keys.
+    // DX11 can have four delayed notes sounding at once. The single-chip
+    // engine has only eight hardware voices, so echo allocation may also
+    // steal an older source voice when the pool is full.
     CTestSink delaySink;
     CTX81ZEngine delayEngine(&delaySink);
     assert(delayEngine.LoadVoiceBank(0, voiceBank));
@@ -323,7 +324,7 @@ int main()
         assert(delayEngine.NoteOn(0, static_cast<uint8_t>(60 + i), 100));
     assert(delayEngine.GetActiveVoiceCount() == 5);
     delayEngine.AdvancePitchEnvelope(6240, 48000); // All five echoes become due at 130ms.
-    assert(delayEngine.GetActiveVoiceCount() == 9); // Five sources + four delayed voices.
+    assert(delayEngine.GetActiveVoiceCount() == 8); // Bounded by the eight-channel chip.
     for (unsigned i = 0; i < 5; ++i)
         assert(delayEngine.NoteOff(0, static_cast<uint8_t>(60 + i)));
     assert(delayEngine.GetActiveVoiceCount() == 0);
