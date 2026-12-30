@@ -51,31 +51,27 @@ inline int16_t GetSoftwareVibratoTriangleSample(uint16_t phase)
 
 // Reproduce F_AAF7's fixed-point pitch-offset arithmetic for already
 // decoded per-part depth bytes and the high byte of M77A6. The firmware
-// saturates the depth sum, keeps the low byte of depth*envelope, multiplies
-// the signed triangle sample, keeps the signed high byte, then doubles it.
+// saturates the depth sum, multiplies by the envelope, keeps the high byte
+// of that product, multiplies the signed triangle sample, keeps the signed
+// high byte, then doubles it.
 inline int16_t GetSoftwareVibratoPitchOffset(uint16_t phase,
                                              uint8_t depthA,
                                              uint8_t depthB,
-                                             uint8_t envelope,
-                                             bool *valid = 0)
+                                             uint8_t envelope)
 {
     unsigned depth = static_cast<unsigned>(depthA) + depthB;
     if (depth > 0xffu)
         depth = 0xffu;
     if (depth == 0)
-    {
-        if (valid) *valid = true;
         return 0;
-    }
 
     const uint8_t scale = static_cast<uint8_t>(
-        static_cast<uint16_t>(depth * envelope));
+        (static_cast<uint16_t>(depth * envelope)) >> 8);
     const int16_t sample = GetSoftwareVibratoTriangleSample(phase);
     const int16_t product = static_cast<int16_t>(sample * scale);
     const uint8_t highByte = static_cast<uint8_t>(
         static_cast<uint16_t>(product) >> 8);
     const int8_t signedHighByte = static_cast<int8_t>(highByte);
-    if (valid) *valid = true;
     return static_cast<int16_t>(signedHighByte) * 2;
 }
 
