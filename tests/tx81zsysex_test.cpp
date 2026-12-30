@@ -234,6 +234,40 @@ int main()
     assert(effectMemory.ChordNotes[0][2] == 24);
     assert(effectMemory.ChordNotes[0][3] == 37);
     assert(effectMemory.ChordNotes[11][3] == 49);
+
+    // DX11 single-parameter effect changes use k=124,120,121,122 for EFG1..4.
+    const uint8_t effectGroupCodes[4] = {124, 120, 121, 122};
+    for (unsigned group = 0; group < 4; ++group)
+    {
+        uint8_t changeMessage[8] = {
+            0xf0, 0x43, static_cast<uint8_t>(0x13), 0x20,
+            effectGroupCodes[group], 3, 77, 0xf7
+        };
+        CTX81ZSysEx::TEffectParameterChange change = {};
+        assert(CTX81ZSysEx::ParseEffectParameterChange(
+            changeMessage, sizeof(changeMessage), &change) == CTX81ZSysEx::ResultOK);
+        assert(change.Channel == 3 && change.Group == group);
+        assert(change.Parameter == 3 && change.Data == 77);
+    }
+    uint8_t effectChange[8] = {0xf0, 0x43, 0x10, 0x20, 121, 3, 77, 0xf7};
+    CTX81ZSysEx::TEffectParameterChange parsedEffectChange = {};
+    assert(CTX81ZSysEx::ParseEffectParameterChange(
+        effectChange, sizeof(effectChange), &parsedEffectChange) == CTX81ZSysEx::ResultOK);
+    assert(parsedEffectChange.Group == 2);
+    assert(effectBank.SetParameter(2, parsedEffectChange.Parameter, parsedEffectChange.Data));
+    assert(effectBank.Get(2, &effectMemory) && effectMemory.DelayLevel == 77);
+    assert(!effectBank.SetParameter(2, 3, 100)); // Effect level max is 99.
+    assert(effectBank.Get(2, &effectMemory) && effectMemory.DelayLevel == 77);
+    effectChange[5] = 55;
+    assert(CTX81ZSysEx::ParseEffectParameterChange(
+        effectChange, sizeof(effectChange), &parsedEffectChange) == CTX81ZSysEx::ResultDataByte);
+    effectChange[5] = 3; effectChange[6] = 0x80;
+    assert(CTX81ZSysEx::ParseEffectParameterChange(
+        effectChange, sizeof(effectChange), &parsedEffectChange) == CTX81ZSysEx::ResultDataByte);
+    effectChange[6] = 77; effectChange[4] = 123;
+    assert(CTX81ZSysEx::ParseEffectParameterChange(
+        effectChange, sizeof(effectChange), &parsedEffectChange) == CTX81ZSysEx::ResultHeader);
+
     std::vector<uint8_t> invalidEffectMessage = effectMessage;
     invalidEffectMessage[70] = 50; // chord values are 0..49
     invalidEffectMessage[71] = CTX81ZSysEx::CalculateChecksum(&invalidEffectMessage[6], 65);
