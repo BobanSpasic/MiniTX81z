@@ -1594,6 +1594,58 @@ void CTX81ZEngine::AdvancePitchEnvelope(uint32_t frames, uint32_t sampleRate)
             }
         }
     }
+    // Native DX11 Pan with LFO source follows the live primary YM2414
+    // LFO sample. The LLE backend exposes its unscaled waveform; a backend
+    // without that capability leaves this effect inactive rather than
+    // substituting a guessed oscillator.
+    CTX81ZPerformance::TGlobals performanceGlobals;
+    if (m_CurrentPerformance.GetGlobals(&performanceGlobals)
+        && performanceGlobals.EffectSelect >= 1
+        && performanceGlobals.EffectSelect <= 12
+        && ((performanceGlobals.EffectSelect - 1u) % 3u) == 1u)
+    {
+        const unsigned memory = (performanceGlobals.EffectSelect - 1u) / 3u;
+        CTX81ZSysEx::TEffectMemoryBank::TMemory effect;
+        uint8_t lfoValue = 64;
+        if (m_EffectMemoryBank.Get(memory, &effect)
+            && effect.PanSelect == CTX81ZPanEffect::SourceLFO
+            && m_Driver[0].GetLFOValue(&lfoValue))
+        {
+            for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
+            {
+                const TSlot &state = m_Slots[slot];
+                if (!state.Active) continue;
+                CTX81ZPerformance::TPart part;
+                CTX81ZVoice voice;
+                if (!m_CurrentPerformance.GetPart(state.Part, &part)
+                    || (part.OutputAssign != 1 && part.OutputAssign != 2)
+                    || !GetVoiceUnlocked(state.VoiceNumber, &voice))
+                    continue;
+
+                uint8_t position = 64, gain = 127;
+                if (!CTX81ZPanEffect::Calculate(effect.PanSelect,
+                        effect.PanDirection, effect.PanRange,
+                        state.Note, state.Velocity, lfoValue, &position)
+                    || !CTX81ZPanEffect::GetPartGain(part.OutputAssign,
+                        position, &gain))
+                    continue;
+
+                // Rebuild from the unpanned PCED volume every block; never
+                // compound attenuation from the previous LFO sample.
+                part.Volume = static_cast<uint8_t>(
+                    (static_cast<unsigned>(part.Volume)
+                     * m_PartState[state.Part].Volume
+                     * m_PartState[state.Part].Expression + 8064u) / 16129u);
+                part.Volume = static_cast<uint8_t>(
+                    (static_cast<unsigned>(part.Volume) * gain + 63u) / 127u);
+                m_Driver[slot / ChannelsPerChip].SetLevel(
+                    slot % ChannelsPerChip, voice, part, state.Note,
+                    state.Velocity, m_PartState[state.Part].Breath,
+                    m_PartState[state.Part].Foot, true);
+            }
+        }
+    }
+
     // Events due within this block are started at the block boundary;
     // they must not have their pitch envelope advanced retroactively.
     ProcessPerformanceDelayUnlocked(frames, sampleRate);
