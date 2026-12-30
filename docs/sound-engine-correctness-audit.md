@@ -290,3 +290,17 @@ A second pass over every symbol reference in the available HI-bank listing confi
 The performance-update dispatch at the CMI path alternates F_AAF7/F_AA1A with F_A64D. The part update routine calls F_9B02, F_9C35, F_9AC2, F_9C76 and F_9D12 through the common F_92E3 dispatcher. F_9C76 populates other modulation arrays (M7D13 and M7D3B) from voice offsets $39, $48, $4A, $6D, $47, $49 and $6C; it does not populate M7D73. This excludes one plausible but incorrect attribution of the missing depth-array producer.
 
 The remaining likely search path is indirect memory access in generic table-copy/update routines, or initialization/data movement performed outside the published HI-bank source. Until that path is identified, M7D73 must be treated as an externally supplied per-part modulation-depth byte. No guessed VCED offset or live VIB depth conversion has been added.
+
+A further cross-reference clarifies the role of M77A6 without resolving its
+missing increment producer. F_A94B reads the selected part's M77A6 high byte
+when composing the OPZ hardware AMD register ($17 or $19), multiplying it
+with the controller-scaled amplitude-modulation depth. F_AA1A likewise
+multiplies the selected M7D7B PMD depth by the corresponding M77A6 high byte
+before writing the shared hardware PMD register. Therefore M77A6 is not
+merely a software-pitch-vibrato envelope: the same per-part state also scales
+the hardware LFO's amplitude- and pitch-modulation depths. The CMI dispatcher
+runs F_A64D and F_A94B on the same alternating branch, while F_AAF7 and
+F_AA1A run on the other branch. This strengthens the interpretation of
+M77A6 as a shared LFO-delay/modulation-depth envelope state, but does not
+establish the units or source of M7796 and must not be treated as proof that
+the envelope actually advances in the available listing.
