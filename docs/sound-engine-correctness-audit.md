@@ -377,6 +377,17 @@ level; it remains separate from the host engine's current velocity-based
 first-echo approximation until the complete `NOTE_START` level mapping is
 connected and tested.
 
+The source-note Note Off path is also mapped. F_EA9B finds the first record
+for the original note whose stop counter at offset 0x0C is still zero, sets
+that counter to one, and starts its stop countdown at EF1T+1. F_EBB1 then
+stops the transposed note corresponding to that counter, increments it, and
+reloads the stop countdown until the stop counter equals the echo counter
+and the feedback accumulator is zero; only then is the record cleared.
+Consequently, firmware does not simply discard all pending echoes on source
+Note Off. The current host engine still cancels the group's pending event and
+releases its active group immediately; this is a known lifecycle mismatch to
+replace when the four-record state model and level mapping are integrated.
+
 The initial accumulator is prepared in `F_EA0E` from `EF1L` and
 `M00F1` (the latter is loaded from the key-indexed `D_VELOCITY_MAP`
 for the source note). The firmware also uses the note's source-part identity
