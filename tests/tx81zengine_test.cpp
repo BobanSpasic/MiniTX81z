@@ -271,8 +271,11 @@ int main()
     // or II. A high velocity moves output I to the far side and attenuates it.
     CTestSink panSink;
     CTX81ZEngine panEngine(&panSink);
+    uint8_t panEffectMessage[73]; size_t panEffectLength = 0;
+    assert(CTX81ZSysEx::BuildEffectGroup(0, effectData, 0,
+        panEffectMessage, sizeof(panEffectMessage), &panEffectLength) == CTX81ZSysEx::ResultOK);
     assert(panEngine.LoadVoiceBank(0, voiceBank));
-    assert(panEngine.LoadEffectGroup(0, effectMessage, effectLength));
+    assert(panEngine.LoadEffectGroup(0, panEffectMessage, panEffectLength));
     panSink.HasLFO = true; panSink.LFOValue = 127;
     assert(panEngine.SetEffectParameter(0, 4, 0)); // LFO Pan source.
     assert(panEngine.SetEffectParameter(1, 5, 0)); // Direction I -> II.
