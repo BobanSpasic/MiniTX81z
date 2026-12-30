@@ -34,8 +34,8 @@ int main()
     CTX81ZDelayFirmwareRefresh::TResult untouched;
     memset(&untouched,0x5A,sizeof(untouched));
     CTX81ZDelayFirmwareRefresh::TResult untouchedBefore=untouched;
-    assert(!CTX81ZDelayRefreshState::ApplyHalf(&state,controller,voiceScale,
-        branchFlags,outputBase,0,0,0,&untouched));
+    assert(!CTX81ZDelayRefreshState::ApplyHalf(&state,0,voiceScale,
+        branchFlags,outputBase,0,0,&untouched));
     assert(state.NextHalf==0);
     assert(memcmp(before,state.DynamicTable,32)==0);
     assert(memcmp(&untouched,&untouchedBefore,sizeof(untouched))==0);
