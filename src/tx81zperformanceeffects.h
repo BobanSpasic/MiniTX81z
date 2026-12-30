@@ -919,6 +919,31 @@ public:
         return enabled;
     }
 
+    // F_AB9E: UI/editor event handling for the shared M776D value.
+    // Indices 0x0D/0x0E only clear M009A; index 0x0B decrements the
+    // seven-bit value, all other accepted indices increment it.
+    static bool UpdateM776D(uint8_t current, uint8_t eventIndex,
+                            uint8_t *next, bool *updateFlag)
+    {
+        if (next == 0 || updateFlag == 0) return false;
+        if (eventIndex == 0x0D || eventIndex == 0x0E)
+        {
+            *next = current;
+            *updateFlag = false;
+            return true;
+        }
+        unsigned value = current >> 1;
+        if (eventIndex == 0x0B)
+        {
+            if (value != 0) --value;
+        }
+        else if (value != 0x7F)
+            ++value;
+        *next = static_cast<uint8_t>(value << 1);
+        *updateFlag = true;
+        return true;
+    }
+
     static void Reset(TState *state)
     {
         if (state == 0) return;
