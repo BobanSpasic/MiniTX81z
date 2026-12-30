@@ -201,6 +201,49 @@ int main()
     assert(CTX81ZSysEx::ParseEffectGroup(2, effectMessage.data(), effectMessage.size(), effect) == CTX81ZSysEx::ResultOK);
     assert(CTX81ZSysEx::ParseEffectGroup(4, effectMessage.data(), effectMessage.size(), effect) == CTX81ZSysEx::ResultHeader);
 
+    // DX11 effect-group payload semantics: four memories, each with Delay,
+    // Pan, and twelve four-note chord maps. Loading is transactional.
+    for (unsigned i = 0; i < CTX81ZSysEx::EffectGroupSize; ++i)
+        effectMessage[16 + i] = 24;
+    effectMessage[16] = 6;   // 0.06 s
+    effectMessage[17] = 24;  // no pitch shift
+    effectMessage[18] = 0;
+    effectMessage[19] = 95;
+    effectMessage[20] = 0;   // LFO pan
+    effectMessage[21] = 0;   // I -> II
+    effectMessage[22] = 25;
+    effectMessage[23] = 14;  // first C3 chord note, encoded relative value
+    effectMessage[24] = 19;
+    effectMessage[25] = 24;
+    effectMessage[26] = 37;
+    effectMessage[70] = 49;  // explicit unused chord slot
+    effectMessage[71] = CTX81ZSysEx::CalculateChecksum(&effectMessage[6], 65);
+    CTX81ZSysEx::TEffectMemoryBank effectBank;
+    CTX81ZSysEx::TEffectMemoryBank::TMemory effectMemory = {};
+    assert(!effectBank.IsLoaded(2));
+    assert(!effectBank.Get(2, &effectMemory));
+    assert(effectBank.LoadSysEx(2, effectMessage.data(), effectMessage.size()));
+    assert(effectBank.IsLoaded(2) && !effectBank.IsLoaded(1));
+    assert(effectBank.Get(2, &effectMemory));
+    assert(effectMemory.DelayTime == 6 && effectMemory.DelayPitch == 24);
+    assert(effectMemory.DelayFeedback == 0 && effectMemory.DelayLevel == 95);
+    assert(effectMemory.PanSelect == 0 && effectMemory.PanDirection == 0);
+    assert(effectMemory.PanRange == 25);
+    assert(effectMemory.ChordNotes[0][0] == 14);
+    assert(effectMemory.ChordNotes[0][1] == 19);
+    assert(effectMemory.ChordNotes[0][2] == 24);
+    assert(effectMemory.ChordNotes[0][3] == 37);
+    assert(effectMemory.ChordNotes[11][3] == 49);
+    std::vector<uint8_t> invalidEffectMessage = effectMessage;
+    invalidEffectMessage[70] = 50; // chord values are 0..49
+    invalidEffectMessage[71] = CTX81ZSysEx::CalculateChecksum(&invalidEffectMessage[6], 65);
+    assert(!effectBank.LoadSysEx(2, invalidEffectMessage.data(), invalidEffectMessage.size()));
+    assert(effectBank.Get(2, &effectMemory));
+    assert(effectMemory.ChordNotes[11][3] == 49); // rejected data did not replace live memory
+    assert(!effectBank.LoadSysEx(4, effectMessage.data(), effectMessage.size()));
+    effectBank.Reset();
+    assert(!effectBank.IsLoaded(2) && !effectBank.Get(2, &effectMemory));
+
     // Yamaha DX11 bulk reception semantics: groups are retained only when
     // their required predecessors were received consecutively.
     CTX81ZSysEx::TVoiceEditSequence sequence;
