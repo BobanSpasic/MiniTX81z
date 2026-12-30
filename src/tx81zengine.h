@@ -46,6 +46,10 @@ public:
     explicit CTX81ZEngine(CTX81ZRegisterSink *const sinks[ChipCount]);
     bool LoadVoiceBank(unsigned bankNumber, const CTX81ZSysEx::TVoiceBank &bank);
     bool LoadPerformanceBank(const CTX81ZSysEx::TPerformanceBank &bank);
+    // Retain one of the four native DX11 EFG performance-effect memories.
+    bool LoadEffectGroup(unsigned group, const uint8_t *message, size_t length);
+    bool GetEffectMemory(unsigned group, CTX81ZSysEx::TEffectMemoryBank::TMemory *memory) const;
+    bool IsEffectMemoryLoaded(unsigned group) const;
     bool SetPerformance(unsigned performanceNumber);
     bool LoadPerformanceEdit(const uint8_t *pcedData);
     bool ExportPerformanceEdit(uint8_t *pcedData) const;
@@ -149,6 +153,7 @@ private:
     CTX81ZPerformance m_PerformanceBank[PerformanceCount];
     bool m_PerformanceValid[PerformanceCount];
     CTX81ZPerformance m_CurrentPerformance;
+    CTX81ZSysEx::TEffectMemoryBank m_EffectMemoryBank;
     CTX81ZVoice m_EditBufferVoice;
     CTX81ZVoice m_LiveInstrumentVoice[LiveInstrumentCount];
     bool m_LiveInstrumentVoiceValid[LiveInstrumentCount];
