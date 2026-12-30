@@ -1,0 +1,47 @@
+#include "../src/tx81zperformanceeffects.h"
+#include <assert.h>
+
+int main()
+{
+    uint8_t pan = 0;
+    assert(CTX81ZPanEffect::Calculate(CTX81ZPanEffect::SourceVelocity, 0,
+        99, 0, 0, 64, &pan) && pan == 0);
+    assert(CTX81ZPanEffect::Calculate(CTX81ZPanEffect::SourceVelocity, 0,
+        99, 0, 127, 64, &pan) && pan == 127);
+    assert(CTX81ZPanEffect::Calculate(CTX81ZPanEffect::SourceNote, 1,
+        99, 0, 100, 64, &pan) && pan == 127);
+    assert(CTX81ZPanEffect::Calculate(CTX81ZPanEffect::SourceLFO, 0,
+        0, 60, 100, 0, &pan) && pan == 64);
+    assert(CTX81ZPanEffect::Calculate(CTX81ZPanEffect::SourceLFO, 0,
+        99, 60, 100, 64, &pan) && pan == 64);
+    assert(!CTX81ZPanEffect::Calculate(3, 0, 99, 60, 100, 64, &pan));
+    assert(!CTX81ZPanEffect::Calculate(0, 2, 99, 60, 100, 64, &pan));
+    assert(!CTX81ZPanEffect::Calculate(0, 0, 100, 60, 100, 64, &pan));
+    assert(!CTX81ZPanEffect::Calculate(0, 0, 99, 60, 100, 64, 0));
+
+    CTX81ZDelayScheduler delay;
+    assert(delay.GetPendingCount() == 0);
+    assert(delay.Schedule(60, 100, 0, 24, 1000, 1));
+    assert(delay.Schedule(61, 90, 127, 48, 1000, 2));
+    assert(delay.GetPendingCount() == 2);
+    CTX81ZDelayScheduler::TEvent event;
+    assert(!delay.PopDue(1009, &event));
+    assert(delay.PopDue(1010, &event));
+    assert(event.Note == 60 && event.PitchSemitones == 0 && event.Group == 1);
+    assert(!delay.PopDue(1010, &event));
+    assert(delay.PopDue(2280, &event));
+    assert(event.Note == 61 && event.PitchSemitones == 24 && event.Group == 2);
+
+    // Five queued delayed notes replace the oldest, keeping four slots.
+    delay.Reset();
+    for (unsigned i = 0; i < 5; ++i)
+        assert(delay.Schedule(static_cast<uint8_t>(60 + i), 100, 10, 24, 0, i));
+    assert(delay.GetPendingCount() == CTX81ZDelayScheduler::Capacity);
+    assert(delay.PopDue(110, &event));
+    assert(event.Note == 61);
+    assert(!delay.Schedule(128, 100, 10, 24, 0, 0));
+    assert(!delay.Schedule(60, 100, 128, 24, 0, 0));
+    assert(!delay.Schedule(60, 100, 10, 49, 0, 0));
+    assert(!delay.PopDue(0, 0));
+    return 0;
+}
