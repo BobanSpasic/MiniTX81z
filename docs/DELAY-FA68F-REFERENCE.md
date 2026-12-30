@@ -434,7 +434,9 @@ and its regression comparison are the reference for this multiplier.
 nonnegative, it adds the slot's performance-edit byte
 `PFM_EDIT_BUF[slot * 12 + 7] - 24`. The result is copied to the allocated
 firmware slots through `F_9AD2`, which writes the same value for the
-current part's `M00F6` slot count.
+current part's `M00F6` slot count. `CalculateNoteShift` models the
+8-bit subtract/add behavior, including the performance-edit and negative
+selector gates.
 
 During `F_A155`, the slot's `M791B` byte is added to the incoming note
 argument. The note argument on the Delay OPZ path is
