@@ -19,6 +19,18 @@ int main()
     assert(!CTX81ZPanEffect::Calculate(0, 0, 100, 60, 100, 64, &pan));
     assert(!CTX81ZPanEffect::Calculate(0, 0, 99, 60, 100, 64, 0));
 
+    uint8_t gain = 0;
+    assert(CTX81ZPanEffect::GetPartGain(1, 0, &gain) && gain == 127);
+    assert(CTX81ZPanEffect::GetPartGain(1, 64, &gain) && gain == 127);
+    assert(CTX81ZPanEffect::GetPartGain(1, 127, &gain) && gain == 0);
+    assert(CTX81ZPanEffect::GetPartGain(2, 0, &gain) && gain == 0);
+    assert(CTX81ZPanEffect::GetPartGain(2, 64, &gain) && gain == 127);
+    assert(CTX81ZPanEffect::GetPartGain(2, 127, &gain) && gain == 127);
+    assert(CTX81ZPanEffect::GetPartGain(3, 0, &gain) && gain == 127);
+    assert(CTX81ZPanEffect::GetPartGain(0, 127, &gain) && gain == 127);
+    assert(!CTX81ZPanEffect::GetPartGain(4, 64, &gain));
+    assert(!CTX81ZPanEffect::GetPartGain(1, 64, 0));
+
     CTX81ZDelayScheduler delay;
     assert(delay.GetPendingCount() == 0);
     assert(delay.Schedule(60, 100, 0, 24, 1000, 1));
