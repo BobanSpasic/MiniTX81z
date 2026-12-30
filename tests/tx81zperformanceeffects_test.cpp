@@ -31,6 +31,13 @@ int main()
     assert(!CTX81ZPanEffect::GetPartGain(4, 64, &gain));
     assert(!CTX81ZPanEffect::GetPartGain(1, 64, 0));
 
+    // Event sequence age comparison must remain valid when its uint32_t
+    // counter wraps, including adjacent values on either side of zero.
+    assert(CTX81ZDelayScheduler::IsOlderAge(0xFFFFFFFFu, 0u));
+    assert(!CTX81ZDelayScheduler::IsOlderAge(0u, 0xFFFFFFFFu));
+    assert(CTX81ZDelayScheduler::IsOlderAge(0xFFFFFFF0u, 0x00000005u));
+    assert(!CTX81ZDelayScheduler::IsOlderAge(0x00000005u, 0xFFFFFFF0u));
+
     CTX81ZDelayScheduler delay;
     assert(delay.GetPendingCount() == 0);
     assert(delay.Schedule(60, 100, 0, 24, 1000, 1));
