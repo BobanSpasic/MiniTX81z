@@ -519,25 +519,34 @@ public:
     static const unsigned VcedOperatorValueOffset = 0x43;
     static const unsigned VcedOperatorDepthOffset = 0x4C;
 
-    // F_A100/F_A110 build one value/depth pair per live instrument from
-    // VCED offsets 0x43/0x4C. Stage all eight outputs before publishing so a
-    // missing or invalid voice cannot leave a partially refreshed snapshot.
+    // F_A100/F_A110 read each allocated performance part once, then
+    // F_9AD2 expands the scaled VCED values into the eight physical OPZ
+    // instrument slots according to M00F6/M793B. slotParts is that exact
+    // slot-to-part map; -1 marks an unused slot. Stage all outputs before
+    // publishing so a bad active voice cannot partially refresh the snapshot.
     static bool BuildInstrumentParameterArrays(
-        const uint8_t *const vcedData[LiveInstrumentCount],
+        const uint8_t *const vcedDataByPart[LiveInstrumentCount],
+        const int8_t slotParts[LiveInstrumentCount],
         uint8_t operatorValues[LiveInstrumentCount],
         uint8_t operatorDepths[LiveInstrumentCount])
     {
-        if (vcedData == 0 || operatorValues == 0 || operatorDepths == 0)
+        if (vcedDataByPart == 0 || slotParts == 0
+            || operatorValues == 0 || operatorDepths == 0)
             return false;
-        uint8_t stagedValues[LiveInstrumentCount];
-        uint8_t stagedDepths[LiveInstrumentCount];
-        for (unsigned i = 0; i < LiveInstrumentCount; ++i)
+        uint8_t stagedValues[LiveInstrumentCount] = {};
+        uint8_t stagedDepths[LiveInstrumentCount] = {};
+        for (unsigned slot = 0; slot < LiveInstrumentCount; ++slot)
         {
-            if (vcedData[i] == 0
+            const int part = slotParts[slot];
+            if (part < 0) continue;
+            if (part >= static_cast<int>(LiveInstrumentCount)
+                || vcedDataByPart[part] == 0
                 || !CTX81ZDelayOperatorLevel::ScaleVcedParameter(
-                    vcedData[i][VcedOperatorValueOffset], &stagedValues[i])
+                    vcedDataByPart[part][VcedOperatorValueOffset],
+                    &stagedValues[slot])
                 || !CTX81ZDelayOperatorLevel::ScaleVcedParameter(
-                    vcedData[i][VcedOperatorDepthOffset], &stagedDepths[i]))
+                    vcedDataByPart[part][VcedOperatorDepthOffset],
+                    &stagedDepths[slot]))
                 return false;
         }
         memcpy(operatorValues, stagedValues, sizeof(stagedValues));
