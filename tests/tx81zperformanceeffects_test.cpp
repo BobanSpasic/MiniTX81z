@@ -664,9 +664,11 @@ int main()
         &effectState, effectInputs, 1));
     CTX81ZDelayEffectState::EndNoteEvent(&effectState, effectInputs, 1);
     effectInputs.EffectDepth = 0;
+    effectInputs.EffectFlags = 0;
     effectInputs.AlternateValue = 0x3F;
     assert(!CTX81ZDelayEffectState::ApplyAlternateEvent(
         &effectState, effectInputs)); // disabled by M776B bit 1
+    effectInputs.EffectFlags = 2;
     effectInputs.EffectDepth = 1; // alternate path is disabled while EF2D is nonzero
     assert(!CTX81ZDelayEffectState::ApplyAlternateEvent(
         &effectState, effectInputs));
