@@ -272,9 +272,9 @@ int main()
     CTestSink panSink;
     CTX81ZEngine panEngine(&panSink);
     assert(panEngine.LoadVoiceBank(0, voiceBank));
-    assert(panEngine.LoadEffectGroup(1, effectMessage, effectLength));
+    assert(panEngine.LoadEffectGroup(0, effectMessage, effectLength));
     panSink.HasLFO = true; panSink.LFOValue = 127;
-    assert(panEngine.SetEffectParameter(1, 4, 0)); // LFO Pan source.
+    assert(panEngine.SetEffectParameter(0, 4, 0)); // LFO Pan source.
     assert(panEngine.SetEffectParameter(1, 5, 0)); // Direction I -> II.
     assert(panEngine.SetEffectParameter(1, 6, 99)); // Full pan range.
     CTX81ZPerformance panPerformance;
