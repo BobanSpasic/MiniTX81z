@@ -62,8 +62,8 @@ For each entry, the index advances from 0 to 3 or from 4 to 7 (ascending):
    carry. If the effect-enable bit `M776B & 2` is set, add the corresponding
    `M7753[part]` table contribution and saturate again.
 7. Store this value at record offset `$10`. The complement of offset
-   `$08` is mapped through `D_A82B`, then combined with the table's
-   half-step using the firmware's 16-bit carry path.
+   `$08` is mapped through `D_A82B` and added to the computed level. The
+   9-bit result is formed by `CLRA`/`ADDB`/`ROLA` and stored in `M7893`.
 8. Compare that 16-bit value with the previous `M7893[index]` value.
    The absolute difference is bounded to the 32-entry `D_A92B` table;
    differences at or above 32 select zero. If the difference is nonzero, the selected table byte (or zero for a
