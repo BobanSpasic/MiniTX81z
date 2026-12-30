@@ -736,20 +736,19 @@ public:
             (in.EffectDepth == 1u ? in.NoteVelocity : in.NoteNumber) << 1);
         if (in.EffectRate >= 0x41u && modulation != 0x80u)
         {
-            if (modulation < 0x80u)
+            if (modulation >= 0x80u)
             {
                 const uint8_t centered = static_cast<uint8_t>(modulation - 0x80u);
-                const uint8_t productHigh = HighProduct(centered, in.EffectRate);
-                if (productHigh >= 0x20u) modulation = 0xFF;
+                const uint16_t product = HighProduct16(centered, in.EffectRate);
+                if ((product >> 8) >= 0x20u) modulation = 0xFF;
                 else modulation = static_cast<uint8_t>(
-                    HighProduct16(centered, in.EffectRate) * 4u / 256u + 0x80u);
+                    ((product << 2) >> 8) + 0x80u);
             }
             else
             {
                 const uint8_t centered = static_cast<uint8_t>(
                     static_cast<uint8_t>(0u - modulation) - 0x80u);
-                const uint16_t product = static_cast<uint16_t>(
-                    static_cast<unsigned>(centered) * in.EffectRate);
+                const uint16_t product = HighProduct16(centered, in.EffectRate);
                 if ((product >> 8) >= 0x20u) modulation = 0;
                 else modulation = static_cast<uint8_t>(
                     0u - static_cast<uint8_t>(((product << 2) >> 8) + 0x80u));
