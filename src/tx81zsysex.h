@@ -200,6 +200,9 @@ public:
         bool Get(unsigned memory, TMemory *result) const;
         // Chord bytes are semitone offsets biased by 24: 24=unison, 16=-8, 49=+25.
         bool GetChordInterval(unsigned memory, unsigned keyIndex, unsigned chordNote, int8_t *semitones) const;
+        // Expand the selected pitch-class row into four absolute MIDI pitches.
+        // Returns false rather than wrapping any pitch outside MIDI 0..127.
+        bool GetChordNotes(unsigned memory, uint8_t playedNote, uint8_t notes[4], unsigned *count) const;
         bool IsLoaded(unsigned memory) const;
     private:
         TMemory m_Memories[4];
