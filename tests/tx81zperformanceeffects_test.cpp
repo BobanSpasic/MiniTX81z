@@ -332,7 +332,7 @@ int main()
             for (unsigned enabled = 0; enabled < 2; ++enabled)
                 for (unsigned state = 0; state < 2; ++state)
                 {
-                    const unsigned outputIndex = (dynamic + base) & 3u;
+                    const unsigned outputIndex = (dynamic + base) & 31u;
                     uint8_t address = 0;
                     uint8_t output = 0;
                     assert(CTX81ZDelayDynamicOperatorTable::CalculateOutput(
@@ -351,7 +351,7 @@ int main()
     uint8_t outputAddress = 0;
     uint8_t outputValue = 0;
     assert(!CTX81ZDelayDynamicOperatorTable::CalculateOutput(
-        4, 0, 0, 0, 0, &outputAddress, &outputValue));
+        32, 0, 0, 0, 0, &outputAddress, &outputValue));
     assert(!CTX81ZDelayDynamicOperatorTable::CalculateOutput(
         0, 0, 0, 0, 0, 0, &outputValue));
     assert(!CTX81ZDelayDynamicOperatorTable::CalculateOutput(
@@ -480,7 +480,7 @@ int main()
             uint8_t expectedAddress = 0;
             uint8_t expectedValue = 0;
             assert(CTX81ZDelayDynamicOperatorTable::CalculateOutput(
-                static_cast<unsigned>(group), cycleResult.DynamicTable[destination],
+                destination, cycleResult.DynamicTable[destination],
                 cycleOutputBase[destination], 2, 1,
                 &expectedAddress, &expectedValue));
             assert(cycleResult.Writes[writeIndex].Register == expectedAddress);
