@@ -318,11 +318,11 @@ all four operator slots for that part in `M7853`.
 
 The table index is the raw value of voice byte `$07`; this is a bounded
 eight-value lookup, not a continuous scale. The 32-byte table layout is
-four operator-major blocks of eight parts, with the index calculated as
-`M006F * 8 + M0076` (operator * 8 + part). The phase-two loop's
+four operator-major blocks of eight firmware slots, with the index
+calculated as `M006F * 8 + M0076` (operator * 8 + slot). The phase-two loop's
 `group * 8 + operator + halfOffset` addressing is the same physical
-layout: group is the operator block and operator is the part position
-within the selected four-part half. This is selected-voice state, not an
+layout: group is the operator block and operator is the slot position
+within the selected four-slot half. This is selected-voice state, not an
 EFG parameter and not a value to add to the tuning INI.
 
 ### M78A3: per-note base operator output
@@ -392,8 +392,8 @@ it prepares two per-part/per-operator terms:
 - base byte: `~((2 * v) | 0xF0)`, stored at `M78D3[slot]`.
 
 For a zero voice byte, both terms are zero. The 32 slots are indexed as
-`operator * 8 + part`, matching the `M006F * 8 + M0076` address
-calculation. In `F_A155`, the coefficient is multiplied by `M00F0`,
+`operator * 8 + firmwareSlot`, matching the `M006F * 8 + M0076`
+address calculation. In `F_A155`, the coefficient is multiplied by `M00F0`,
 the high byte of that product is added to the base with saturation, and
 the result is then combined with the separately calculated
 `M7943` note/operator term before being stored in `M78A3` at the same
@@ -427,8 +427,9 @@ and its regression comparison are the reference for this multiplier.
 
 `F_9F00` prepares one 29-byte curve for each of four logical operator
 indices and eight performance parts. The address is
-`M7943 + part * 0x74 + operator * 0x1D`; this is part-major, with
-four consecutive 29-byte operator curves inside each 0x74-byte part block.
+`M7943 + slot * 0x74 + operator * 0x1D`; this is firmware-slot-major,
+with four consecutive 29-byte operator curves inside each 0x74-byte
+slot block.
 
 For each part/operator pair:
 
@@ -463,7 +464,7 @@ incoming note plus `M791B` remains a separate input-normalization step
 because its exact signed-branch behavior depends on the raw 8-bit sum.
 The chosen `M7943` value is then added, with saturation, after the
 `M78D3` base-plus-key-map product. Its table address is
-`part * 0x74 + operator * 0x1D`, intentionally different from the
+`slot * 0x74 + operator * 0x1D`, intentionally different from the
 operator-major eight-slot indexing used by `M7853`, `M78D3`, and
 `M78A3`. The helper `GetNoteAdjustmentTableOffset` exposes this
 firmware address calculation.
