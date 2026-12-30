@@ -1883,7 +1883,7 @@ bool CTX81ZEngine::ControllerChannel(uint8_t channel, uint8_t controller, uint8_
 
     // The OPZ has two shared modulation-depth register pairs. Recompute them
     // once after the matching part controller state has been updated.
-    if (effectiveController == 1 || effectiveController == 2 || effectiveController == 4)
+    if (handled && (effectiveController == 1 || effectiveController == 2 || effectiveController == 4))
         result = UpdateGlobalLFOControllerDepthsUnlocked() && result;
 
     m_Lock.Release();
