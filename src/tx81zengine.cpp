@@ -738,19 +738,37 @@ bool CTX81ZEngine::GetVoiceUnlocked(unsigned voiceNumber, CTX81ZVoice *voice) co
 void CTX81ZEngine::ProgramGlobalLFOUnlocked()
 {
     if (m_bGlobalLFOProgrammed) return;
+
+    CTX81ZVoice firstVoice, secondVoice;
+    bool haveFirst = false, haveSecond = false;
     for (unsigned i = 0; i < PartCount; ++i)
     {
         CTX81ZPerformance::TPart part;
-        if (!m_CurrentPerformance.GetPart(i, &part) || part.MaxNotes == 0) continue;
+        if (!m_CurrentPerformance.GetPart(i, &part) || part.MaxNotes == 0)
+            continue;
         const unsigned number = part.VoiceNumberMSB * 128 + part.VoiceNumber;
         CTX81ZVoice voice;
-        if (!GetVoiceUnlocked(number, &voice)) continue;
-        bool programmed = true;
-        for (unsigned chip = 0; chip < m_nChipCount; ++chip)
-            programmed = m_Driver[chip].ProgramGlobalLFO(voice) && programmed;
-        m_bGlobalLFOProgrammed = programmed;
-        return;
+        if (!GetVoiceUnlocked(number, &voice))
+            continue;
+        if (!haveFirst)
+        {
+            firstVoice = voice;
+            haveFirst = true;
+        }
+        else
+        {
+            secondVoice = voice;
+            haveSecond = true;
+            break;
+        }
     }
+    if (!haveFirst) return;
+
+    bool programmed = true;
+    for (unsigned chip = 0; chip < m_nChipCount; ++chip)
+        programmed = m_Driver[chip].ProgramGlobalLFO(firstVoice,
+            haveSecond ? &secondVoice : 0) && programmed;
+    m_bGlobalLFOProgrammed = programmed;
 }
 
 
