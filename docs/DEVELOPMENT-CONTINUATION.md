@@ -65,6 +65,35 @@ Source commits:
 - f46161be25ce342b1b9566b9bc9d302c898ad6dd — implement 24-biased interval decoding.
 - 671f6b145b504b1866046125fc3c007b2f14012c — add factory-data regression case.
 
+## Native DX11 Chord runtime — 2026-12-30
+
+The first runtime Chord implementation is now present in `CTX81ZEngine::NoteOnUnlocked` / `NoteOffUnlocked`:
+- A selected, loaded Chord effect on performance part 0 expands an input note into the four pitches decoded from the selected EFG memory.
+- Generated notes bypass the part's input key-range check after the original input note has passed it.
+- Out-of-range MIDI pitches are rejected; they are not wrapped.
+- Every generated slot stores the original source note and a shared chord-group age. Note-off finds the oldest matching input-note group and releases or sustains all remaining chord members in that group.
+- Repeated identical input notes therefore have independent groups. A failed partial chord allocation is rolled back.
+- The implementation uses the existing per-part note budget and shared allocator. It does not yet override the DX11 eight-note total hardware polyphony or otherwise reserve four voices.
+- Mono/alternate assign modes are not chord-expanded. Chord behaviour in those modes still needs hardware/reference validation.
+
+Regression coverage exercises two overlapping same-note chords, four voices per chord, one-group-at-a-time note-off, and draining PR3 release trajectories before subsequent register-order assertions.
+
+Validation:
+- Host tests passed on exact commit `3d29983e0fc1138df105273856860b09425fed75` (run 52648803370).
+- Raspberry Pi 4 32-bit and 64-bit build workflow for that exact commit was still in progress when this section was added (run 52648803342); refresh its status before claiming full validation.
+- Earlier commit `892a0bc5c9c4d2eff3d648c24a796d8653b3261f` passed both Pi build targets but had a host regression assertion failure caused by leftover PEG release writes; the test was corrected on `3d29983`.
+
+## Pan and Delay algorithm constraints from the DX11 owner manual
+
+Pan is not a generic per-voice stereo panner. Yamaha describes it as varying the balance of two performance instruments assigned separately to output I and output II; instruments assigned to both outputs are excluded. The two parts should normally use the same voice. Its source is LFO, velocity, or MIDI note; direction reverses I→II / II→I, and range 0..99 controls depth. Therefore the runtime must identify the eligible output-I/output-II instrument pair and adjust their relative levels, not simply overwrite one part's stereo pan. LFO mode additionally needs the correct performance LFO source and phase.
+
+Delay is also not an audio-buffer echo. The owner manual says it creates additional notes by reducing operator output, supports up to four simultaneous delayed notes, and turns off the oldest delayed note when a fifth is played. Delay time is 10 ms..1.28 s; each echo is transposed by the configured -24..+24 semitones; feedback 0..7 controls velocity decay; effect level 0..99 sets first-echo velocity. Pitch outside the DX11's roughly eight-octave range is folded back. The exact feedback-to-velocity recurrence and note lifecycle still need to be established before coding the scheduler.
+
+References:
+- Yamaha DX11 Owner's Manual, Effects section: https://manuals.plus/m/36bc3f742694b33d9cd38a765e1d4627178b879f12fc604751f3dccd2131755e.pdf
+- Yamaha DX11 Operating Manual Pan explanation: https://www.manualslib.com/manual/3359855/Yamaha-Dx11.html?page=24
+- Yamaha DX11 Service Manual, EFG parameter ranges: https://analogpolyphonic.com/public/files/yamaha-dx11-service-manual.pdf
+
 ## Next sound/effects work
 
 1. Verify the latest Pi 4 build for the stereo-routing changes; fix any compile/runtime issues before proceeding.
