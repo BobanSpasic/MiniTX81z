@@ -30,7 +30,7 @@ MiniDexed.
 
 See [DX11 implementation notes](docs/TX81Z-EMULATION.md) for implementation
 details and known limitations. The hardware and runtime settings are explained
-in the [INI configuration reference](docs/INI-OPTIONS.md). Pascal reference
+in the [INI configuration reference](docs/INI-OPTIONS.md). Provisional sound-engine calibration settings are described in the [tuning configuration guide](docs/TUNING-CONFIGURATION.md). Pascal reference
 mappings are documented in [MDX_Tool_4OP mapping notes](docs/MDX-TOOL-4OP-MAPPING.md).
 
 ## Current status and limitations
