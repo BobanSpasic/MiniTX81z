@@ -1219,7 +1219,13 @@ bool CTX81ZEngine::NoteOffUnlocked(unsigned partNumber, uint8_t note)
         if (m_Slots[i].Active && m_Slots[i].KeyDown && m_Slots[i].Part == partNumber
             && m_Slots[i].SourceNote == note && m_Slots[i].Age < oldestGroup)
             oldestGroup = m_Slots[i].Age;
-    if (oldestGroup == 0xffffffffu) return false;
+    if (oldestGroup == 0xffffffffu)
+    {
+        // The allocator can steal the source voice while its delayed event is
+        // still pending. MIDI Note Off must still cancel that queued retrigger.
+        return partNumber == 0
+            && m_DelayScheduler.CancelOldestGroupForNote(note) != 0;
+    }
 
     // A chord's generated pitches share ChordGroupAge. Select the oldest
     // matching key-down group, then release/sustain every surviving member.
