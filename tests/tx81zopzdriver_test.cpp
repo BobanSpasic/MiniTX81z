@@ -30,6 +30,19 @@ int main()
 {
     // Measured TX81Z LFO delay completion times (1/48 s ticks) and the
     // documented zero-then-linear pitch-depth ramp.
+    uint16_t vibratoIncrement = 0;
+    assert(CTX81ZLFO::GetSoftwareVibratoPhaseIncrement(0, &vibratoIncrement));
+    assert(vibratoIncrement == 1);
+    assert(CTX81ZLFO::GetSoftwareVibratoPhaseIncrement(1, &vibratoIncrement));
+    assert(vibratoIncrement == 2);
+    assert(CTX81ZLFO::GetSoftwareVibratoPhaseIncrement(2, &vibratoIncrement));
+    assert(vibratoIncrement == 14);
+    assert(CTX81ZLFO::GetSoftwareVibratoPhaseIncrement(99, &vibratoIncrement));
+    assert(vibratoIncrement == 0x8cde);
+    assert(!CTX81ZLFO::GetSoftwareVibratoPhaseIncrement(100, &vibratoIncrement));
+    assert(!CTX81ZLFO::GetSoftwareVibratoPhaseIncrement(1, 0));
+    assert(CTX81ZLFO::AdvanceSoftwareVibratoPhase(0xffff, 2) == 1);
+
     uint32_t delayFrames = 0;
     assert(CTX81ZLFO::GetDelayCompletionFrames(0, 48000, &delayFrames));
     assert(delayFrames == 0);
