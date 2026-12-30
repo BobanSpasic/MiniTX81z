@@ -70,7 +70,6 @@ int main()
         assert(result.M793B[slot] == 0xFF);
         assert(result.M7846[slot] == 0);
     }
-        assert(result.M793B[slot] == 0xFF);
 
     // M7933 is refreshed for all slots. Empty slots resolve through part 0.
     uint8_t flags = 0;
