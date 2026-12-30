@@ -314,7 +314,9 @@ The upstream HI-bank source was re-audited at commit
 It calls `F_99EF` to resolve the voice selected for the current firmware slot, reads voice
 byte offset `$07`, and maps that byte through the eight-entry table
 `D_9D89 = {00,25,49,6E,92,B7,DB,FF}`. The resulting value is written to
-all four operator entries for that firmware slot in `M7853`.
+all four operator entries for that firmware slot in `M7853`. The pure
+`BuildVoiceScaleTable` helper reproduces the 32-byte expansion and rejects
+out-of-range scale selectors without partially changing its output.
 
 The table index is the raw value of voice byte `$07`; this is a bounded
 eight-value lookup, not a continuous scale. The 32-byte table layout is
@@ -385,7 +387,8 @@ and Delay contributions.
 The source writer is `F_9FEC`, dispatched alongside the other voice
 preparation routines. It resolves the current firmware slot's selected voice via
 `F_99EF` and reads voice byte offset `$09`. For a nonzero byte (v),
-it prepares two per-slot/per-operator terms:
+it prepares two per-slot/per-operator terms. `BuildM78D3Terms` models both
+32-byte halves and the firmware's special zero handling:
 
 - coefficient byte: low byte of (v * 0x20), stored at
   `M78D3[slot + 0x20]`;
@@ -489,8 +492,8 @@ operator-major eight-slot indexing used by `M7853`, `M78D3`, and
 `M78A3`. The helper `GetNoteAdjustmentTableOffset` exposes this
 firmware address calculation.
 
-The pure helpers now model the full M7943 curve preparation from its
-explicit firmware inputs. The live adapter still needs to supply the
+The pure helpers now model M7853, M78D3, M791B note folding and M7943
+curve preparation from explicit firmware inputs. The live adapter still needs to supply the
 selected firmware slot's resolved VCED offsets, `M7913`, `M7933`, `M793B`, and the
 performance-edit flag from the correct host state. This is not yet a
 claim that the host's current `CalculateTotalLevel` is equivalent.
