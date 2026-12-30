@@ -357,7 +357,18 @@ and the rule that a record is retained until both feedback and stopping finish.
 This record bank is currently a tested model, not yet the engine's live event
 source. The existing 32-entry scheduler and velocity-based live echo path
 remain active until the host engine can route record events to note allocation
-and note release without losing the source-note/echo identity. The firmware's `M00F1` destination is now traced one step further. `F_EB28`
+and note release without losing the source-note/echo identity. The final per-operator arithmetic in `F_A155` is now isolated as
+`CTX81ZDelayOperatorLevel::Calculate()`. It reproduces the firmware's
+multiply-high operation (`M00F0 * M78D3[$20]`), saturating addition of the
+M78D3 base and M7943 note term, the M78A3 `$FF` sentinel check, conditional
+M7873 addition, and final right shift before the operator TL write. Tests
+sweep all 65,536 accumulator/coefficient pairs against five boundary values
+for each of the three additive terms. This validates the arithmetic tail,
+not yet the construction of its input tables: mapping M78D3, M7943 and M7873
+from each live VMEM voice and current note is still open, so the helper is not
+connected to live Delay voices yet.
+
+The firmware's `M00F1` destination is now traced one step further. `F_EB28`
 loads the record accumulator into `M00F1`; `NOTE_START` calls `F_83C0`, which
 copies it into `M00F0`; and `F_A155` multiplies `M00F0` by each operator's
 `M78D3` coefficient, adds the corresponding `M78A3` base, clamps the result,
