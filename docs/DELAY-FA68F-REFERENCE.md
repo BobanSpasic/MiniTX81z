@@ -90,8 +90,13 @@ For each destination:
 3. Read `M7913[M0097 + M0092] & 7`, subtract four, and follow the
    firmware's branch tree. The branch conditions also inspect `M0088`
    and, for one branch, bit one of `M0088`.
-4. When the selected branch requests the additional term, add
-   `M7D2B[M0097 + M0092]` with 8-bit saturation at `$FF`.
+4. The branch mapping from the assembly's subtract-four / carry tree is:
+   - low-three-bit values 0–3: add only for group 3;
+   - value 4: add when bit 1 of the group index is set;
+   - values 5–6: add for any nonzero group;
+   - value 7: always add.
+   When selected, add `M7D2B[M0097 + M0092]` with 8-bit saturation
+   at `$FF`.
 5. Store the result in `M7873[M0090]`.
 6. The routine separately combines the result with the matching
    `M78A3` byte and the effect-enable / `M7767` state before writing the
@@ -100,6 +105,12 @@ For each destination:
 
 This phase is a 4-by-8 layout, not a simple four-element array. A host model
 should expose the dimensions and index calculation explicitly.
+
+
+The 256-byte `D_A82B` table was checked byte-for-byte against both the
+production helper's lookup table and the independent test reference; all
+256 entries match the assembly source. The phase-2 branch mapping above was
+also checked against the corresponding `F_A68F` branch instructions.
 
 ## Host implementation requirements
 
