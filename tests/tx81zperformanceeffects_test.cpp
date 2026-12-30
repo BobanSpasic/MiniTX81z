@@ -704,6 +704,7 @@ int main()
                         const bool negative = (flags & 4u) != 0;
                         unsigned expected = mapped;
                         bool special = false;
+                        bool signedCheck = false;
                         if (selector < 4)
                             special = op == 3;
                         else if (selector == 4)
@@ -712,6 +713,7 @@ int main()
                             {
                                 expected += 8;
                                 special = true;
+                                signedCheck = true;
                             }
                         }
                         else if (selector == 5 || selector == 6)
@@ -720,16 +722,19 @@ int main()
                             {
                                 expected += 13;
                                 special = true;
+                                signedCheck = true;
                             }
                         }
                         else
                         {
                             expected += 16;
                             special = true;
+                            signedCheck = true;
                         }
                         if (special)
                         {
-                            if ((expected & 0x80u) != 0) expected = 0x7F;
+                            if (signedCheck && (expected & 0x80u) != 0)
+                                expected = 0x7F;
                             expected = (expected << 1) & 0xFFu;
                             if (editMode && assigned && negative) expected = 0xFF;
                         }
