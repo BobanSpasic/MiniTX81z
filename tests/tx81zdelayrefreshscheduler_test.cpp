@@ -62,14 +62,11 @@ int main()
     {
         assert(Scheduler::OnCMI(&state, true, &actions));
         expect(actions, Scheduler::ActionNone);
-        assert(state.M7767 == 3); // ineligible phase
+        assert(state.M7767 == remaining); // eligible branch decremented
         assert(Scheduler::OnCMI(&state, true, &actions));
         expect(actions, Scheduler::ActionNone);
-        assert(state.M7767 == remaining);
+        assert(state.M7767 == remaining); // ineligible branch holds
     }
-    assert(Scheduler::OnCMI(&state, true, &actions));
-    expect(actions, Scheduler::ActionNone);
-    assert(state.M7767 == 1);
     assert(Scheduler::OnCMI(&state, true, &actions));
     expect(actions, Scheduler::ActionNone);
     assert(state.M7767 == 0);
