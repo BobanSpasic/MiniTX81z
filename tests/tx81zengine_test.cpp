@@ -47,6 +47,30 @@ int main()
     CTestSink sink;
     CTX81ZEngine engine(&sink);
 
+    // Calibration values are independently configurable and validated.
+    CTestSink tuningSink;
+    CTX81ZEngine tuningEngine(&tuningSink);
+    TTX81ZTuningParameters tuning;
+    tuning.PEGSemitonesPer50Levels = 42;
+    tuning.PEGFastestStageMs = 25;
+    tuning.PEGLowRateStageMs = 4200;
+    tuning.PanRangeScalePercent = 125;
+    tuning.PortamentoMaximumDurationMs = 24000;
+    tuning.PortamentoMaximumIntervalSemitones = 48;
+    assert(tuningEngine.SetTuningParameters(tuning));
+    TTX81ZTuningParameters invalidTuning = tuning;
+    invalidTuning.PEGFastestStageMs = 0;
+    assert(!tuningEngine.SetTuningParameters(invalidTuning));
+    invalidTuning = tuning;
+    invalidTuning.PEGLowRateStageMs = invalidTuning.PEGFastestStageMs - 1;
+    assert(!tuningEngine.SetTuningParameters(invalidTuning));
+    invalidTuning = tuning;
+    invalidTuning.PanRangeScalePercent = 201;
+    assert(!tuningEngine.SetTuningParameters(invalidTuning));
+    invalidTuning = tuning;
+    invalidTuning.PortamentoMaximumDurationMs = 0;
+    assert(!tuningEngine.SetTuningParameters(invalidTuning));
+
     // Native DX11 EFG data is retained per engine after validated bulk SysEx.
     uint8_t effectData[CTX81ZSysEx::EffectGroupSize] = {};
     effectData[0] = 12; effectData[1] = 24; effectData[2] = 1;
