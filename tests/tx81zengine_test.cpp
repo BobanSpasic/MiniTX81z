@@ -1658,6 +1658,14 @@ int main()
     assert(performanceLiveEngine.SetPart(0, &firstLivePart));
     assert(performanceLiveEngine.SetPart(1, &secondLivePart));
     assert(!performanceLiveEngine.RefreshLiveInstrumentVoicesFromPerformance());
+    CTX81ZDelayVoiceSnapshot::TState failedDelaySnapshot;
+    CTX81ZDelayVoiceSnapshot::TState failedDelaySnapshotBefore;
+    memset(&failedDelaySnapshot, 0x6D, sizeof(failedDelaySnapshot));
+    failedDelaySnapshotBefore = failedDelaySnapshot;
+    assert(!performanceLiveEngine.BuildPerformanceDelayVoiceSnapshot(
+        false, &previousDelayVoiceSnapshot, &failedDelaySnapshot));
+    assert(memcmp(&failedDelaySnapshot, &failedDelaySnapshotBefore,
+                  sizeof(failedDelaySnapshot)) == 0);
     // The combined coordinator must leave both outputs and live voices
     // untouched if any of the eight firmware voice targets is unresolved.
     for (unsigned slot = 0; slot < 8; ++slot) firmwareRegisterValues[slot] = 0xaa;
