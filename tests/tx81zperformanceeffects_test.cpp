@@ -38,6 +38,34 @@ int main()
     assert(CTX81ZDelayScheduler::IsOlderAge(0xFFFFFFF0u, 0x00000005u));
     assert(!CTX81ZDelayScheduler::IsOlderAge(0x00000005u, 0xFFFFFFF0u));
 
+    // Firmware F_EB28 adds a feedback-dependent level step after each echo.
+    // The next echo is allowed only when the 8-bit addition does not carry
+    // and remains below the firmware's 0x78 terminal level.
+    uint8_t feedbackLevel = 0;
+    assert(CTX81ZDelayFeedback::Advance(0, 1, &feedbackLevel)
+        && feedbackLevel == 0x76);
+    assert(!CTX81ZDelayFeedback::Advance(feedbackLevel, 1, &feedbackLevel));
+    assert(CTX81ZDelayFeedback::Advance(0, 7, &feedbackLevel)
+        && feedbackLevel == 0x0E);
+    assert(CTX81ZDelayFeedback::Advance(feedbackLevel, 7, &feedbackLevel)
+        && feedbackLevel == 0x1C);
+    assert(CTX81ZDelayFeedback::Advance(feedbackLevel, 7, &feedbackLevel)
+        && feedbackLevel == 0x2A);
+    assert(CTX81ZDelayFeedback::Advance(feedbackLevel, 7, &feedbackLevel)
+        && feedbackLevel == 0x38);
+    assert(CTX81ZDelayFeedback::Advance(feedbackLevel, 7, &feedbackLevel)
+        && feedbackLevel == 0x46);
+    assert(CTX81ZDelayFeedback::Advance(feedbackLevel, 7, &feedbackLevel)
+        && feedbackLevel == 0x54);
+    assert(CTX81ZDelayFeedback::Advance(feedbackLevel, 7, &feedbackLevel)
+        && feedbackLevel == 0x62);
+    assert(CTX81ZDelayFeedback::Advance(feedbackLevel, 7, &feedbackLevel)
+        && feedbackLevel == 0x70);
+    assert(!CTX81ZDelayFeedback::Advance(feedbackLevel, 7, &feedbackLevel));
+    assert(!CTX81ZDelayFeedback::Advance(1, 0, &feedbackLevel));
+    assert(!CTX81ZDelayFeedback::Advance(0, 8, &feedbackLevel));
+    assert(!CTX81ZDelayFeedback::Advance(0, 7, 0));
+
     CTX81ZDelayScheduler delay;
     assert(delay.GetPendingCount() == 0);
     assert(delay.Schedule(60, 100, 0, 24, 1000, 1));
