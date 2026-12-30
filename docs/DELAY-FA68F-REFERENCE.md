@@ -314,7 +314,8 @@ The upstream HI-bank source was re-audited at commit
 It calls `F_99EF` to resolve the voice selected for the current firmware slot, reads voice
 byte offset `$07`, and maps that byte through the eight-entry table
 `D_9D89 = {00,25,49,6E,92,B7,DB,FF}`. The resulting value is written to
-all four operator entries for that firmware slot in `M7853`. The pure
+all four operator entries for that firmware slot in `M7853`. In the host
+voice model, VCED byte `$07` is `TOperator.EGBiasSensitivity`. The pure
 `BuildVoiceScaleTable` helper reproduces the 32-byte expansion and rejects
 out-of-range scale selectors without partially changing its output.
 
@@ -387,8 +388,9 @@ and Delay contributions.
 The source writer is `F_9FEC`, dispatched alongside the other voice
 preparation routines. It resolves the current firmware slot's selected voice via
 `F_99EF` and reads voice byte offset `$09`. For a nonzero byte (v),
-it prepares two per-slot/per-operator terms. `BuildM78D3Terms` models both
-32-byte halves and the firmware's special zero handling:
+it prepares two per-slot/per-operator terms. VCED byte `$09` maps to
+`TOperator.KeyVelocitySensitivity`; `BuildM78D3Terms` models both 32-byte
+halves and the firmware's special zero handling:
 
 - coefficient byte: low byte of (v * 0x20), stored at
   `M78D3[slot + 0x20]`;
@@ -429,7 +431,7 @@ and its regression comparison are the reference for this multiplier.
 ### M791B: per-firmware-slot note offset
 
 `F_A01B` prepares the note offset from the selected VCED byte at offset
-`$3E`, subtracting `0x18`. In performance-edit mode
+`$3E` (`TGlobal.Transpose`), subtracting `0x18`. In performance-edit mode
 (`M7772 & 4`), when the current firmware slot's `M793B` selector is
 nonnegative, it adds the slot's performance-edit byte
 `PFM_EDIT_BUF[slot * 12 + 7] - 24`. The result is copied to the allocated
@@ -458,10 +460,10 @@ slot block.
 
 For each firmware-slot/operator pair:
 
-1. The selected VCED byte at offset `$05` is passed through
+1. The selected VCED byte at offset `$05` (`TOperator.LevelScaling`) is passed through
    `MUL_660` to form `M007C` (the same multiply-by-`0xA5`, shift-left
    twice scaling implemented by `ScaleVcedParameter`).
-2. The selected VCED byte at offset `$0A` is mapped by `F_9FD9`.
+2. The selected VCED byte at offset `$0A` (`TOperator.OutputLevel`) is mapped by `F_9FD9`.
    Values below 20 use `D_9FA8`; values 20..99 map to `99 - value`.
    This is implemented by `MapVoiceOutputLevel`.
 3. `M007D` is formed from that mapped level and
