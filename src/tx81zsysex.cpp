@@ -297,6 +297,20 @@ bool CTX81ZSysEx::TEffectMemoryBank::Get(unsigned memory, TMemory *result) const
     return true;
 }
 
+bool CTX81ZSysEx::TEffectMemoryBank::GetChordInterval(
+    unsigned memory, unsigned keyIndex, unsigned chordNote, int8_t *semitones) const
+{
+    if (memory >= 4 || keyIndex >= 12 || chordNote >= 4
+        || semitones == 0 || !m_Loaded[memory])
+        return false;
+
+    // Factory EFG1 data maps C3 to E2/G2/C3/C#5 as 16/19/24/49.
+    // These are offsets from the played key, biased by 24 semitones.
+    *semitones = static_cast<int8_t>(
+        static_cast<int>(m_Memories[memory].ChordNotes[keyIndex][chordNote]) - 24);
+    return true;
+}
+
 bool CTX81ZSysEx::TEffectMemoryBank::IsLoaded(unsigned memory) const
 {
     return memory < 4 && m_Loaded[memory];
