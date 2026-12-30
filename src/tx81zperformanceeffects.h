@@ -495,22 +495,37 @@ public:
         return true;
     }
 
-    static uint8_t Calculate(uint8_t delayAccumulator,
+    // F_A155's pre-dynamic result is stored in M78A3. Expose it
+    // separately so callers do not confuse the base level with the final
+    // value after M7873 is added.
+    static bool CalculateBase(uint8_t keyMapValue,
+                              uint8_t operatorCoefficient,
+                              uint8_t operatorBase,
+                              uint8_t noteAdjustment,
+                              uint8_t *m78a3)
+    {
+        if (m78a3 == 0) return false;
+        unsigned value = (static_cast<unsigned>(keyMapValue)
+                          * operatorCoefficient) >> 8;
+        value += operatorBase;
+        if (value > 255u) value = 255u;
+        value += noteAdjustment;
+        if (value > 255u) value = 255u;
+        *m78a3 = static_cast<uint8_t>(value);
+        return true;
+    }
+
+    static uint8_t Calculate(uint8_t keyMapValue,
                              uint8_t operatorCoefficient,
                              uint8_t operatorBase,
                              uint8_t noteAdjustment,
                              uint8_t dynamicAdjustment)
     {
-        unsigned value = (static_cast<unsigned>(delayAccumulator)
-                          * operatorCoefficient) >> 8;
-        value += operatorBase;
-        if (value > 255u) value = 255u;
-
-        value += noteAdjustment;
-        if (value > 255u) value = 255u;
-        const uint8_t stored = static_cast<uint8_t>(value);
-
-        if (stored != 0xff)
+        uint8_t m78a3 = 0;
+        (void) CalculateBase(keyMapValue, operatorCoefficient, operatorBase,
+                             noteAdjustment, &m78a3);
+        unsigned value = m78a3;
+        if (m78a3 != 0xff)
         {
             value += dynamicAdjustment;
             if (value > 255u) value = 255u;
