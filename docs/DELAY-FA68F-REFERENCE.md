@@ -1,0 +1,125 @@
+# DX11 Delay controller and operator update: F_A68F
+
+## Scope
+
+This note records the HI-bank firmware flow at `F_A68F` (source lines
+5118–5331 in the currently inspected `raybellis/TX81Z/hi.asm`). It is a
+reference for the host implementation, not a claim that the live MiniTX81z
+Delay voice path already uses these calculations.
+
+The routine has two phases:
+
+1. Refresh four controller/intermediate values in `M7893`, using the
+   currently selected four-entry half of the operator state.
+2. Refresh the 32-byte part/operator adjustment table `M7873`, using
+   `M7853`, fields in the `M7D1B` operator-state block, and `M7913`.
+
+The routine runs from the CMI dispatcher after `F_ECFE`. The dispatcher
+alternates the selected half through `M0091`; startup also invokes the
+routine twice so both halves are initialized.
+
+## State layout and indexing
+
+- `M7D1B` is the base of an operator-state block. Its four per-operator
+  records are separated by eight bytes.
+- `M7D23` is the `M7D1B + 8` field view; `M7D2B` is the
+  `M7D1B + 16` field view. They are offsets into the same state block,
+  not independent arrays.
+- The `$18` field used by the first phase is read from the corresponding
+  record. Its source is the parallel `M7D33` values prepared by `F_A110`.
+- `M793B` selects the part for each first-phase entry. A negative entry is
+  skipped; otherwise it indexes `INST_BREATH`.
+- `M7853` is prepared by `F_9D68` from selected voice byte offset
+  `$07`, through the eight-value scale table `D_9D89`. It is laid out
+  with an eight-byte part stride and four operator entries.
+- `M7913` supplies per-entry branch flags; only its low three bits are used
+  by the second phase.
+- `M7893` has four 16-bit intermediate entries. `M7873` is the
+  32-byte dynamic per-part/operator adjustment consumed downstream by
+  `F_A155`.
+
+## Phase 1: M7893 refresh
+
+The starting index is zero or four, selected by `M0091`. Four entries are
+visited, wrapping within that selected group.
+
+For each entry:
+
+1. Read the record's `$18` field and look up the part in `M793B`.
+   Skip the entry if the part selector is negative.
+2. Read that part's `INST_BREATH` value. Multiply it by the record's
+   `$18` byte and retain the high product byte as `M00F4`.
+3. Subtract `M00F4` from the record's `$18` byte and store the result
+   at record offset `$08`.
+4. Multiply the record's byte at offset zero by the selected part's
+   offset-`$08` breath value; retain the high product byte at offset
+   `$10`.
+5. Form the next byte from the record's offset-zero value, subtracting the
+   offset-`$10` value and adding the selected breath offset-`$10` value.
+   A carry saturates the result to `$FF`; the firmware then complements it.
+6. Add the table value selected by the complemented result from `D_A82B`
+   to the table value selected by the complement of `M776D`. Saturate on
+   carry. If the effect-enable bit `M776B & 2` is set, add the corresponding
+   `M7753[part]` table contribution and saturate again.
+7. Store this value at record offset `$10`. The complement of offset
+   `$08` is mapped through `D_A82B`, then combined with the table's
+   half-step using the firmware's 16-bit carry path.
+8. Compare that 16-bit value with the previous `M7893[index]` value.
+   The absolute difference is bounded to the 32-entry `D_A92B` table;
+   differences at or above 32 select zero. The selected table byte is
+   written to the operator output port under the firmware's short
+   interrupt-disabled write window.
+
+The exact `D_A82B` and `D_A92B` byte tables are in `hi.asm` immediately
+after `F_A68F`. The host translation must preserve the 8-bit lookup
+indices, complement operations, carry tests, and 16-bit absolute-difference
+step rather than algebraically simplifying them.
+
+## Phase 2: M7873 refresh
+
+The outer loop visits four groups. The inner loop visits four entries in
+descending order. `M0092` selects the first or second four-entry half,
+and `M0090 = M0088 * 8 + M0097 + M0092` forms the 0..31 destination.
+
+For each destination:
+
+1. Read `M7853[M0090]`.
+2. Read the matching `M7D23[M0097 + M0092]` byte and multiply. The
+   high product byte is complemented, then used as an index into
+   `D_A82B`; this gives the initial adjustment.
+3. Read `M7913[M0097 + M0092] & 7`, subtract four, and follow the
+   firmware's branch tree. The branch conditions also inspect `M0088`
+   and, for one branch, bit one of `M0088`.
+4. When the selected branch requests the additional term, add
+   `M7D2B[M0097 + M0092]` with 8-bit saturation at `$FF`.
+5. Store the result in `M7873[M0090]`.
+6. The routine separately combines the result with the matching
+   `M78A3` byte and the effect-enable / `M7767` state before writing the
+   associated operator control value. This output-side calculation must
+   not be conflated with the stored `M7873` adjustment.
+
+This phase is a 4-by-8 layout, not a simple four-element array. A host model
+should expose the dimensions and index calculation explicitly.
+
+## Host implementation requirements
+
+Before connecting this calculation to live voices:
+
+- Translate both phases as separate pure functions over explicit snapshots
+  of firmware state.
+- Use fixed-width unsigned intermediates and explicit carry/saturation
+  helpers. Do not rely on signed overflow or implicit host integer width.
+- Snapshot breath, effect-enable, `M7753`, `M776D`, `M776B`, and
+  `M7767` inputs consistently for one update. Publish the completed
+  `M7873` table atomically to the audio/voice path.
+- Keep firmware state initialization/reset separate from periodic refresh.
+- Add independent literal-assembly reference tests for the full byte
+  domain, including each `M7913` branch and both `M0091` halves.
+- Only then replace the provisional live Delay operator-level path.
+
+## Validation status
+
+The source-level data flow and table contents have been traced. This note
+does not claim a host implementation of the complete `F_A68F` routine,
+nor a physical DX11 comparison. Host exhaustive tests are still required
+for the two phases before integration.
