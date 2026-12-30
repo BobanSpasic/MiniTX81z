@@ -151,3 +151,65 @@ caller-owned result snapshot. Live CMI scheduling, atomic publication of
 refreshed state, and the final connection to the live Delay voice path are
 not yet integrated. No physical DX11 comparison has
 been performed.
+
+
+## Engine-side snapshot mapping audit (2026-12-30)
+
+The firmware source was rechecked against the engine's current data model.
+This narrows the integration boundary but does not yet justify connecting the
+routine to the live audio path.
+
+### Confirmed host-side correspondences
+
+| Firmware state | Firmware construction/use | Current MiniTX81z candidate | Status |
+|---|---|---|---|
+| Eight live instrument records | `F_9306` iterates the eight `M00F6` instrument slots; `F_A100` and `F_A110` read VCED offsets `$43` and `$4C` for each slot, scale them with `MUL_660`, and populate the corresponding eight-byte blocks. | `m_LiveInstrumentVoice[8]`; each `CTX81ZVoice` can export VCED. | Strong structural match. Must use live instrument slots, not `m_Slots[32]`. |
+| `M793B[slot]` | `HI_CALL_0F` expands the eight `M00F6` note-limit entries into slot-to-performance-part selectors; unused slots receive a negative marker. | PCED part assignment and `RefreshFirmwareOPZRegisterDataUnlocked` already resolve the eight live instruments. | Mapping algorithm must be shared with or independently checked against `CTX81ZFirmwareOPZKey`; do not assume array index equals part number. |
+| `INST_BREATH[part]` | `F_A68F` indexes this array using the part selector, not the live-instrument slot. | `m_PartState[part].Breath` is updated by MIDI CC2. | Likely direct correspondence, but confirm firmware scaling/storage convention before use. |
+| `M7D1B[slot]`, `M7D33[slot]` | Built from VCED offsets `$43` and `$4C`, respectively, through `MUL_660`. | `m_LiveInstrumentVoice[slot].ExportVCED()` exposes the source parameters. | Exact source offsets and scaling are known; add a tested adapter rather than reading VMEM bytes by assumed offsets. |
+| `M7753[part]` | Per-part values are written by the effect-state update path using `M7751/M7752` and `M775D`; they are cleared when the corresponding part effect is inactive. | EFG memory is represented by `TEffectMemoryBank::TMemory`; current live Delay scheduling uses its Delay fields. | Not a direct EFG parameter. The firmware's per-part derivation and effect-state lifetime must be ported first. |
+| `M776D` | Global 8-bit effect term used by the phase-one lookup; adjusted by `F_AB9E` and initialized/clamped during firmware setup. | No proven direct engine field. | Unresolved. Do not substitute DelayFeedback, DelayLevel, MIDI volume, or another similarly named parameter. |
+| `M776B & 2`, `M7767` | Effect enable/state bits gate the extra phase-one term and phase-two RORA carry. Note-on logic sets `M7767` to 3 and the update path consumes it. | No exact engine-owned equivalent. | Requires a dedicated firmware-state model and lifecycle tests. |
+| `M7853[part/operator]` | `F_9D68` derives the 32-entry part/operator table from selected voice byte `$07` using `D_9D89`. | Eight live voice objects and their operator data. | Source formula is known, but the complete slot/part/operator indexing adapter still needs a reference test. |
+| `M7913[part/operator]` | Low three bits select the phase-two branch; entries are also read by OPZ IRQ logic. | Voice/performance model plus OPZ configuration. | Do not derive from algorithm number without tracing the firmware writer and proving equivalence. |
+| `M78A3[part/operator]` | Written by `F_A155` after its note/operator level calculation; consumed by phase two as the base value. | Driver's total-level path and active note state. | Dynamic per-part/operator state, not a static VMEM value. Need a shared calculation result or explicit state capture. |
+
+### Important architectural consequence
+
+The phase-one loop is four live-instrument slots per half-cycle, but it
+resolves breath and `M7753` through `M793B` to the owning performance part.
+The phase-two loop is a 4-by-8 traversal over part/operator destinations.
+Therefore the current pure helper inputs should be populated from one locked
+or otherwise coherent engine snapshot containing both live-instrument and
+performance-part ownership. A snapshot made from the 32 allocator slots would
+duplicate or omit instruments whenever a part has multiple active notes.
+
+The existing engine already owns the candidate data in separate places:
+live voices in `m_LiveInstrumentVoice[8]`, part controller values in
+`m_PartState[8]`, PCED routing in `m_CurrentPerformance`, and active
+voice/operator state in the register-driver path. They are not currently
+published as one coherent snapshot. The engine's spinlock protects these
+objects during normal API calls, but the refresh must not perform a long
+firmware calculation or OPZ register burst while holding that lock in the
+audio callback.
+
+### Next integration steps
+
+1. Add a pure adapter that exports each live voice to VCED, applies the exact
+   `MUL_660` scaling for offsets `$43` and `$4C`, and tests all 100 legal
+   source values against the firmware's 16-bit arithmetic.
+2. Reuse the exact eight-slot part-selector construction from the firmware
+   `M00F6`/ `M793B` path; add tests for disabled parts, repeated part
+   assignments, and both selected halves.
+3. Trace and model the writers/lifecycle for `M7753`, `M776D`,
+   `M776B`, and `M7767`. Do not infer them from EFG parameter names.
+4. Derive `M7853`, `M7913`, and `M78A3` using the actual 8-part by
+   4-operator indexing and the existing voice/register-level calculations.
+5. Only after the adapter has complete independent tests, copy the minimal
+   snapshot under the engine lock, run the pure calculation outside the lock,
+   and publish/apply the returned ordered writes through a bounded owner path.
+
+Reference source: `raybellis/TX81Z/hi.asm`, inspected at commit
+`0e79f4c32c78cc1a2602a201be62350299cad5ad` (notably `F_9306`,
+`HI_CALL_0F`, `F_A100`, `F_A110`, `F_9D68`, `F_A68F`,
+`F_A155`, `F_AB9E`, and the `M7753` writer path).
