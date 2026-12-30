@@ -360,7 +360,14 @@ parameter and not an independent EFG setting.
 ### Note-specific F_A155 calculation
 
 The snapshot now exposes `CTX81ZDelayVoiceSnapshot::CalculateNoteSlot`,
-a pure per-note calculation for one allocated firmware slot. It resolves
+a pure per-note calculation for one firmware slot. Its `firmwareSlot` argument
+is the resolved `M0084` value after `F_A354`, not necessarily the incoming
+`M0053 >> 1` slot. `F_A354` consults `M7846`; when the slot selects LFO 1 or 2
+and the corresponding `M7850`/`M7851` source slot is valid, it redirects the
+operator calculation to that shared source slot. The helper intentionally
+requires the caller to pass this resolved slot explicitly because the
+snapshot does not yet include a proven runtime `M7846`/`M7850`/`M7851`
+resolver. It resolves
 `M00F0` from the source MIDI note through the exact
 `D_VELOCITY_MAP`, passes the firmware note argument
 `NOTE_NUMBER - 0x0D`, combines it with the slot's `M791B`, and applies
@@ -371,11 +378,11 @@ A source audit of `F_A155` established an important distinction between
 its operator indices:
 
 - The four-operator loop index (`M0085`) addresses `M78D3`,
-  `M78A3`, and `M7873` as `loopOperator * 8 + slot`.
+  `M78A3`, and `M7873` as `loopOperator * 8 + firmwareSlot`.
 - `D_OPERATOR_MAP = {3,1,2,0}` remaps that loop index when reading
   `OP_ENABLE` and when selecting the operator curve inside `M7943`.
 - The final output register address is
-  `0x60 + loopOperator * 8 + slot`.
+  `0x60 + loopOperator * 8 + firmwareSlot`.
 
 The helper therefore accepts an explicit `operatorEnableMask`. Its bits
 represent the low-bit state of `OP_ENABLE[0..3]` in the remapped
