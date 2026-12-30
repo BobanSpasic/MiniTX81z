@@ -180,8 +180,10 @@ int main()
     // resolved M0084 explicitly; all per-slot tables and output addresses
     // must then follow it (slot 2 here, not the original slot 0).
     CTX81ZDelayVoiceSnapshot::TNoteResult remappedResult;
+    assert(CTX81ZDelayVoiceSnapshot::ResolveF_A354Slot(
+        0, slotControl, 2, 0, &resolvedSlot));
     assert(CTX81ZDelayVoiceSnapshot::CalculateNoteSlot(
-        result, 2, 60, 0x0D, dynamicTable, &remappedResult));
+        result, resolvedSlot, 60, 0x0D, dynamicTable, &remappedResult));
     for (unsigned op = 0; op < 4; ++op)
         assert(remappedResult.OutputAddress[op] == 0x60u + op * 8u + 2u);
 
