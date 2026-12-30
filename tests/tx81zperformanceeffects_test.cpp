@@ -656,6 +656,8 @@ int main()
     assert(!CTX81ZDelayEffectState::ApplyNoteEvent(
         &effectState, effectInputs, 1));
     CTX81ZDelayEffectState::EndNoteEvent(&effectState, effectInputs, 0);
+    assert(effectState.ModulationCounter == 1);
+    CTX81ZDelayEffectState::EndNoteEvent(&effectState, effectInputs, 1);
     assert(effectState.ModulationCounter == 0);
     effectInputs.EffectSwap = 1;
     assert(CTX81ZDelayEffectState::ApplyNoteEvent(
