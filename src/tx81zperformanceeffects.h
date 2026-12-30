@@ -662,6 +662,28 @@ public:
         uint8_t AlternateValue;       // M7836
     };
 
+    // F_E963 builds M775D from M7933 and M793B. The firmware skips
+    // empty/odd assignment bytes and selectors with bit 7 set; accepted
+    // assignment bytes are masked to even bits and marked active with bit 0.
+    static bool BuildPartFlags(const uint8_t assignment[SlotCount],
+                               const uint8_t selector[SlotCount],
+                               uint8_t flags[SlotCount])
+    {
+        if (assignment == 0 || selector == 0 || flags == 0) return false;
+        uint8_t staged[SlotCount] = {};
+        bool enabled = false;
+        for (unsigned i = 0; i < SlotCount; ++i)
+        {
+            if (assignment[i] == 0 || (assignment[i] & 0x01u) != 0
+                || (selector[i] & 0x80u) != 0)
+                continue;
+            staged[i] = static_cast<uint8_t>((assignment[i] & 0xFEu) | 0x01u);
+            enabled = true;
+        }
+        memcpy(flags, staged, sizeof(staged));
+        return enabled;
+    }
+
     static void Reset(TState *state)
     {
         if (state == 0) return;
