@@ -1548,6 +1548,17 @@ int16_t CMiniDexed::checkSystemExclusive(const uint8_t *p, uint16_t n, uint8_t t
     if (t >= m_nToneGenerators || !m_pTX81Z[t] || !p || n < 3) return -4;
     if (!IsTX81ZSysExChannel(t, p[2] & 0x0f)) return -4;
 
+    // DX11 Effect Parameter Change addresses one byte in EFG1..EFG4.
+    // The group must already have been loaded from its corresponding bulk dump.
+    CTX81ZSysEx::TEffectParameterChange effectChange = {};
+    if (CTX81ZSysEx::ParseEffectParameterChange(p, n, &effectChange)
+        == CTX81ZSysEx::ResultOK)
+    {
+        m_VoiceEditSequence[t].BreakSequence();
+        return m_pTX81Z[t]->SetEffectParameter(
+            effectChange.Group, effectChange.Parameter, effectChange.Data) ? 0 : -4;
+    }
+
     // Yamaha System Parameter Change is a short, checksum-free message and
     // remains receivable when bulk SysEx reception (SYS byte 7) is disabled.
     CTX81ZSysEx::TSystemParameterChange parameterChange = {};
