@@ -311,7 +311,7 @@ The upstream HI-bank source was re-audited at commit
 
 `F_9D68` is part of the normal voice-parameter preparation sequence
 (`HI_CALL_05` dispatches it across the eight firmware slots).
-It calls `F_99EF` to resolve the selected part's voice data, reads voice
+It calls `F_99EF` to resolve the voice selected for the current firmware slot, reads voice
 byte offset `$07`, and maps that byte through the eight-entry table
 `D_9D89 = {00,25,49,6E,92,B7,DB,FF}`. The resulting value is written to
 all four operator entries for that firmware slot in `M7853`.
@@ -331,8 +331,8 @@ EFG parameter and not a value to add to the tuning INI.
 `F_A155`, the operator-level calculation path. For each of four operators,
 that routine combines the operator enable state, note/key-level adjustment
 (`M7943`, `M791B`, and the note/operator lookup path), and the prepared
-per-operator level terms in `M78D3` with the current velocity term
-(`M00F0`). The resulting saturated byte is stored in the corresponding
+per-operator level terms in `M78D3` with the source note's mapped key
+value (`M00F0`), not MIDI velocity. The resulting saturated byte is stored in the corresponding
 `M78A3` slot.
 
 The same routine then adds the corresponding `M7873` dynamic Delay
@@ -365,7 +365,7 @@ approximation. It then combines this with part volume before writing the
 operator level register.
 
 That is not yet demonstrated to be arithmetically equivalent to firmware
-`F_A155`. The firmware path uses prepared per-part arrays
+`F_A155`. The firmware path uses prepared per-slot arrays
 (`M78D3`, `M7943`, `M791B`, and related state), performs fixed-width
 multiply-high and saturation operations, and stores an intermediate in
 `M78A3` before adding `M7873`. The host path currently writes a final
@@ -383,7 +383,7 @@ and Delay contributions.
 ### M78D3 preparation
 
 The source writer is `F_9FEC`, dispatched alongside the other voice
-preparation routines. It resolves the selected part's voice via
+preparation routines. It resolves the current firmware slot's selected voice via
 `F_99EF` and reads voice byte offset `$09`. For a nonzero byte (v),
 it prepares two per-slot/per-operator terms:
 
@@ -451,7 +451,7 @@ indices and eight firmware slots. The address is
 with four consecutive 29-byte operator curves inside each 0x74-byte
 slot block.
 
-For each part/operator pair:
+For each firmware-slot/operator pair:
 
 1. The selected VCED byte at offset `$05` is passed through
    `MUL_660` to form `M007C` (the same multiply-by-`0xA5`, shift-left
@@ -460,21 +460,21 @@ For each part/operator pair:
    Values below 20 use `D_9FA8`; values 20..99 map to `99 - value`.
    This is implemented by `MapVoiceOutputLevel`.
 3. `M007D` is formed from that mapped level and
-   `M7913[part] & 7`, with a logical operator-index-dependent offset:
+   `M7913[slot] & 7`, with a logical operator-index-dependent offset:
    selector 0..3 doubles the mapped level, except logical operator 3
    takes the special-override branch; selector 4 adds 8 for operators
    2/3; selectors 5/6 add 13 for operators 1..3; selector 7 adds 16
    for all operators. The latter offset branches perform the firmware's
    signed-byte clamp to 0x7F before doubling. If the special branch is
    taken and performance-edit mode is active, the part assignment is
-   present and `M793B[part]` is negative, the final base is forced to
+   present and `M793B[slot]` is negative, the final base is forced to
    0xFF. This logic is implemented by
    `CalculateNoteAdjustmentBase`.
 4. Each entry is
    `min(0xFF, high(D_9FBC[index] * M007C) + M007D)`, for indices 0..28.
    `BuildNoteAdjustmentTable` implements the exact 29-byte curve.
 
-`F_A155` selects the curve entry by adding the part's `M791B` note
+`F_A155` selects the curve entry by adding the slot's `M791B` note
 shift to the incoming note, folding by octaves into the firmware's
 0..0x5F note domain, mapping through `D_A2F0`, subtracting 0x0E,
 clamping to 0..0x70, and dividing by four. The resulting index is 0..28. `CalculateNoteAdjustmentIndex`
@@ -491,6 +491,6 @@ firmware address calculation.
 
 The pure helpers now model the full M7943 curve preparation from its
 explicit firmware inputs. The live adapter still needs to supply the
-selected part's raw VCED offsets, `M7913`, `M7933`, `M793B`, and the
+selected firmware slot's resolved VCED offsets, `M7913`, `M7933`, `M793B`, and the
 performance-edit flag from the correct host state. This is not yet a
 claim that the host's current `CalculateTotalLevel` is equivalent.
