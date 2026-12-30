@@ -138,6 +138,13 @@ int main()
     assert(!delay.PopDue(3u, &event));
     assert(delay.PopDue(4u, &event));
     assert(event.Note == 67 && event.Group == 99);
+    // Tuning can change the firmware countdown tick for measured timing.
+    delay.Reset();
+    assert(delay.Schedule(60, 90, 2, 24, 1000, 100, 7));
+    assert(!delay.PopDue(1020, &event));
+    assert(delay.PopDue(1021, &event));
+    assert(!delay.Schedule(60, 90, 2, 24, 1000, 100, 0));
+    assert(!delay.Schedule(60, 90, 2, 24, 1000, 100, 101));
 
     delay.Reset();
     assert(delay.Schedule(64, 90, 10, 24, 0, 100));
