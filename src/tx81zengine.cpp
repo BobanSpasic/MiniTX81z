@@ -937,7 +937,7 @@ bool CTX81ZEngine::StartMonoNoteUnlocked(unsigned partNumber, uint8_t note, uint
             && !driver.SetPitch(channel, voice, part, note, m_PartState[partNumber].PitchBend, portamentoStartOffset))
         || ((m_PartState[partNumber].ModWheel || m_PartState[partNumber].Breath
              || m_PartState[partNumber].Foot || m_PartState[partNumber].Aftertouch)
-            && !driver.SetController(channel, voice, m_PartState[partNumber].ModWheel,
+            && !driver.SetController(channel, voice, part, m_PartState[partNumber].ModWheel,
                 m_PartState[partNumber].Breath, m_PartState[partNumber].Foot,
                 m_PartState[partNumber].Aftertouch))
         || !driver.KeyOn(channel)) return false;
@@ -1816,7 +1816,7 @@ bool CTX81ZEngine::ControllerChannel(uint8_t channel, uint8_t controller, uint8_
             { result = false; continue; }
             if (effectiveController == 1 || effectiveController == 2
                 || effectiveController == 4 || effectiveController == 0xd0)
-                result = m_Driver[slot / ChannelsPerChip].SetController(slot % ChannelsPerChip, voice,
+                result = m_Driver[slot / ChannelsPerChip].SetController(slot % ChannelsPerChip, voice, part,
                     m_PartState[p].ModWheel, m_PartState[p].Breath, m_PartState[p].Foot,
                     m_PartState[p].Aftertouch) && result;
             if (effectiveController == 2 || effectiveController == 4
