@@ -239,6 +239,110 @@ public:
     }
 };
 
+// Exact per-entry phase-1 M7893 refresh from HI-bank F_A68F.
+// Inputs are a consistent snapshot of the selected operator and part state.
+// This helper models the arithmetic and returned OPZ output byte; it does not
+// perform the hardware port write or mutate shared firmware state.
+class CTX81ZDelayControllerRefresh
+{
+public:
+    struct EntryInput
+    {
+        uint8_t operatorValue;       // M7D1B + index
+        uint8_t operatorBreath;      // M7D23 + index (offset $08)
+        uint8_t operatorLevel;       // M7D2B + index (offset $10)
+        uint8_t operatorDepth;       // M7D33 + index (offset $18)
+        uint8_t partSelector;        // M793B; bit 7 means unused
+        uint8_t partBreath0;         // INST_BREATH[part]
+        uint8_t partBreath8;         // INST_BREATH[part + $08]
+        uint8_t partBreath10;        // INST_BREATH[part + $10]
+        uint8_t partEffect;          // M7753[part]
+        uint8_t feedback;            // M776D
+        uint8_t effectFlags;         // M776B
+        uint16_t previousController; // M7893[index]
+    };
+
+    struct EntryResult
+    {
+        uint8_t operatorBreath;
+        uint8_t operatorLevel;
+        uint16_t controller;
+        uint8_t output;
+        bool skipped;
+        bool outputChanged;
+    };
+
+    static bool CalculateEntry(const EntryInput &in, EntryResult *out)
+    {
+        if (out == 0) return false;
+        out->operatorBreath = in.operatorBreath;
+        out->operatorLevel = in.operatorLevel;
+        out->controller = in.previousController;
+        out->output = 0;
+        out->skipped = true;
+        out->outputChanged = false;
+        if ((in.partSelector & 0x80u) != 0) return true;
+
+        const uint8_t breathProduct = static_cast<uint8_t>(
+            (static_cast<unsigned>(in.operatorDepth) * in.partBreath0) >> 8);
+        const uint8_t adjustedBreath = static_cast<uint8_t>(
+            in.operatorDepth - breathProduct);
+        out->operatorBreath = adjustedBreath;
+
+        const uint8_t levelProduct = static_cast<uint8_t>(
+            (static_cast<unsigned>(in.operatorValue) * in.partBreath8) >> 8);
+        const uint8_t rawLevel = in.operatorValue;
+        const unsigned subtracted = static_cast<unsigned>(rawLevel)
+            - levelProduct;
+        const uint8_t rawPlusBreath = static_cast<uint8_t>(
+            rawLevel - levelProduct + in.partBreath10);
+        const bool carry = subtracted + in.partBreath10 > 0xFFu;
+        const uint8_t inverseIndex = static_cast<uint8_t>(
+            ~(carry ? 0xFFu : rawPlusBreath));
+
+        unsigned level = LookupA82B(inverseIndex)
+            + LookupA82B(static_cast<uint8_t>(~in.feedback));
+        if (level > 0xFFu) level = 0xFFu;
+        else if ((in.effectFlags & 0x02u) != 0)
+        {
+            level += LookupA82B(static_cast<uint8_t>(~in.partEffect));
+            if (level > 0xFFu) level = 0xFFu;
+        }
+        out->operatorLevel = static_cast<uint8_t>(level);
+
+        const uint8_t breathIndex = static_cast<uint8_t>(~adjustedBreath);
+        const unsigned controller = static_cast<unsigned>(out->operatorLevel)
+            + LookupA82B(breathIndex);
+        out->controller = static_cast<uint16_t>(controller);
+        out->skipped = false;
+
+        if (controller == in.previousController)
+            return true;
+        const unsigned difference = controller > in.previousController
+            ? controller - in.previousController
+            : in.previousController - controller;
+        out->output = difference < 32u ? LookupA92B(difference) : 0;
+        out->outputChanged = true;
+        return true;
+    }
+
+private:
+    static uint8_t LookupA82B(unsigned index)
+    {
+        return CTX81ZDelayDynamicOperatorTable::LookupA82BForController(index);
+    }
+    static uint8_t LookupA92B(unsigned index)
+    {
+        static const uint8_t Table[32] = {
+            0x30,0x30,0x30,0x20,0x1C,0x1B,0x1A,0x19,
+            0x18,0x17,0x16,0x15,0x14,0x13,0x12,0x11,
+            0x10,0x0F,0x0E,0x0D,0x0C,0x09,0x09,0x09,
+            0x09,0x08,0x08,0x08,0x08,0x06,0x04,0x02
+        };
+        return Table[index & 31u];
+    }
+};
+
 // Exact phase-2 M7873 table update from HI-bank F_A68F. The inputs are
 // explicit snapshots of the firmware arrays. One invocation updates one
 // 16-entry half; the other half is left untouched.
