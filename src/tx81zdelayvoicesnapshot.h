@@ -31,6 +31,9 @@ public:
         uint8_t M7913[SlotCount];
         uint8_t M7933[SlotCount];
         uint8_t M793B[SlotCount];
+        uint8_t M7846[SlotCount];
+        uint8_t M7850;
+        uint8_t M7851;
         uint8_t ValidMask;
     };
 
@@ -80,6 +83,19 @@ public:
         uint8_t noteShifts[SlotCount] = {};
         uint8_t stagedMask = 0;
 
+        // HI_CALL_0F records the first two allocated physical slots. LFO
+        // Select 1/2 routes through those slots, while M7850/M7851 record
+        // the first physical slot selecting each shared LFO resource.
+        uint8_t firstAllocated[2] = { 0xFF, 0xFF };
+        unsigned allocatedCount = 0;
+        for (unsigned slot = 0; slot < SlotCount; ++slot)
+        {
+            if (slotParts[slot] < 0) continue;
+            if (allocatedCount < 2)
+                firstAllocated[allocatedCount] = static_cast<uint8_t>(slot);
+            ++allocatedCount;
+        }
+
         for (unsigned slot = 0; slot < SlotCount; ++slot)
         {
             const int owner = slotParts[slot];
@@ -87,6 +103,21 @@ public:
                 ? static_cast<uint8_t>(0xFF)
                 : static_cast<uint8_t>(owner);
             staged.M793B[slot] = selectors[slot];
+
+            uint8_t routing = 0;
+            if (owner >= 0)
+            {
+                const unsigned lfoSelect = parts[owner].LFOSelect;
+                if (lfoSelect >= 3)
+                    routing = 3;
+                else if (lfoSelect != 0)
+                {
+                    const uint8_t source = firstAllocated[lfoSelect - 1u];
+                    if (source < SlotCount)
+                        routing = static_cast<uint8_t>((source << 2) | lfoSelect);
+                }
+            }
+            staged.M7846[slot] = routing;
 
             // F_9A1C resolves an unused slot to performance part zero when
             // constructing M7933, so its output-assignment flags persist.
@@ -168,6 +199,17 @@ public:
                     + op * CTX81ZDelayOperatorLevel::NoteAdjustmentCount;
                 memcpy(staged.M7943 + destination, curve, sizeof(curve));
             }
+        }
+
+        staged.M7850 = 0xFF;
+        staged.M7851 = 0xFF;
+        for (unsigned slot = 0; slot < SlotCount; ++slot)
+        {
+            const unsigned selector = staged.M7846[slot] & 0x03u;
+            if (selector == 1u && staged.M7850 == 0xFF)
+                staged.M7850 = static_cast<uint8_t>(slot);
+            else if (selector == 2u && staged.M7851 == 0xFF)
+                staged.M7851 = static_cast<uint8_t>(slot);
         }
 
         staged.ValidMask = stagedMask;
