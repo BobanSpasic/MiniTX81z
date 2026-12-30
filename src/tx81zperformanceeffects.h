@@ -61,6 +61,28 @@ public:
     }
 };
 
+// Yamaha firmware feedback-level recurrence for native Delay (F_EB28).
+// Values are additive attenuation/velocity-map steps, not MIDI velocities.
+// The firmware stops when the 8-bit addition carries or reaches 0x78.
+class CTX81ZDelayFeedback
+{
+public:
+    static const unsigned FeedbackLevels = 8;
+    static const uint8_t StopThreshold = 0x78;
+
+    static bool Advance(uint8_t currentLevel, unsigned feedback,
+                        uint8_t *nextLevel)
+    {
+        static const uint8_t Step[FeedbackLevels] =
+            { 0xFF, 0x76, 0x3B, 0x27, 0x1D, 0x17, 0x13, 0x0E };
+        if (nextLevel == 0 || feedback >= FeedbackLevels) return false;
+        const unsigned sum = static_cast<unsigned>(currentLevel) + Step[feedback];
+        if (sum > 0xFFu || sum >= StopThreshold) return false;
+        *nextLevel = static_cast<uint8_t>(sum);
+        return true;
+    }
+};
+
 // Fixed-capacity pending-event scheduler for DX11's retriggered-note Delay.
 // The engine separately enforces four simultaneously sounding delayed voices
 // and keys off the oldest one when a fifth echo is triggered. Yamaha does not
