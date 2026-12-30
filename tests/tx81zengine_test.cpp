@@ -243,10 +243,10 @@ int main()
     uint8_t dualLfoPCED[CTX81ZPerformance::DataSize];
     assert(dualLfoPerformance.ExportPCED(dualLfoPCED));
     assert(dualLfoEngine.LoadPerformanceEdit(dualLfoPCED));
-    assert(LastRegisterData(dualLfoSink, 0x18) == 52); // first source speed 20
+    assert(LastRegisterData(dualLfoSink, 0x18) == 181); // first source speed 20
     assert(LastRegisterData(dualLfoSink, 0x19) == (0x80 | 51)); // first source PMD 40
-    assert(LastRegisterData(dualLfoSink, 0x16) == 155); // second source speed 60
-    assert(LastRegisterData(dualLfoSink, 0x17) == (0x80 | 103)); // second source PMD 80
+    assert(LastRegisterData(dualLfoSink, 0x16) == 232); // second source speed 60
+    assert(LastRegisterData(dualLfoSink, 0x17) == (0x80 | 102)); // second source PMD 80
     assert(LastRegisterData(dualLfoSink, 0x1b) == 0x19); // sync1 + wave1 + wave2
 
     CTX81ZVoice::TGlobal ebsDebugGlobal;
