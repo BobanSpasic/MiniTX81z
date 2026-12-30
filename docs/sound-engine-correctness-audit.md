@@ -350,9 +350,15 @@ the F_EAE6 order: process an expiring echo first, then an expiring stop for
 that record. Echo events use F_EB28's pitch fold, instrument-code selection
 and feedback recurrence; stop events use F_EBB1's pitch/count progression.
 `NoteOff()` starts the independent stop countdown for the oldest matching
-record. Tests exercise four-record capacity, the complete nine-echo feedback-7
-sequence for a low initial level, delayed stopping of all generated notes,
-and the rule that a record is retained until both feedback and stopping finish.
+record. When all four records are occupied, `F_EA0E` clears record zero and
+calls `F_E821`; the model now replaces record zero and returns a
+`stopInstrumentVoices` signal so its caller can perform the corresponding
+instrument-wide stop. It does not silently reject the fifth record or pretend
+the replacement is an oldest-note eviction. Tests exercise this overflow
+behavior, the complete nine-echo feedback-7 sequence for a low initial level,
+delayed stopping of all generated notes, and record retention until both
+feedback and stopping finish. The stop-all signal is modeled, but the live
+engine routing to the selected instrument's allocated voices is still pending.
 
 This record bank is currently a tested model, not yet the engine's live event
 source. The existing 32-entry scheduler and velocity-based live echo path
