@@ -741,6 +741,64 @@ int main()
                 0, table, sizeof(table)));
         }
 
+        // Complete M7943 table assembly: source arrays are operator-major,
+        // destination curves are grouped by firmware slot.
+        {
+            uint8_t levelScaling[32], outputLevel[32];
+            uint8_t branchFlags[8], assignments[8], selectors[8];
+            for (unsigned slot = 0; slot < 8; ++slot)
+            {
+                branchFlags[slot] = static_cast<uint8_t>((slot * 3u) & 7u);
+                assignments[slot] = static_cast<uint8_t>(slot == 0 ? 0 : slot * 2u);
+                selectors[slot] = static_cast<uint8_t>(
+                    slot == 7 ? 0x80u : slot);
+            }
+            for (unsigned op = 0; op < 4; ++op)
+                for (unsigned slot = 0; slot < 8; ++slot)
+                {
+                    const unsigned i = op * 8 + slot;
+                    levelScaling[i] = static_cast<uint8_t>((i * 7u) % 100u);
+                    outputLevel[i] = static_cast<uint8_t>((i * 11u) % 100u);
+                }
+            uint8_t image[CTX81ZDelayOperatorLevel::M7943TableSize];
+            memset(image, 0xA5, sizeof(image));
+            assert(CTX81ZDelayOperatorLevel::BuildM7943Table(
+                levelScaling, outputLevel, branchFlags, assignments, selectors,
+                true, image, sizeof(image)));
+            for (unsigned slot = 0; slot < 8; ++slot)
+                for (unsigned op = 0; op < 4; ++op)
+                {
+                    const unsigned source = op * 8 + slot;
+                    uint8_t coefficient = 0, mapped = 0, base = 0;
+                    assert(CTX81ZDelayOperatorLevel::ScaleVcedParameter(
+                        levelScaling[source], &coefficient));
+                    assert(CTX81ZDelayOperatorLevel::MapVoiceOutputLevel(
+                        outputLevel[source], &mapped));
+                    assert(CTX81ZDelayOperatorLevel::CalculateNoteAdjustmentBase(
+                        op, branchFlags[slot] & 7u, mapped, true,
+                        assignments[slot] != 0,
+                        (selectors[slot] & 0x80u) != 0, &base));
+                    uint8_t expected[29];
+                    assert(CTX81ZDelayOperatorLevel::BuildNoteAdjustmentTable(
+                        coefficient, base, expected, sizeof(expected)));
+                    const unsigned destination = slot * 0x74u + op * 0x1Du;
+                    for (unsigned i = 0; i < 29; ++i)
+                        assert(image[destination + i] == expected[i]);
+                }
+            uint8_t invalidLevels[32];
+            memcpy(invalidLevels, levelScaling, sizeof(invalidLevels));
+            invalidLevels[17] = 100;
+            memset(image, 0x5A, sizeof(image));
+            assert(!CTX81ZDelayOperatorLevel::BuildM7943Table(
+                invalidLevels, outputLevel, branchFlags, assignments, selectors,
+                true, image, sizeof(image)));
+            for (unsigned i = 0; i < sizeof(image); ++i)
+                assert(image[i] == 0x5A);
+            assert(!CTX81ZDelayOperatorLevel::BuildM7943Table(
+                levelScaling, outputLevel, branchFlags, assignments, selectors,
+                false, image, sizeof(image) - 1));
+        }
+
         // F_9FEC: exhaust every possible voice byte-$09 value and ensure
         // the special zero case and both 32-byte M78D3 halves match assembly.
         {
