@@ -188,6 +188,7 @@ public:
         uint8_t Velocity;
         int8_t PitchSemitones;
         uint32_t DueMilliseconds;
+        uint8_t EchoCount;
         uint32_t Age;
         uint32_t Group;
     };
@@ -202,10 +203,11 @@ public:
     // pitch is the DX11 parameter 0..48 (24 semitones below..above).
     bool Schedule(uint8_t note, uint8_t velocity, unsigned delayTime,
                   unsigned pitch, uint32_t nowMilliseconds, uint32_t group,
-                  unsigned tickMilliseconds = 10)
+                  unsigned tickMilliseconds = 10, unsigned echoCount = 1)
     {
         if (note > 127 || velocity > 127 || delayTime > 127 || pitch > 48
-            || tickMilliseconds == 0 || tickMilliseconds > 100)
+            || tickMilliseconds == 0 || tickMilliseconds > 100
+            || echoCount == 0 || echoCount > 255)
             return false;
 
         unsigned slot = m_Count;
@@ -222,6 +224,7 @@ public:
         event.Velocity = velocity;
         event.PitchSemitones = static_cast<int8_t>(static_cast<int>(pitch) - 24);
         event.DueMilliseconds = nowMilliseconds + (delayTime + 1u) * tickMilliseconds;
+        event.EchoCount = static_cast<uint8_t>(echoCount);
         event.Age = ++m_Age;
         event.Group = group;
         m_Events[slot] = event;
