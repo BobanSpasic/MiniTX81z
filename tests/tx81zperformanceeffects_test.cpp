@@ -216,41 +216,45 @@ int main()
     uint8_t branchInputs[8] = {};
     uint8_t dynamicOutput[32];
     for (unsigned half = 0; half < 2; ++half)
-        for (unsigned group = 0; group < 4; ++group)
-            for (unsigned op = 0; op < 4; ++op)
-            {
-                const unsigned state = op + half * 4;
-                const unsigned destination = group * 8 + state;
-                for (unsigned scale = 0; scale < 256; ++scale)
-                    for (unsigned base = 0; base < 256; ++base)
-                        for (unsigned branch = 0; branch < 8; ++branch)
+        for (unsigned scale = 0; scale < 256; ++scale)
+            for (unsigned base = 0; base < 256; ++base)
+                for (unsigned branch = 0; branch < 8; ++branch)
+                {
+                    for (unsigned i = 0; i < 32; ++i) scaleInputs[i] = 0;
+                    for (unsigned i = 0; i < 8; ++i)
+                    { baseInputs[i] = 0; extraInputs[i] = 0; branchInputs[i] = 0; }
+                    for (unsigned group = 0; group < 4; ++group)
+                        for (unsigned op = 0; op < 4; ++op)
                         {
-                            for (unsigned i = 0; i < 32; ++i) scaleInputs[i] = 0;
-                            for (unsigned i = 0; i < 8; ++i)
-                            { baseInputs[i] = 0; extraInputs[i] = 0; branchInputs[i] = 0; }
+                            const unsigned state = op + half * 4;
+                            const unsigned destination = group * 8 + state;
                             scaleInputs[destination] = static_cast<uint8_t>(scale);
                             baseInputs[state] = static_cast<uint8_t>(base);
                             extraInputs[state] = 0xA7;
                             branchInputs[state] = static_cast<uint8_t>(branch);
-                            for (unsigned i = 0; i < 32; ++i) dynamicOutput[i] = 0x5A;
-                            assert(CTX81ZDelayDynamicOperatorTable::UpdateHalf(
-                                scaleInputs, baseInputs, extraInputs, branchInputs,
-                                half, dynamicOutput));
-                            const uint8_t inverse = static_cast<uint8_t>(
-                                ~static_cast<uint8_t>((scale * base) >> 8));
+                        }
+                    for (unsigned i = 0; i < 32; ++i) dynamicOutput[i] = 0x5A;
+                    assert(CTX81ZDelayDynamicOperatorTable::UpdateHalf(
+                        scaleInputs, baseInputs, extraInputs, branchInputs,
+                        half, dynamicOutput));
+                    const uint8_t inverse = static_cast<uint8_t>(
+                        ~static_cast<uint8_t>((scale * base) >> 8));
+                    for (unsigned group = 0; group < 4; ++group)
+                        for (unsigned op = 0; op < 4; ++op)
+                        {
+                            const unsigned state = op + half * 4;
+                            const unsigned destination = group * 8 + state;
                             unsigned expected = a82bReference[inverse];
-                            bool add = branch < 4 ? group == 3
+                            const bool add = branch < 4 ? group == 3
                                 : branch == 4 ? (group & 2u) != 0
                                 : branch < 7 ? group != 0 : true;
                             if (add) { expected += 0xA7; if (expected > 255) expected = 255; }
                             assert(dynamicOutput[destination] == expected);
-                            for (unsigned untouched = 0; untouched < 32; ++untouched)
-                                if ((untouched & 7u) / 4u != half
-                                    || untouched == destination)
-                                    if (untouched != destination)
-                                        assert(dynamicOutput[untouched] == 0x5A);
                         }
-            }
+                    for (unsigned untouched = 0; untouched < 32; ++untouched)
+                        if (((untouched & 7u) / 4u) != half)
+                            assert(dynamicOutput[untouched] == 0x5A);
+                }
     assert(!CTX81ZDelayDynamicOperatorTable::UpdateHalf(
         0, baseInputs, extraInputs, branchInputs, 0, dynamicOutput));
     assert(!CTX81ZDelayDynamicOperatorTable::UpdateHalf(
