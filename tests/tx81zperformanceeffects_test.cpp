@@ -44,7 +44,7 @@ int main()
     assert(delay.PopDue(2280, &event));
     assert(event.Note == 61 && event.PitchSemitones == 24 && event.Group == 2);
 
-    // Five queued delayed notes replace the oldest, keeping four slots.
+    // A 33rd queued delayed note replaces the oldest in the 32-event queue.
     delay.Reset();
     for (unsigned i = 0; i <= CTX81ZDelayScheduler::Capacity; ++i)
         assert(delay.Schedule(static_cast<uint8_t>(60 + i), 100, 10, 24, 0, i));
