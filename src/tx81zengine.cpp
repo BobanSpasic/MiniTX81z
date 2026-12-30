@@ -854,7 +854,8 @@ static void ApplyNativePanToPart(
     uint8_t position = 64;
     if (!CTX81ZPanEffect::Calculate(parameters.PanSelect,
             parameters.PanDirection, parameters.PanRange,
-            note, velocity, 64, &position))
+            note, velocity, 64, &position,
+            m_TuningParameters.PanRangeScalePercent))
         return;
     uint8_t gain = 127;
     if (!CTX81ZPanEffect::GetPartGain(part->OutputAssign, position, &gain))
@@ -1044,6 +1045,7 @@ bool CTX81ZEngine::SetTuningParameters(const TTX81ZTuningParameters &parameters)
         || parameters.PEGFastestStageMs > 2000
         || parameters.PEGLowRateStageMs < parameters.PEGFastestStageMs
         || parameters.PEGLowRateStageMs > 60000
+        || parameters.PanRangeScalePercent > 200
         || parameters.PortamentoMaximumDurationMs < 1
         || parameters.PortamentoMaximumDurationMs > 60000
         || parameters.PortamentoMaximumIntervalSemitones < 1
@@ -1734,7 +1736,8 @@ void CTX81ZEngine::AdvancePitchEnvelope(uint32_t frames, uint32_t sampleRate)
                 uint8_t position = 64, gain = 127;
                 if (!CTX81ZPanEffect::Calculate(effect.PanSelect,
                         effect.PanDirection, effect.PanRange,
-                        state.Note, state.Velocity, lfoValue, &position)
+                        state.Note, state.Velocity, lfoValue, &position,
+                        m_TuningParameters.PanRangeScalePercent)
                     || !CTX81ZPanEffect::GetPartGain(part.OutputAssign,
                         position, &gain))
                     continue;
