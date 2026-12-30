@@ -41,9 +41,39 @@ unsigned CConfig::GetFingeredPortamentoUses (void) const
 	return m_nFingeredPortamentoUses;
 }
 
+const TTX81ZTuningParameters &CConfig::GetTuningParameters (void) const
+{
+	return m_TuningParameters;
+}
+
 void CConfig::Load (void)
 {
 	m_Properties.Load ();
+	m_TuningProperties.Load ();
+
+	// Optional emulator calibration file. Each value is range checked so a
+	// missing or malformed setting cannot destabilize the audio engine.
+	unsigned value = m_TuningProperties.GetNumber ("PEGSemitonesPer50Levels", 36);
+	m_TuningParameters.PEGSemitonesPer50Levels =
+		static_cast<uint8_t> (value >= 1 && value <= 72 ? value : 36);
+
+	value = m_TuningProperties.GetNumber ("PEGFastestStageMs", 50);
+	m_TuningParameters.PEGFastestStageMs =
+		static_cast<uint16_t> (value >= 1 && value <= 2000 ? value : 50);
+
+	value = m_TuningProperties.GetNumber ("PEGLowRateStageMs", 3050);
+	m_TuningParameters.PEGLowRateStageMs =
+		static_cast<uint16_t> (value >= m_TuningParameters.PEGFastestStageMs
+			&& value <= 60000 ? value : 3050);
+
+	value = m_TuningProperties.GetNumber ("PortamentoMaximumDurationMs", 30000);
+	m_TuningParameters.PortamentoMaximumDurationMs =
+		static_cast<uint16_t> (value >= 1 && value <= 60000 ? value : 30000);
+
+	value = m_TuningProperties.GetNumber ("PortamentoMaximumIntervalSemitones", 36);
+	m_TuningParameters.PortamentoMaximumIntervalSemitones =
+		static_cast<uint8_t> (value >= 1 && value <= 96 ? value : 36);
+
 	
 	// Runtime engine compatibility policy. Unknown values use the safe,
 	// backward-compatible default that includes sustain-latched notes.
