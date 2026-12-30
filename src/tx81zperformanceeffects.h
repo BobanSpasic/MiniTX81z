@@ -919,7 +919,7 @@ public:
         return enabled;
     }
 
-    // F_AB9E: UI/editor event handling for the shared M776D value.
+    // F_AB9E: UI/editor event handling for the Master Volume M776D value.
     // Indices 0x0D/0x0E only clear M009A; index 0x0B decrements the
     // seven-bit value, all other accepted indices increment it.
     static bool UpdateM776D(uint8_t current, uint8_t eventIndex,
