@@ -253,7 +253,7 @@ public:
     // matching the firmware's instruction order for each record.
     unsigned Tick(TEvent *events, unsigned capacity)
     {
-        if (events == 0 || capacity == 0) return 0;
+        if (events == 0 || capacity < MaxEventsPerTick) return 0;
         unsigned count = 0;
         for (unsigned i = 0; i < Capacity; ++i)
         {
