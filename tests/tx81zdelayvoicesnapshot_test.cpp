@@ -16,6 +16,7 @@ int main()
         assert(performance.GetPart(part, &entry));
         entry.MaxNotes = 0;
         entry.OutputAssign = static_cast<uint8_t>(part & 3u);
+        entry.LFOSelect = 0;
         entry.NoteShift = static_cast<uint8_t>(24u + part);
         assert(performance.SetPart(part, &entry));
 
@@ -37,11 +38,13 @@ int main()
     assert(performance.GetPart(1, &part));
     part.MaxNotes = 2;
     part.OutputAssign = 3;
+    part.LFOSelect = 1;
     part.NoteShift = 30;
     assert(performance.SetPart(1, &part));
     assert(performance.GetPart(3, &part));
     part.MaxNotes = 1;
     part.OutputAssign = 2;
+    part.LFOSelect = 2;
     part.NoteShift = 48;
     assert(performance.SetPart(3, &part));
 
@@ -56,7 +59,17 @@ int main()
     assert(result.ValidMask == 0x07);
     assert(result.M793B[0] == 1 && result.M793B[1] == 1
            && result.M793B[2] == 3);
-    for (unsigned slot = 3; slot < 8; ++slot)
+    // HI_CALL_0F: first two allocated physical slots are 0 and 1.
+    // Part 1 selects LFO1; part 3 selects LFO2. M7850/M7851 are the
+    // first physical slots selecting those resources (0 and 2).
+    assert(result.M7846[0] == 1);
+    assert(result.M7846[1] == 1);
+    assert(result.M7846[2] == 6); // (first-second source slot 1 * 4) + 2
+    assert(result.M7850 == 0 && result.M7851 == 2);
+    for (unsigned slot = 3; slot < 8; ++slot) {
+        assert(result.M793B[slot] == 0xFF);
+        assert(result.M7846[slot] == 0);
+    }
         assert(result.M793B[slot] == 0xFF);
 
     // M7933 is refreshed for all slots. Empty slots resolve through part 0.
