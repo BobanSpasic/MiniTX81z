@@ -115,6 +115,12 @@ software calculation. Until it does, PCED LFO Select 3 now leaves the shared
 hardware LFO sensitivity register disabled instead of incorrectly borrowing
 LFO1. This prevents VIB parts from changing or depending on another
 performance part's shared LFO. The audible vibrato remains unimplemented.
+The firmware's 100-entry `D_9B6D` table has now been transcribed as
+`SoftwareVibratoPhaseIncrement` in `src/tx81zlfo.h`, with range validation
+and the 16-bit wrapping phase-advance primitive tested. This establishes the
+exact speed-to-phase-increment stage, but not the complete VIB waveform or
+depth/delay calculation; the helper is not yet connected to live voices.
+
 
 ### Measured LFO delay timing
 
