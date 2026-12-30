@@ -175,6 +175,9 @@ public:
 class CTX81ZDelayScheduler
 {
 public:
+    // Temporary host-side pending queue. Yamaha firmware uses four 0x18-byte
+    // records with coupled echo/stop counters; this queue is not yet a full
+    // replacement for that record lifecycle.
     static const unsigned Capacity = 32;
 
     // Sequence numbers are compared modulo 2^32. With at most 32 live
