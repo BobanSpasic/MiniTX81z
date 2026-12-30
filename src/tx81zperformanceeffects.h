@@ -218,14 +218,14 @@ public:
         return true;
     }
 
-    // F_A155 addresses M7943 as part * 0x74 + operator * 0x1D:
-    // four consecutive 29-byte operator curves inside each part block.
-    static bool GetNoteAdjustmentTableOffset(unsigned part,
+    // F_A155 addresses M7943 as slot * 0x74 + operator * 0x1D:
+    // four consecutive 29-byte operator curves inside each firmware-slot block.
+    static bool GetNoteAdjustmentTableOffset(unsigned slot,
                                              unsigned operatorIndex,
                                              unsigned *offset)
     {
-        if (offset == 0 || part >= 8 || operatorIndex >= 4) return false;
-        *offset = part * 0x74u + operatorIndex * NoteAdjustmentCount;
+        if (offset == 0 || slot >= 8 || operatorIndex >= 4) return false;
+        *offset = slot * 0x74u + operatorIndex * NoteAdjustmentCount;
         return true;
     }
 
