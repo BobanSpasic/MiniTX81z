@@ -8,6 +8,7 @@
 //
 #include "tx81zengine.h"
 #include "tx81zfirmwareopzkey.h"
+#include "tx81zperformanceeffects.h"
 #include <string.h>
 
 CTX81ZEngine::CTX81ZEngine(CTX81ZRegisterSink *sink)
@@ -750,6 +751,41 @@ void CTX81ZEngine::ProgramGlobalLFOUnlocked()
     }
 }
 
+
+// Apply the documented DX11 Pan effect to velocity- and note-controlled
+// performance parts. LFO-driven Pan is handled separately by the modulation
+// update path; it must not be frozen at an arbitrary phase on Note On.
+static void ApplyNativePanToPart(
+    const CTX81ZSysEx::TEffectMemoryBank &bank,
+    const CTX81ZPerformance::TGlobals &globals,
+    CTX81ZPerformance::TPart *part, uint8_t note, uint8_t velocity)
+{
+    if (part == 0 || globals.EffectSelect == 0 || globals.EffectSelect > 12
+        || ((globals.EffectSelect - 1u) % 3u) != 1u)
+        return;
+
+    // Pan is only applied to instruments assigned exclusively to output I or II.
+    if (part->OutputAssign != 1 && part->OutputAssign != 2)
+        return;
+
+    const unsigned memory = (globals.EffectSelect - 1u) / 3u;
+    CTX81ZSysEx::TEffectMemoryBank::TMemory parameters;
+    if (!bank.Get(memory, &parameters)
+        || parameters.PanSelect == CTX81ZPanEffect::SourceLFO)
+        return;
+
+    uint8_t position = 64;
+    if (!CTX81ZPanEffect::Calculate(parameters.PanSelect,
+            parameters.PanDirection, parameters.PanRange,
+            note, velocity, 64, &position))
+        return;
+    uint8_t gain = 127;
+    if (!CTX81ZPanEffect::GetPartGain(part->OutputAssign, position, &gain))
+        return;
+    part->Volume = static_cast<uint8_t>(
+        (static_cast<unsigned>(part->Volume) * gain + 63u) / 127u);
+}
+
 void CTX81ZEngine::ReleaseSlotUnlocked(unsigned slot, bool startPitchRelease)
 {
     if (slot >= m_nChipCount * ChannelsPerChip) return;
@@ -816,6 +852,8 @@ bool CTX81ZEngine::StartMonoNoteUnlocked(unsigned partNumber, uint8_t note, uint
     if (!GetVoiceUnlocked(voiceNumber, &voice)
         || !voice.GetGlobalParameters(&global)
         || !m_CurrentPerformance.GetGlobals(&performanceGlobals)) return false;
+
+    ApplyNativePanToPart(m_EffectMemoryBank, performanceGlobals, &part, note, velocity);
 
     if (slot < 0)
     {
@@ -975,6 +1013,7 @@ bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t vel
     CTX81ZPerformance::TGlobals performanceGlobals;
     if (!GetVoiceUnlocked(voiceNumber, &voice) || !voice.GetGlobalParameters(&global)
         || !m_CurrentPerformance.GetGlobals(&performanceGlobals)) return false;
+    ApplyNativePanToPart(m_EffectMemoryBank, performanceGlobals, &part, note, velocity);
     const bool monoMode = global.MonoMode || performanceGlobals.AssignMode != 0;
 
     // DX11 Chord is a performance effect for the first instrument only.
