@@ -1601,6 +1601,18 @@ int16_t CMiniDexed::checkSystemExclusive(const uint8_t *p, uint16_t n, uint8_t t
         return 0;
     }
 
+    // DX11 EFG1..EFG4 are four independent performance-effect memories.
+    // Retain each validated group in the per-tone-generator engine; actual
+    // Delay/Pan/Chord processing is implemented separately from this loader.
+    for (unsigned effectGroup = 0; effectGroup < 4; ++effectGroup)
+    {
+        if (m_pTX81Z[t]->LoadEffectGroup(effectGroup, p, n))
+        {
+            sequence.BreakSequence();
+            return 0;
+        }
+    }
+
     // User microtuning dumps are retained independently per tone generator.
     // Their contents are not yet applied to note pitch; table selection,
     // key-relative octave mapping and preset tables are still being traced.
