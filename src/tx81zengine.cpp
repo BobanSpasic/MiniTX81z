@@ -83,6 +83,34 @@ bool CTX81ZEngine::LoadPerformanceBank(const CTX81ZSysEx::TPerformanceBank &bank
     return true;
 }
 
+
+bool CTX81ZEngine::LoadEffectGroup(unsigned group, const uint8_t *message, size_t length)
+{
+    m_Lock.Acquire();
+    const bool result = m_EffectMemoryBank.LoadSysEx(group, message, length);
+    m_Lock.Release();
+    return result;
+}
+
+bool CTX81ZEngine::GetEffectMemory(
+    unsigned group, CTX81ZSysEx::TEffectMemoryBank::TMemory *memory) const
+{
+    CTX81ZEngine *self = const_cast<CTX81ZEngine *>(this);
+    self->m_Lock.Acquire();
+    const bool result = m_EffectMemoryBank.Get(group, memory);
+    self->m_Lock.Release();
+    return result;
+}
+
+bool CTX81ZEngine::IsEffectMemoryLoaded(unsigned group) const
+{
+    CTX81ZEngine *self = const_cast<CTX81ZEngine *>(this);
+    self->m_Lock.Acquire();
+    const bool result = m_EffectMemoryBank.IsLoaded(group);
+    self->m_Lock.Release();
+    return result;
+}
+
 bool CTX81ZEngine::SetPerformance(unsigned performanceNumber)
 {
     if (performanceNumber >= PerformanceCount) return false;
