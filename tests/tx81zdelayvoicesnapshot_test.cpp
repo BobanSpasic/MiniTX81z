@@ -1,0 +1,165 @@
+#include "../src/tx81zdelayvoicesnapshot.h"
+#include <assert.h>
+#include <string.h>
+
+static const uint8_t ScaleMap[8] =
+    { 0x00,0x25,0x49,0x6E,0x92,0xB7,0xDB,0xFF };
+
+int main()
+{
+    CTX81ZPerformance performance;
+    CTX81ZVoice voices[8];
+    const CTX81ZVoice *voicePointers[8];
+    for (unsigned part = 0; part < 8; ++part)
+    {
+        CTX81ZPerformance::TPart entry;
+        assert(performance.GetPart(part, &entry));
+        entry.MaxNotes = 0;
+        entry.OutputAssign = static_cast<uint8_t>(part & 3u);
+        entry.NoteShift = static_cast<uint8_t>(24u + part);
+        assert(performance.SetPart(part, &entry));
+
+        for (unsigned op = 0; op < 4; ++op)
+        {
+            assert(voices[part].SetOperatorParameter(
+                op, 7, static_cast<uint8_t>((part + op * 2u) & 7u)));
+            assert(voices[part].SetOperatorParameter(
+                op, 8, static_cast<uint8_t>((part + op) & 7u)));
+            assert(voices[part].SetOperatorParameter(
+                op, 5, static_cast<uint8_t>(20u + part * 5u + op)));
+            assert(voices[part].SetOperatorParameter(
+                op, 9, static_cast<uint8_t>(10u + part * 7u + op)));
+        }
+        voicePointers[part] = &voices[part];
+    }
+
+    CTX81ZPerformance::TPart part;
+    assert(performance.GetPart(1, &part));
+    part.MaxNotes = 2;
+    part.OutputAssign = 3;
+    part.NoteShift = 30;
+    assert(performance.SetPart(1, &part));
+    assert(performance.GetPart(3, &part));
+    part.MaxNotes = 1;
+    part.OutputAssign = 2;
+    part.NoteShift = 48;
+    assert(performance.SetPart(3, &part));
+
+    CTX81ZDelayVoiceSnapshot::TState previous;
+    memset(&previous, 0xA5, sizeof(previous));
+    CTX81ZDelayVoiceSnapshot::TState result;
+    memset(&result, 0x5A, sizeof(result));
+    assert(CTX81ZDelayVoiceSnapshot::BuildPerformance(
+        performance, voicePointers, true, &previous, &result));
+
+    // M00F6 expands part 1 into slots 0/1 and part 3 into slot 2.
+    assert(result.ValidMask == 0x07);
+    assert(result.M793B[0] == 1 && result.M793B[1] == 1
+           && result.M793B[2] == 3);
+    for (unsigned slot = 3; slot < 8; ++slot)
+        assert(result.M793B[slot] == 0xFF);
+
+    // M7933 is refreshed for all slots. Empty slots resolve through part 0.
+    uint8_t flags = 0;
+    assert(CTX81ZFirmwareOPZKey::BuildSlotFlagsFromOutputAssign(3, &flags));
+    assert(result.M7933[0] == flags && result.M7933[1] == flags);
+    assert(CTX81ZFirmwareOPZKey::BuildSlotFlagsFromOutputAssign(2, &flags));
+    assert(result.M7933[2] == flags);
+    assert(CTX81ZFirmwareOPZKey::BuildSlotFlagsFromOutputAssign(0, &flags));
+    for (unsigned slot = 3; slot < 8; ++slot)
+        assert(result.M7933[slot] == flags);
+
+    for (unsigned slot = 0; slot < 3; ++slot)
+    {
+        const unsigned owner = slot < 2 ? 1u : 3u;
+        uint8_t expectedM7913 = 0;
+        assert(CTX81ZFirmwareOPZKey::BuildM7913Value(
+            voices[owner], result.M7933[slot], &expectedM7913));
+        assert(result.M7913[slot] == expectedM7913);
+        const uint8_t expectedShift = static_cast<uint8_t>(
+            static_cast<int>(owner + 24u) - 24 + 0); // voice transpose defaults to zero
+        assert(result.M791B[slot] == expectedShift);
+
+        for (unsigned op = 0; op < 4; ++op)
+        {
+            CTX81ZVoice::TOperator voiceOperator;
+            assert(voices[owner].GetOperator(op, &voiceOperator));
+            const unsigned index = op * 8 + slot;
+            assert(result.M7853[index] ==
+                   ScaleMap[voiceOperator.EGBiasSensitivity]);
+
+            uint8_t terms[64];
+            uint8_t values[32] = {};
+            values[index] = voiceOperator.KeyVelocitySensitivity;
+            // Verify the individual M78D3 pair with the same firmware builder.
+            uint8_t allValues[32] = {};
+            for (unsigned op2 = 0; op2 < 4; ++op2)
+                for (unsigned slot2 = 0; slot2 < 8; ++slot2)
+                    if (slot2 < 3)
+                    {
+                        const unsigned owner2 = slot2 < 2 ? 1u : 3u;
+                        CTX81ZVoice::TOperator other;
+                        assert(voices[owner2].GetOperator(op2, &other));
+                        allValues[op2 * 8 + slot2] =
+                            other.KeyVelocitySensitivity;
+                    }
+            assert(CTX81ZDelayOperatorLevel::BuildM78D3Terms(
+                allValues, terms, sizeof(terms)));
+            assert(result.M78D3[index] == terms[index]);
+            assert(result.M78D3[index + 32] == terms[index + 32]);
+
+            uint8_t coefficient = 0, mapped = 0, base = 0;
+            assert(CTX81ZDelayOperatorLevel::ScaleVcedParameter(
+                voiceOperator.LevelScaling, &coefficient));
+            assert(CTX81ZDelayOperatorLevel::MapVoiceOutputLevel(
+                voiceOperator.OutputLevel, &mapped));
+            assert(CTX81ZDelayOperatorLevel::CalculateNoteAdjustmentBase(
+                op, result.M7913[slot] & 7u, mapped, true,
+                result.M7933[slot] != 0, false, &base));
+            uint8_t curve[29];
+            assert(CTX81ZDelayOperatorLevel::BuildNoteAdjustmentTable(
+                coefficient, base, curve, sizeof(curve)));
+            const unsigned offset = slot * 0x74u + op * 0x1Du;
+            assert(memcmp(result.M7943 + offset, curve, sizeof(curve)) == 0);
+        }
+    }
+
+    // Unallocated slot data is deliberately retained, not zero-filled.
+    for (unsigned i = 0; i < 32; ++i)
+        if ((i % 8) >= 3) assert(result.M7853[i] == 0xA5);
+    for (unsigned i = 0; i < 64; ++i)
+        if ((i % 8) >= 3) assert(result.M78D3[i] == 0xA5);
+    for (unsigned slot = 3; slot < 8; ++slot)
+    {
+        assert(result.M7913[slot] == 0xA5);
+        assert(result.M791B[slot] == 0xA5);
+        for (unsigned op = 0; op < 4; ++op)
+            for (unsigned n = 0; n < 29; ++n)
+                assert(result.M7943[slot * 0x74u + op * 0x1Du + n] == 0xA5);
+    }
+
+    // Failure is atomic: a missing voice for an allocated part leaves output unchanged.
+    const CTX81ZVoice *missing[8];
+    for (unsigned i = 0; i < 8; ++i) missing[i] = voicePointers[i];
+    missing[1] = 0;
+    CTX81ZDelayVoiceSnapshot::TState untouched;
+    memset(&untouched, 0x3C, sizeof(untouched));
+    CTX81ZDelayVoiceSnapshot::TState before = untouched;
+    assert(!CTX81ZDelayVoiceSnapshot::BuildPerformance(
+        performance, missing, true, &previous, &untouched));
+    assert(memcmp(&untouched, &before, sizeof(untouched)) == 0);
+
+    // No previous snapshot means unallocated table regions start deterministically at zero.
+    CTX81ZDelayVoiceSnapshot::TState fresh;
+    assert(CTX81ZDelayVoiceSnapshot::BuildPerformance(
+        performance, voicePointers, false, 0, &fresh));
+    for (unsigned i = 0; i < sizeof(fresh); ++i)
+        if (i >= offsetof(CTX81ZDelayVoiceSnapshot::TState, ValidMask))
+            break;
+    assert(fresh.ValidMask == 0x07);
+    assert(fresh.M791B[0] == 0xE8); // voice transpose 0 minus 24
+    assert(fresh.M791B[1] == 0xE8);
+    assert(fresh.M791B[2] == 0xE8);
+
+    return 0;
+}
