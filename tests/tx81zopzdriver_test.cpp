@@ -2,7 +2,6 @@
 #include <assert.h>
 #include <vector>
 #include <string.h>
-#include <stdio.h>
 
 class CTestSink : public CTX81ZRegisterSink
 {
@@ -729,7 +728,7 @@ int main()
     uint8_t secondRaw[CTX81ZVoice::DataSize];
     memcpy(secondRaw, raw, sizeof(secondRaw));
     secondRaw[41] = 22; secondRaw[43] = 33; secondRaw[44] = 44;
-    secondRaw[45] = 0x82; // LFO2 sync on, triangle waveform.
+    secondRaw[45] = 0x02; // Triangle waveform; sync is set in raw[40].
     CTX81ZVoice secondVoice(secondRaw);
     CTX81ZVoice::TGlobal secondGlobal;
     assert(secondVoice.GetGlobalParameters(&secondGlobal));
@@ -739,7 +738,6 @@ int main()
     assert(sink.Writes.size() == 7);
     // Check by register rather than relying on the order of independent
     // register writes; the shared 0x17 register is written once per depth.
-    fprintf(stderr, "LFO2 speed actual=%u\n", FindWrite(sink, 0x16));
     assert(FindWrite(sink, 0x16) == 57);
     assert(FindWrite(sink, 0x17, 0) == 57);
     assert(FindWrite(sink, 0x17, 1) == 0xab);
