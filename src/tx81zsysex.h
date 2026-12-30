@@ -198,6 +198,8 @@ public:
         bool LoadSysEx(unsigned memory, const uint8_t *message, size_t length);
         bool SetParameter(unsigned memory, unsigned parameter, uint8_t value);
         bool Get(unsigned memory, TMemory *result) const;
+        // Chord bytes are semitone offsets biased by 24: 24=unison, 16=-8, 49=+25.
+        bool GetChordInterval(unsigned memory, unsigned keyIndex, unsigned chordNote, int8_t *semitones) const;
         bool IsLoaded(unsigned memory) const;
     private:
         TMemory m_Memories[4];
