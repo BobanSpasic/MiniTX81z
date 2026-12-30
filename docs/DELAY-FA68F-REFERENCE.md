@@ -195,19 +195,21 @@ audio callback.
 
 ### Next integration steps
 
-1. Add a pure adapter that exports each live voice to VCED, applies the exact
-   `MUL_660` scaling for offsets `$43` and `$4C`, and tests all 100 legal
-   source values against the firmware's 16-bit arithmetic.
+1. **Completed:** add a pure eight-live-instrument VCED adapter for offsets
+   `$43` and `$4C`, using the exact `MUL_660` helper. Its host test exhausts
+   all 10,000 pairs of legal source values and verifies failure leaves both
+   output arrays unchanged.
 2. Reuse the exact eight-slot part-selector construction from the firmware
-   `M00F6`/ `M793B` path; add tests for disabled parts, repeated part
+   `M00F6`/`M793B` path; add tests for disabled parts, repeated part
    assignments, and both selected halves.
 3. Trace and model the writers/lifecycle for `M7753`, `M776D`,
    `M776B`, and `M7767`. Do not infer them from EFG parameter names.
 4. Derive `M7853`, `M7913`, and `M78A3` using the actual 8-part by
    4-operator indexing and the existing voice/register-level calculations.
-5. Only after the adapter has complete independent tests, copy the minimal
-   snapshot under the engine lock, run the pure calculation outside the lock,
-   and publish/apply the returned ordered writes through a bounded owner path.
+5. Only after the remaining adapter inputs have complete independent tests,
+   copy the minimal snapshot under the engine lock, run the pure calculation
+   outside the lock, and publish/apply the returned ordered writes through a
+   bounded owner path.
 
 Reference source: `raybellis/TX81Z/hi.asm`, inspected at commit
 `0e79f4c32c78cc1a2602a201be62350299cad5ad` (notably `F_9306`,
