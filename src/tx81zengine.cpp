@@ -119,6 +119,41 @@ bool CTX81ZEngine::IsEffectMemoryLoaded(unsigned group) const
     return result;
 }
 
+bool CTX81ZEngine::GetSelectedEffect(TSelectedEffect *effect) const
+{
+    if (effect == 0) return false;
+
+    CTX81ZEngine *self = const_cast<CTX81ZEngine *>(this);
+    self->m_Lock.Acquire();
+
+    CTX81ZPerformance::TGlobals globals;
+    const bool haveGlobals = m_CurrentPerformance.GetGlobals(&globals);
+    bool result = false;
+    if (haveGlobals && globals.EffectSelect <= 12)
+    {
+        TSelectedEffect selected = {};
+        if (globals.EffectSelect == 0)
+        {
+            selected.Type = PerformanceEffectOff;
+            selected.Memory = 0;
+            selected.MemoryLoaded = false;
+            result = true;
+        }
+        else
+        {
+            const unsigned selector = globals.EffectSelect - 1u;
+            selected.Memory = selector / 3u;
+            selected.Type = static_cast<EPerformanceEffectType>((selector % 3u) + 1u);
+            selected.MemoryLoaded = m_EffectMemoryBank.Get(selected.Memory, &selected.Parameters);
+            result = true;
+        }
+        if (result) *effect = selected;
+    }
+
+    self->m_Lock.Release();
+    return result;
+}
+
 bool CTX81ZEngine::SetPerformance(unsigned performanceNumber)
 {
     if (performanceNumber >= PerformanceCount) return false;
