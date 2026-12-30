@@ -23,7 +23,8 @@
 #include "config.h"
 
 CConfig::CConfig (FATFS *pFileSystem)
-:	m_Properties ("minidexed.ini", pFileSystem)
+:	m_Properties ("minidexed.ini", pFileSystem),
+	m_TuningProperties ("tx81z-tuning.ini", pFileSystem)
 {
 }
 
