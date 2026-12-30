@@ -677,5 +677,99 @@ int main()
         &effectState, effectInputs));
     assert(!CTX81ZDelayEffectState::Refresh(&effectState, effectInputs));
 
+    // Firmware F_9FD9/F_9F00 preparation of the 29-entry M7943
+    // note-adjustment curve. Keep the reference branch model independent.
+    {
+        static const uint8_t lowCurve[20] = {
+            0x7F,0x7A,0x76,0x72,0x6E,0x6B,0x68,0x66,0x64,0x62,
+            0x60,0x5E,0x5C,0x5A,0x58,0x56,0x55,0x54,0x52,0x51
+        };
+        for (unsigned raw = 0; raw <= 99; ++raw)
+        {
+            uint8_t mapped = 0;
+            assert(CTX81ZDelayOperatorLevel::MapVoiceOutputLevel(raw, &mapped));
+            assert(mapped == (raw < 20 ? lowCurve[raw] : 99u - raw));
+        }
+        uint8_t ignored = 0;
+        assert(!CTX81ZDelayOperatorLevel::MapVoiceOutputLevel(100, &ignored));
+        assert(!CTX81ZDelayOperatorLevel::MapVoiceOutputLevel(0, 0));
+
+        for (unsigned selector = 0; selector < 8; ++selector)
+            for (unsigned op = 0; op < 4; ++op)
+                for (unsigned mapped = 0; mapped < 128; ++mapped)
+                    for (unsigned flags = 0; flags < 8; ++flags)
+                    {
+                        const bool editMode = (flags & 1u) != 0;
+                        const bool assigned = (flags & 2u) != 0;
+                        const bool negative = (flags & 4u) != 0;
+                        unsigned expected = mapped;
+                        bool special = false;
+                        if (selector < 4)
+                            special = op == 3;
+                        else if (selector == 4)
+                        {
+                            if ((op & 2u) != 0)
+                            {
+                                expected += 8;
+                                special = true;
+                            }
+                        }
+                        else if (selector == 5 || selector == 6)
+                        {
+                            if (op != 0)
+                            {
+                                expected += 13;
+                                special = true;
+                            }
+                        }
+                        else
+                        {
+                            expected += 16;
+                            special = true;
+                        }
+                        if (special)
+                        {
+                            if ((expected & 0x80u) != 0) expected = 0x7F;
+                            expected = (expected << 1) & 0xFFu;
+                            if (editMode && assigned && negative) expected = 0xFF;
+                        }
+                        else
+                            expected = (expected << 1) & 0xFFu;
+
+                        uint8_t actual = 0;
+                        assert(CTX81ZDelayOperatorLevel::CalculateNoteAdjustmentBase(
+                            op, selector, static_cast<uint8_t>(mapped),
+                            editMode, assigned, negative, &actual));
+                        assert(actual == expected);
+                    }
+        assert(!CTX81ZDelayOperatorLevel::CalculateNoteAdjustmentBase(
+            4, 0, 0, false, false, false, &ignored));
+        assert(!CTX81ZDelayOperatorLevel::CalculateNoteAdjustmentBase(
+            0, 8, 0, false, false, false, &ignored));
+
+        uint8_t scaled = 0, mappedLevel = 0, noteTable[29] = {};
+        assert(CTX81ZDelayOperatorLevel::ScaleVcedParameter(75, &scaled));
+        assert(CTX81ZDelayOperatorLevel::MapVoiceOutputLevel(12, &mappedLevel));
+        uint8_t noteBase = 0;
+        assert(CTX81ZDelayOperatorLevel::CalculateNoteAdjustmentBase(
+            2, 5, mappedLevel, false, false, false, &noteBase));
+        assert(CTX81ZDelayOperatorLevel::BuildNoteAdjustmentTable(
+            scaled, noteBase, noteTable, sizeof(noteTable)));
+        static const uint8_t curve[29] = {
+            0x00,0x01,0x02,0x03,0x04,0x05,0x06,0x07,0x08,0x09,
+            0x0B,0x0E,0x10,0x13,0x17,0x1C,0x21,0x27,0x2F,0x39,
+            0x43,0x50,0x5F,0x71,0x86,0xA0,0xBE,0xE0,0xFF
+        };
+        for (unsigned i = 0; i < 29; ++i)
+        {
+            unsigned expected = (static_cast<unsigned>(curve[i]) * scaled) >> 8;
+            expected += noteBase;
+            if (expected > 255) expected = 255;
+            assert(noteTable[i] == expected);
+        }
+        assert(!CTX81ZDelayOperatorLevel::BuildNoteAdjustmentTable(
+            scaled, noteBase, noteTable, 28));
+    }
+
     return 0;
 }
