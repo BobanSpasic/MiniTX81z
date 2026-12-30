@@ -1,6 +1,7 @@
 #include "../src/tx81zopzdriver.h"
 #include <assert.h>
 #include <vector>
+#include <string.h>
 
 class CTestSink : public CTX81ZRegisterSink
 {
