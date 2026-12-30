@@ -456,7 +456,11 @@ For each part/operator pair:
 `F_A155` selects the curve entry by adding the part's `M791B` note
 shift to the incoming note, folding by octaves into the firmware's
 0..0x5F note domain, mapping through `D_A2F0`, subtracting 0x0E,
-clamping to 0..0x70, and dividing by four. The resulting index is 0..28.
+clamping to 0..0x70, and dividing by four. The resulting index is 0..28. `CalculateNoteAdjustmentIndex`
+models the 96-entry `D_A2F0` lookup and the subtract/clamp/divide
+sequence for an already normalized note value. The octave-folding of the
+incoming note plus `M791B` remains a separate input-normalization step
+because its exact signed-branch behavior depends on the raw 8-bit sum.
 The chosen `M7943` value is then added, with saturation, after the
 `M78D3` base-plus-key-map product. Its table address is
 `part * 0x74 + operator * 0x1D`, intentionally different from the
