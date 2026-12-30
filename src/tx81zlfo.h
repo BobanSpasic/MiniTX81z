@@ -71,8 +71,10 @@ inline int16_t GetSoftwareVibratoPitchOffset(uint16_t phase,
     const int16_t product = static_cast<int16_t>(sample * scale);
     const uint8_t highByte = static_cast<uint8_t>(
         static_cast<uint16_t>(product) >> 8);
-    const int8_t signedHighByte = static_cast<int8_t>(highByte);
-    return static_cast<int16_t>(signedHighByte) * 2;
+    const int16_t signedHighByte = (highByte & 0x80u) != 0
+        ? static_cast<int16_t>(highByte) - 256
+        : static_cast<int16_t>(highByte);
+    return signedHighByte * 2;
 }
 
 // The firmware advances each part's 16-bit software-VIB phase accumulator
