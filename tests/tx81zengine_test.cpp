@@ -242,6 +242,21 @@ int main()
     engine.AdvancePitchEnvelope(7200, 48000);
     assert(engine.GetActiveVoiceCount() == 0);
 
+    // A sustained source keeps its pending echo; pedal-up cancels it with
+    // the sustained voice instead of allowing an orphaned delayed note.
+    assert(engine.SetSustain(0, true));
+    assert(engine.NoteOn(0, 64, 100));
+    assert(engine.NoteOff(0, 64));
+    assert(engine.SetSustain(0, false));
+    engine.AdvancePitchEnvelope(7200, 48000);
+    assert(engine.GetActiveVoiceCount() == 0);
+
+    // MIDI All Notes Off also discards pending delayed retriggers.
+    assert(engine.NoteOn(0, 65, 100));
+    assert(engine.AllNotesOff(0));
+    engine.AdvancePitchEnvelope(7200, 48000);
+    assert(engine.GetActiveVoiceCount() == 0);
+
     // Velocity Pan scales only instruments assigned exclusively to output I
     // or II. A high velocity moves output I to the far side and attenuates it.
     CTestSink panSink;
