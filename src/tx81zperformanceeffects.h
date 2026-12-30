@@ -172,6 +172,37 @@ public:
     }
 };
 
+// Exact arithmetic tail of HI-bank F_A155 for one operator. Inputs are
+// the firmware-prepared M78D3 base/coefficient, M7943 note term and M7873
+// dynamic term. Resolving those memory tables from a live VMEM voice remains
+// a separate task; this helper intentionally does not invent that mapping.
+class CTX81ZDelayOperatorLevel
+{
+public:
+    static uint8_t Calculate(uint8_t delayAccumulator,
+                             uint8_t operatorCoefficient,
+                             uint8_t operatorBase,
+                             uint8_t noteAdjustment,
+                             uint8_t dynamicAdjustment)
+    {
+        unsigned value = (static_cast<unsigned>(delayAccumulator)
+                          * operatorCoefficient) >> 8;
+        value += operatorBase;
+        if (value > 255u) value = 255u;
+
+        value += noteAdjustment;
+        if (value > 255u) value = 255u;
+        const uint8_t stored = static_cast<uint8_t>(value);
+
+        if (stored != 0xff)
+        {
+            value += dynamicAdjustment;
+            if (value > 255u) value = 255u;
+        }
+        return static_cast<uint8_t>(value >> 1);
+    }
+};
+
 // Four native DX11 Delay records (M7751..M7754). This models the firmware's
 // coupled echo and stop countdowns; it deliberately keeps the internal level
 // accumulator separate from MIDI velocity/operator output level.
