@@ -11,10 +11,11 @@ public:
     std::vector<TWrite> Writes;
     bool HasLFO = false;
     uint8_t LFOValue = 64;
+    unsigned LFOReads = 0;
     bool WriteRegister(uint8_t address, uint8_t data) override
     { TWrite w = { address, data }; Writes.push_back(w); return true; }
     bool GetLFOValue(uint8_t *value) override
-    { if (!HasLFO || value == 0) return false; *value = LFOValue; return true; }
+    { ++LFOReads; if (!HasLFO || value == 0) return false; *value = LFOValue; return true; }
 };
 
 static uint8_t LastRegisterData(const CTestSink &sink, uint8_t address)
@@ -303,6 +304,7 @@ int main()
     assert(panEngine.NoteOff(0, 60));
     assert(panEngine.NoteOn(0, 60, 100));
     panEngine.AdvancePitchEnvelope(128, 48000);
+    assert(panSink.LFOReads == 1);
     // LFO at its positive extreme pans output-I fully away (carrier TL=127).
     assert((LastRegisterData(panSink, 0x78) & 0x7f) == 127);
     assert(panEngine.NoteOff(0, 60));
