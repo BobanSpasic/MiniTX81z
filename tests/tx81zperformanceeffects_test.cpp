@@ -155,6 +155,62 @@ int main()
     assert(!CTX81ZDelayFeedback::Advance(0, 8, &feedbackLevel));
     assert(!CTX81ZDelayFeedback::Advance(0, 7, 0));
 
+    // Four native firmware records advance independent echo and stop
+    // countdowns. The internal accumulator is not treated as MIDI velocity.
+    CTX81ZDelayRecordBank records;
+    CTX81ZDelayRecordBank::TEvent recordEvents[
+        CTX81ZDelayRecordBank::MaxEventsPerTick];
+    assert(records.GetActiveCount() == 0);
+    assert(!records.Allocate(128, 99, 0, 24, 7));
+    assert(!records.Allocate(127, 99, 0, 24, 8));
+    assert(records.Allocate(127, 99, 0, 24, 7));
+    assert(records.GetActiveCount() == 1);
+    assert(records.Tick(recordEvents, 1) == 0); // undersized buffer is inert
+    assert(records.Tick(recordEvents,
+        CTX81ZDelayRecordBank::MaxEventsPerTick) == 1);
+    assert(recordEvents[0].Type == CTX81ZDelayRecordBank::EchoStart);
+    assert(recordEvents[0].SourceNote == 127 && recordEvents[0].Note == 127);
+    assert(recordEvents[0].Level == 1 && recordEvents[0].EchoIndex == 1);
+    assert(recordEvents[0].InstrumentCode == 0x0C);
+
+    // Feedback 7 produces the firmware's additive recurrence and terminates
+    // at the >= 0x78 threshold after nine generated notes for this test level.
+    unsigned generatedEchoes = 1;
+    while (records.Tick(recordEvents,
+            CTX81ZDelayRecordBank::MaxEventsPerTick) != 0)
+    {
+        assert(recordEvents[0].Type == CTX81ZDelayRecordBank::EchoStart);
+        ++generatedEchoes;
+    }
+    assert(generatedEchoes == 9);
+    assert(records.GetActiveCount() == 1); // waits for delayed NOTE_STOPs
+    assert(records.NoteOff(127));
+    assert(!records.NoteOff(127));
+    unsigned stoppedEchoes = 0;
+    while (records.GetActiveCount() != 0)
+    {
+        const unsigned emitted = records.Tick(recordEvents,
+            CTX81ZDelayRecordBank::MaxEventsPerTick);
+        assert(emitted == 1);
+        assert(recordEvents[0].Type == CTX81ZDelayRecordBank::EchoStop);
+        assert(recordEvents[0].EchoIndex == stoppedEchoes + 1);
+        ++stoppedEchoes;
+    }
+    assert(stoppedEchoes == generatedEchoes);
+
+    // The firmware has four records, not an unbounded or 32-entry record bank.
+    records.Reset();
+    for (unsigned i = 0; i < CTX81ZDelayRecordBank::Capacity; ++i)
+        assert(records.Allocate(static_cast<uint8_t>(120 + i), 99, 1, 24, 0));
+    assert(records.GetActiveCount() == 4);
+    assert(!records.Allocate(100, 99, 1, 24, 0));
+    assert(records.NoteOff(120));
+    assert(records.NoteOff(121));
+    assert(records.NoteOff(122));
+    assert(records.NoteOff(123));
+    records.Reset();
+    assert(records.GetActiveCount() == 0);
+
     CTX81ZDelayScheduler delay;
     assert(delay.GetPendingCount() == 0);
     assert(delay.Schedule(60, 100, 0, 24, 1000, 1));
