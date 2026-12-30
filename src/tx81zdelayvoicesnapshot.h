@@ -164,7 +164,7 @@ public:
                         coefficient, base, curve, sizeof(curve)))
                     return false;
 
-                const unsigned destination = firmwareSlot * 0x74u
+                const unsigned destination = slot * 0x74u
                     + op * CTX81ZDelayOperatorLevel::NoteAdjustmentCount;
                 memcpy(staged.M7943 + destination, curve, sizeof(curve));
             }
@@ -195,7 +195,7 @@ public:
     // The loop operator order is M0085=0..3. Firmware remaps that order
     // through D_OPERATOR_MAP={3,1,2,0} for OP_ENABLE and the M7943 curve,
     // while M78D3, M78A3 and M7873 use the unremapped loop index.
-    // Output addresses are 0x60 + (loopOperator * 8 + slot).
+    // Output addresses are 0x60 + (loopOperator * 8 + firmwareSlot).
     static bool CalculateNoteSlot(const TState &snapshot, unsigned firmwareSlot,
                                   unsigned sourceNote,
                                   uint8_t operatorEnableMask,
@@ -220,7 +220,7 @@ public:
         {
             const unsigned mappedOperator = OperatorMap[loopOperator];
             const unsigned voiceIndex = loopOperator * SlotCount + firmwareSlot;
-            const unsigned curveOffset = slot * 0x74u
+            const unsigned curveOffset = firmwareSlot * 0x74u
                 + mappedOperator * CTX81ZDelayOperatorLevel::NoteAdjustmentCount;
             const bool enabled =
                 (operatorEnableMask & (1u << mappedOperator)) != 0;
