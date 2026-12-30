@@ -69,6 +69,12 @@ class CTX81ZDelayScheduler
 {
 public:
     static const unsigned Capacity = 32;
+
+    // Sequence numbers are compared modulo 2^32. With at most 32 live
+    // events, their age distance is always far below the signed half-range.
+    static bool IsOlderAge(uint32_t candidate, uint32_t reference)
+    { return static_cast<int32_t>(candidate - reference) < 0; }
+
     struct TEvent
     {
         uint8_t Note;
@@ -98,7 +104,7 @@ public:
         {
             slot = 0;
             for (unsigned i = 1; i < Capacity; ++i)
-                if (m_Events[i].Age < m_Events[slot].Age) slot = i;
+                if (IsOlderAge(m_Events[i].Age, m_Events[slot].Age)) slot = i;
         }
         else ++m_Count;
 
@@ -122,7 +128,7 @@ public:
         {
             if (static_cast<int32_t>(nowMilliseconds - m_Events[i].DueMilliseconds) < 0)
                 continue;
-            if (selected < 0 || m_Events[i].Age < m_Events[selected].Age)
+            if (selected < 0 || IsOlderAge(m_Events[i].Age, m_Events[selected].Age))
                 selected = static_cast<int>(i);
         }
         if (selected < 0) return false;
