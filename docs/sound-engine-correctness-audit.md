@@ -143,9 +143,10 @@ The data path now established from the disassembly is:
   `D_9B6D`, and stores the resulting 16-bit increment in the per-instrument
   `M781E` array.
 - `F_AAF7` adds that increment to the per-instrument 16-bit phase in
-  `M7836`. It derives a signed intermediate from the updated phase, combines
-  it with per-instrument state at `M7D73` and `M77A6`, and writes the
-  resulting signed pitch-offset value to `M77B6`.
+  `M7836`. It folds the updated phase into a signed triangular waveform sample,
+  scales its magnitude using the per-part depth fields at `M7D73` and the
+  high byte of the per-part `M77A6` state, restores the sign, and writes a
+  sign-extended 16-bit pitch-offset value to `M77B6`.
 - `F_A354`, called by the ordinary operator pitch calculation, selects the
   applicable per-part pitch-offset state and resets the relevant delay state
   when the LFO delay has not reached its terminal value. The ordinary pitch
@@ -162,12 +163,37 @@ restart condition: when the selected part's `M780E` delay state differs from
 `$1300`, it clears that part's `M7796` and `M77A6` state. `F_A64D` advances
 `M780E` by the corresponding `M7796` value, saturating at `$FFFF`; when the
 counter reaches that terminal value it also updates the corresponding
-`M77A6` word. `F_AAF7` consumes the low byte of `M77A6` in its per-part pitch
-calculation. This establishes a linked per-part delay/accumulator state
+`M77A6` word. `F_AAF7` uses the high byte of `M77A6` as an 8-bit scale factor in its
+per-part pitch calculation. This establishes a linked per-part delay/accumulator state
 machine, but the meaning of the terminal value and the precise state transition
 around it are not yet fully resolved. The absolute CMI rate and delay restart semantics also remain
 open. No waveform, depth curve, or update rate is inferred from the phase
 table alone.
+
+
+#### Software VIB waveform and scaling arithmetic
+
+A closer instruction-level reading of `F_AAF7` resolves the waveform shape.
+After adding the per-part increment to `M7836`, the routine doubles the
+16-bit phase and uses the carry to complement the high byte on the second
+half-cycle. It then biases the result by `$80`. This produces a signed,
+piecewise-linear triangular waveform over the 16-bit phase cycle; it is not a
+sine lookup and must not be implemented as one.
+
+The routine then:
+1. Adds the two per-part depth bytes at offsets `$00` and `$08` in the
+   `M7D73` record, saturating the sum at `$FF`.
+2. Multiplies that depth sum by the high byte of the part's `M77A6` word.
+3. Multiplies the resulting 8-bit scale by the absolute triangular-wave
+   sample, restoring the waveform sign.
+4. Sign-extends the resulting 8-bit value into the 16-bit `M77B6` pitch
+   offset.
+
+This establishes the waveform shape and the integer arithmetic structure.
+It does not yet establish the voice-parameter-to-`M7D73` conversion,
+the intended interpretation of the `M77A6` state over the delay interval,
+or the exact unit conversion between `M77B6` and the pitch accumulator.
+Those are still required before connecting this path to the live engine.
 
 
 ### Measured LFO delay timing
