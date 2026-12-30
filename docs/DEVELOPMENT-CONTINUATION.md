@@ -48,6 +48,23 @@ Source commits:
 - 7fd1bff6695ee2e04d4ee5a1b9b35c880be828f2 — implement lock-consistent selector resolution.
 - cc069d350544e1d9229f817a56f1c514c61c7bb9 — test all selector values and memory-loaded states.
 
+## DX11 chord table pitch decoding — 2026-12-30
+
+Added TEffectMemoryBank::GetChordInterval(). The 48 chord bytes are stored as 12 key-class rows × four chord tones; the decoded interval is the stored value minus 24 semitones.
+
+Evidence: the candidate factory EFG1 dump #1939 contains the C3 row bytes 0x10, 0x13, 0x18, 0x31 (decimal 16, 19, 24, 49). Olaf Dietrich's transcription of that dump identifies the corresponding notes as E2, G2, C3 and C#5. Relative to C3 these are -8, -5, 0 and +25 semitones, confirming the bias of 24 and demonstrating that 49 is a used +25 interval in this factory data. The dump's uploader warns that user files are not verified, and the transcription is presented as a candidate factory preset, so retain the provenance caveat rather than calling it guaranteed factory-original data.
+
+Regression tests verify all four intervals and reject unloaded memories, out-of-range key/note indices and null output pointers. This only decodes the table; it does not yet generate chord voices or decide how out-of-range MIDI pitches are handled.
+
+References:
+- DX11 EFG factory dump #1939, hex view and checksum-valid message boundaries: https://www.sysexdb.com/sysex/1939
+- Olaf Dietrich's transcription and provenance notes: https://dtrx.de/od/dx11/factory_presets.html
+
+Source commits:
+- 18c3e6505df55a26a5c42853aeb10d9871dbbfde — declare chord interval accessor.
+- f46161be25ce342b1b9566b9bc9d302c898ad6dd — implement 24-biased interval decoding.
+- 671f6b145b504b1866046125fc3c007b2f14012c — add factory-data regression case.
+
 ## Next sound/effects work
 
 1. Verify the latest Pi 4 build for the stereo-routing changes; fix any compile/runtime issues before proceeding.
