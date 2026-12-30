@@ -223,8 +223,12 @@ unless already zero. For other accepted controller indices, they are
 incremented unless already at 0x7F. The seven-bit value is doubled and
 stored, so `M776D` is an even 8-bit scaled controller state. Indices
 `0x0D` and `0x0E` take the early return and clear the controller-update
-flag instead. The caller-to-MIDI-CC mapping and initial value path still
-need to be traced before selecting a host controller field.
+flag instead. During the initialization path around `F_C7C2`, firmware
+clamps `M776D` to at most `0xB1` (the compare/store sequence only lowers
+values above that threshold). The event-dispatch caller reaches `F_AB9E`
+through `C_8B9E`, but the exact incoming event-to-MIDI-CC mapping and
+initial value source are not yet proven; do not select a host controller
+field based on the routine's index alone.
 
 \n### Important architectural consequence
 
