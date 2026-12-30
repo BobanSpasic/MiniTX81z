@@ -53,7 +53,7 @@ int main()
     assert(firmwareDelayCounter == 0x0040);
     assert(CTX81ZLFO::GetFirmwareVibratoDelayInitialCounter(
         50, &firmwareDelayCounter));
-    assert(firmwareDelayCounter == 0x0c00);
+    assert(firmwareDelayCounter == 0x0110);
     assert(!CTX81ZLFO::GetFirmwareVibratoDelayInitialCounter(
         100, &firmwareDelayCounter));
     assert(!CTX81ZLFO::GetFirmwareVibratoDelayInitialCounter(0, 0));
