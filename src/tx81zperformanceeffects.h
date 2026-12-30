@@ -919,6 +919,12 @@ public:
         return enabled;
     }
 
+    // F_C7C2: initialization-time upper bound for Master Volume.
+    static uint8_t ClampM776DForInitialization(uint8_t value)
+    {
+        return value > 0xB1 ? 0xB1 : value;
+    }
+
     // F_AB9E: UI/editor event handling for the Master Volume M776D value.
     // Indices 0x0D/0x0E only clear M009A; index 0x0B decrements the
     // seven-bit value, all other accepted indices increment it.
