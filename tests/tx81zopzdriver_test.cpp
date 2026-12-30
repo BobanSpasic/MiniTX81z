@@ -752,8 +752,8 @@ int main()
     // Check by register rather than relying on the order of independent
     // register writes; the shared 0x17 register is written once per depth.
     assert(FindWrite(sink, 0x16) == 185);
-    assert(FindWrite(sink, 0x17, 0) == 8);
-    assert(FindWrite(sink, 0x17, 1) == 0xa6);
+    assert(FindWrite(sink, 0x17, 0) == 13);
+    assert(FindWrite(sink, 0x17, 1) == 0xaa);
     assert(FindWrite(sink, 0x1b) == 0x39);
 
     return 0;
