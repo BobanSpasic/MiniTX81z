@@ -49,6 +49,10 @@ public:
     bool SetPitchBendMode(EControllerChangeMode mode, uint8_t globalChannel = 0);
     bool SetAftertouchToBreath(bool enabled);
     bool SetNoteSwitch(uint8_t mode);
+    // Runtime editor state corresponding to the DX11/TX81Z OP_ENABLE array.
+    bool GetOperatorEnableMask(uint8_t *mask) const;
+    bool SetOperatorEnableMask(uint8_t mask);
+    bool SetOperatorEnabled(unsigned operatorNumber, bool enabled);
     bool ApplySystemSetup(const CTX81ZSysEx::TSystemSetup &setup);
     bool SetSustainNotePriority(ESustainNotePriority priority);
     bool SetFingeredPortamentoUses(EFingeredPortamentoUses policy);
@@ -206,6 +210,7 @@ private:
     int m_CurrentPerformanceNumber;
     bool m_bGlobalLFOProgrammed;
     bool m_bEditBufferVoiceValid;
+    uint8_t m_OperatorEnableMask;
     ESustainNotePriority m_SustainNotePriority;
     EFingeredPortamentoUses m_FingeredPortamentoUses;
     EControllerChangeMode m_ControllerChangeMode;
