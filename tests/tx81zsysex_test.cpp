@@ -325,6 +325,11 @@ int main()
         assert(CTX81ZSysEx::ParseOperatorEnableChange(
             invalidHeader, sizeof(invalidHeader), &change)
             == CTX81ZSysEx::ResultHeader);
+        memcpy(invalidHeader, operatorEnableMessage, sizeof(invalidHeader));
+        invalidHeader[3] = 0x10; // SYS subgroup is not the VCED subgroup.
+        assert(CTX81ZSysEx::ParseOperatorEnableChange(
+            invalidHeader, sizeof(invalidHeader), &change)
+            == CTX81ZSysEx::ResultHeader);
     }
 
     // DX11 single-parameter effect changes use k=124,120,121,122 for EFG1..4.
