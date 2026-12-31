@@ -702,3 +702,26 @@ advances, conditional initialization, and failure atomicity. This helper does
 not yet model the signed/scaled `M77B6` calculation, OPZ writes, CMI phase
 scheduling, or the live engine's per-chip snapshot. It is a tested primitive,
 not a claim of complete Delay equivalence.
+
+
+### M77B6 derived contribution arithmetic
+
+The remaining arithmetic in `F_AAF7` is now represented by
+`CTX81ZDelayNoteHistory::CalculateContributions`. It consumes the already
+updated M7836 history plus per-slot `M7D73[slot]`,
+`M7D73[slot + 8]`, and `M77A6[slot]` snapshots. It models the 16-bit
+history left shift and carry-dependent high-byte complement, captures the
+slot-zero intermediate as `M776A`, performs the 8-bit M7D73 sum and its
+carry saturation, then follows the firmware's two MUL stages and signed
+complement/two's-complement path. The final low product byte is sign-extended
+to the 16-bit `M77B6` entry. Slots excluded by the routing gate are cleared.
+
+One subtlety is retained literally: the firmware tests the 8-bit M7D73 sum
+for zero before checking carry. Therefore a mathematical sum of 256 wraps to
+zero and takes the zero-contribution branch; sums from 257 upward saturate
+to 255. This is not equivalent to a conventional saturating-add helper.
+
+Tests now exercise the intermediate capture, routing clears, zero-sum wrap,
+signed output, and invalid-argument failure atomicity. The arithmetic helper
+still depends on caller-supplied coherent snapshots; it does not resolve
+M7D73/M77A6 from engine state or schedule the alternating CMI phase.
