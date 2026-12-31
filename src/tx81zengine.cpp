@@ -1453,21 +1453,22 @@ bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t vel
 
     // Keep the physical source-key lifetime separate from its allocator slot.
     // A later voice steal may reuse TSlot before MIDI Note Off arrives.
+    bool delaySourceTracked = false;
     if (!chordGenerated && !delayGenerated && partNumber == 0
         && performanceGlobals.EffectSelect >= 1
         && performanceGlobals.EffectSelect <= 12
         && ((performanceGlobals.EffectSelect - 1u) % 3u) == 0u
         && state.ChordGroupAge != 0)
-        m_DelaySourceTracker.Register(note, static_cast<uint8_t>(partNumber),
-            static_cast<uint8_t>(partNumber), static_cast<uint8_t>(voiceNumber),
-            state.ChordGroupAge);
+        delaySourceTracked = m_DelaySourceTracker.Register(note,
+            static_cast<uint8_t>(partNumber), static_cast<uint8_t>(partNumber),
+            static_cast<uint8_t>(voiceNumber), state.ChordGroupAge);
 
     // Native Delay is a retriggered voice event, not a sample-buffer echo.
     // This live path still uses a provisional velocity approximation. The
     // exact firmware four-record/feedback/operator-level model is tested in
     // CTX81ZDelayRecordBank and CTX81ZDelayOperatorLevel but is not yet routed
     // through the allocated OPZ voices. Keep the two paths visibly separate.
-    if (!chordGenerated && partNumber == 0
+    if (!chordGenerated && partNumber == 0 && delaySourceTracked
         && performanceGlobals.EffectSelect >= 1
         && performanceGlobals.EffectSelect <= 12
         && ((performanceGlobals.EffectSelect - 1u) % 3u) == 0u)
@@ -1563,10 +1564,10 @@ bool CTX81ZEngine::NoteOffUnlocked(unsigned partNumber, uint8_t note)
                 oldestGroup = m_Slots[i].Age;
         if (oldestGroup == 0xffffffffu)
         {
-            // Compatibility path for keys started before source tracking or
-            // when its bounded ledger is full.
-            return partNumber == 0
-                && m_DelayScheduler.CancelOldestGroupForNote(note) != 0;
+            // Keys without a recorded owner cannot have scheduled echoes:
+            // Note On skips scheduling when the bounded ledger is full.
+            // Never cancel an unrelated same-pitch event by age.
+            return false;
         }
 
         for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
@@ -1624,6 +1625,7 @@ bool CTX81ZEngine::SetSustainUnlocked(unsigned part, bool enabled)
                 }
                 ReleaseSlotUnlocked(i, true);
             }
+        m_DelaySourceTracker.RemoveSustained(static_cast<uint8_t>(part));
         for (unsigned i = 0; i < m_PartState[part].MonoNoteCount; )
         {
             if (m_PartState[part].MonoNotes[i].Sustained)
