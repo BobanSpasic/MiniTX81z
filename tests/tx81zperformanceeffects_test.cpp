@@ -1296,8 +1296,9 @@ int main()
         assert(tracker.MarkSustained(0x6104u));
         assert(tracker.RemoveSustained(0) == 1);
         assert(tracker.GetCount() == 1);
-        assert(tracker.FindOldest(1, 65, &source));
-        assert(source.AllocatorToken == 0x6104u);
+        // Sustained entries are intentionally invisible to key-down lookup,
+        // but remain available for part-scoped pedal-up cleanup.
+        assert(!tracker.FindOldest(1, 65, &source));
         assert(tracker.RemoveSustained(1) == 1);
         assert(tracker.GetCount() == 0);
     }
