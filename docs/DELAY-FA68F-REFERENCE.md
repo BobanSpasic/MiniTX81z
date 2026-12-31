@@ -1546,3 +1546,43 @@ channel zero. This validates software routing across the four independent
 register sinks; it does not calibrate physical wiring, chip-select timing, or
 the still-unresolved firmware Delay-table interpretation across multiple
 physical chips.
+
+
+## OP_ENABLE ownership audit (2026-12-31)
+
+The firmware source confirms that OP_ENABLE is not a VMEM/VCED operator-enable
+parameter and must not be inferred from the voice algorithm or the four
+operator output levels.
+
+F_A155 indexes the four-byte OP_ENABLE array through
+D_OPERATOR_MAP={3,1,2,0}, then tests bit zero of the selected byte. The
+operator editor updates this runtime array directly: C_B233 selects an
+OP_ENABLE byte for an operator toggle, and the SysEx parameter handler for
+parameter $5D clears all four bytes then unpacks the four enable bits from
+SYSEX_B4 into OP_ENABLE[0..3]. The voice-reset / voice-reload paths
+(C_B09E, C_B291, HI_CALL_1B and the corresponding SysEx voice-load path)
+explicitly initialize all four entries to 1.
+
+Consequences for the emulator:
+
+- A normal freshly loaded voice begins with all four operators enabled.
+- The state is mutable editor/runtime state; the selected operator can be
+  disabled without changing the voice's algorithm or VMEM operator records.
+- The current CTX81ZVoice representation contains no OP_ENABLE field, so a
+  snapshot cannot reconstruct the exact state after an operator toggle.
+- The existing CalculateNoteSlot(operatorEnableMask, ...) parameter is
+  therefore the correct boundary. The caller must pass a separately
+  maintained four-bit live mask, in firmware operator order, with bit 0
+  meaning enabled.
+- Until the UI/editor state is represented in the engine and updated by the
+  operator-enable SysEx/editor paths, the live Delay integration must not
+  substitute an all-enabled mask except for a voice known to have just been
+  reset/reloaded.
+
+The SysEx unpack order is significant: the firmware shifts SYSEX_B4 right
+and rotates the carry into OP_ENABLE[3], then [2], [1], [0]. The resulting
+array order is therefore the same logical operator order consumed by
+D_OPERATOR_MAP, not the raw four-bit field's apparent left-to-right order.
+
+This closes the source-identification question for OP_ENABLE, but not the
+runtime-state plumbing. No live Delay note path was enabled by this audit.
