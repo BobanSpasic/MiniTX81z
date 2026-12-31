@@ -89,6 +89,8 @@ public:
     // TX81Z Basic Receive Channel: 0..15 selects one MIDI channel; 16 is Omni.
     static bool MatchesBasicReceiveChannel(uint8_t basicReceiveChannel, uint8_t messageChannel);
     // TX81Z group 4/subgroup 0, parameter 123: one SYS byte per message.
+    struct TOperatorEnableChange { uint8_t Channel; uint8_t Data; };
+    static TResult ParseOperatorEnableChange(const uint8_t *message, size_t length, TOperatorEnableChange *change);
     struct TSystemParameterChange { uint8_t Channel; uint8_t Parameter; uint8_t Data; };
     static TResult ParseSystemParameterChange(const uint8_t *message, size_t length, TSystemParameterChange *change);
     struct TEffectParameterChange { uint8_t Channel; uint8_t Group; uint8_t Parameter; uint8_t Data; };
