@@ -1012,18 +1012,14 @@ immediately while a SysEx is in progress. A non-realtime status other than
 `F7` aborts the current serial SysEx. This is a bounds-safety correction;
 it does not increase the supported maximum message size.
 
-The AppleMIDI/RTP-MIDI parser recognizes the protocol's segmented SysEx
-markers, but its current handling is not a reassembly implementation.
-`ParseSysExCommand` strips the segment marker bytes and calls
-`OnAppleMIDIDataReceived` for each segment. The concrete UDP MIDI device
-forwards each callback directly to `MIDIMessageHandler`, which expects a
-complete message beginning with `F0` and ending with `F7`. Consequently,
-a multi-packet segmented SysEx dump is delivered as independent fragments
-rather than one complete Yamaha message; the first fragment lacks its final
-terminator and subsequent fragments do not begin with `F0`. Large bulk
-SysEx transfer over RTP-MIDI is therefore not validated and is expected to
-fail for segmented transfers until a bounded, per-session reassembly layer
-is added.
+The AppleMIDI/RTP-MIDI parser recognizes first, middle, last, and
+cancelled segmented SysEx packets. The initial implementation stripped
+markers and forwarded each fragment separately, which could not satisfy
+the common MIDI handler's complete-message contract. This was corrected
+on 2026-12-31 with a bounded per-device reassembler; see the later
+"RTP-MIDI segmented SysEx reassembly" section for framing details and test
+coverage. Network interoperability and large-dump behavior still require
+real RTP-MIDI endpoint testing.
 
 The RTP-MIDI socket receive buffer is also finite
 (`FRAME_BUFFER_SIZE`); packet-level size limits and the maximum legal
@@ -1066,11 +1062,11 @@ single-event completion, multi-event completion, interleaved real-time
 bytes, abort/resynchronization, exact-capacity messages, and oversized
 messages.
 
-The earlier RTP-MIDI finding remains: segmented SysEx fragments are not
-reassembled before delivery to the common MIDI handler. The parser's
-middle-fragment length calculation also warrants a dedicated bounds review
-before adding stateful reassembly. Do not treat RTP-MIDI large-dump support
-as working.
+The RTP-MIDI parser's middle-fragment length over-read was fixed by
+centralizing segment decoding and passing exact payload bounds to the
+reassembler. Host tests now exercise the decoded first/middle/last payload
+lengths as well as the bounded reconstruction state machine. Real network
+endpoint interoperability and maximum-size dump tests remain outstanding.
 
 ## USB MIDI SysEx assembler extraction and host tests (2026-12-31)
 
@@ -1088,7 +1084,7 @@ status-byte abort followed by a fresh SysEx. These tests are included in
 the aggregate host runner. The helper has no timeout because the USB callback
 interface currently provides no reliable per-stream timing contract here.
 The assembler is explicitly reset by the USB device-removed callback so a
-partial or discarded message cannot leak across unplug/replug. RTP-MIDI fragment reassembly remains outstanding.
+partial or discarded message cannot leak across unplug/replug. RTP-MIDI fragment reassembly is now implemented and has separate host tests.
 
 ## RTP-MIDI segmented SysEx reassembly (2026-12-31)
 
