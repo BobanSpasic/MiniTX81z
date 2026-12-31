@@ -274,6 +274,19 @@ uint8_t CTX81ZOPZDriver::CalculateTotalLevel(const CTX81ZVoice::TOperator &op,
     return static_cast<uint8_t>(attenuation > 127 ? 127 : attenuation);
 }
 
+bool CTX81ZOPZDriver::ProgramFirmwareLFOOverrides(
+    uint8_t validMask, uint8_t lfo1Register18, uint8_t lfo2Register16)
+{
+    if ((validMask & 0xFCu) != 0) return false;
+    // The firmware has already programmed the base LFO configuration by
+    // this point. F_9B02's per-slot writes override the two speed registers.
+    if ((validMask & 0x02u) != 0
+        && !Write(0x16, lfo2Register16)) return false;
+    if ((validMask & 0x01u) != 0
+        && !Write(0x18, lfo1Register18)) return false;
+    return true;
+}
+
 bool CTX81ZOPZDriver::GetLFOValue(uint8_t *value)
 {
     return m_pSink != 0 && m_pSink->GetLFOValue(value);
