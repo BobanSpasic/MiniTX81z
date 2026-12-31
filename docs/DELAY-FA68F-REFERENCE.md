@@ -1289,3 +1289,18 @@ comparison. They are not interchangeable. F_9B02 also has a separate
 M7846/$3B-dependent OPZ register write in its LFO branch; that register-write
 side effect is not represented by the M781E lookup helper and remains a
 separate integration item.
+
+
+## F_9B02 OPZ register side effect (2026-12-31)
+
+The LFO-selected branch of F_9B02 does more than derive M781E. It resolves
+the source physical slot from M7846 bits 2..4, reads that selected voice's
+VCED byte `$36` and special byte `$3B`, and calculates an OPZ register value.
+`MUL_660` yields the high byte of `byte36 * 660`. When byte `$3B` equals 3,
+that byte is written directly; otherwise the firmware indexes the exact
+256-byte `D_A82B` curve and complements the selected value. Selector 1 writes
+OPZ register `$18`; selector 2 writes `$16`. Selectors 0 and 3 do not perform
+this register write. `CTX81ZDelayOPZRegister` implements this pure calculation
+and the host test exhaustively checks all 256 input byte values for both
+selectors and the special-mode bypass. Actual OPZ I/O and firmware timing are
+still deliberately outside this helper.
