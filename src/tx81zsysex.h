@@ -93,7 +93,9 @@ public:
     static TResult ParseSystemParameterChange(const uint8_t *message, size_t length, TSystemParameterChange *change);
     struct TEffectParameterChange { uint8_t Channel; uint8_t Group; uint8_t Parameter; uint8_t Data; };
     static TResult ParseEffectParameterChange(const uint8_t *message, size_t length, TEffectParameterChange *change);
-    static TResult BuildEffectParameterChange(uint8_t channel, uint8_t group, uint8_t parameter, uint8_t data,\n                                              uint8_t *message, size_t capacity, size_t *written);\n    static TResult BuildSystemParameterChange(uint8_t channel, uint8_t parameter, uint8_t data,
+    static TResult BuildEffectParameterChange(uint8_t channel, uint8_t group, uint8_t parameter, uint8_t data,
+                                              uint8_t *message, size_t capacity, size_t *written);
+    static TResult BuildSystemParameterChange(uint8_t channel, uint8_t parameter, uint8_t data,
                                               uint8_t *message, size_t capacity, size_t *written);
     static TResult BuildMicroTuningOctave(const uint8_t data[MicroTuningOctaveSize], uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
     static TResult BuildMicroTuningFull(const uint8_t data[MicroTuningFullSize], uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
