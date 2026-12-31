@@ -1210,3 +1210,9 @@ wired into the live audio path yet. The eight-slot performance snapshot is
 still an explicit, caller-requested data build; single-mode live-instrument
 source selection remains a separate path and is not inferred from these
 performance-mode fields.
+
+The F_A354 lookup uses the resolved physical slot, not necessarily the
+incoming slot: M7846 selects the M7850/M7851 source for selector values 1/2,
+with a negative source falling back to the input slot. The snapshot helper
+ResolveM780EIncrement() now performs that same resolution and reads the
+increment from the selected slot, rejecting unallocated sources atomically.
