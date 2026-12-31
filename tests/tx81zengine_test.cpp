@@ -2000,7 +2000,7 @@ int main()
         {
             CTX81ZPerformance::TPart part;
             assert(firmwareLFOPerformance.GetPart(partNumber, &part));
-            part.MaxNotes = partNumber < 2 ? 4 : 0;
+            part.MaxNotes = partNumber < 2 ? 1 : 0;
             part.VoiceNumberMSB = 0;
             part.VoiceNumber = static_cast<uint8_t>(partNumber);
             part.LFOSelect = partNumber == 0 ? 1 : 2;
