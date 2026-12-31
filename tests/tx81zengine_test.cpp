@@ -1212,7 +1212,14 @@ int main()
     // subsequent notes without changing the stored voice image.
     CTestSink operatorEnableSink;
     CTX81ZEngine operatorEnableEngine(&operatorEnableSink);
-    assert(operatorEnableEngine.LoadVoiceBank(0, portaBank));
+    CTX81ZSysEx::TVoiceBank operatorEnableBank = portaBank;
+    for (unsigned op = 0; op < 4; ++op)
+    {
+        const unsigned rawOperatorOffset = (3 - op) * 10;
+        operatorEnableBank.Voice[0][rawOperatorOffset + 6] = 0;
+        operatorEnableBank.Voice[0][rawOperatorOffset + 7] = 99;
+    }
+    assert(operatorEnableEngine.LoadVoiceBank(0, operatorEnableBank));
     assert(operatorEnableEngine.LoadPerformanceEdit(voiceMonoPced));
     assert(operatorEnableEngine.NoteOn(0, 60, 100));
     assert(LastRegisterData(operatorEnableSink, 0x60) < 127);
