@@ -74,9 +74,9 @@ static void TestExactCapacityAndOverflowRecovery ()
 	const uint8_t tooLongB[] = {4, 5};
 	const uint8_t terminator[] = {0xF7};
 	assert (a.ProcessPacket (tooLongA, sizeof tooLongA, Capture, &capture));
-	assert (a.IsDiscarding() && !a.IsActive());
+	assert (!a.IsDiscarding() && a.IsActive()); // Capacity reached, not exceeded.
 	assert (a.ProcessPacket (tooLongB, sizeof tooLongB, Capture, &capture));
-	assert (a.IsDiscarding());
+	assert (a.IsDiscarding() && !a.IsActive());
 	assert (a.ProcessPacket (terminator, sizeof terminator, Capture, &capture));
 	assert (!a.IsDiscarding() && capture.messages == 1);
 
