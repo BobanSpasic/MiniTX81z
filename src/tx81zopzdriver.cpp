@@ -275,15 +275,25 @@ uint8_t CTX81ZOPZDriver::CalculateTotalLevel(const CTX81ZVoice::TOperator &op,
 }
 
 bool CTX81ZOPZDriver::ProgramFirmwareLFOOverrides(
-    uint8_t validMask, uint8_t lfo1Register18, uint8_t lfo2Register16)
+    uint8_t validMask, uint8_t lfo1Register18, uint8_t lfo1LastSlot,
+    uint8_t lfo2Register16, uint8_t lfo2LastSlot)
 {
     if ((validMask & 0xFCu) != 0) return false;
-    // The firmware has already programmed the base LFO configuration by
-    // this point. F_9B02's per-slot writes override the two speed registers.
-    if ((validMask & 0x02u) != 0
-        && !Write(0x16, lfo2Register16)) return false;
-    if ((validMask & 0x01u) != 0
-        && !Write(0x18, lfo1Register18)) return false;
+    if ((validMask & 0x01u) != 0 && lfo1LastSlot >= 8u) return false;
+    if ((validMask & 0x02u) != 0 && lfo2LastSlot >= 8u) return false;
+
+    // Preserve the relative order of the final per-slot writes. The two
+    // registers are independent, but the firmware emits writes in slot order.
+    if ((validMask & 0x01u) != 0 && (validMask & 0x02u) != 0)
+    {
+        if (lfo1LastSlot < lfo2LastSlot)
+            return Write(0x18, lfo1Register18)
+                && Write(0x16, lfo2Register16);
+        return Write(0x16, lfo2Register16)
+            && Write(0x18, lfo1Register18);
+    }
+    if ((validMask & 0x01u) != 0) return Write(0x18, lfo1Register18);
+    if ((validMask & 0x02u) != 0) return Write(0x16, lfo2Register16);
     return true;
 }
 
