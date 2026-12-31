@@ -763,3 +763,39 @@ A future per-chip scheduler must invoke the two models on their respective
 alternating CMI phases, with a coherent M780E image. Tests cover the exact
 threshold, both saturation stages, repeated updates after threshold, and
 failure atomicity. No live engine wiring is added.
+
+
+
+### M780E producer: voice byte $37 and F_9CF5
+
+The firmware's voice-preparation dispatcher invokes `F_9C35` as part of
+the same per-slot setup sequence that invokes `F_9B02`. `F_9C35`
+starts with parameter offset `$37` and calls `F_A121` to establish the
+slot iteration context. For each physical slot it applies the routing
+selector in `M7846`: when the slot is routed to a distinct voice, the
+high selector bits resolve that voice through `GET_VOICE_PTR_A`; otherwise
+the current voice pointer is retained. It then calls `F_9CF5` and stores
+the returned 16-bit value into `M780E[slot]`.
+
+`F_9CF5` converts the selected voice's byte at offset `$37` into a
+16-bit value. Its operations are literal: calculate `$63 - voice[$37]`,
+derive a shift count from bits 4–6 of that difference, retain the low
+nibble, OR it with `$10`, shift the resulting 16-bit quantity left once,
+then logically shift right by the derived count. The output is therefore
+a nonlinear fixed-point increment derived from the voice's parameter
+`$37`, not a note number and not a value to be recomputed from MIDI
+pitch at note-on.
+
+This completes the immediate producer chain for the accumulator input:
+`F_9C35 -> F_9CF5 -> M780E[physical slot]`, followed by
+`F_A64D` consuming that per-slot word on its CMI phase. The exact slot
+iteration setup is supplied by `F_A121`; the selected voice pointer is
+governed by the physical-slot routing map in `M7846`. A host adapter
+must therefore resolve the same per-slot voice image used by the firmware
+and calculate the fixed-point value from that image's byte `$37`.
+
+The source audit establishes the producer and arithmetic, but does not yet
+establish when the firmware refreshes this value relative to every possible
+voice edit or live parameter change. Keep the model input explicit until
+the voice-preparation dispatcher and edit/update paths are mapped. No
+engine integration is implied by this documentation update.
