@@ -30,6 +30,22 @@ static uint8_t FirmwareDelayPitchReference(uint8_t note, unsigned pitch,
 
 int main()
 {
+    // RX_CC_BREATH and RX_AFTERTOUCH use ASLA, not a 0..255
+    // linear rescale. Exhaust the complete MIDI input domain.
+    for (unsigned midi = 0; midi <= 127; ++midi)
+    {
+        uint8_t scaled = 0xA5;
+        assert(CTX81ZDelayControllerRefresh::ScaleMidiBreathValue(
+            static_cast<uint8_t>(midi), &scaled));
+        assert(scaled == static_cast<uint8_t>(midi * 2u));
+    }
+    uint8_t untouchedBreath = 0x5A;
+    assert(!CTX81ZDelayControllerRefresh::ScaleMidiBreathValue(
+        128, &untouchedBreath));
+    assert(untouchedBreath == 0x5A);
+    assert(!CTX81ZDelayControllerRefresh::ScaleMidiBreathValue(64, 0));
+
+
     // DX11 F_EB28 applies the pitch interval once per echo and folds
     // values crossing either MIDI boundary by octaves.
     uint8_t foldedNote = 0;
