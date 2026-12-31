@@ -1215,16 +1215,16 @@ int main()
     assert(operatorEnableEngine.LoadVoiceBank(0, portaBank));
     assert(operatorEnableEngine.LoadPerformanceEdit(voiceMonoPced));
     assert(operatorEnableEngine.NoteOn(0, 60, 100));
-    assert(LastRegisterData(operatorEnableSink, 0x60) != 127);
+    assert(LastRegisterData(operatorEnableSink, 0x60) < 127);
     assert(operatorEnableEngine.SetOperatorEnabled(0, false));
     assert(LastRegisterData(operatorEnableSink, 0x60) == 127);
-    assert(LastRegisterData(operatorEnableSink, 0x68) != 127);
+    assert(LastRegisterData(operatorEnableSink, 0x68) < 127);
     assert(operatorEnableEngine.SetOperatorEnabled(0, true));
-    assert(LastRegisterData(operatorEnableSink, 0x60) != 127);
+    assert(LastRegisterData(operatorEnableSink, 0x60) < 127);
     assert(operatorEnableEngine.SetOperatorEnableMask(0x0E));
     assert(LastRegisterData(operatorEnableSink, 0x60) == 127);
     assert(operatorEnableEngine.SetOperatorEnableMask(0x0F));
-    assert(LastRegisterData(operatorEnableSink, 0x60) != 127);
+    assert(LastRegisterData(operatorEnableSink, 0x60) < 127);
     assert(operatorEnableEngine.NoteOff(0, 60));
 
     CTestSink globalEditSink;
