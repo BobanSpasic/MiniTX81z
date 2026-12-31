@@ -46,6 +46,72 @@ int main()
     assert(!CTX81ZDelayControllerRefresh::ScaleMidiBreathValue(64, 0));
 
 
+    // Exercise the effective INST_VOLUME last-writer lifecycle. F_C7FF
+    // establishes either a zero baseline or a PCED-derived baseline; later
+    // PCED setup/edit and CC7 events overwrite individual entries.
+    {
+        CTX81ZInstrumentVolumeState state;
+        uint8_t performance[8] = {0, 1, 25, 50, 75, 99, 40, 60};
+        uint8_t image[8] = {};
+        assert(state.CopyTo(image, 8));
+        for (unsigned i = 0; i < 8; ++i) assert(image[i] == 0);
+
+        assert(state.ApplyF_C7FF(false, 0));
+        assert(state.CopyTo(image, 8));
+        for (unsigned i = 0; i < 8; ++i) assert(image[i] == 0);
+
+        assert(state.ApplyF_C7FF(true, performance));
+        for (unsigned i = 0; i < 8; ++i)
+        {
+            uint8_t expected = 0;
+            assert(CTX81ZDelayControllerRefresh::ScalePerformanceVolume(
+                performance[i], &expected));
+            assert(image[i] == 0); // image is refreshed below after CopyTo
+        }
+        assert(state.CopyTo(image, 8));
+        for (unsigned i = 0; i < 8; ++i)
+        {
+            uint8_t expected = 0;
+            assert(CTX81ZDelayControllerRefresh::ScalePerformanceVolume(
+                performance[i], &expected));
+            assert(image[i] == expected);
+        }
+
+        uint8_t midiOverride = 0;
+        assert(CTX81ZDelayControllerRefresh::ScaleMidiVolumeValue(64, &midiOverride));
+        assert(state.ApplyMidiCC7(3, 64));
+        assert(state.Get(3, &image[0]) && image[0] == midiOverride);
+        assert(state.Get(2, &image[0]));
+        uint8_t pcedValue = 0;
+        assert(CTX81ZDelayControllerRefresh::ScalePerformanceVolume(20, &pcedValue));
+        assert(image[0] == pcedValue);
+
+        // A later PCED edit/setup recalculates only that entry, replacing a
+        // prior CC7 override, exactly as CALC_INST_VOLUME does.
+        assert(state.ApplyPerformanceVolume(3, 20));
+        assert(state.Get(3, &image[0]) && image[0] == pcedValue);
+
+        // A subsequent CC7 event wins again for its part; other entries stay.
+        assert(state.ApplyMidiCC7(3, 100));
+        assert(state.Get(3, &image[0]));
+        assert(CTX81ZDelayControllerRefresh::ScaleMidiVolumeValue(100, &midiOverride));
+        assert(image[0] == midiOverride);
+        assert(state.Get(2, &image[0]) && image[0] == pcedValue);
+
+        // F_C7FF is a whole-array reset/recalculation, not a per-part flag.
+        assert(state.ApplyF_C7FF(false, 0));
+        assert(state.CopyTo(image, 8));
+        for (unsigned i = 0; i < 8; ++i) assert(image[i] == 0);
+        assert(!state.ApplyF_C7FF(true, 0));
+        assert(!state.ApplyPerformanceVolume(8, 10));
+        assert(!state.ApplyPerformanceVolume(0, 100));
+        assert(!state.ApplyMidiCC7(8, 64));
+        assert(!state.ApplyMidiCC7(0, 128));
+        assert(!state.Get(0, 0));
+        assert(!state.CopyTo(0, 8));
+        assert(!state.CopyTo(image, 7));
+    }
+
     // INST_BREATH, INST_FOOT and INST_VOLUME are contiguous eight-byte
     // arrays at 0x7D5B, 0x7D63 and 0x7D6B respectively.
     for (unsigned midi = 0; midi <= 127; ++midi)
