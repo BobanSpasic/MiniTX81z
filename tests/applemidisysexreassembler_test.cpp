@@ -19,6 +19,64 @@ static void Capture (void *pContext, const uint8_t *pData, size_t nLength)
 	memcpy (p->data, pData, nLength);
 }
 
+
+struct TSequenceCapture
+{
+	unsigned messages;
+	size_t lengths[2];
+	uint8_t firstBytes[2];
+	uint8_t lastBytes[2];
+};
+
+static void CaptureSequence (void *pContext, const uint8_t *pData, size_t nLength)
+{
+	TSequenceCapture *p = static_cast<TSequenceCapture *> (pContext);
+	assert (p->messages < 2);
+	p->lengths[p->messages] = nLength;
+	p->firstBytes[p->messages] = pData[0];
+	p->lastBytes[p->messages] = pData[nLength - 1];
+	++p->messages;
+}
+
+static void TestBulkPackageIsMultipleIndependentSysExMessages ()
+{
+	// The total package exceeds the historical 4104-byte DX7 voice-dump
+	// size, while each individual SysEx remains within the per-message limit.
+	uint8_t buffer[4104];
+	static uint8_t firstMessage[3001];
+	static uint8_t secondMessage[2501];
+	TSequenceCapture capture = {};
+	CAppleMIDISysExReassembler r (buffer, sizeof buffer);
+
+	firstMessage[0] = 0xF0;
+	secondMessage[0] = 0xF0;
+	for (size_t i = 1; i < sizeof firstMessage; ++i)
+		firstMessage[i] = static_cast<uint8_t> (i & 0x7F);
+	for (size_t i = 1; i < sizeof secondMessage; ++i)
+		secondMessage[i] = static_cast<uint8_t> ((i + 17) & 0x7F);
+
+	// First bulk component: e.g. a voice-bank dump.
+	assert (!r.ProcessSegment (CAppleMIDISysExReassembler::TSegment::First,
+	                           firstMessage, sizeof firstMessage, CaptureSequence, &capture));
+	assert (r.ProcessSegment (CAppleMIDISysExReassembler::TSegment::Last,
+	                          0, 0, CaptureSequence, &capture));
+
+	// Second component: e.g. microtuning or performance data. It must be
+	// delivered as a new message, not appended to the previous one.
+	assert (!r.ProcessSegment (CAppleMIDISysExReassembler::TSegment::First,
+	                           secondMessage, sizeof secondMessage, CaptureSequence, &capture));
+	assert (r.ProcessSegment (CAppleMIDISysExReassembler::TSegment::Last,
+	                          0, 0, CaptureSequence, &capture));
+
+	assert (capture.messages == 2);
+	assert (capture.lengths[0] == sizeof firstMessage + 1);
+	assert (capture.lengths[1] == sizeof secondMessage + 1);
+	assert (capture.lengths[0] + capture.lengths[1] > sizeof buffer);
+	assert (capture.firstBytes[0] == 0xF0 && capture.lastBytes[0] == 0xF7);
+	assert (capture.firstBytes[1] == 0xF0 && capture.lastBytes[1] == 0xF7);
+	assert (!r.IsActive() && !r.IsDiscarding());
+}
+
 static void TestFragmentBoundaryDecoding ()
 {
 	CAppleMIDISysExReassembler::TSegment segment;
@@ -152,6 +210,7 @@ static void TestOverflowDiscardAndRestart ()
 int main ()
 {
 	TestFragmentBoundaryDecoding();
+	TestBulkPackageIsMultipleIndependentSysExMessages();
 	TestFirstMiddleLast();
 	TestCancelAndInvalidOrder();
 	TestOverflowDiscardAndRestart();
