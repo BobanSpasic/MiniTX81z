@@ -1117,3 +1117,51 @@ boundary behavior; the actual RTP-MIDI command-list parser still needs an
 end-to-end packet fixture. These tests are included in the aggregate runner
 and CI. No network interoperability or physical-device test has yet been
 performed.
+
+
+## M780E source-cache lifecycle audit (2026-12-31)
+
+The firmware-derived M780E increment is sourced from VCED byte 0x37
+(decimal 55, exposed as `BreathPitchBias`), but the value alone is not a
+sufficient cache key. A cached per-slot value must be associated with the
+voice image actually selected for that physical slot. The minimum identity
+is therefore the resolved voice source/identity plus byte 55; a part number
+alone is insufficient because different slots can retain different selected
+voice images, and multiple parts can target the same stored voice.
+
+The engine mutation paths have distinct effects:
+
+| Mutation path | Stored/current source affected | M780E cache consequence |
+| --- | --- | --- |
+| `SetVoiceGlobalParameter(part, 23, value)` | Edits byte 55 in the stored voice currently targeted by that part; other parts may share it. Active notes using that voice are ended. | Invalidate every cache entry keyed to that stored voice identity. |
+| `StoreEditBufferVoice(bank, voice)` | Replaces one stored voice-bank entry; active notes using that entry are ended. | Invalidate every entry keyed to that bank/voice identity. |
+| `LoadVoiceBank(bank, VMEM)` | Replaces all 32 entries in one stored bank and clears active slots. | Invalidate all cached entries for that bank. |
+| `SetPart`, `ProgramChangeVoiceTarget`, `ProgramChangeChannel`, `ProgramChangeIndividualChannel` | Changes one or more current PCED voice targets and releases affected notes when the target changes. | Re-resolve affected physical slots even if the newly selected voice has the same byte-55 value. |
+| `SetPerformance`, `LoadPerformanceEdit` | Replaces the current PCED performance and clears active slots. | Rebuild the performance-mode slot-to-part/voice mapping; do not retain prior slot ownership. |
+| `LoadVoiceEdit` and ACED-family edit-buffer loads | Modify the global edit buffer only; they do not store a performance-part voice. | Do not invalidate a performance-bank source unless a later operation explicitly selects/stores the edit buffer as that source. |
+| `ProgramChangeCommonVoiceTarget` | Replaces the global edit buffer only. | No performance-slot invalidation. |
+| `SetLiveInstrumentVoice` / `CloneLiveInstrumentVoice` | Replace a separate live-instrument voice snapshot. | Invalidate the corresponding single-mode live slot only. |
+| `RefreshLiveInstrumentVoicesFromPerformance` | Atomically rebuilds all eight live-instrument snapshots from current PCED targets. | Rebuild the single-mode source map as one atomic operation. |
+
+There is an important stale-copy boundary: stored voice-bank mutation does
+not automatically rewrite the separate `m_LiveInstrumentVoice[]` snapshots.
+Likewise, changing the current performance or an individual PCED part does
+not itself call `RefreshLiveInstrumentVoicesFromPerformance`. Any future
+single-mode cache refresh must follow the firmware's explicit live-instrument
+reload path; it must not silently assume that the live snapshots always
+mirror the current performance bank.
+
+The current engine's `NoteOnUnlocked` resolves a performance part to its
+stored voice-bank entry. The live-instrument snapshot APIs are presently
+used by separate firmware/UI-state and OPZ-register preparation paths; this
+audit does not establish that they are the active source for ordinary
+performance note allocation. Consequently, the M780E cache resolver must
+take the selected operating mode and actual note/slot voice source as inputs.
+Do not select the edit buffer or live snapshot merely because it exists.
+
+This is a source-lifecycle audit, not live scheduler integration. No M780E
+per-slot cache has been wired into the audio path yet. Before doing so, add
+tests for shared-voice invalidation, target changes with equal byte-55 values,
+bank replacement, edit-buffer non-invalidation, and atomic live-snapshot
+refresh. The existing pure helpers continue to model firmware history and
+accumulator arithmetic independently.
