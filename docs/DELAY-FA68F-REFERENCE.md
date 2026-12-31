@@ -1213,9 +1213,13 @@ performance-mode fields.
 
 The F_A354 lookup uses the resolved physical slot, not necessarily the
 incoming slot: M7846 selects the M7850/M7851 source for selector values 1/2,
-with a negative source falling back to the input slot. The snapshot helper
-ResolveM780EIncrement() now performs that same resolution and reads the
-increment from the selected slot, rejecting unallocated sources atomically.
+with a negative source falling back to the input slot. ResolveM780EIncrement()
+performs that source selection and reads the selected slot's 16-bit M780E
+value. Crucially, F_A354 does not use that value as a new increment at this
+point: it compares it with $1300. Exactly $1300 preserves the selected slot's
+M7796/M77A6 accumulators; every other value clears both 16-bit accumulators.
+ResolveM780EForNote() models this decision and rejects unavailable sources
+without partially updating outputs.
 
 
 ## Chip-local live allocator snapshot adapter (2026-12-31)
