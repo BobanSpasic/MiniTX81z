@@ -2307,6 +2307,7 @@ bool CTX81ZEngine::ProgramChangeCommonVoiceTarget(unsigned voiceTarget)
         // modify any PCED performance-part voice targets.
         m_EditBufferVoice = selectedVoice;
         m_bEditBufferVoiceValid = true;
+        m_OperatorEnableMask = 0x0F; // Firmware HI_CALL_1B reloads all operators enabled.
     }
     m_Lock.Release();
     return result;
