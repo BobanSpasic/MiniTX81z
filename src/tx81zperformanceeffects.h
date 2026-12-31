@@ -1325,6 +1325,15 @@ public:
 
     enum EEventType { EchoStart, EchoStop };
 
+    struct TSourceIdentity
+    {
+        // 0xFF means that the caller did not supply allocator ownership.
+        uint8_t Part;
+        uint8_t Instrument;
+        uint8_t VoiceNumber;
+        uint32_t AllocatorToken;
+    };
+
     struct TEvent
     {
         EEventType Type;
@@ -1333,6 +1342,9 @@ public:
         uint8_t Level;
         uint8_t EchoIndex;
         uint8_t InstrumentCode;
+        uint8_t RecordIndex;
+        uint32_t RecordId;
+        TSourceIdentity Source;
     };
 
     CTX81ZDelayRecordBank() : m_Age(0)
@@ -1345,27 +1357,39 @@ public:
                   unsigned delayTime, unsigned pitch, unsigned feedback,
                   bool *stopInstrumentVoices = 0)
     {
+        TSourceIdentity source = { 0xFF, 0xFF, 0xFF, 0 };
+        return AllocateOwned(sourceNote, effectLevel, delayTime, pitch,
+                             feedback, source, stopInstrumentVoices);
+    }
+
+    // Allocator-facing variant. Ownership is copied into the record and every
+    // start/stop event, so an eventual engine adapter can route generated
+    // notes and release them without guessing from MIDI note or current part.
+    bool AllocateOwned(uint8_t sourceNote, unsigned effectLevel,
+                       unsigned delayTime, unsigned pitch, unsigned feedback,
+                       const TSourceIdentity &source,
+                       bool *stopInstrumentVoices = 0)
+    {
         if (stopInstrumentVoices) *stopInstrumentVoices = false;
         if (sourceNote > 127 || delayTime > 127 || pitch > 48 || feedback > 7)
             return false;
+
+        // Validate the initial recurrence before modifying a full record bank.
+        uint8_t level = 0;
+        if (!CTX81ZDelayFeedback::InitializeForNote(
+                effectLevel, sourceNote, &level))
+            return false;
+
         unsigned slot = Capacity;
         for (unsigned i = 0; i < Capacity; ++i)
             if (!m_Records[i].Active) { slot = i; break; }
-        // F_EA0E does not reject a fifth record: it clears M7751 (record 0)
-        // and calls F_E821 to stop the instrument's current notes before
-        // reusing that record. Signal the caller to perform that instrument-
-        // wide stop; the other three firmware records remain allocated.
+        // F_EA0E clears record zero and calls F_E821 before reusing it.
         if (slot == Capacity)
         {
             slot = 0;
             memset(&m_Records[slot], 0, sizeof(m_Records[slot]));
             if (stopInstrumentVoices) *stopInstrumentVoices = true;
         }
-
-        uint8_t level = 0;
-        if (!CTX81ZDelayFeedback::InitializeForNote(
-                effectLevel, sourceNote, &level))
-            return false;
 
         TRecord record;
         memset(&record, 0, sizeof(record));
@@ -1378,6 +1402,7 @@ public:
         record.Pitch = static_cast<uint8_t>(pitch);
         record.Feedback = static_cast<uint8_t>(feedback);
         record.Age = ++m_Age;
+        record.Source = source;
         m_Records[slot] = record;
         return true;
     }
@@ -1426,6 +1451,9 @@ public:
                         event.Level = record.Level;
                         event.EchoIndex = record.EchoCount;
                         event.InstrumentCode = InstrumentCode(record.EchoCount);
+                        event.RecordIndex = static_cast<uint8_t>(i);
+                        event.RecordId = record.Age;
+                        event.Source = record.Source;
                         if (!CTX81ZDelayPitch::Calculate(record.SourceNote,
                                 record.Pitch, record.EchoCount, &event.Note))
                             --count;
@@ -1458,6 +1486,9 @@ public:
                         event.Level = 0;
                         event.EchoIndex = record.StopCount;
                         event.InstrumentCode = InstrumentCode(record.StopCount);
+                        event.RecordIndex = static_cast<uint8_t>(i);
+                        event.RecordId = record.Age;
+                        event.Source = record.Source;
                         if (!CTX81ZDelayPitch::Calculate(record.SourceNote,
                                 record.Pitch, record.StopCount, &event.Note))
                             --count;
@@ -1498,6 +1529,7 @@ private:
         uint8_t Pitch;
         uint8_t Feedback;
         uint32_t Age;
+        TSourceIdentity Source;
     };
 
     static bool IsOlder(uint32_t candidate, uint32_t reference)
