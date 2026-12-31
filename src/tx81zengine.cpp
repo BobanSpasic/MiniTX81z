@@ -1588,7 +1588,11 @@ bool CTX81ZEngine::NoteOffUnlocked(unsigned partNumber, uint8_t note)
         const bool sustainSupported = GetVoiceUnlocked(m_Slots[i].VoiceNumber, &voice)
             && voice.GetGlobalParameters(&global) && global.SustainEnable;
         if (sustainSupported && m_PartState[partNumber].Sustain)
-        { m_Slots[i].KeyDown = false; m_Slots[i].Sustained = true; }
+        {
+            m_Slots[i].KeyDown = false;
+            m_Slots[i].Sustained = true;
+            if (partNumber == 0) m_DelaySourceTracker.MarkSustained(groupAge);
+        }
         else
         {
             m_DelayScheduler.CancelGroup(groupAge);
