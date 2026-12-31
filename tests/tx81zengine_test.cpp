@@ -26,6 +26,14 @@ static uint8_t LastRegisterData(const CTestSink &sink, uint8_t address)
     return 0xff;
 }
 
+static int FindTLChannel(const CTestSink &sink)
+{
+    for (size_t i = 0; i < sink.Writes.size(); ++i)
+        if (sink.Writes[i].Address >= 0x60 && sink.Writes[i].Address <= 0x7F)
+            return sink.Writes[i].Address & 0x07;
+    return -1;
+}
+
 static void MakeVoice(uint8_t data[CTX81ZVoice::DataSize])
 {
     memset(data, 0, CTX81ZVoice::DataSize);
@@ -1222,16 +1230,20 @@ int main()
     assert(operatorEnableEngine.LoadVoiceBank(0, operatorEnableBank));
     assert(operatorEnableEngine.LoadPerformanceEdit(voiceMonoPced));
     assert(operatorEnableEngine.NoteOn(0, 60, 100));
-    assert(LastRegisterData(operatorEnableSink, 0x60) < 127);
+    const int operatorEnableChannel = FindTLChannel(operatorEnableSink);
+    assert(operatorEnableChannel >= 0);
+    const uint8_t operator1TL = static_cast<uint8_t>(0x60 + operatorEnableChannel);
+    const uint8_t operator3TL = static_cast<uint8_t>(0x68 + operatorEnableChannel);
+    assert(LastRegisterData(operatorEnableSink, operator1TL) < 127);
     assert(operatorEnableEngine.SetOperatorEnabled(0, false));
-    assert(LastRegisterData(operatorEnableSink, 0x60) == 127);
-    assert(LastRegisterData(operatorEnableSink, 0x68) < 127);
+    assert(LastRegisterData(operatorEnableSink, operator1TL) == 127);
+    assert(LastRegisterData(operatorEnableSink, operator3TL) < 127);
     assert(operatorEnableEngine.SetOperatorEnabled(0, true));
-    assert(LastRegisterData(operatorEnableSink, 0x60) < 127);
+    assert(LastRegisterData(operatorEnableSink, operator1TL) < 127);
     assert(operatorEnableEngine.SetOperatorEnableMask(0x0E));
-    assert(LastRegisterData(operatorEnableSink, 0x60) == 127);
+    assert(LastRegisterData(operatorEnableSink, operator1TL) == 127);
     assert(operatorEnableEngine.SetOperatorEnableMask(0x0F));
-    assert(LastRegisterData(operatorEnableSink, 0x60) < 127);
+    assert(LastRegisterData(operatorEnableSink, operator1TL) < 127);
     assert(operatorEnableEngine.NoteOff(0, 60));
 
     CTestSink globalEditSink;
