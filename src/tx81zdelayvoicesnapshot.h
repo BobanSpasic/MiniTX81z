@@ -515,22 +515,23 @@ public:
     // while M78D3, M78A3 and M7873 use the unremapped loop index.
     // Output addresses are 0x60 + (loopOperator * 8 + firmwareSlot).
     static bool CalculateNoteSlot(const TState &snapshot, unsigned firmwareSlot,
-                                  unsigned sourceNote,
+                                  unsigned pitchNote, unsigned feedbackLevel,
                                   uint8_t operatorEnableMask,
                                   const uint8_t *dynamicTable,
                                   TNoteResult *result)
     {
         static const uint8_t OperatorMap[OperatorCount] = { 3, 1, 2, 0 };
-        if (firmwareSlot >= SlotCount || sourceNote > 127 || dynamicTable == 0
-            || result == 0
+        if (firmwareSlot >= SlotCount || pitchNote > 127
+            || feedbackLevel > 255 || dynamicTable == 0 || result == 0
             || (snapshot.ValidMask & (1u << firmwareSlot)) == 0)
             return false;
 
-        uint8_t keyMapValue = 0;
-        if (!CTX81ZDelayFeedback::GetKeyMapValue(sourceNote, &keyMapValue))
-            return false;
+        // F_83C0 copies M00F1 to M00F0, then passes NOTE_NUMBER-$0D
+        // separately to F_A155. The pitch selects the M7943 curve entry;
+        // M00F0 multiplies the M78D3 coefficient. It is not a MIDI velocity
+        // and must not be replaced by D_VELOCITY_MAP[pitchNote].
         const uint8_t noteArgument =
-            static_cast<uint8_t>(sourceNote - 0x0Du);
+            static_cast<uint8_t>(pitchNote - 0x0Du);
 
         TNoteResult staged;
         for (unsigned loopOperator = 0; loopOperator < OperatorCount;
@@ -553,7 +554,7 @@ public:
             uint8_t base = 0xFF;
             if (enabled
                 && !CTX81ZDelayOperatorLevel::CalculateBase(
-                    keyMapValue,
+                    static_cast<uint8_t>(feedbackLevel),
                     snapshot.M78D3[voiceIndex + OperatorCount * SlotCount],
                     snapshot.M78D3[voiceIndex],
                     snapshot.M7943[curveOffset + noteIndex],
