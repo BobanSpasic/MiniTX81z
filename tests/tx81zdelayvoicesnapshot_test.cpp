@@ -1,3 +1,9 @@
+#include "../src/tx81zdelayvoicesnapshot.h"
+#include "../src/tx81zdelayaccumulator.h"
+#include <assert.h>
+#include <string.h>
+
+
 static void TestOperatorEnableSysExBitOrder()
 {
     // The firmware maps the high-to-low bits of SYSEX_B4 to OP_ENABLE[0..3].
@@ -11,10 +17,6 @@ static void TestOperatorEnableSysExBitOrder()
     assert(CTX81ZDelayVoiceSnapshot::DecodeOperatorEnableMask(0xF5) == 0x0A);
 }
 
-#include "../src/tx81zdelayvoicesnapshot.h"
-#include "../src/tx81zdelayaccumulator.h"
-#include <assert.h>
-#include <string.h>
 
 static const uint8_t ScaleMap[8] =
     { 0x00,0x25,0x49,0x6E,0x92,0xB7,0xDB,0xFF };
@@ -308,6 +310,7 @@ static void TestFinalF9B02LFORegisterOverrides()
 
 int main()
 {
+    TestOperatorEnableSysExBitOrder();
     TestM780ESourceSnapshotIdentityAndRefresh();
     TestF_9B02OPZRegisterSnapshot();
     TestFinalF9B02LFORegisterOverrides();
