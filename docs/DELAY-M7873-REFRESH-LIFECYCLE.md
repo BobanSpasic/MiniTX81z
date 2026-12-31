@@ -32,6 +32,20 @@ is zero. It sets the countdown to three, then returns two consecutive A68F
 actions. ECFE is prepended only when the caller reports EF2D is zero. A
 Note On while the countdown is nonzero does nothing.
 
+## Coordinator state ownership
+
+A coordinator transaction is now bound to the exact TState object passed to
+BeginCMI or BeginNoteOn. Every ApplyNextA68F and CompleteNextA68F in that
+plan must use the same object; passing another chip's state is rejected
+before calculation or commit. The caller must keep the state object alive
+until the plan completes. This prevents accidental cross-chip table commits
+through a shared coordinator instance.
+
+This guard does not make the coordinator or state internally thread-safe.
+Each chip still requires one serialized owner for CMI, Note On, and register
+write acknowledgements, and separate coordinator/state instances for the
+four physical OPZ chips.
+
 ## Integration boundary
 
 The action list is deterministic and hardware-independent. A future
