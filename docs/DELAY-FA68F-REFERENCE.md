@@ -1315,3 +1315,22 @@ reversed allocator order where the source voice differs from the static slot
 owner. This remains a prepared register-write snapshot: it is not yet sent
 to the YM2414 sink, because the precise ordering against global LFO
 programming and live voice refresh still needs to be established.
+
+
+## F_9B02 register-write ordering (2026-12-31)
+
+The firmware voice-preparation path calls F_9A87, then iterates F_9B02
+through F_92E3/F_9306 over the active physical slots, then calls F_9C35.
+F_9B02 therefore performs per-slot writes to shared OPZ LFO registers
+$18 (selector 1) and $16 (selector 2). If multiple slots target one
+register, later slots overwrite earlier values; the final value is the write
+from the highest-numbered active slot targeting that register. The snapshot
+now exposes ResolveFinalLFOOverrides() to reproduce that ordered final state.
+
+CTX81ZOPZDriver::ProgramFirmwareLFOOverrides() applies those resolved values
+after ProgramGlobalLFO(), because the latter writes the base $18/$16 LFO
+configuration. The method is deliberately not called from the engine yet:
+the engine still needs a proven point to rebuild the live per-chip snapshot
+and apply these overrides after every firmware-equivalent voice preparation
+or routing/source change. Host tests cover last-slot-wins per register,
+missing overrides, invalid destinations, and the driver's write order.
