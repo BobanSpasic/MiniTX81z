@@ -545,7 +545,13 @@ int main()
     assert(panMultiEngine.SetEffectParameter(0, 4, 0));
     assert(panMultiEngine.SetEffectParameter(0, 5, 0));
     assert(panMultiEngine.SetEffectParameter(0, 6, 99));
-    assert(panMultiEngine.LoadPerformanceEdit(panPced));
+    CTX81ZPerformance panMultiPerformance = panPerformance;
+    assert(panMultiPerformance.GetPart(0, &part));
+    part.MaxNotes = 15;
+    assert(panMultiPerformance.SetPart(0, &part));
+    uint8_t panMultiPced[CTX81ZPerformance::DataSize];
+    assert(panMultiPerformance.ExportPCED(panMultiPced));
+    assert(panMultiEngine.LoadPerformanceEdit(panMultiPced));
     for (unsigned note = 0; note < 9; ++note)
         assert(panMultiEngine.NoteOn(0, static_cast<uint8_t>(48 + note), 100));
     assert(panMultiEngine.GetActiveVoiceCount() == 9);
