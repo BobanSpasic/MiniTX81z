@@ -17,6 +17,7 @@ CTX81ZEngine::CTX81ZEngine(CTX81ZRegisterSink *sink)
   m_nChipCount(1), m_AgeCounter(0), m_PerformanceEffectMilliseconds(0),
   m_PerformanceEffectFrameRemainder(0), m_CurrentPerformanceNumber(-1),
   m_bGlobalLFOProgrammed(false), m_bEditBufferVoiceValid(false),
+  m_OperatorEnableMask(0x0F),
   m_SustainNotePriority(IncludeSustainedNotes),
   m_FingeredPortamentoUses(FingeredPhysicalKeysOnly),
   m_ControllerChangeMode(ControllerChangeNormal), m_GlobalControllerChannel(0),
@@ -37,6 +38,7 @@ CTX81ZEngine::CTX81ZEngine(CTX81ZRegisterSink *const sinks[ChipCount])
   m_nChipCount(ChipCount), m_AgeCounter(0), m_PerformanceEffectMilliseconds(0),
   m_PerformanceEffectFrameRemainder(0), m_CurrentPerformanceNumber(-1),
   m_bGlobalLFOProgrammed(false), m_bEditBufferVoiceValid(false),
+  m_OperatorEnableMask(0x0F),
   m_SustainNotePriority(IncludeSustainedNotes),
   m_FingeredPortamentoUses(FingeredPhysicalKeysOnly),
   m_ControllerChangeMode(ControllerChangeNormal), m_GlobalControllerChannel(0),
@@ -556,7 +558,17 @@ bool CTX81ZEngine::RefreshLiveInstrumentVoicesFromPerformance()
 }
 
 bool CTX81ZEngine::LoadVoiceEdit(const uint8_t *vcedData)
-{ m_Lock.Acquire(); const bool result = m_EditBufferVoice.LoadVCED(vcedData); if (result) m_bEditBufferVoiceValid = true; m_Lock.Release(); return result; }
+{
+    m_Lock.Acquire();
+    const bool result = m_EditBufferVoice.LoadVCED(vcedData);
+    if (result)
+    {
+        m_bEditBufferVoiceValid = true;
+        m_OperatorEnableMask = 0x0F; // Firmware resets OP_ENABLE after VCED load.
+    }
+    m_Lock.Release();
+    return result;
+}
 
 bool CTX81ZEngine::LoadVoiceEditWithReset(const uint8_t *vcedData, bool resetACED, bool resetACED2)
 {
@@ -568,7 +580,7 @@ bool CTX81ZEngine::LoadVoiceEditWithReset(const uint8_t *vcedData, bool resetACE
     bool result = candidate.LoadVCED(vcedData);
     if (result && resetACED) result = candidate.LoadACED(emptyACED);
     if (result && resetACED2) result = candidate.LoadACED2(emptyACED2);
-    if (result) { m_EditBufferVoice = candidate; m_bEditBufferVoiceValid = true; }
+    if (result) { m_EditBufferVoice = candidate; m_bEditBufferVoiceValid = true; m_OperatorEnableMask = 0x0F; }
     m_Lock.Release();
     return result;
 }
@@ -1719,6 +1731,37 @@ bool CTX81ZEngine::SetPitchBendMode(EControllerChangeMode mode, uint8_t globalCh
     m_Lock.Acquire();
     m_PitchBendMode = mode;
     m_GlobalPitchBendChannel = globalChannel;
+    m_Lock.Release();
+    return true;
+}
+
+bool CTX81ZEngine::GetOperatorEnableMask(uint8_t *mask) const
+{
+    if (mask == 0) return false;
+    CTX81ZEngine *self = const_cast<CTX81ZEngine *>(this);
+    self->m_Lock.Acquire();
+    *mask = m_OperatorEnableMask;
+    self->m_Lock.Release();
+    return true;
+}
+
+bool CTX81ZEngine::SetOperatorEnableMask(uint8_t mask)
+{
+    if ((mask & 0xF0u) != 0) return false;
+    m_Lock.Acquire();
+    m_OperatorEnableMask = mask;
+    m_Lock.Release();
+    return true;
+}
+
+bool CTX81ZEngine::SetOperatorEnabled(unsigned operatorNumber, bool enabled)
+{
+    if (operatorNumber >= CTX81ZVoice::OperatorCount) return false;
+    m_Lock.Acquire();
+    const uint8_t bit = static_cast<uint8_t>(1u << operatorNumber);
+    m_OperatorEnableMask = enabled
+        ? static_cast<uint8_t>(m_OperatorEnableMask | bit)
+        : static_cast<uint8_t>(m_OperatorEnableMask & ~bit);
     m_Lock.Release();
     return true;
 }
