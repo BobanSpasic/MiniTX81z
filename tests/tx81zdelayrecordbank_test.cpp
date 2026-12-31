@@ -69,8 +69,8 @@ int main()
     assert(bank.GetRecord(1, &record) && record.Active);
     assert(record.Source.AllocatorToken == 2001);
     assert(bank.NoteOffOwned(60, b) == false); // no B record for source note 60
-    assert(bank.NoteOffOwned(60, a)); // exact owner A still matches record one
-    assert(!bank.NoteOffOwned(60, b));
+    assert(bank.NoteOffOwned(61, a)); // exact owner A still matches record two
+    assert(!bank.NoteOffOwned(61, b));
 
     // Tick until the two released records finish all outstanding stop work.
     for (unsigned tick = 0; tick < 100; ++tick)
