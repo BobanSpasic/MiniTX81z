@@ -618,7 +618,9 @@ int main()
     assert(records.GetActiveCount() == 0);
     assert(!records.Allocate(128, 99, 0, 24, 7));
     assert(!records.Allocate(127, 99, 0, 24, 8));
-    assert(records.Allocate(127, 99, 0, 24, 7));
+    CTX81ZDelayRecordBank::TSourceIdentity sourceIdentity =
+        { 2, 1, 37, 0x12345678u };
+    assert(records.AllocateOwned(127, 99, 0, 24, 7, sourceIdentity));
     assert(records.GetActiveCount() == 1);
     assert(records.Tick(recordEvents, 1) == 0); // undersized buffer is inert
     assert(records.Tick(recordEvents,
@@ -627,6 +629,13 @@ int main()
     assert(recordEvents[0].SourceNote == 127 && recordEvents[0].Note == 127);
     assert(recordEvents[0].Level == 1 && recordEvents[0].EchoIndex == 1);
     assert(recordEvents[0].InstrumentCode == 0x0C);
+    assert(recordEvents[0].RecordIndex == 0);
+    assert(recordEvents[0].RecordId != 0);
+    assert(recordEvents[0].Source.Part == 2
+        && recordEvents[0].Source.Instrument == 1
+        && recordEvents[0].Source.VoiceNumber == 37
+        && recordEvents[0].Source.AllocatorToken == 0x12345678u);
+    const uint32_t sourceRecordId = recordEvents[0].RecordId;
 
     // Feedback 7 produces the firmware's additive recurrence and terminates
     // at the >= 0x78 threshold after nine generated notes for this test level.
@@ -649,6 +658,12 @@ int main()
         assert(emitted == 1);
         assert(recordEvents[0].Type == CTX81ZDelayRecordBank::EchoStop);
         assert(recordEvents[0].EchoIndex == stoppedEchoes + 1);
+        assert(recordEvents[0].RecordIndex == 0
+            && recordEvents[0].RecordId == sourceRecordId);
+        assert(recordEvents[0].Source.Part == 2
+            && recordEvents[0].Source.Instrument == 1
+            && recordEvents[0].Source.VoiceNumber == 37
+            && recordEvents[0].Source.AllocatorToken == 0x12345678u);
         ++stoppedEchoes;
     }
     assert(stoppedEchoes == generatedEchoes);
