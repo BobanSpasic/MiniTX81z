@@ -1565,6 +1565,107 @@ private:
     uint32_t m_Age;
 };
 
+// Source-key ownership survives allocator slot reuse. A physical OPZ slot
+// may be stolen before MIDI Note Off arrives, so the live engine keeps this
+// bounded key ledger separately from TSlot. Tokens are allocated by the
+// engine and must be unique for each source-key lifetime.
+class CTX81ZDelaySourceTracker
+{
+public:
+    static const unsigned Capacity = 32;
+
+    struct TSource
+    {
+        uint8_t Note;
+        uint8_t Part;
+        uint8_t Instrument;
+        uint8_t VoiceNumber;
+        uint32_t AllocatorToken;
+        uint32_t Age;
+    };
+
+    CTX81ZDelaySourceTracker() : m_Count(0), m_Age(0)
+    { memset(m_Sources, 0, sizeof(m_Sources)); }
+
+    void Reset()
+    {
+        m_Count = 0;
+        m_Age = 0;
+        memset(m_Sources, 0, sizeof(m_Sources));
+    }
+
+    bool Register(uint8_t note, uint8_t part, uint8_t instrument,
+                  uint8_t voiceNumber, uint32_t allocatorToken)
+    {
+        if (note > 127 || part >= 8 || instrument >= 8
+            || voiceNumber >= 160 || allocatorToken == 0
+            || m_Count == Capacity)
+            return false;
+        for (unsigned i = 0; i < m_Count; ++i)
+            if (m_Sources[i].AllocatorToken == allocatorToken)
+                return false;
+
+        TSource source;
+        source.Note = note;
+        source.Part = part;
+        source.Instrument = instrument;
+        source.VoiceNumber = voiceNumber;
+        source.AllocatorToken = allocatorToken;
+        source.Age = ++m_Age;
+        m_Sources[m_Count++] = source;
+        return true;
+    }
+
+    // Consume the oldest physical key-down lifetime for this part/note.
+    // The returned token remains meaningful even if its original TSlot was
+    // stolen and reused before Note Off.
+    bool TakeOldest(uint8_t part, uint8_t note, TSource *source)
+    {
+        if (part >= 8 || note > 127 || source == 0) return false;
+        int selected = -1;
+        for (unsigned i = 0; i < m_Count; ++i)
+        {
+            if (m_Sources[i].Part != part || m_Sources[i].Note != note)
+                continue;
+            if (selected < 0 || IsOlder(m_Sources[i].Age, m_Sources[selected].Age))
+                selected = static_cast<int>(i);
+        }
+        if (selected < 0) return false;
+        *source = m_Sources[selected];
+        Erase(static_cast<unsigned>(selected));
+        return true;
+    }
+
+    bool RemoveToken(uint32_t allocatorToken)
+    {
+        for (unsigned i = 0; i < m_Count; ++i)
+            if (m_Sources[i].AllocatorToken == allocatorToken)
+            {
+                Erase(i);
+                return true;
+            }
+        return false;
+    }
+
+    unsigned GetCount() const { return m_Count; }
+
+private:
+    static bool IsOlder(uint32_t candidate, uint32_t reference)
+    { return static_cast<int32_t>(candidate - reference) < 0; }
+
+    void Erase(unsigned index)
+    {
+        for (unsigned i = index + 1; i < m_Count; ++i)
+            m_Sources[i - 1] = m_Sources[i];
+        --m_Count;
+        memset(&m_Sources[m_Count], 0, sizeof(m_Sources[m_Count]));
+    }
+
+    TSource m_Sources[Capacity];
+    unsigned m_Count;
+    uint32_t m_Age;
+};
+
 class CTX81ZDelayScheduler
 {
 public:
