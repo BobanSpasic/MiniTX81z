@@ -93,6 +93,8 @@ int main()
     Coordinator::TState otherState;
     assert(Coordinator::Initialize(&otherState, true, 0, 1, initial));
     assert(otherCoordinator.BeginCMI(&state, false, &plan));
+    assert(plan.Count == 0); // current alternating CMI phase is ineligible
+    assert(otherCoordinator.BeginCMI(&state, false, &plan));
     assert(plan.Count == 2);
     assert(otherCoordinator.CompleteECFE());
     const uint8_t otherBefore[32] = {
