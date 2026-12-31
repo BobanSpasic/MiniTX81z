@@ -1033,3 +1033,41 @@ transport implementation.
 The USB MIDI path still needs a separate check of its USB-MIDI event packet
 handling and SysEx continuation semantics. Do not infer transport parity
 from the shared `MIDIMessageHandler` alone.
+
+## USB host MIDI SysEx assembly audit (2026-12-31)
+
+USB host MIDI input is handled by `CMIDIKeyboard::USBMIDIMessageHandler`
+in `midikeyboard.cpp`; the USB gadget class is a separate device-mode
+feature and is not the host-input path.
+
+The previous host parser had two correctness gaps:
+
+- The first USB event of a SysEx was copied wholesale without checking for
+  `F7`. A complete short SysEx contained entirely in that first event
+  could remain buffered and never be dispatched.
+- On buffer exhaustion it reset the length and ignored only the remainder
+  of the current USB event. Continuation events could then be mistaken for
+  ordinary MIDI messages instead of being discarded through the end of the
+  oversized SysEx.
+
+The parser now processes the first and continuation events through one
+bounded byte-state machine. It dispatches a complete message as soon as
+`F7` arrives (including when start and end occur in the same event),
+passes System Real-Time bytes immediately, aborts on an unexpected
+non-realtime status, and discards an oversized message until `F7` or a
+fresh `F0` restores synchronization. The buffer is checked before every
+write.
+
+This change is not yet covered by a dedicated host unit test because the
+USB keyboard class depends on Circle's USB device interfaces. The CI host
+suite does not establish USB packet-level correctness. A follow-up should
+extract the byte assembler into a Circle-independent helper and test
+single-event completion, multi-event completion, interleaved real-time
+bytes, abort/resynchronization, exact-capacity messages, and oversized
+messages.
+
+The earlier RTP-MIDI finding remains: segmented SysEx fragments are not
+reassembled before delivery to the common MIDI handler. The parser's
+middle-fragment length calculation also warrants a dedicated bounds review
+before adding stateful reassembly. Do not treat RTP-MIDI large-dump support
+as working.
