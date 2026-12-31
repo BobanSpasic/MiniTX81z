@@ -84,8 +84,13 @@ matches the oldest still-key-down token for that part and pitch. This identity
 is independent of the physical `TSlot`, so when an older source voice has
 been stolen, its Note Off cancels only its own pending scheduler group rather
 than a newer same-pitch key. Sustained owners are marked separately and remain
-available for pedal-up cleanup. All Notes Off, All Sound Off and slot reset
-clear the corresponding ownership state. The engine regression test exercises
+available for pedal-up cleanup. If the bounded source ledger is full, the
+new source note still plays but does not schedule a Delay echo; this prevents
+an echo from existing without an owner identity. Note Off never guesses by
+cancelling an arbitrary same-pitch event. Pedal-up removes all sustained
+ledger entries for the part, including entries whose source slots were
+already stolen. All Notes Off, All Sound Off and slot reset clear the
+corresponding ownership state. The engine regression test exercises
 two same-pitch keys with a one-voice allocator: the older source is stolen,
 its Note Off must leave the newer key sounding, and only the newer key's echo
 may subsequently start.
