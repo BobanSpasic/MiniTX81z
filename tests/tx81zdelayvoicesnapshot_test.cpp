@@ -312,6 +312,31 @@ int main()
         m780eRouting, 0, &selectedM780E, &selectedM780ESlot));
     assert(selectedM780E == 0xA55A && selectedM780ESlot == 0xA5);
 
+    // F_A354 preserves the selected slot's M7796/M77A6 history only for
+    // the firmware's exact $1300 M780E sentinel. Other values request reset.
+    bool resetM780E = false;
+    selectedM780E = 0;
+    assert(CTX81ZDelayVoiceSnapshot::ResolveM780EForNote(
+        result, 0, &selectedM780E, &resetM780E, &selectedM780ESlot));
+    assert(selectedM780E == result.M780EIncrement[0]);
+    assert(resetM780E == (selectedM780E != 0x1300u));
+    CTX81ZDelayVoiceSnapshot::TState sentinel = result;
+    sentinel.M780EIncrement[0] = 0x1300;
+    assert(CTX81ZDelayVoiceSnapshot::ResolveM780EForNote(
+        sentinel, 0, &selectedM780E, &resetM780E, &selectedM780ESlot));
+    assert(selectedM780E == 0x1300 && !resetM780E);
+    sentinel.M780EIncrement[0] = 0x12FF;
+    assert(CTX81ZDelayVoiceSnapshot::ResolveM780EForNote(
+        sentinel, 0, &selectedM780E, &resetM780E, &selectedM780ESlot));
+    assert(selectedM780E == 0x12FF && resetM780E);
+    // Invalid output arguments and unavailable source slots are failure-atomic.
+    selectedM780E = 0xA55A;
+    resetM780E = false;
+    selectedM780ESlot = 0xA5;
+    assert(!CTX81ZDelayVoiceSnapshot::ResolveM780EForNote(
+        result, 0, &selectedM780E, 0, &selectedM780ESlot));
+    assert(selectedM780E == 0xA55A && !resetM780E && selectedM780ESlot == 0xA5);
+
     // F_A354 may resolve an incoming note slot to another physical
     // firmware slot through the shared LFO owner. The caller passes that
     // resolved M0084 explicitly; all per-slot tables and output addresses
