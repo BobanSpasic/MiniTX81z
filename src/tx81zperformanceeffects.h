@@ -1411,20 +1411,15 @@ public:
     // has not already received Note Off.
     bool NoteOff(uint8_t sourceNote)
     {
-        int selected = -1;
-        for (unsigned i = 0; i < Capacity; ++i)
-        {
-            const TRecord &record = m_Records[i];
-            if (!record.Active || record.SourceNote != sourceNote
-                || record.StopCount != 0) continue;
-            if (selected < 0 || IsOlder(record.Age, m_Records[selected].Age))
-                selected = static_cast<int>(i);
-        }
-        if (selected < 0) return false;
-        TRecord &record = m_Records[selected];
-        record.StopCount = 1;
-        record.StopCountdown = static_cast<uint8_t>(record.DelayTime + 1u);
-        return true;
+        return NoteOffMatching(sourceNote, 0, false);
+    }
+
+    // Disambiguate overlapping same-pitch keys from different parts or
+    // allocator generations. This selects the oldest matching owned record,
+    // preserving the firmware's record ordering within that owner.
+    bool NoteOffOwned(uint8_t sourceNote, const TSourceIdentity &source)
+    {
+        return NoteOffMatching(sourceNote, &source, true);
     }
 
     // One F_EAE6 timer service. Echo processing precedes stop processing,
@@ -1516,6 +1511,31 @@ public:
     }
 
 private:
+    bool NoteOffMatching(uint8_t sourceNote,
+                         const TSourceIdentity *source, bool matchSource)
+    {
+        int selected = -1;
+        for (unsigned i = 0; i < Capacity; ++i)
+        {
+            const TRecord &record = m_Records[i];
+            if (!record.Active || record.SourceNote != sourceNote
+                || record.StopCount != 0) continue;
+            if (matchSource
+                && (record.Source.Part != source->Part
+                    || record.Source.Instrument != source->Instrument
+                    || record.Source.VoiceNumber != source->VoiceNumber
+                    || record.Source.AllocatorToken != source->AllocatorToken))
+                continue;
+            if (selected < 0 || IsOlder(record.Age, m_Records[selected].Age))
+                selected = static_cast<int>(i);
+        }
+        if (selected < 0) return false;
+        TRecord &record = m_Records[selected];
+        record.StopCount = 1;
+        record.StopCountdown = static_cast<uint8_t>(record.DelayTime + 1u);
+        return true;
+    }
+
     struct TRecord
     {
         bool Active;
