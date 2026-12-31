@@ -30,6 +30,9 @@
 #include "net/applemidi.h"
 #include "net/udpmidi.h"
 #include "midi.h"
+#include "applemidisysexreassembler.h"
+
+#define APPLE_MIDI_MAX_SYSEX_LENGTH 4104
 
 class CMiniDexed;
 
@@ -41,14 +44,19 @@ public:
 
 	boolean Initialize (void);
 	virtual void OnAppleMIDIDataReceived(const u8* pData, size_t nSize) override;
+	virtual void OnAppleMIDISysExFragment(CAppleMIDIHandler::TSysExSegment Segment, const u8* pData, size_t nSize) override;
 	virtual void OnAppleMIDIConnect(const CIPAddress* pIPAddress, const char* pName) override;
 	virtual void OnAppleMIDIDisconnect(const CIPAddress* pIPAddress, const char* pName) override;
 	virtual void OnUDPMIDIDataReceived(const u8* pData, size_t nSize) override;
 	virtual void Send(const u8 *pMessage, size_t nLength, unsigned nCable = 0) override;
 
 private:
+	static void AppleMIDISysExMessageHandler (void *pContext, const uint8_t *pData, size_t nSize);
+
 	CMiniDexed *m_pSynthesizer;
 	CConfig *m_pConfig;
+	u8 m_AppleMIDISysExBuffer[APPLE_MIDI_MAX_SYSEX_LENGTH];
+	CAppleMIDISysExReassembler m_AppleMIDISysExAssembler;
 	CBcmRandomNumberGenerator m_Random;
 	CAppleMIDIParticipant* m_pAppleMIDIParticipant; // AppleMIDI participant instance
 	bool m_bIsAppleMIDIConnected = false;
