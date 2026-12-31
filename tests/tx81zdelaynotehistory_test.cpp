@@ -11,14 +11,14 @@ static void TestRoutingGatesAndSlotZero()
     uint8_t mask = 0xFF;
     CTX81ZDelayNoteHistory::Initialize(&state, initial);
     assert(CTX81ZDelayNoteHistory::Advance(&state, routing, increments, &mask));
-    assert(mask == 0xB1u); // slots 0, 4, 5, and 7
+    assert(mask == 0xF1u); // slots 0, 4, 5, 6, and 7
     assert(state.History[0] == 11);
     assert(state.History[1] == 20);
     assert(state.History[2] == 30);
     assert(state.History[3] == 40);
     assert(state.History[4] == 55);
     assert(state.History[5] == 66);
-    assert(state.History[6] == 70);
+    assert(state.History[6] == 77);
     assert(state.History[7] == 88);
 }
 
