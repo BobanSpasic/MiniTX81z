@@ -1,0 +1,58 @@
+#include "applemidirtpmidicommandlist.h"
+#include <assert.h>
+#include <string.h>
+
+struct Capture : CAppleMIDIRTPMIDICommandList::THandler
+{
+ unsigned count; unsigned sysexCount; unsigned fragments;
+ uint8_t messages[4][8]; size_t lengths[4];
+ Capture() : count(0), sysexCount(0), fragments(0) {}
+ void OnMIDIData(const uint8_t *p, size_t n) override
+ {
+  assert(count < 4 && n <= sizeof messages[0]);
+  memcpy(messages[count], p, n); lengths[count++] = n;
+  if (n >= 2 && p[0] == 0xF0 && p[n-1] == 0xF7) ++sysexCount;
+ }
+ void OnSysExFragment(CAppleMIDISysExReassembler::TSegment,
+                      const uint8_t *, size_t) override { ++fragments; }
+};
+
+static void TestTwoSysExMessagesInOneCommandList()
+{
+ // RTP-MIDI command-list header: 10 command bytes, no delta-time flag.
+ const uint8_t packet[] = {0x0A, 0xF0, 0x43, 0xF7, 0xF0, 0x7E, 0x01, 0xF7,
+                           0x90, 60, 100};
+ Capture c;
+ assert(CAppleMIDIRTPMIDICommandList::Parse(packet, sizeof packet, &c));
+ assert(c.count == 3 && c.sysexCount == 2 && c.fragments == 0);
+ const uint8_t first[] = {0xF0, 0x43, 0xF7};
+ const uint8_t second[] = {0xF0, 0x7E, 0x01, 0xF7};
+ assert(c.lengths[0] == sizeof first && memcmp(c.messages[0], first, sizeof first) == 0);
+ assert(c.lengths[1] == sizeof second && memcmp(c.messages[1], second, sizeof second) == 0);
+ assert(c.messages[2][0] == 0x90 && c.lengths[2] == 3);
+}
+
+static void TestRunningStatusRestoresStatusByte()
+{
+ const uint8_t packet[] = {0x06, 0x90, 60, 100, 61, 110};
+ Capture c;
+ assert(CAppleMIDIRTPMIDICommandList::Parse(packet, sizeof packet, &c));
+ assert(c.count == 2);
+ assert(c.lengths[1] == 3 && c.messages[1][0] == 0x90);
+ assert(c.messages[1][1] == 61 && c.messages[1][2] == 110);
+}
+
+static void TestRejectTruncatedCommand()
+{
+ const uint8_t packet[] = {0x02, 0x90, 60};
+ Capture c;
+ assert(!CAppleMIDIRTPMIDICommandList::Parse(packet, sizeof packet, &c));
+}
+
+int main()
+{
+ TestTwoSysExMessagesInOneCommandList();
+ TestRunningStatusRestoresStatusByte();
+ TestRejectTruncatedCommand();
+ return 0;
+}
