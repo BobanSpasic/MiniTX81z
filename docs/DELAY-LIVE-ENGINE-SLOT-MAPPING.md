@@ -65,6 +65,29 @@ builder now supports this per-slot voice input and tests distinct voice images
 for two slots owned by the same part. The original per-part voice input remains
 the default for static firmware-derived callers.
 
+## Controller and effect-state audit
+
+The engine already retains live controller state per performance part in
+TPartState: ModWheel, Breath, Foot, Aftertouch, Volume, Expression, PitchBend,
+and sustain/portamento state. ControllerChannel maps incoming channel
+controllers to those fields; SetController provides a direct part-indexed
+entry point. Controller updates and the state used by Note On are serialized
+by the engine lock.
+
+This is not yet a valid substitute for the firmware F_A68F inputs. In
+particular, UpdateGlobalLFOControllerDepthsUnlocked currently selects the
+first two active PCED parts as shared LFO owners and invokes SetController on
+local channel zero for each configured chip. That implementation has not
+been proven equivalent to firmware M7D23/M7D2B, M7913, M7753, or the
+effect/controller history consumed by F_A68F. Do not feed these host fields
+directly into the dynamic-table calculator until each firmware input has a
+documented host-side source and the chip/channel scope is established.
+
+The engine's selected performance effect is represented by the current
+performance EFSEL and the loaded EFG memory bank. The current live Delay path
+still schedules provisional velocity-scaled retriggers; it does not execute
+the firmware M7873 refresh coordinator. Keep those paths separate.
+
 ## Remaining integration requirements
 - Define the lifetime of channels after ordinary key-off. TSlot may be
   cleared while the OPZ amplitude envelope is still releasing; a live owner
