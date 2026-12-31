@@ -1165,3 +1165,43 @@ tests for shared-voice invalidation, target changes with equal byte-55 values,
 bank replacement, edit-buffer non-invalidation, and atomic live-snapshot
 refresh. The existing pure helpers continue to model firmware history and
 accumulator arithmetic independently.
+
+
+## M780E source identity in the performance snapshot (2026-12-31)
+
+The engine's BuildPerformanceDelayVoiceSnapshot() now publishes two source
+fields for every allocated firmware slot:
+
+- M780ESourceVoiceTarget: the absolute stored voice-bank target selected by
+  that slot's PCED part.
+- M780ESourceBreathPitchBias: VCED byte $37 (BreathPitchBias) from the exact
+  decoded voice image used to build the slot's other voice-derived Delay tables.
+- M780ESourceValidMask: slots for which both source fields were resolved.
+
+These are the producer identity and parameter input, not the final firmware
+M780E fixed-point increment. The firmware's F_9CF5 calculation remains a
+separate step and must still be reproduced from the voice byte using the
+traced shift/rounding sequence.
+
+The engine builds the complete snapshot while holding its state lock. It
+resolves each active PCED part to the current stored voice-bank entry, then
+publishes the staged snapshot only after every active slot and table has
+validated. This naturally refreshes the source data on the next snapshot
+build after editing VCED byte $37 through a part (including other parts
+sharing that voice), changing a part's voice target even when the replacement
+has the same byte $37, replacing a voice bank, or committing the Common edit
+buffer with StoreEditBufferVoice().
+
+LoadVoiceEdit() and ProgramChangeCommonVoiceTarget() only change the global
+edit buffer; they do not change the stored voice selected by a performance
+part and therefore must not change these performance snapshot fields.
+StoreEditBufferVoice() is the explicit boundary that commits that buffer to
+a stored bank entry.
+
+The source target is included alongside byte $37 so a future per-slot cache
+cannot incorrectly treat two different voice-bank entries with equal
+Breath Pitch Bias as the same source. There is no independent M780E cache
+wired into the live audio path yet. The eight-slot performance snapshot is
+still an explicit, caller-requested data build; single-mode live-instrument
+source selection remains a separate path and is not inferred from these
+performance-mode fields.
