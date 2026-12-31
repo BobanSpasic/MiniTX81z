@@ -1983,7 +1983,11 @@ int main()
 
     // Loading and editing the Common VCED buffer does not mutate the stored
     // performance voice until StoreEditBufferVoice explicitly commits it.
+    assert(m780eEngine.SetOperatorEnableMask(0x03));
     assert(m780eEngine.ProgramChangeCommonVoiceTarget(0));
+    uint8_t commonVoiceOperatorMask = 0;
+    assert(m780eEngine.GetOperatorEnableMask(&commonVoiceOperatorMask));
+    assert(commonVoiceOperatorMask == 0x0F);
     CTX81ZVoice editedM780EVoice(m780eBank.Voice[0]);
     assert(editedM780EVoice.SetGlobalParameter(23, 99));
     uint8_t editedM780EVCED[CTX81ZVoice::VCEDSize];
