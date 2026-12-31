@@ -275,7 +275,10 @@ int main()
     assert(engine.ExportAdditionalVoiceEdit(readACED));
     for (unsigned i = 0; i < sizeof(readACED); ++i) assert(readACED[i] == 0);
     assert(engine.ExportAdditionalVoiceEdit2(readACED2) && memcmp(readACED2, editACED2, sizeof(readACED2)) == 0);
+    assert(engine.SetOperatorEnableMask(0x06));
     assert(engine.LoadAdditionalVoiceEditWithReset(editACED, true)); // ACED alone resets ACED2.
+    assert(engine.GetOperatorEnableMask(&operatorEnableMask));
+    assert(operatorEnableMask == 0x06); // Supplementary loads do not reset OP_ENABLE.
     assert(engine.ExportAdditionalVoiceEdit(readACED) && memcmp(readACED, editACED, sizeof(readACED)) == 0);
     assert(engine.ExportAdditionalVoiceEdit2(readACED2));
     for (unsigned i = 0; i < sizeof(readACED2); ++i) assert(readACED2[i] == 0);
