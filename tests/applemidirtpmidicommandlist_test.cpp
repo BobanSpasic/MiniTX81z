@@ -49,6 +49,46 @@ static void TestRejectTruncatedCommand()
  assert(!CAppleMIDIRTPMIDICommandList::Parse(packet, sizeof packet, &c));
 }
 
+
+static void TestRunningStatusTransitionsAndRealtime()
+{
+  const uint8_t packet[] = {
+      0x0E,
+      0x90, 60, 100, 0x00, 61, 110,
+      0x91, 62, 120, 0x00, 63, 121,
+      0xF8, 0x00, 64, 122
+  };
+  Capture c;
+  assert(CAppleMIDIRTPMIDICommandList::Parse(packet, sizeof packet, &c));
+  assert(c.count == 5);
+  assert(c.messages[0][0] == 0x90);
+  assert(c.messages[1][0] == 0x90 && c.messages[1][1] == 61);
+  assert(c.messages[2][0] == 0x91 && c.messages[2][1] == 62);
+  assert(c.messages[3][0] == 0x91 && c.messages[3][1] == 63);
+  assert(c.messages[4][0] == 0xF8 && c.lengths[4] == 1);
+}
+
+static void TestSystemCommonClearsRunningStatus()
+{
+  const uint8_t packet[] = {0x05, 0x90, 60, 100, 0xF1, 1, 0x00};
+  Capture c;
+  assert(!CAppleMIDIRTPMIDICommandList::Parse(packet, sizeof packet, &c));
+}
+
+static void TestRejectStatusBytesInsideChannelData()
+{
+  const uint8_t packet[] = {0x03, 0x90, 60, 0xF8};
+  Capture c;
+  assert(!CAppleMIDIRTPMIDICommandList::Parse(packet, sizeof packet, &c));
+}
+
+static void TestRejectStatusBytesInsideSystemCommonData()
+{
+  const uint8_t packet[] = {0x02, 0xF1, 0x90};
+  Capture c;
+  assert(!CAppleMIDIRTPMIDICommandList::Parse(packet, sizeof packet, &c));
+}
+
 int main()
 {
  TestTwoSysExMessagesInOneCommandList();
