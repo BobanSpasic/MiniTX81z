@@ -834,6 +834,19 @@ int main()
         assert(!delayDriver.SetLevel(0, delayVoice, delayPart, 60, 127,
                                      0, 0, false, invalidDelayAttenuation));
         assert(delaySink.Writes.empty());
+
+        // A malformed fourth operator is rejected before any of the first
+        // three operator registers are modified.
+        uint8_t malformedRaw[CTX81ZVoice::DataSize] = {0};
+        for (unsigned op = 0; op < 4; ++op)
+        {
+            const unsigned rawOffset = (3 - op) * 10;
+            malformedRaw[rawOffset + 7] = 80;
+        }
+        malformedRaw[73] = 0x40; // Reserved ACED bits for OP1.
+        CTX81ZVoice malformedVoice(malformedRaw);
+        assert(!delayDriver.SetLevel(0, malformedVoice, delayPart, 60, 127));
+        assert(delaySink.Writes.empty());
     }
 
     // TX81Z EBS is a live total-level contribution driven by Breath EG Bias
