@@ -98,7 +98,7 @@ int main()
         assert(state.Get(3, &image[0]));
         assert(CTX81ZDelayControllerRefresh::ScaleMidiVolumeValue(100, &midiOverride));
         assert(image[0] == midiOverride);
-        assert(state.Get(2, &image[0]) && image[0] == pcedValue);
+        assert(state.Get(2, &image[0]) && image[0] == partTwoValue);
 
         // F_C7FF is a whole-array reset/recalculation, not a per-part flag.
         assert(state.ApplyF_C7FF(false, 0));
