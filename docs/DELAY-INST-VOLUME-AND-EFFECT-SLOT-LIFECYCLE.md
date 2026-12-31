@@ -1,0 +1,136 @@
+# DX11 Delay input ownership and effect-slot lifecycle
+
+## Scope and source
+
+This audit follows the HI-bank firmware at
+`raybellis/TX81Z/hi.asm`, commit
+`0e79f4c32c78cc1a2602a201be62350299cad5ad`. It narrows the host-side
+snapshot contract. It does not claim live audio integration or hardware
+validation.
+
+## INST_VOLUME is a last-writer value, not a static PCED field
+
+The firmware has three distinct operations that write the eight-byte
+`INST_VOLUME` array:
+
+1. `CALC_INST_VOLUME` converts the current PCED part volume
+   (`PFM_EDIT_BUF[part * 12 + 8]`) with `MUL_660` followed by
+   `COMA`. This is the PCED default mapping
+   `~((volume * 660) >> 8)`.
+2. `RX_CC_VOLUME` converts incoming CC7 with `ASLA; COMA; DECA`,
+   producing `254 - 2 * CC7`, and writes the selected part through
+   `F_D012(INST_VOLUME)`.
+3. `F_C7FF` establishes a mode-dependent baseline. If
+   `M7772 & 0x04` is clear, it clears all eight values to zero. If the bit
+   is set, it recalculates all eight from the current PCED values.
+
+The important call paths are:
+
+- `HI_CALL_0F` reaches `F_C7FF` during performance/slot setup.
+- The initialization/reset path around line 9500 resets the controller
+  arrays and calls `F_C7FF`.
+- The performance editor's volume-field path (`C_C135`) calls
+  `CALC_INST_VOLUME` for the edited part and then refreshes the Delay
+  effect state with `F_EC17`.
+- The instrument setup helper `F_C832` initializes the modulation,
+  breath, foot and related per-instrument controller values, then calls
+  `CALC_INST_VOLUME` for that instrument.
+- A later CC7 message overwrites only its addressed part's current
+  `INST_VOLUME` value. No separate firmware “CC7 owns this value” flag
+  was identified in this path.
+
+Therefore the correct host representation is the effective eight-byte
+firmware array, or enough explicitly tracked events to reproduce its
+last-writer lifecycle. Choosing between raw `TPart::Volume` and
+`m_PartState[].Volume` at snapshot time using a newly invented boolean
+would be unsafe unless every reset, performance load, instrument setup,
+PCED edit and CC7 event is wired to that boolean in firmware order.
+
+**Integration decision:** do not add a speculative ownership boolean.
+The next engine-side task is to expose a per-part effective firmware
+volume byte and update it at the same host events that correspond to the
+firmware writers. Until that event audit is complete, the Delay snapshot
+must accept an explicit caller-supplied effective-volume array.
+
+## M775D and M7753 are physical-slot arrays
+
+The firmware has eight physical OPZ instrument slots. These are not the
+same as the eight performance parts, and neither is the same as the
+engine's 32 software voice allocator slots.
+
+### M775D: active Delay participation per physical slot
+
+`F_E963` clears the four two-byte regions beginning at `M775D`,
+`M775F`, `M7761`, and `M7763`, then scans physical slots 0..7.
+For each slot it:
+
+- reads `M7933[slot]` (output-assignment flags);
+- skips zero values and values with bit 0 set;
+- reads `M793B[slot]` (owner selector) and skips sign-bit-set/unassigned
+  slots;
+- stores `(M7933[slot] & 0xFE) | 1` in `M775D[slot]`;
+- sets the Delay-active bit in `M776B` if at least one slot qualifies.
+
+Thus M775D is an eight-entry **physical-slot** mask. Bit 0 marks the slot
+active; the remaining retained bits carry the output-assignment selection.
+The name `BuildPartFlags` in the host helper is historical; its input and
+output arrays are slot-indexed.
+
+### M7753: per-slot modulation contribution
+
+`F_EC17` periodically examines `M775D[slot]` and the matching
+`INST_VOLUME[slot]` value when finding the maximum active-slot volume.
+The same routine derives `M775B` and `M775C` from that maximum, the
+`D_A82B` and `D_EF41` tables, and the effect parameters.
+
+`F_ED1E` then scans slots 0..7. For an active `M775D[slot]`, it reads
+bit 1 from `M7933[slot]` and writes either `M7751` or `M7752` to
+`M7753[slot]`. Inactive slots are explicitly cleared. The selected
+scratch value depends on `EF2S` swap state. This is not a part-indexed
+table: it is a physical-slot table whose owner can be resolved through
+`M793B[slot]` when a part-scoped input is required.
+
+The event sources are distinct:
+
+- `F_EC77` handles the note/velocity-driven path when Delay is enabled and
+  `EF2D` is nonzero. It uses the note number or note velocity according
+  to `EF2D`, applies the rate-dependent centering, and calls `F_ED1E`.
+- `F_ECFE` handles the alternate `M7836` path when `EF2D` is zero,
+  then also calls `F_ED1E`.
+- `F_ECDD` decrements the shared modulation-event counter for the matching
+  active Delay note lifecycle.
+
+The host `CTX81ZDelayEffectState` already models these calculations and
+has an eight-entry `PartFlags` input. The field's current name is
+misleading; its semantics are now explicitly documented in the source
+comment as M775D indexed by physical slot. Its `M7753` output is also
+slot-indexed.
+
+## Consequences for the live snapshot
+
+1. Build M775D from the same coherent `M7933`/`M793B` slot snapshot used
+   by the voice-derived tables.
+2. Resolve each slot's owner through `M793B` only when reading
+   part-indexed state such as PCED/controller values.
+3. Supply the effective `INST_VOLUME[slot]` values, not raw PCED volume
+   or raw MIDI CC7 values.
+4. Keep `M7753[slot]` in physical-slot order when feeding the M7873
+   refresh calculation; do not index it by performance part.
+5. Preserve the distinction between firmware's eight physical slots and
+   MiniTX81z's shared 32-channel allocator. Each chip needs its own
+   eight-slot firmware state and serialized update lifecycle.
+
+## Remaining integration work
+
+- Trace and implement the engine event lifecycle for effective
+  `INST_VOLUME`: performance setup/load, instrument setup, PCED volume
+  edit, CC7, and any controller reset path.
+- Add transition tests that exercise those events in firmware order before
+  exposing the effective array to the Delay snapshot.
+- Verify the exact `M7933`/`M793B` snapshot source and per-chip lifetime.
+- Wire the already-tested `M775D`/`M7753` state only after the above
+  inputs are coherent; do not substitute the engine's global allocator
+  indices or performance-part indices.
+
+No Pi build or physical audio comparison was performed as part of this
+source-level audit.
