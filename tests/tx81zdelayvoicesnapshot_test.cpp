@@ -269,6 +269,44 @@ int main()
     assert(runtimeSnapshot.M7913[0] == result.M7913[2]);
     assert(runtimeSnapshot.M7913[2] == result.M7913[0]);
 
+    // A physical slot may retain a voice selected when its note began.
+    // Supply per-slot voice images and prove that same-owner slots can use
+    // different voice data without changing their performance-part owner.
+    const CTX81ZVoice *runtimeSlotVoices[8] =
+        { &voices[3], 0, &voices[6], &voices[4], 0, &voices[0], 0, 0 };
+    CTX81ZDelayVoiceSnapshot::TState perSlotVoiceSnapshot;
+    memset(&perSlotVoiceSnapshot, 0, sizeof(perSlotVoiceSnapshot));
+    assert(CTX81ZDelayVoiceSnapshot::BuildPerformance(
+        performance, voicePointers, true, 0, &perSlotVoiceSnapshot,
+        runtimeOwners, runtimeSlotVoices));
+    assert(perSlotVoiceSnapshot.ValidMask == runtimeSnapshot.ValidMask);
+    assert(perSlotVoiceSnapshot.M793B[2] == 1
+           && perSlotVoiceSnapshot.M793B[3] == 1);
+    uint8_t expectedPerSlotM7913 = 0;
+    assert(CTX81ZFirmwareOPZKey::BuildM7913Value(
+        voices[6], perSlotVoiceSnapshot.M7933[2], &expectedPerSlotM7913));
+    assert(perSlotVoiceSnapshot.M7913[2] == expectedPerSlotM7913);
+    assert(perSlotVoiceSnapshot.M7913[2] != runtimeSnapshot.M7913[2]);
+    CTX81ZVoice::TOperator perSlotOperator;
+    assert(voices[6].GetOperator(0, &perSlotOperator));
+    assert(perSlotVoiceSnapshot.M7853[2] ==
+           ScaleMap[perSlotOperator.EGBiasSensitivity]);
+    assert(voices[4].GetOperator(0, &perSlotOperator));
+    assert(perSlotVoiceSnapshot.M7853[3] ==
+           ScaleMap[perSlotOperator.EGBiasSensitivity]);
+
+    // A missing per-slot voice fails atomically, even when its owner is valid.
+    const CTX81ZVoice *missingSlotVoices[8] =
+        { &voices[3], 0, 0, &voices[4], 0, &voices[0], 0, 0 };
+    CTX81ZDelayVoiceSnapshot::TState perSlotUntouched;
+    memset(&perSlotUntouched, 0xD2, sizeof(perSlotUntouched));
+    CTX81ZDelayVoiceSnapshot::TState perSlotBefore = perSlotUntouched;
+    assert(!CTX81ZDelayVoiceSnapshot::BuildPerformance(
+        performance, voicePointers, true, 0, &perSlotUntouched,
+        runtimeOwners, missingSlotVoices));
+    assert(memcmp(&perSlotUntouched, &perSlotBefore,
+                  sizeof(perSlotUntouched)) == 0);
+
     // Invalid runtime owners fail atomically and never index the part arrays.
     int8_t invalidRuntimeOwners[8] = { 3, -1, 8, 1, -1, 0, -1, -1 };
     CTX81ZDelayVoiceSnapshot::TState runtimeUntouched;
