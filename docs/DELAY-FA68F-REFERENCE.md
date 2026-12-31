@@ -1096,14 +1096,24 @@ the leading F7 marker and lets the reassembler append the final F7. This also
 fixes the previous middle-fragment callback length, which included two bytes
 outside the fragment payload.
 
-`CAppleMIDISysExReassembler` owns bounded per-device state (4104 bytes in the
-UDP MIDI device), rejects out-of-order fragments, discards over-capacity
-messages through their final fragment, resets on cancellation and session
-connect/disconnect, and dispatches only a complete F0...F7 message. Ordinary
-unsegmented SysEx remains on the existing direct path and clears stale
-fragment state.
+`CAppleMIDISysExReassembler` owns bounded per-message state (4104 bytes in
+the UDP MIDI device), rejects out-of-order fragments, discards an
+over-capacity message through its final fragment, resets on cancellation and
+session connect/disconnect, and dispatches each completed F0...F7 message
+independently. The 4104-byte capacity is a limit on one reassembled SysEx
+message, not on a bulk transfer containing multiple messages. RTP-MIDI's
+command-list parser processes successive MIDI commands in the same packet;
+each complete SysEx is dispatched before the next command is parsed, and
+fragmented messages return to an empty assembler after completion. Therefore
+a voice-bank dump followed by microtuning and performance dumps is a sequence
+of separate SysEx messages and its aggregate byte count is not constrained by
+the per-message buffer.
 
 Host tests cover first/middle/last reconstruction, invalid ordering,
-cancellation, overflow discard, fresh-message recovery, and overflow in the
-last fragment. These tests are included in the aggregate runner and CI.
-No network interoperability or physical-device test has yet been performed.
+cancellation, overflow discard, fresh-message recovery, overflow in the
+last fragment, and two independently reassembled messages whose combined
+size exceeds 4104 bytes. The latter verifies the reassembler's message
+boundary behavior; the actual RTP-MIDI command-list parser still needs an
+end-to-end packet fixture. These tests are included in the aggregate runner
+and CI. No network interoperability or physical-device test has yet been
+performed.
