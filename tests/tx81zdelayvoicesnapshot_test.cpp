@@ -42,6 +42,9 @@ static void TestM780ESourceSnapshotIdentityAndRefresh()
     {
         assert(first.M780ESourceVoiceTarget[slot] == 5);
         assert(first.M780ESourceBreathPitchBias[slot] == 44);
+        uint16_t expectedM780E = 0;
+        assert(CTX81ZDelayM780E::CalculateFromBreathPitchBias(44, &expectedM780E));
+        assert(first.M780EIncrement[slot] == expectedM780E);
     }
 
     // Editing VCED byte $37 changes the source value for every slot that
@@ -54,6 +57,9 @@ static void TestM780ESourceSnapshotIdentityAndRefresh()
     {
         assert(updated.M780ESourceVoiceTarget[slot] == 5);
         assert(updated.M780ESourceBreathPitchBias[slot] == 72);
+        uint16_t expectedM780E = 0;
+        assert(CTX81ZDelayM780E::CalculateFromBreathPitchBias(72, &expectedM780E));
+        assert(updated.M780EIncrement[slot] == expectedM780E);
     }
 
     // A target change is observable even when the replacement voice has the
