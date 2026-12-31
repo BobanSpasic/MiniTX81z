@@ -29,6 +29,7 @@
 #include <circle/util.h>
 
 #include "applemidi.h"
+#include "applemidisysexreassembler.h"
 #include "byteorder.h"
 
 #define MAX_DX7_SYSEX_LENGTH 4104
@@ -230,49 +231,40 @@ u8 ParseMIDIDeltaTime(const u8* pBuffer)
 
 size_t ParseSysExCommand(const u8* pBuffer, size_t nSize, CAppleMIDIHandler* pHandler)
 {
-	if (pBuffer == nullptr || nSize == 0)
+	CAppleMIDISysExReassembler::TSegment Segment;
+	const u8* pPayload = nullptr;
+	size_t nPayloadLength = 0;
+	const size_t nBytesParsed = CAppleMIDISysExReassembler::DecodeSegment (
+		pBuffer, nSize, Segment, pPayload, nPayloadLength);
+
+	if (nBytesParsed == 0)
 		return 0;
 
-	size_t nBytesParsed = 1;
-	const u8 nHead = pBuffer[0];
-	u8 nTail = 0;
-
-	while (nBytesParsed < nSize && !(nTail == 0xF0 || nTail == 0xF7 || nTail == 0xF4))
-		nTail = pBuffer[nBytesParsed++];
-
-	// Segmented SysEx delimiters are framing, not payload. Pass only the
-	// actual fragment bytes to the per-session reassembler.
-	if (nHead == 0xF0 && nTail == 0xF0)
+	switch (Segment)
 	{
-		pHandler->OnAppleMIDISysExFragment(CAppleMIDIHandler::TSysExSegment::First,
-		                                   pBuffer, nBytesParsed - 1);
-	}
-	else if (nHead == 0xF7 && nTail == 0xF0 && nBytesParsed >= 2)
-	{
-		pHandler->OnAppleMIDISysExFragment(CAppleMIDIHandler::TSysExSegment::Middle,
-		                                   pBuffer + 1, nBytesParsed - 2);
-	}
-	else if (nHead == 0xF7 && nTail == 0xF7 && nBytesParsed >= 2)
-	{
-		pHandler->OnAppleMIDISysExFragment(CAppleMIDIHandler::TSysExSegment::Last,
-		                                   pBuffer + 1, nBytesParsed - 2);
-	}
-	else if (nHead == 0xF7 && nTail == 0xF4)
-	{
-		pHandler->OnAppleMIDISysExFragment(CAppleMIDIHandler::TSysExSegment::Cancelled,
-		                                   nullptr, 0);
-	}
-	else if (nHead == 0xF0 && nTail == 0xF7)
-	{
-		// Unsegmented SysEx is already a complete MIDI message.
-		pHandler->OnAppleMIDIDataReceived(pBuffer, nBytesParsed);
-	}
-	else
-	{
-		// A malformed or truncated segment must not leave an older message
-		// open for accidental concatenation with a later transfer.
-		pHandler->OnAppleMIDISysExFragment(CAppleMIDIHandler::TSysExSegment::Cancelled,
-		                                   nullptr, 0);
+		case CAppleMIDISysExReassembler::TSegment::First:
+			pHandler->OnAppleMIDISysExFragment (CAppleMIDIHandler::TSysExSegment::First,
+			                                    pPayload, nPayloadLength);
+			break;
+		case CAppleMIDISysExReassembler::TSegment::Middle:
+			pHandler->OnAppleMIDISysExFragment (CAppleMIDIHandler::TSysExSegment::Middle,
+			                                    pPayload, nPayloadLength);
+			break;
+		case CAppleMIDISysExReassembler::TSegment::Last:
+			pHandler->OnAppleMIDISysExFragment (CAppleMIDIHandler::TSysExSegment::Last,
+			                                    pPayload, nPayloadLength);
+			break;
+		case CAppleMIDISysExReassembler::TSegment::Cancelled:
+			pHandler->OnAppleMIDISysExFragment (CAppleMIDIHandler::TSysExSegment::Cancelled,
+			                                    nullptr, 0);
+			break;
+		case CAppleMIDISysExReassembler::TSegment::Complete:
+			pHandler->OnAppleMIDIDataReceived (pPayload, nPayloadLength);
+			break;
+		default:
+			pHandler->OnAppleMIDISysExFragment (CAppleMIDIHandler::TSysExSegment::Cancelled,
+			                                    nullptr, 0);
+			break;
 	}
 
 	return nBytesParsed;
