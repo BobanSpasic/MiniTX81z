@@ -2,11 +2,12 @@
 
 ## Firmware basis
 
-The state layout and transitions below are transcribed from the HI-bank
-firmware at `raybellis/TX81Z`, commit
+The state layout and transitions are transcribed from the HI-bank firmware at
+`raybellis/TX81Z`, commit
 `0e79f4c32c78cc1a2602a201be62350299cad5ad`:
 
-- `F_EA0E`: allocate a record, initialize its level, and start its echo timer.
+- `F_EA0E`: allocate a record, calculate its initial attenuation level,
+  and initialize its echo timer.
 - `F_EA9B`: find the first matching source note not already stopping and
   initialize its independent stop timer.
 - `F_EAE6`: visit records in index order, processing echo before stop.
@@ -17,9 +18,6 @@ firmware at `raybellis/TX81Z`, commit
   feedback has terminated.
 - `F_E821`: selected-instrument voice-stop path used when all four record
   slots are occupied and record zero is replaced.
-
-This is a software state model, not a claim that the live engine is already
-using it.
 
 ## Record layout
 
@@ -35,52 +33,53 @@ used by the Delay lifecycle are:
 | 0x10 | Echo countdown | `EchoCountdown` |
 | 0x14 | Stop countdown | `StopCountdown` |
 
-The host model also stores the effect parameters and source identity needed
-for safe event routing. Those fields are metadata, not extra Yamaha RAM
-fields.
+The host model also stores effect parameters, a monotonically assigned record
+identity, and source ownership metadata. Those are host-side routing fields,
+not additional Yamaha RAM fields.
 
 ## Transition rules
 
 1. Allocation selects the first free record in index order. If all four are
    occupied, firmware replaces record zero; it does not evict the oldest
-   record. The host emits `EventRecordZeroReplaced` with the displaced
-   record identity so the engine adapter can perform the selected-instrument
-   stop before reusing the record.
-2. A new record starts with `EchoCount=1`, `StopCount=0`, and an echo
-   countdown of `EF1T+1` ticks. The caller supplies the already-calculated
-   initial level from `F_EA0E`; the host does not reinterpret it as MIDI
-   velocity.
-3. Each tick processes echo first. When its countdown reaches zero, the
-   next note is calculated from the source note, current pitch parameter and
-   `EchoCount`; an echo-start event is emitted. The echo count increments,
-   then `D_EBA9` feedback recurrence advances the level. A carry or a value
-   at/above 0x78 terminates further echoes by setting the level to zero.
-4. Note Off matches the source note and exact host ownership tuple
-   (part, instrument, voice, allocator-generation token). It starts the
-   independent stop counter at one and its own `EF1T+1` countdown. It does
-   not cancel every pending echo.
-5. Each stop deadline calculates a note from `StopCount`, emits a stop
-   event, and increments the stop count. The record is cleared only when
-   `StopCount == EchoCount` and the feedback level is zero. If more echoes
-   remain possible, stop processing continues at its independent interval.
+   record. `AllocateOwned` reports this through `stopInstrumentVoices`,
+   allowing the engine adapter to perform the selected-instrument stop.
+2. The caller supplies the DX11 Effect Level, delay-time, pitch and feedback
+   parameters. The model calculates the initial level using the firmware
+   key map and `F_EA0E` arithmetic. The first echo timer is
+   `delayTime + 1` firmware ticks.
+3. A new record starts with `EchoCount=1` and `StopCount=0`; the original
+   note is already sounding. At an echo deadline, the next note is calculated
+   from the source note, pitch parameter and `EchoCount`; an echo-start
+   event is emitted. The count increments, then the firmware feedback
+   recurrence advances the level. Carry or a value at/above 0x78 terminates
+   further echoes.
+4. `NoteOffOwned` matches the source note and exact host ownership tuple
+   (part, instrument, voice, allocator-generation token). It selects the
+   oldest matching record not already stopping and starts the independent
+   stop countdown. It does not cancel every pending echo.
+5. At each stop deadline, the model calculates the note from `StopCount`,
+   emits a stop event, and increments the stop count. The record is cleared
+   only when `StopCount == EchoCount` and the feedback level is zero.
 6. If echo and stop deadlines coincide, the echo is processed first, matching
-   the order in `F_EAE6`.
+   the instruction order in `F_EAE6`.
 
 ## Host implementation and validation
 
-`src/tx81zdelayrecordbank.h` implements this lifecycle as a fixed-capacity,
-allocation-free state machine. `tests/tx81zdelayrecordbank_test.cpp` covers
-invalid-allocation atomicity, four-record capacity, record-zero replacement,
-same-note owner isolation, stale generation tokens, independent echo/stop
-deadlines, and reset.
+The pure state model is `CTX81ZDelayRecordBank` in
+`src/tx81zperformanceeffects.h`. Its tests are part of
+`tests/tx81zperformanceeffects_test.cpp`, run by
+`tests/run_tx81zperformanceeffects_tests.sh`. Coverage includes feedback
+termination, independent echo/stop counters, owner-qualified same-pitch
+Note Off, record/owner identity in emitted events, invalid allocation
+atomicity, four-record capacity, record-zero replacement, and reset.
 
-The model emits events only. It does not allocate an OPZ voice, write
-operator-level registers, or manage physical chip slots. The live engine still
-uses the provisional `CTX81ZDelayScheduler` until a separate adapter safely
-connects these events to the 32-voice allocator and the per-chip operator
-attenuation path. In particular, the allocator must supply a generation token
-that changes whenever a slot is reused; a slot index or `TSlot::Age` read
-after release is not sufficient.
+The model emits events and a record-zero replacement indication. It does not
+allocate an OPZ voice, write operator-level registers, or manage physical chip
+slots. The live engine still uses the provisional `CTX81ZDelayScheduler`
+until a separate adapter safely connects these events to the 32-voice
+allocator and per-chip operator attenuation path. In particular, the live
+allocator must supply a generation token that changes whenever a slot is
+reused; a physical slot index alone is not sufficient.
 
-Host CI invokes `tests/run_tx81zdelayrecordbank_tests.sh`. No Pi build or
-physical TX81Z/DX11 audio validation is claimed.
+Host tests validate the software model only. No Pi build or physical
+TX81Z/DX11 audio validation is claimed.
