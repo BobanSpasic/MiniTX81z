@@ -1602,3 +1602,37 @@ the six bytes are retained by the original firmware without further evidence.
 
 This closes the source-identification question for OP_ENABLE, but not the
 runtime-state plumbing. No live Delay note path was enabled by this audit.
+
+### Manual cross-check: VCED payload versus parameter-change address
+
+The TX81Z owner's manual (System Exclusive Data Format, pp. 68 and 71-72)
+defines a 93-byte VCED bulk payload. Its bulk-data indices are 0..92:
+parameters 0..86 contain the common TX81Z voice fields, 87..92 are explicitly
+unused on TX81Z, and parameter-change address 93 is listed separately as
+"Operator 4-1 On/Off" (four bits, 1=on). The parameter-change message format
+has a parameter number and data byte; address 93 is therefore not a 94th
+byte in the 93-byte bulk payload.
+
+The DX11 service manual makes the distinction explicit. VCED bulk data is
+still 93 bytes (indices 0..92); indices 87..92 are the six PEG fields
+(PR1, PR2, PR3, PL1, PL2, PL3). Its table labels operator enable at parameter
+number 93 under "*** parameter change only ***". Thus the DX11 PEG extension
+occupies the six trailing bulk-data bytes, while operator enable is a separate
+parameter-change operation.
+
+The V50 owner's manual describes operator on/off as an editing convenience
+and explicitly says voices cannot be stored with an operator off; stored
+voices have all operators on. Its MIDI bulk-dump description says a V50
+voice-edit transfer is a sequence of ACED3, ACED2, ACED, then VCED messages,
+with approximately 100 ms between dumps. V50 therefore adds further voice
+parameters through ACED3 rather than turning operator-enable into a stored
+voice parameter. Its operator-enable UI state must be treated as transient.
+
+Implementation consequence: keep the 93-byte VCED bulk representation at
+indices 0..92. Decode/encode PEG bytes 87..92 for DX11-compatible VCED, and
+leave them unused for TX81Z. Do not append operator-enable to VCED or VMEM.
+Maintain the four-bit operator-enable selection as separate transient editor
+state, initialized to all-enabled on voice load and changed via VCED
+parameter-change address 93. Preserve it across a multi-message transfer only
+when the sender explicitly follows the bulk voice dump with that parameter
+change; a plain stored voice dump is expected to restore all operators on.
