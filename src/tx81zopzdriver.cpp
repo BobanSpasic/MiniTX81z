@@ -372,10 +372,15 @@ bool CTX81ZOPZDriver::ProgramVoice(unsigned channel, const CTX81ZVoice &voice,
     // F_A155 writes $60 + (loopOperator * 8 + firmwareSlot); unlike
     // the ordinary VMEM operator writer, this is ascending loop order.
     static const uint8_t operatorOffsets[4] = { 0, 8, 16, 24 };
+    // Firmware loop order is OP4, OP2, OP3, OP1. VMEM accessors use
+    // logical operator order OP1..OP4, so translate before reading a voice
+    // operator or applying the algorithm's carrier classification.
+    static const uint8_t operatorMap[4] = { 3, 1, 2, 0 };
     for (unsigned opIndex = 0; opIndex < 4; ++opIndex)
     {
         CTX81ZVoice::TOperator op;
-        if (!voice.GetOperator(opIndex, &op)) return false;
+        const unsigned voiceOperator = operatorMap[opIndex];
+        if (!voice.GetOperator(voiceOperator, &op)) return false;
         const uint8_t offset = static_cast<uint8_t>(channel + operatorOffsets[opIndex]);
         static const uint8_t detuneToDT1[7] = { 7, 6, 5, 0, 1, 2, 3 };
         const uint8_t coarse = op.Extension.FixedFrequency
@@ -392,7 +397,7 @@ bool CTX81ZOPZDriver::ProgramVoice(unsigned channel, const CTX81ZVoice &voice,
             | (op.Extension.Waveform << 4) | op.Extension.FineFrequency);
         const uint8_t egReverb = static_cast<uint8_t>(0x20
             | (op.Extension.EGShift << 6) | voice.GetReverbRate());
-        const uint8_t totalLevel = CalculateTotalLevel(op, note, velocity, part.Volume, global.Algorithm, opIndex);
+        const uint8_t totalLevel = CalculateTotalLevel(op, note, velocity, part.Volume, global.Algorithm, voiceOperator);
 
         if (!Write(static_cast<uint8_t>(0x40 + offset), coarse)) return false;
         if (!Write(static_cast<uint8_t>(0x60 + offset), totalLevel)) return false;
