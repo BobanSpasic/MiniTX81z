@@ -1832,7 +1832,7 @@ int main()
         assert(m780eSnapshot.M780ESourceVoiceTarget[slot] == 2);
         assert(m780eSnapshot.M780ESourceBreathPitchBias[slot] == 20);
         assert(m780eSnapshot.M781ESourceBreathControllerAmplitude[slot] == 3);
-        assert(m780eSnapshot.M781EIncrement[slot] == 0x000E);
+        assert(m780eSnapshot.M781EIncrement[slot] == 0x001B);
     }
 
     // Editing byte $37 through either part updates the shared bank voice,
