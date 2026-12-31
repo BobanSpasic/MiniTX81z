@@ -864,6 +864,7 @@ void CTX81ZEngine::ProgramGlobalLFOUnlocked()
     // stored voice images, then emit the final shared-register writes on
     // every independent OPZ chip in firmware slot order.
     CTX81ZVoice slotVoices[PartCount];
+    unsigned configuredFirmwareSlots = 0;
     const CTX81ZVoice *voicePointers[PartCount] = {0};
     for (unsigned partNumber = 0; partNumber < PartCount; ++partNumber)
     {
@@ -874,6 +875,7 @@ void CTX81ZEngine::ProgramGlobalLFOUnlocked()
             return;
         }
         if (part.MaxNotes == 0) continue;
+        configuredFirmwareSlots += part.MaxNotes;
         const unsigned target =
             static_cast<unsigned>(part.VoiceNumberMSB) * 128u
             + part.VoiceNumber;
@@ -883,6 +885,16 @@ void CTX81ZEngine::ProgramGlobalLFOUnlocked()
             return;
         }
         voicePointers[partNumber] = &slotVoices[partNumber];
+    }
+
+    // The reference firmware has one eight-slot OPZ map. The emulator can
+    // allocate up to 32 notes across four chips; until that shared pool has a
+    // proven per-chip firmware map, retain base LFO programming and skip this
+    // eight-slot override rather than rejecting an otherwise valid performance.
+    if (configuredFirmwareSlots > CTX81ZDelayVoiceSnapshot::SlotCount)
+    {
+        m_bGlobalLFOProgrammed = true;
+        return;
     }
 
     CTX81ZDelayVoiceSnapshot::TState delaySnapshot;
