@@ -1390,3 +1390,29 @@ boundary; this change covers the performance-mode PCED path.
 The engine host test loads two four-slot parts selecting LFO1 and LFO2,
 checks the exact D_A82B-derived values on registers $18 and $16, and verifies
 that the last LFO1 write precedes the last LFO2 write in physical slot order.
+
+
+## Single-mode F_9B02 routing (2026-12-31)
+
+The single-mode branch of HI_CALL_0F does not retain the performance-mode
+M7846/M7850/M7851 routing. After constructing the initial part map, it
+overwrites all eight M7846 bytes with selector 1, sets M7850 to slot zero,
+and sets M7851 to $FF. This is true for ordinary single mode (eight slots on
+instrument zero) and the two-instrument editor (four slots on each of the
+first two instruments).
+
+As a result, every allocated F_9B02 invocation resolves its source voice
+through physical slot zero, writes OPZ register $18, and does not write
+register $16. The final value is calculated from slot zero's VCED bytes $36
+and $3B; later slots repeat the same source-derived value. The new pure
+BuildSingleModeLFOOverrides() helper models this independently from the
+performance-mode snapshot builder. Host tests cover both 8+0 and 4+4 slot
+allocations, prove that instrument one's voice does not become the source in
+the two-instrument editor, and verify failure atomicity for missing source
+and invalid allocation maps.
+
+This closes the single-mode routing calculation only. It does not claim that
+the engine has identified every UI/voice-edit trigger for HI_CALL_0F or that
+the resulting writes have been connected to a live single-mode preparation
+path. The caller must supply the actual single-mode M00F6 allocation and the
+live instrument-zero voice image.
