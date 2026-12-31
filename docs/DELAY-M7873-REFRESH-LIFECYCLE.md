@@ -46,6 +46,21 @@ Each chip still requires one serialized owner for CMI, Note On, and register
 write acknowledgements, and separate coordinator/state instances for the
 four physical OPZ chips.
 
+## Incomplete OPZ write batches
+
+Once ApplyNextA68F succeeds, the coordinator retains the exact prepared
+result and remains busy until CompleteNextA68F acknowledges that every write
+in the batch succeeded. If a write fails part-way through, the caller must
+retain the pending transaction and retry the complete prepared batch in its
+original order; GetPendingA68FResult returns the same register/value pairs.
+Do not calculate a replacement half from a new snapshot, start another CMI
+or Note On transaction, or commit the M7873 table while the batch is only
+partially applied. The coordinator deliberately has no abort operation:
+there is no proven firmware recovery sequence for reconciling a partially
+written hardware table with host-side persistent state. A reset/recovery
+policy remains an integration responsibility and must be established before
+live wiring.
+
 ## Integration boundary
 
 The action list is deterministic and hardware-independent. A future
