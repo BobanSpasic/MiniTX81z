@@ -113,6 +113,10 @@ public:
     // predicate (M7774 == 0x1A && M7788 != 0), supplied by the caller.
     bool RefreshSingleModeOPZRegisterData(bool twoInstrumentEditor,
                                            uint8_t registerValues[8], uint8_t *validMask);
+    // Execute the F_9B02 shared-LFO register writes for a completed
+    // single-mode instrument preparation. The caller supplies the firmware
+    // UI predicate; this does not run on note-on/off.
+    bool ProgramSingleModeFirmwareLFOOverrides(bool twoInstrumentEditor);
     bool ExportAdditionalVoiceEdit(uint8_t *acedData) const;
     bool ExportAdditionalVoiceEdit2(uint8_t *aced2Data) const;
     bool ExportAdditionalVoiceEdit3(uint8_t *aced3Data) const;
