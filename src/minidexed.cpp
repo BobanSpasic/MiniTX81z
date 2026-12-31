@@ -1125,6 +1125,8 @@ bool CMiniDexed::SetTX81ZGlobals (unsigned nTG, const CTX81ZPerformance::TGlobal
 
 bool CMiniDexed::GetTX81ZVoiceOperatorParameter(unsigned t,unsigned p,unsigned o,unsigned n,uint8_t *v) const{return t<m_nToneGenerators&&m_pTX81Z[t]&&m_pTX81Z[t]->GetVoiceOperatorParameter(p,o,n,v);}
 bool CMiniDexed::SetTX81ZVoiceOperatorParameter(unsigned t,unsigned p,unsigned o,unsigned n,uint8_t v){return t<m_nToneGenerators&&m_pTX81Z[t]&&m_pTX81Z[t]->SetVoiceOperatorParameter(p,o,n,v);}
+bool CMiniDexed::GetTX81ZOperatorEnableMask(unsigned t,uint8_t *mask) const{return t<m_nToneGenerators&&m_pTX81Z[t]&&m_pTX81Z[t]->GetOperatorEnableMask(mask);}
+bool CMiniDexed::SetTX81ZOperatorEnabled(unsigned t,unsigned op,bool enabled){return t<m_nToneGenerators&&m_pTX81Z[t]&&m_pTX81Z[t]->SetOperatorEnabled(op,enabled);}
 bool CMiniDexed::GetTX81ZVoiceGlobalParameter(unsigned t,unsigned p,unsigned n,uint8_t *v) const{return t<m_nToneGenerators&&m_pTX81Z[t]&&m_pTX81Z[t]->GetVoiceGlobalParameter(p,n,v);}
 bool CMiniDexed::SetTX81ZVoiceGlobalParameter(unsigned t,unsigned p,unsigned n,uint8_t v){return t<m_nToneGenerators&&m_pTX81Z[t]&&m_pTX81Z[t]->SetVoiceGlobalParameter(p,n,v);}
 bool CMiniDexed::GetTX81ZVoiceName(unsigned t,unsigned p,char name[11]) const{return t<m_nToneGenerators&&m_pTX81Z[t]&&m_pTX81Z[t]->GetVoiceNameForPart(p,name);}
@@ -1558,6 +1560,19 @@ int16_t CMiniDexed::checkSystemExclusive(const uint8_t *p, uint16_t n, uint8_t t
         m_VoiceEditSequence[t].BreakSequence();
         return m_pTX81Z[t]->SetEffectParameter(
             effectChange.Group, effectChange.Parameter, effectChange.Data) ? 0 : -4;
+    }
+
+    // DX11/TX81Z voice parameter 93 is the separate four-bit OP_ENABLE
+    // state, not byte 93 of a VCED bulk payload.
+    CTX81ZSysEx::TOperatorEnableChange operatorEnableChange = {};
+    if (CTX81ZSysEx::ParseOperatorEnableChange(
+            p, n, &operatorEnableChange) == CTX81ZSysEx::ResultOK)
+    {
+        m_VoiceEditSequence[t].BreakSequence();
+        const uint8_t mask =
+            CTX81ZDelayVoiceSnapshot::DecodeOperatorEnableMask(
+                operatorEnableChange.Data);
+        return m_pTX81Z[t]->SetOperatorEnableMask(mask) ? 0 : -4;
     }
 
     // Yamaha System Parameter Change is a short, checksum-free message and
