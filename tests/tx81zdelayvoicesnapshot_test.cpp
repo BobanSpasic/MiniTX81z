@@ -10,6 +10,12 @@ static void TestM780ESourceSnapshotIdentityAndRefresh()
 {
     CTX81ZPerformance performance;
     CTX81ZPerformance::TPart part;
+    for (unsigned partNumber = 0; partNumber < 8; ++partNumber)
+    {
+        assert(performance.GetPart(partNumber, &part));
+        part.MaxNotes = 0;
+        assert(performance.SetPart(partNumber, &part));
+    }
     assert(performance.GetPart(1, &part));
     part.MaxNotes = 2;
     part.VoiceNumberMSB = 0;
