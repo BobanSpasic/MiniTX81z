@@ -46,6 +46,36 @@ int main()
     assert(!CTX81ZDelayControllerRefresh::ScaleMidiBreathValue(64, 0));
 
 
+    // INST_BREATH, INST_FOOT and INST_VOLUME are contiguous eight-byte
+    // arrays at 0x7D5B, 0x7D63 and 0x7D6B respectively.
+    for (unsigned midi = 0; midi <= 127; ++midi)
+    {
+        uint8_t scaled = 0xA5;
+        assert(CTX81ZDelayControllerRefresh::ScaleMidiFootValue(
+            static_cast<uint8_t>(midi), &scaled));
+        assert(scaled == static_cast<uint8_t>(midi * 2u));
+        assert(CTX81ZDelayControllerRefresh::ScaleMidiVolumeValue(
+            static_cast<uint8_t>(midi), &scaled));
+        assert(scaled == static_cast<uint8_t>(254u - midi * 2u));
+    }
+    for (unsigned volume = 0; volume <= 99; ++volume)
+    {
+        uint8_t scaled = 0xA5;
+        assert(CTX81ZDelayControllerRefresh::ScalePerformanceVolume(
+            static_cast<uint8_t>(volume), &scaled));
+        const uint8_t productHigh = static_cast<uint8_t>(
+            (volume * 660u) >> 8);
+        assert(scaled == static_cast<uint8_t>(~productHigh));
+    }
+    uint8_t untouchedVolume = 0x5A;
+    assert(!CTX81ZDelayControllerRefresh::ScaleMidiVolumeValue(
+        128, &untouchedVolume));
+    assert(untouchedVolume == 0x5A);
+    assert(!CTX81ZDelayControllerRefresh::ScalePerformanceVolume(
+        100, &untouchedVolume));
+    assert(untouchedVolume == 0x5A);
+    assert(!CTX81ZDelayControllerRefresh::ScaleMidiFootValue(64, 0));
+
     // DX11 F_EB28 applies the pitch interval once per echo and folds
     // values crossing either MIDI boundary by octaves.
     uint8_t foldedNote = 0;
