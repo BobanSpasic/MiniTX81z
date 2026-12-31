@@ -74,7 +74,7 @@ public:
 		if (!Append (pData, nLength))
 		{
 			m_nLength = 0;
-			m_bDiscard = true;
+			m_bDiscard = segment != TSegment::Last;
 			return false;
 		}
 
