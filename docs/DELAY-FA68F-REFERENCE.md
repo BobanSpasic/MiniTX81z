@@ -999,3 +999,37 @@ that a received VMEM dump changes stored voice-bank entries, while VCED
 and ACED-family messages change the edit buffer. The subsequent store,
 performance-target, and live-instrument refresh paths must remain explicit
 when invalidating the per-slot M780E source cache.
+
+## Transport SysEx framing audit (2026-12-31)
+
+The serial UART parser had a concrete boundary defect. It appended each byte
+with a post-increment and only then tested whether the message had reached
+`MAX_MIDI_MESSAGE`. A message that filled the 4104-byte buffer could
+therefore write one byte past `m_SerialMessage`. The parser now checks
+capacity before writing, drops an overlength SysEx through its terminating
+`F7` (or a fresh `F0`), and still dispatches System Real-Time bytes
+immediately while a SysEx is in progress. A non-realtime status other than
+`F7` aborts the current serial SysEx. This is a bounds-safety correction;
+it does not increase the supported maximum message size.
+
+The AppleMIDI/RTP-MIDI parser recognizes the protocol's segmented SysEx
+markers, but its current handling is not a reassembly implementation.
+`ParseSysExCommand` strips the segment marker bytes and calls
+`OnAppleMIDIDataReceived` for each segment. The concrete UDP MIDI device
+forwards each callback directly to `MIDIMessageHandler`, which expects a
+complete message beginning with `F0` and ending with `F7`. Consequently,
+a multi-packet segmented SysEx dump is delivered as independent fragments
+rather than one complete Yamaha message; the first fragment lacks its final
+terminator and subsequent fragments do not begin with `F0`. Large bulk
+SysEx transfer over RTP-MIDI is therefore not validated and is expected to
+fail for segmented transfers until a bounded, per-session reassembly layer
+is added.
+
+The RTP-MIDI socket receive buffer is also finite
+(`FRAME_BUFFER_SIZE`); packet-level size limits and the maximum legal
+SysEx payload need a dedicated test. This audit does not change the network
+transport implementation.
+
+The USB MIDI path still needs a separate check of its USB-MIDI event packet
+handling and SysEx continuation semantics. Do not infer transport parity
+from the shared `MIDIMessageHandler` alone.
