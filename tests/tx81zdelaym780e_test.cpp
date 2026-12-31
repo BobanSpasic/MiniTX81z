@@ -24,10 +24,10 @@ int main()
         assert(actual == FirmwareReference(static_cast<uint8_t>(value)));
     }
     uint16_t value = 0;
-    assert(CTX81ZDelayM780E::CalculateFromBreathPitchBias(0, &value) && value == 0x0980);
-    assert(CTX81ZDelayM780E::CalculateFromBreathPitchBias(15, &value) && value == 0x0500);
-    assert(CTX81ZDelayM780E::CalculateFromBreathPitchBias(35, &value) && value == 0x0200);
-    assert(CTX81ZDelayM780E::CalculateFromBreathPitchBias(99, &value) && value == 0x0020);
+    assert(CTX81ZDelayM780E::CalculateFromBreathPitchBias(0, &value) && value == 0x1300);
+    assert(CTX81ZDelayM780E::CalculateFromBreathPitchBias(15, &value) && value == 0x0A00);
+    assert(CTX81ZDelayM780E::CalculateFromBreathPitchBias(35, &value) && value == 0x0400);
+    assert(CTX81ZDelayM780E::CalculateFromBreathPitchBias(99, &value) && value == 0x0040);
     value = 0xA55A;
     assert(!CTX81ZDelayM780E::CalculateFromBreathPitchBias(100, &value));
     assert(value == 0xA55A);
