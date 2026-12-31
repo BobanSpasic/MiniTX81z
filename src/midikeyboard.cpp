@@ -121,5 +121,6 @@ void CMIDIKeyboard::DeviceRemovedHandler (CDevice *pDevice, void *pContext)
 	CMIDIKeyboard *pThis = static_cast<CMIDIKeyboard *> (pContext);
 	assert (pThis != 0);
 
+	pThis->m_SysExAssembler.Reset ();
 	pThis->m_pMIDIDevice = 0;
 }
