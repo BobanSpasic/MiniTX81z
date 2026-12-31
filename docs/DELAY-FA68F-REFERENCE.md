@@ -1216,3 +1216,29 @@ incoming slot: M7846 selects the M7850/M7851 source for selector values 1/2,
 with a negative source falling back to the input slot. The snapshot helper
 ResolveM780EIncrement() now performs that same resolution and reads the
 increment from the selected slot, rejecting unallocated sources atomically.
+
+
+## Chip-local live allocator snapshot adapter (2026-12-31)
+
+`BuildChipDelayVoiceSnapshot(chipNumber, ...)` now provides the performance
+snapshot from one actual eight-channel chip slice of the engine's shared
+32-channel allocator. It examines `m_Slots[chipNumber * 8 + localSlot]` while
+holding the engine lock. Inactive channels are marked unallocated; active
+channels contribute their actual owning performance part and the exact
+stored voice number captured by that allocated channel. The voice image is
+resolved from that stored voice number, rather than re-derived from the
+part's current PCED target.
+
+This matters because allocator order is dynamic: a note from part 1 can take
+chip 0/channel 0 before a note from part 0 takes channel 1, even though the
+static firmware `MaxNotes` expansion would assign those channels in the
+opposite order. The snapshot adapter now preserves that live order and its
+voice identity. `M780ESourceVoiceTarget` therefore describes the actual
+voice image selected for the slot, not merely the part's nominal target.
+
+Each of the four chips has its own eight-channel snapshot. The new API is
+still a data-preparation boundary: it does not write OPZ registers, schedule
+refreshes, or replace the existing live voice programming. It currently
+includes sounding active slots; pitch-envelope release-only slots are not
+included because their Delay refresh lifecycle has not yet been established.
+No live audio-path integration is claimed.
