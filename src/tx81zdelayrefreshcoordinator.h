@@ -51,7 +51,7 @@ public:
     }
 
     CTX81ZDelayRefreshCoordinator()
-        : m_Active(false), m_NextStep(0), m_StepCount(0)
+        : m_NextStep(0), m_StepCount(0), m_Active(false)
     {
         ClearPlan();
     }
