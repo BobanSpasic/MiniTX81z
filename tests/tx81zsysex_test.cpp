@@ -235,6 +235,25 @@ int main()
     assert(effectMemory.ChordNotes[0][3] == 37);
     assert(effectMemory.ChordNotes[11][3] == 49);
 
+    // Each DX11 EFG bulk identifier (S2..S5) must load only its matching
+    // zero-based host memory. Exercise all four identities, not only EFG3.
+    CTX81ZSysEx::TEffectMemoryBank allEffectGroups;
+    for (unsigned group = 0; group < 4; ++group)
+    {
+        char groupMagic[11] = "LM  8976S2";
+        groupMagic[9] = static_cast<char>('2' + group);
+        std::vector<uint8_t> groupMessage = MakeMessage(0x7e, 65, groupMagic);
+        for (unsigned i = 0; i < CTX81ZSysEx::EffectGroupSize; ++i)
+            groupMessage[16 + i] = 24;
+        groupMessage[16] = static_cast<uint8_t>(10 + group);
+        groupMessage[71] = CTX81ZSysEx::CalculateChecksum(&groupMessage[6], 65);
+        assert(allEffectGroups.LoadSysEx(group, groupMessage.data(), groupMessage.size()));
+        assert(allEffectGroups.IsLoaded(group));
+        assert(allEffectGroups.Get(group, &effectMemory));
+        assert(effectMemory.DelayTime == 10 + group);
+    }
+    assert(!allEffectGroups.LoadSysEx(4, effectMessage.data(), effectMessage.size()));
+
     // DX11 single-parameter effect changes use k=124,120,121,122 for EFG1..4.
     const uint8_t effectGroupCodes[4] = {124, 120, 121, 122};
     for (unsigned group = 0; group < 4; ++group)
