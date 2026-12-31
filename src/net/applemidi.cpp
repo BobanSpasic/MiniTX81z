@@ -29,7 +29,7 @@
 #include <circle/util.h>
 
 #include "applemidi.h"
-#include "applemidisysexreassembler.h"
+#include "../applemidisysexreassembler.h"
 #include "applemidirtpmidicommandlist.h"
 #include "byteorder.h"
 
