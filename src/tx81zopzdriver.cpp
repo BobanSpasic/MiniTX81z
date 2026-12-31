@@ -467,11 +467,18 @@ bool CTX81ZOPZDriver::SetLevel(unsigned channel, const CTX81ZVoice &voice,
     if (!voice.GetGlobalParameters(&global)) return false;
     const uint8_t algorithm = global.Algorithm;
     static const uint8_t operatorOffsets[4] = { 24, 16, 8, 0 };
+    CTX81ZVoice::TOperator operators[4];
+    uint8_t registerValues[4];
+
+    // Validate and decode the complete voice before touching the OPZ bus.
+    // A malformed later operator must not leave the first operators with a
+    // new level while the remaining operators retain their previous levels.
+    for (unsigned opIndex = 0; opIndex < 4; ++opIndex)
+        if (!voice.GetOperator(opIndex, &operators[opIndex])) return false;
+
     for (unsigned opIndex = 0; opIndex < 4; ++opIndex)
     {
-        CTX81ZVoice::TOperator op;
-        if (!voice.GetOperator(opIndex, &op)) return false;
-        const uint8_t offset = static_cast<uint8_t>(channel + operatorOffsets[opIndex]);
+        const CTX81ZVoice::TOperator &op = operators[opIndex];
         unsigned level = CalculateTotalLevel(op, note, velocity, part.Volume, algorithm, opIndex);
         // Firmware keeps dynamic EBS in half-TL units, adds it to the base
         // level, then rounds when writing the 7-bit YM2414 total-level value.
@@ -486,8 +493,20 @@ bool CTX81ZOPZDriver::SetLevel(unsigned channel, const CTX81ZVoice &voice,
         if (additionalOperatorAttenuation)
             level += additionalOperatorAttenuation[opIndex];
         if (level > 127) level = 127;
-        const uint8_t registerValue = static_cast<uint8_t>(level | (ramp ? 0x80u : 0u));
-        if (!Write(static_cast<uint8_t>(0x60 + offset), registerValue)) return false;
+        registerValues[opIndex] = static_cast<uint8_t>(
+            level | (ramp ? 0x80u : 0u));
+    }
+
+    // All voice-derived values are now known valid. Bus errors can still
+    // interrupt hardware I/O, but malformed voice data cannot cause a
+    // partial four-operator level update.
+    for (unsigned opIndex = 0; opIndex < 4; ++opIndex)
+    {
+        const uint8_t offset = static_cast<uint8_t>(
+            channel + operatorOffsets[opIndex]);
+        if (!Write(static_cast<uint8_t>(0x60 + offset),
+                   registerValues[opIndex]))
+            return false;
     }
     return true;
 }
