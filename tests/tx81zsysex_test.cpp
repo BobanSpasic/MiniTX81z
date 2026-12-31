@@ -245,7 +245,13 @@ int main()
         std::vector<uint8_t> groupMessage = MakeMessage(0x7e, 65, groupMagic);
         for (unsigned i = 0; i < CTX81ZSysEx::EffectGroupSize; ++i)
             groupMessage[16 + i] = 24;
-        groupMessage[16] = static_cast<uint8_t>(10 + group);
+        groupMessage[16] = static_cast<uint8_t>(10 + group); // Delay time
+        groupMessage[17] = 24; // Delay pitch
+        groupMessage[18] = 0;  // Delay feedback
+        groupMessage[19] = 95; // Delay level
+        groupMessage[20] = 0;  // Pan select
+        groupMessage[21] = 0;  // Pan direction
+        groupMessage[22] = 25; // Pan range
         groupMessage[71] = CTX81ZSysEx::CalculateChecksum(&groupMessage[6], 65);
         assert(allEffectGroups.LoadSysEx(group, groupMessage.data(), groupMessage.size()));
         assert(allEffectGroups.IsLoaded(group));
