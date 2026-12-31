@@ -35,6 +35,10 @@ public:
                   const CTX81ZPerformance::TPart &part, uint8_t note, uint8_t velocity,
                   uint8_t breath = 0, uint8_t foot = 0, bool ramp = false,
                   const uint8_t *additionalOperatorAttenuation = 0);
+    // Write four already-calculated 7-bit OPZ total-level targets directly.
+    // Values are in logical voice-operator order; no velocity, EBS or part
+    // volume calculation is applied. Used by firmware paths such as F_A155.
+    bool SetOperatorLevelOverrides(unsigned channel, const uint8_t levels[4]);
     bool SetController(unsigned channel, const CTX81ZVoice &voice,
                        const CTX81ZPerformance::TPart &part,
                        uint8_t modWheel, uint8_t breath, uint8_t foot, uint8_t aftertouch);
