@@ -683,3 +683,22 @@ skip the voice-specific OPZ write but still receive the table-derived
 `M781E` value from the routine's common tail. This reinforces that a live
 adapter must snapshot the physical slot's selected voice mapping, not merely
 the performance part's currently selected program.
+
+
+### Host model for the M7836 accumulator
+
+`src/tx81zdelaynotehistory.h` now provides a small per-chip state model for
+the part of `F_AAF7` that updates `M7836`. It accepts one coherent
+eight-slot routing/increment snapshot, always advances slot zero, advances
+other slots only when their low routing bits equal 3, and preserves 16-bit
+wraparound. It reports the processed-slot mask so a future adapter can keep
+the derived `M77B6` stage aligned with the exact slots whose histories were
+updated.
+
+The model also exposes the conditional `$3FFF` slot initialization used by
+`F_8525`; the caller must supply the already-resolved `M782E` condition.
+Host tests cover slot gating, slot-zero behavior, wraparound, repeated
+advances, conditional initialization, and failure atomicity. This helper does
+not yet model the signed/scaled `M77B6` calculation, OPZ writes, CMI phase
+scheduling, or the live engine's per-chip snapshot. It is a tested primitive,
+not a claim of complete Delay equivalence.
