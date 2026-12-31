@@ -602,13 +602,19 @@ int main()
             ++writeIndex;
         }
     assert(writeIndex == cycleResult.WriteCount);
-    CTX81ZDelayFirmwareRefresh::TResult invalidCycle = {};
+    CTX81ZDelayFirmwareRefresh::TResult invalidCycle;
+    memset(&invalidCycle, 0xA5, sizeof(invalidCycle));
+    CTX81ZDelayFirmwareRefresh::TResult invalidCycleBefore = invalidCycle;
     assert(!CTX81ZDelayFirmwareRefresh::UpdateHalf(
         cycleInputs, cycleVoiceScale, cycleBranchFlags, cycleOutputBase,
         cyclePreviousDynamic, 2, 0, 0, &invalidCycle));
+    assert(memcmp(&invalidCycle, &invalidCycleBefore,
+                  sizeof(invalidCycle)) == 0);
     assert(!CTX81ZDelayFirmwareRefresh::UpdateHalf(
         0, cycleVoiceScale, cycleBranchFlags, cycleOutputBase,
         cyclePreviousDynamic, 0, 0, 0, &invalidCycle));
+    assert(memcmp(&invalidCycle, &invalidCycleBefore,
+                  sizeof(invalidCycle)) == 0);
 
     // Four native firmware records advance independent echo and stop
     // countdowns. The internal accumulator is not treated as MIDI velocity.
