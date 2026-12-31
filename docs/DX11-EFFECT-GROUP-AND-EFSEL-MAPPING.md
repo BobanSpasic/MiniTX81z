@@ -111,6 +111,25 @@ It is valid evidence for the TX81Z compatibility path only. Do not use
 `HI_CALL_15` or the single `EFFECTS_PARAMS` RAM block as proof that DX11
 EFSEL values 1..12 are equivalent to firmware selector values 1..3.
 
+## Current native Pan runtime boundary
+
+The host engine currently implements the non-LFO Pan sources during note
+allocation. For LFO Pan, it samples the primary LFO exposed by driver/chip 0
+once per audio update and applies that same position to active voices on all
+chips. The implementation rebuilds each part's base volume from its PCED
+volume and live Volume/Expression controller state before applying the Pan
+gain, so repeated LFO updates do not compound attenuation.
+
+This is an explicit host-side common-modulator policy, not a verified
+reconstruction of the DX11 firmware's internal Pan modulation topology.
+The available TX81Z firmware source does not document the DX11 Pan LFO path,
+and the current engine regression test exercises the single-chip case only.
+In particular, it does not establish whether a four-chip DX11 implementation
+uses one phase-coherent shared LFO, one chip's LFO as a master, or independent
+per-chip LFO samples. Keep the current policy visible and covered by tests,
+but do not describe multi-chip Pan phase behavior as hardware-verified until
+DX11-specific firmware evidence or a real-hardware capture is available.
+
 ## Integration decision
 
 Keep these concepts separate until DX11-specific runtime evidence is found:
