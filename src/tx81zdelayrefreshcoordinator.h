@@ -81,7 +81,7 @@ public:
         if (!CTX81ZDelayRefreshScheduler::OnNoteOn(
                 &state->Scheduler, delayEffectEnabled, ef2dIsZero, &actions))
             return false;
-        return PublishPlan(actions, plan);
+        return PublishPlan(state, actions, plan);
     }
 
     // Acknowledge that the caller has executed the next external F_ECFE
