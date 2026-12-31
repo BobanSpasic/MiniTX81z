@@ -1178,10 +1178,15 @@ fields for every allocated firmware slot:
   decoded voice image used to build the slot's other voice-derived Delay tables.
 - M780ESourceValidMask: slots for which both source fields were resolved.
 
-These are the producer identity and parameter input, not the final firmware
-M780E fixed-point increment. The firmware's F_9CF5 calculation remains a
-separate step and must still be reproduced from the voice byte using the
-traced shift/rounding sequence.
+The snapshot also carries M780EIncrement, calculated by the standalone
+CTX81ZDelayM780E helper from that same byte. It is the exact 16-bit F_9CF5
+result: subtract byte $37 from $63; derive the shift count as
+7 - (($difference & $70) >> 4); form (($difference & $0F) | $10) << 1 in
+the high byte of a 16-bit word; then perform that many logical 16-bit right
+shifts. The helper rejects values outside the legal VCED range 0..99.
+
+The source identity and raw parameter remain alongside the derived increment
+so a future per-slot cache can be validated against both.
 
 The engine builds the complete snapshot while holding its state lock. It
 resolves each active PCED part to the current stored voice-bank entry, then
