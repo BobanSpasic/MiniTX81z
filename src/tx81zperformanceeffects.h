@@ -982,40 +982,41 @@ public:
             || result == 0 || half > 1)
             return false;
 
-        result->WriteCount = 0;
-        result->ControllerWriteCount = 0;
-        result->OperatorWriteCount = 0;
+        TResult stagedResult = {};
+        stagedResult.WriteCount = 0;
+        stagedResult.ControllerWriteCount = 0;
+        stagedResult.OperatorWriteCount = 0;
         for (unsigned i = 0; i < 8; ++i)
         {
-            result->OperatorBreath[i] = controllerInputs[i].previousOperatorBreath;
-            result->OperatorLevel[i] = controllerInputs[i].previousOperatorLevel;
+            stagedResult.OperatorBreath[i] = controllerInputs[i].previousOperatorBreath;
+            stagedResult.OperatorLevel[i] = controllerInputs[i].previousOperatorLevel;
         }
         for (unsigned i = 0; i < 32; ++i)
-            result->DynamicTable[i] = previousDynamic[i];
+            stagedResult.DynamicTable[i] = previousDynamic[i];
 
         if (!CTX81ZDelayControllerRefresh::UpdateHalf(
-                controllerInputs, half, result->ControllerEntries))
+                controllerInputs, half, stagedResult.ControllerEntries))
             return false;
 
         const unsigned first = half * 4u;
         for (unsigned i = first; i < first + 4u; ++i)
         {
             const CTX81ZDelayControllerRefresh::EntryResult &entry =
-                result->ControllerEntries[i];
-            result->OperatorBreath[i] = entry.operatorBreath;
-            result->OperatorLevel[i] = entry.operatorLevel;
+                stagedResult.ControllerEntries[i];
+            stagedResult.OperatorBreath[i] = entry.operatorBreath;
+            stagedResult.OperatorLevel[i] = entry.operatorLevel;
             if (entry.outputChanged)
             {
-                TWrite &write = result->Writes[result->WriteCount++];
+                TWrite &write = stagedResult.Writes[stagedResult.WriteCount++];
                 write.Register = entry.outputIndex;
                 write.Value = entry.output;
-                ++result->ControllerWriteCount;
+                ++stagedResult.ControllerWriteCount;
             }
         }
 
         if (!CTX81ZDelayDynamicOperatorTable::UpdateHalf(
-                voiceScale, result->OperatorBreath, result->OperatorLevel,
-                branchFlags, half, result->DynamicTable))
+                voiceScale, stagedResult.OperatorBreath, stagedResult.OperatorLevel,
+                branchFlags, half, stagedResult.DynamicTable))
             return false;
 
         const unsigned halfOffset = half * 4u;
@@ -1029,19 +1030,22 @@ public:
                 uint8_t value = 0;
                 if (!CTX81ZDelayDynamicOperatorTable::CalculateOutput(
                         destination,
-                        result->DynamicTable[destination],
+                        stagedResult.DynamicTable[destination],
                         operatorOutputBase[destination], effectFlags,
                         effectState, &address, &value))
                     return false;
-                TWrite &write = result->Writes[result->WriteCount++];
+                TWrite &write = stagedResult.Writes[stagedResult.WriteCount++];
                 write.Register = address;
                 write.Value = value;
-                ++result->OperatorWriteCount;
+                ++stagedResult.OperatorWriteCount;
             }
         }
-        return result->WriteCount <= 20u
-            && result->ControllerWriteCount <= 4u
-            && result->OperatorWriteCount == 16u;
+        if (stagedResult.WriteCount > 20u
+            || stagedResult.ControllerWriteCount > 4u
+            || stagedResult.OperatorWriteCount != 16u)
+            return false;
+        *result = stagedResult;
+        return true;
     }
 };
 
