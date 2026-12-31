@@ -443,6 +443,21 @@ public:
             feedbackLevel, snapshot.OperatorEnableMask, dynamicTable, result);
     }
 
+    // Bridge one firmware record-bank EchoStart event into F_A155 inputs.
+    // TEvent::Level is the record's current $04 feedback level copied to
+    // M00F1/M00F0 before NOTE_START; TEvent::Note is the generated pitch.
+    // Stop events do not create a voice and are rejected here.
+    static bool CalculateEchoNoteSlot(
+        const TState &snapshot, unsigned firmwareSlot,
+        const CTX81ZDelayRecordBank::TEvent &echoEvent,
+        const uint8_t *dynamicTable, TNoteResult *result)
+    {
+        if (echoEvent.Type != CTX81ZDelayRecordBank::EchoStart)
+            return false;
+        return CalculateNoteSlot(snapshot, firmwareSlot, echoEvent.Note,
+            echoEvent.Level, dynamicTable, result);
+    }
+
     // Exact F_A354 selection performed before F_A155. slotControl is
     // M7846[0..7]; lfo1SourceSlot/lfo2SourceSlot are M7850/M7851.
     // A source with its sign bit set is unavailable and falls back to the
