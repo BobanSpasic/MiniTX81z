@@ -581,7 +581,7 @@ int main()
     assert(CTX81ZDelayVoiceSnapshot::ResolveF_A354Slot(
         0, slotControl, 2, 0, &resolvedSlot));
     assert(CTX81ZDelayVoiceSnapshot::CalculateNoteSlot(
-        result, resolvedSlot, 60, 0x0D, dynamicTable, &remappedResult));
+        result, resolvedSlot, 60, 0x35, 0x0D, dynamicTable, &remappedResult));
     for (unsigned op = 0; op < 4; ++op)
         assert(remappedResult.OutputAddress[op] == 0x60u + op * 8u + 2u);
 
@@ -590,10 +590,10 @@ int main()
     memset(&noteUntouched, 0x6B, sizeof(noteUntouched));
     CTX81ZDelayVoiceSnapshot::TNoteResult noteBefore = noteUntouched;
     assert(!CTX81ZDelayVoiceSnapshot::CalculateNoteSlot(
-        result, 4, 60, 0x0F, dynamicTable, &noteUntouched));
+        result, 4, 60, 0x35, 0x0F, dynamicTable, &noteUntouched));
     assert(memcmp(&noteUntouched, &noteBefore, sizeof(noteUntouched)) == 0);
     assert(!CTX81ZDelayVoiceSnapshot::CalculateNoteSlot(
-        result, 0, 128, 0x0F, dynamicTable, &noteUntouched));
+        result, 0, 128, 0x35, 0x0F, dynamicTable, &noteUntouched));
     assert(memcmp(&noteUntouched, &noteBefore, sizeof(noteUntouched)) == 0);
 
     // Unallocated slot data is deliberately retained, not zero-filled.
