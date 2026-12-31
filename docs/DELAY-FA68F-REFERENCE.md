@@ -1437,3 +1437,29 @@ the absence of a $16 write, the 4+4 case continuing to use instrument zero as
 the source, and failure without writes when instrument zero is unavailable.
 Multi-chip delivery is performed by the same loop used by the engine's
 configured OPZ drivers; physical hardware timing remains unverified.
+
+## Runtime allocator to physical OPZ chip/channel routing (2026-12-31)
+
+The live allocator stores sounding voices in one flat array of 32 entries.
+The current engine topology defines four OPZ chips with eight channels each.
+The physical destination for a flat allocator index is therefore:
+
+- chip index = flat index / 8
+- chip-local channel = flat index % 8
+
+This is the runtime audio allocator mapping, not the firmware's eight-slot
+performance allocation map and not a claim that firmware M7873 indices are
+global chip/channel addresses. The engine already uses this division/remainder
+pair for note programming, key-off, and per-chip Delay snapshots. In
+particular, BuildChipDelayVoiceSnapshot() reads exactly the eight allocator
+entries belonging to the requested chip and retains each active entry's
+captured voice target.
+
+A new multi-sink host regression fills chip 0 with eight notes, then allocates
+a ninth note from another part. It verifies the first eight key-on writes are
+sent to chip 0 channels 0..7, the ninth is sent to chip 1 channel 0, chips 2
+and 3 receive no note writes, and chip 1's Delay snapshot exposes only local
+channel zero. This validates software routing across the four independent
+register sinks; it does not calibrate physical wiring, chip-select timing, or
+the still-unresolved firmware Delay-table interpretation across multiple
+physical chips.
