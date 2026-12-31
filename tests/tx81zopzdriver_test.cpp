@@ -33,16 +33,24 @@ int main()
     {
         CTestSink overrideSink;
         CTX81ZOPZDriver overrideDriver(&overrideSink);
-        assert(overrideDriver.ProgramFirmwareLFOOverrides(0x03, 0x18, 0x16));
+        assert(overrideDriver.ProgramFirmwareLFOOverrides(0x03, 0x18, 1, 0x16, 5));
+        assert(overrideSink.Writes.size() == 2);
+        assert(overrideSink.Writes[0].Address == 0x18
+               && overrideSink.Writes[0].Data == 0x18);
+        assert(overrideSink.Writes[1].Address == 0x16
+               && overrideSink.Writes[1].Data == 0x16);
+        overrideSink.Writes.clear();
+        assert(overrideDriver.ProgramFirmwareLFOOverrides(0x03, 0x28, 6, 0x26, 2));
         assert(overrideSink.Writes.size() == 2);
         assert(overrideSink.Writes[0].Address == 0x16
-               && overrideSink.Writes[0].Data == 0x16);
+               && overrideSink.Writes[0].Data == 0x26);
         assert(overrideSink.Writes[1].Address == 0x18
-               && overrideSink.Writes[1].Data == 0x18);
+               && overrideSink.Writes[1].Data == 0x28);
         overrideSink.Writes.clear();
-        assert(overrideDriver.ProgramFirmwareLFOOverrides(0, 0xAA, 0xBB));
+        assert(overrideDriver.ProgramFirmwareLFOOverrides(0, 0xAA, 0, 0xBB, 0));
         assert(overrideSink.Writes.empty());
-        assert(!overrideDriver.ProgramFirmwareLFOOverrides(0x80, 0, 0));
+        assert(!overrideDriver.ProgramFirmwareLFOOverrides(0x80, 0, 0, 0, 0));
+        assert(!overrideDriver.ProgramFirmwareLFOOverrides(0x03, 0, 8, 0, 0));
         assert(overrideSink.Writes.empty());
     }
 
