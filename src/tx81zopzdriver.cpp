@@ -455,10 +455,14 @@ bool CTX81ZOPZDriver::SilenceChannel(unsigned channel)
 bool CTX81ZOPZDriver::SetLevel(unsigned channel, const CTX81ZVoice &voice,
                                const CTX81ZPerformance::TPart &part,
                                uint8_t note, uint8_t velocity,
-                               uint8_t breath, uint8_t foot, bool ramp)
+                               uint8_t breath, uint8_t foot, bool ramp,
+                               const uint8_t *additionalOperatorAttenuation)
 {
     if (channel >= 8 || part.Volume > 99 || velocity > 127
         || breath > 127 || foot > 127) return false;
+    if (additionalOperatorAttenuation)
+        for (unsigned op = 0; op < 4; ++op)
+            if (additionalOperatorAttenuation[op] > 127) return false;
     CTX81ZVoice::TGlobal global;
     if (!voice.GetGlobalParameters(&global)) return false;
     const uint8_t algorithm = global.Algorithm;
@@ -476,6 +480,11 @@ bool CTX81ZOPZDriver::SetLevel(unsigned channel, const CTX81ZVoice &voice,
         // the chip's direct versus ramp-accumulator update path.
         level += EGBiasAttenuation(op, global, breath, foot,
                                    IsCarrier(algorithm, opIndex)) >> 1;
+        // Native Delay computes an independent per-operator attenuation.
+        // Keep it separate from MIDI velocity and from the EBS controller
+        // term; callers pass values only after resolving the firmware tables.
+        if (additionalOperatorAttenuation)
+            level += additionalOperatorAttenuation[opIndex];
         if (level > 127) level = 127;
         const uint8_t registerValue = static_cast<uint8_t>(level | (ramp ? 0x80u : 0u));
         if (!Write(static_cast<uint8_t>(0x60 + offset), registerValue)) return false;
