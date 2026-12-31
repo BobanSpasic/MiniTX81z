@@ -209,18 +209,21 @@ static void TestFinalF9B02LFORegisterOverrides()
     snapshot.M781EOPZRegister[5] = 0x16;
     snapshot.M781EOPZValue[5] = 0x55;
 
-    CTX81ZDelayVoiceSnapshot::TFinalLFOOverrides finalWrites = { 0xFF, 0xFF, 0xFF };
+    CTX81ZDelayVoiceSnapshot::TFinalLFOOverrides finalWrites = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
     assert(CTX81ZDelayVoiceSnapshot::ResolveFinalLFOOverrides(
         snapshot, &finalWrites));
     assert(finalWrites.ValidMask == 0x03);
     assert(finalWrites.LFO1Register18 == 0x33); // last slot targeting $18
     assert(finalWrites.LFO2Register16 == 0x55); // last slot targeting $16
+    assert(finalWrites.LFO1LastSlot == 2);
+    assert(finalWrites.LFO2LastSlot == 5);
 
     snapshot.M781EOPZValidMask = 0;
     assert(CTX81ZDelayVoiceSnapshot::ResolveFinalLFOOverrides(
         snapshot, &finalWrites));
     assert(finalWrites.ValidMask == 0);
     assert(finalWrites.LFO1Register18 == 0 && finalWrites.LFO2Register16 == 0);
+    assert(finalWrites.LFO1LastSlot == 0xFFu && finalWrites.LFO2LastSlot == 0xFFu);
 
     snapshot.M781EOPZValidMask = 0x01;
     snapshot.M781EOPZRegister[0] = 0x17; // invalid destination must fail atomically
