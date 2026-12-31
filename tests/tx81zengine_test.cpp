@@ -1905,6 +1905,8 @@ int main()
     for (unsigned voice = 0; voice < CTX81ZEngine::VoicesPerBank; ++voice)
     {
         MakeVoice(allocatorBank.Voice[voice]);
+        allocatorBank.Voice[voice][54] = voice == 0 ? 11
+            : voice == 1 ? 22 : 33;
         allocatorBank.Voice[voice][55] = voice == 0 ? 12
             : voice == 1 ? 68 : 24;
     }
@@ -1931,8 +1933,12 @@ int main()
     assert(allocatorSnapshot.ValidMask == 0x03);
     assert(allocatorSnapshot.M780ESourceVoiceTarget[0] == 1);
     assert(allocatorSnapshot.M780ESourceBreathPitchBias[0] == 68);
+    assert(allocatorSnapshot.M781ESourceBreathControllerAmplitude[0] == 22);
+    assert(allocatorSnapshot.M781EIncrement[0] == 0x071C);
     assert(allocatorSnapshot.M780ESourceVoiceTarget[1] == 0);
     assert(allocatorSnapshot.M780ESourceBreathPitchBias[1] == 12);
+    assert(allocatorSnapshot.M781ESourceBreathControllerAmplitude[1] == 11);
+    assert(allocatorSnapshot.M781EIncrement[1] == 0x01C9);
     assert(allocatorSnapshot.M780ESourceValidMask == 0x03);
     // Other chips have independent eight-channel state and remain empty.
     CTX81ZDelayVoiceSnapshot::TState emptyChipSnapshot;
