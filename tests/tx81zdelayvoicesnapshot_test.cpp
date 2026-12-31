@@ -180,6 +180,20 @@ static void TestF_9B02OPZRegisterSnapshot()
     assert(specialSnapshot.M781EOPZRegister[2] == 0x16);
     // Slot 2 selects slot 1, whose special byte $3B is 3, so the raw
     // MUL_660 result is used without applying D_A82B.
+
+    // When the routing selector changes back to 0, a rebuild based on the
+    // previous snapshot must not retain stale pending OPZ writes.
+    assert(performance.GetPart(1, &part));
+    part.LFOSelect = 0;
+    assert(performance.SetPart(1, &part));
+    assert(performance.GetPart(2, &part));
+    part.LFOSelect = 0;
+    assert(performance.SetPart(2, &part));
+    CTX81ZDelayVoiceSnapshot::TState unrouted;
+    assert(CTX81ZDelayVoiceSnapshot::BuildPerformance(
+        performance, voices, false, &specialSnapshot, &unrouted));
+    assert(unrouted.M781EOPZValidMask == 0);
+
 }
 
 int main()
