@@ -327,6 +327,20 @@ int main()
             outbound, sizeof(outbound), &outboundLength) == CTX81ZSysEx::ResultDataByte);
         assert(CTX81ZSysEx::BuildEffectParameterChange(0, 0, 0, 128,
             outbound, sizeof(outbound), &outboundLength) == CTX81ZSysEx::ResultDataByte);
+        assert(CTX81ZSysEx::BuildEffectParameterChange(0, 0, 1, 49,
+            outbound, sizeof(outbound), &outboundLength) == CTX81ZSysEx::ResultDataByte);
+        assert(CTX81ZSysEx::BuildEffectParameterChange(0, 0, 2, 8,
+            outbound, sizeof(outbound), &outboundLength) == CTX81ZSysEx::ResultDataByte);
+        assert(CTX81ZSysEx::BuildEffectParameterChange(0, 0, 3, 100,
+            outbound, sizeof(outbound), &outboundLength) == CTX81ZSysEx::ResultDataByte);
+        assert(CTX81ZSysEx::BuildEffectParameterChange(0, 0, 4, 3,
+            outbound, sizeof(outbound), &outboundLength) == CTX81ZSysEx::ResultDataByte);
+        assert(CTX81ZSysEx::BuildEffectParameterChange(0, 0, 5, 2,
+            outbound, sizeof(outbound), &outboundLength) == CTX81ZSysEx::ResultDataByte);
+        assert(CTX81ZSysEx::BuildEffectParameterChange(0, 0, 6, 100,
+            outbound, sizeof(outbound), &outboundLength) == CTX81ZSysEx::ResultDataByte);
+        assert(CTX81ZSysEx::BuildEffectParameterChange(0, 0, 7, 50,
+            outbound, sizeof(outbound), &outboundLength) == CTX81ZSysEx::ResultDataByte);
         assert(CTX81ZSysEx::BuildEffectParameterChange(0, 0, 0, 0,
             outbound, 7, &outboundLength) == CTX81ZSysEx::ResultCapacity);
         assert(CTX81ZSysEx::BuildEffectParameterChange(0, 0, 0, 0,
@@ -337,6 +351,15 @@ int main()
 
     uint8_t effectChange[8] = {0xf0, 0x43, 0x10, 0x20, 121, 3, 77, 0xf7};
     CTX81ZSysEx::TEffectParameterChange parsedEffectChange = {};
+
+    // Receive-side validation enforces the same Yamaha parameter ranges.
+    effectChange[5] = 1; effectChange[6] = 49;
+    assert(CTX81ZSysEx::ParseEffectParameterChange(
+        effectChange, sizeof(effectChange), &parsedEffectChange) == CTX81ZSysEx::ResultDataByte);
+    effectChange[5] = 7; effectChange[6] = 50;
+    assert(CTX81ZSysEx::ParseEffectParameterChange(
+        effectChange, sizeof(effectChange), &parsedEffectChange) == CTX81ZSysEx::ResultDataByte);
+    effectChange[5] = 3; effectChange[6] = 77;
     assert(CTX81ZSysEx::ParseEffectParameterChange(
         effectChange, sizeof(effectChange), &parsedEffectChange) == CTX81ZSysEx::ResultOK);
     assert(parsedEffectChange.Group == 2);
