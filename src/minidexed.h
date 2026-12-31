@@ -246,6 +246,8 @@ public:
 	bool SetTX81ZGlobals (unsigned nTG, const CTX81ZPerformance::TGlobals *pGlobals);
 	bool GetTX81ZVoiceOperatorParameter(unsigned,unsigned,unsigned,unsigned,uint8_t*) const;
 	bool SetTX81ZVoiceOperatorParameter(unsigned,unsigned,unsigned,unsigned,uint8_t);
+	bool GetTX81ZOperatorEnableMask(unsigned nTG, uint8_t *mask) const;
+	bool SetTX81ZOperatorEnabled(unsigned nTG, unsigned op, bool enabled);
 	bool GetTX81ZVoiceGlobalParameter(unsigned,unsigned,unsigned,uint8_t*) const;
 	bool GetTX81ZVoiceName(unsigned nTG, unsigned nPart, char name[11]) const;
 	bool SetTX81ZVoiceName(unsigned nTG, unsigned nPart, const char *name);
