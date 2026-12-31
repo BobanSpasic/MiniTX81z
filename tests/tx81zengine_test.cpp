@@ -1977,5 +1977,57 @@ int main()
     assert(allocatorEngine.NoteOff(1, 61));
     assert(allocatorEngine.NoteOff(0, 60));
 
+
+    // Firmware F_9B02 overrides are applied after the base global-LFO
+    // programming, using the eight configured PCED slots rather than the
+    // runtime 32-channel allocator. The later physical slot wins per LFO,
+    // and the two final writes retain their relative slot order.
+    {
+        CTestSink firmwareLFOSink;
+        CTX81ZEngine firmwareLFOEngine(&firmwareLFOSink);
+        CTX81ZSysEx::TVoiceBank firmwareLFOBank = {};
+        for (unsigned voice = 0; voice < CTX81ZEngine::VoicesPerBank; ++voice)
+            MakeVoice(firmwareLFOBank.Voice[voice]);
+        firmwareLFOBank.Voice[0][0x36] = 20;
+        firmwareLFOBank.Voice[0][0x3B] = 0;
+        firmwareLFOBank.Voice[1][0x36] = 70;
+        firmwareLFOBank.Voice[1][0x3B] = 3;
+        assert(firmwareLFOEngine.LoadVoiceBank(0, firmwareLFOBank));
+
+        CTX81ZPerformance firmwareLFOPerformance;
+        for (unsigned partNumber = 0; partNumber < CTX81ZEngine::PartCount;
+             ++partNumber)
+        {
+            CTX81ZPerformance::TPart part;
+            assert(firmwareLFOPerformance.GetPart(partNumber, &part));
+            part.MaxNotes = partNumber < 2 ? 4 : 0;
+            part.VoiceNumberMSB = 0;
+            part.VoiceNumber = static_cast<uint8_t>(partNumber);
+            part.LFOSelect = partNumber == 0 ? 1 : 2;
+            assert(firmwareLFOPerformance.SetPart(partNumber, &part));
+        }
+        uint8_t firmwareLFOPCED[CTX81ZPerformance::DataSize];
+        assert(firmwareLFOPerformance.ExportPCED(firmwareLFOPCED));
+        assert(firmwareLFOEngine.LoadPerformanceEdit(firmwareLFOPCED));
+
+        CTX81ZDelayOPZRegister::TResult expectedLFO1;
+        CTX81ZDelayOPZRegister::TResult expectedLFO2;
+        assert(CTX81ZDelayOPZRegister::Calculate(1, 20, 0, &expectedLFO1));
+        assert(CTX81ZDelayOPZRegister::Calculate(2, 70, 3, &expectedLFO2));
+        assert(expectedLFO1.Register == 0x18);
+        assert(expectedLFO2.Register == 0x16);
+        assert(LastRegisterData(firmwareLFOSink, 0x18) == expectedLFO1.Value);
+        assert(LastRegisterData(firmwareLFOSink, 0x16) == expectedLFO2.Value);
+
+        size_t lastLFO1Write = 0;
+        size_t lastLFO2Write = 0;
+        for (size_t i = 0; i < firmwareLFOSink.Writes.size(); ++i)
+        {
+            if (firmwareLFOSink.Writes[i].Address == 0x18) lastLFO1Write = i;
+            if (firmwareLFOSink.Writes[i].Address == 0x16) lastLFO2Write = i;
+        }
+        assert(lastLFO1Write < lastLFO2Write);
+    }
+
     return 0;
 }
