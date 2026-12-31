@@ -49,3 +49,5 @@ jobs:
         run: sh -x tests/run_tx81zdelayrefreshcoordinator_tests.sh
       - name: Firmware Delay note history tests
         run: sh -x tests/run_tx81zdelaynotehistory_tests.sh
+      - name: Firmware Delay accumulator tests
+        run: sh -x tests/run_tx81zdelayaccumulator_tests.sh
