@@ -180,6 +180,8 @@ private:
     void EndNotesForVoiceUnlocked(unsigned voiceNumber);
     void ReleaseSlotUnlocked(unsigned slotNumber, bool startPitchRelease = false);
     bool GetVoiceUnlocked(unsigned voiceNumber, CTX81ZVoice *voice) const;
+    void BuildOperatorEnableAttenuationUnlocked(uint8_t attenuation[4]) const;
+    bool RefreshActiveVoiceLevelsUnlocked();
     bool RefreshFirmwareOPZRegisterDataUnlocked(bool performanceMode,
                                                        bool twoInstrumentEditor,
                                                        uint8_t registerValues[8],
