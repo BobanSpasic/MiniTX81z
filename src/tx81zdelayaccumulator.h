@@ -32,6 +32,22 @@ public:
         state->Initialized = true;
     }
 
+    // F_A354 runs before the note-specific F_A155 work. It selects the
+    // physical slot through M7846/M7850/M7851 (resolved by the caller), then
+    // preserves the two accumulators only for the exact M780E == $1300 case.
+    static bool PrepareSlotForNote(TState *state, unsigned resolvedSlot,
+                                   uint16_t m780e)
+    {
+        if (state == 0 || !state->Initialized || resolvedSlot >= SlotCount)
+            return false;
+        if (m780e != 0x1300u)
+        {
+            state->M7796[resolvedSlot] = 0;
+            state->M77A6[resolvedSlot] = 0;
+        }
+        return true;
+    }
+
     // Models one F_A64D pass. Each slot first accumulates M780E into
     // M7796 with unsigned saturation. If the stored M7796 is exactly FFFF,
     // M780E is also accumulated into M77A6 with unsigned saturation.
