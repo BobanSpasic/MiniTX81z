@@ -60,12 +60,13 @@ static void TestRunningStatusTransitionsAndRealtime()
   };
   Capture c;
   assert(CAppleMIDIRTPMIDICommandList::Parse(packet, sizeof packet, &c));
-  assert(c.count == 5);
+  assert(c.count == 6);
   assert(c.messages[0][0] == 0x90);
   assert(c.messages[1][0] == 0x90 && c.messages[1][1] == 61);
   assert(c.messages[2][0] == 0x91 && c.messages[2][1] == 62);
   assert(c.messages[3][0] == 0x91 && c.messages[3][1] == 63);
   assert(c.messages[4][0] == 0xF8 && c.lengths[4] == 1);
+  assert(c.messages[5][0] == 0x91 && c.messages[5][1] == 64);
 }
 
 static void TestSystemCommonClearsRunningStatus()
