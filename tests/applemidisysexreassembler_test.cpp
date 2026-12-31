@@ -58,9 +58,22 @@ static void TestCancelAndInvalidOrder ()
 	assert (capture.messages == 0);
 }
 
+static void TestFinalFragmentOverflowResets ()
+{
+	uint8_t buffer[4]; TCapture capture = {};
+	CAppleMIDISysExReassembler r (buffer, sizeof buffer);
+	const uint8_t first[] = {0xF0, 1, 2};
+	const uint8_t last[] = {3, 4};
+	assert (!r.ProcessSegment (CAppleMIDISysExReassembler::TSegment::First,
+	                           first, sizeof first, Capture, &capture));
+	assert (!r.ProcessSegment (CAppleMIDISysExReassembler::TSegment::Last,
+	                           last, sizeof last, Capture, &capture));
+	assert (!r.IsActive() && !r.IsDiscarding() && capture.messages == 0);
+}
+
 static void TestOverflowDiscardAndRestart ()
 {
-	uint8_t buffer[5]; TCapture capture = {};
+	uint8_t buffer[4]; TCapture capture = {};
 	CAppleMIDISysExReassembler r (buffer, sizeof buffer);
 	const uint8_t first[] = {0xF0, 1, 2};
 	const uint8_t middle[] = {3, 4};
@@ -90,5 +103,6 @@ int main ()
 	TestFirstMiddleLast();
 	TestCancelAndInvalidOrder();
 	TestOverflowDiscardAndRestart();
+	TestFinalFragmentOverflowResets();
 	return 0;
 }
