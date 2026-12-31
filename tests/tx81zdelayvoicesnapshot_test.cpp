@@ -1,4 +1,5 @@
 #include "../src/tx81zdelayvoicesnapshot.h"
+#include "../src/tx81zdelayaccumulator.h"
 #include <assert.h>
 #include <string.h>
 
@@ -466,6 +467,40 @@ int main()
         invalidRuntimeOwners));
     assert(memcmp(&runtimeUntouched, &runtimeBefore,
                   sizeof(runtimeUntouched)) == 0);
+
+
+    // Cross-check the F_A354 routing decision with the per-slot accumulator
+    // reset helper: reset the selected source slot, never the input slot.
+    CTX81ZDelayVoiceSnapshot::TState fA354State = {};
+    fA354State.M7846[0] = 1;
+    fA354State.M7850 = 2;
+    fA354State.M780ESourceValidMask = 0x04;
+    fA354State.M780EIncrement[2] = 0x1200;
+    uint16_t fA354Increment = 0;
+    bool fA354Reset = false;
+    uint8_t fA354ResolvedSlot = 0xFF;
+    assert(CTX81ZDelayVoiceSnapshot::ResolveM780EForNote(
+        fA354State, 0, &fA354Increment, &fA354Reset, &fA354ResolvedSlot));
+    assert(fA354ResolvedSlot == 2 && fA354Increment == 0x1200 && fA354Reset);
+    uint16_t initialM7796[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
+    uint16_t initialM77A6[8] = { 11, 12, 13, 14, 15, 16, 17, 18 };
+    CTX81ZDelayAccumulator::TState fA354Accumulators;
+    CTX81ZDelayAccumulator::Initialize(
+        &fA354Accumulators, initialM7796, initialM77A6);
+    assert(CTX81ZDelayAccumulator::PrepareSlotForNote(
+        &fA354Accumulators, fA354ResolvedSlot, fA354Increment));
+    assert(fA354Accumulators.M7796[2] == 0
+           && fA354Accumulators.M77A6[2] == 0);
+    assert(fA354Accumulators.M7796[0] == 1
+           && fA354Accumulators.M77A6[0] == 11);
+    fA354State.M780EIncrement[2] = 0x1300;
+    assert(CTX81ZDelayVoiceSnapshot::ResolveM780EForNote(
+        fA354State, 0, &fA354Increment, &fA354Reset, &fA354ResolvedSlot));
+    assert(!fA354Reset && fA354Increment == 0x1300);
+    assert(CTX81ZDelayAccumulator::PrepareSlotForNote(
+        &fA354Accumulators, fA354ResolvedSlot, fA354Increment));
+    assert(fA354Accumulators.M7796[2] == 0
+           && fA354Accumulators.M77A6[2] == 0);
 
     return 0;
 }
