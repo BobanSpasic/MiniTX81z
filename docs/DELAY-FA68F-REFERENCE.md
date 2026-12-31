@@ -1087,5 +1087,5 @@ exact-capacity completion, overflow discard and recovery, and malformed
 status-byte abort followed by a fresh SysEx. These tests are included in
 the aggregate host runner. The helper has no timeout because the USB callback
 interface currently provides no reliable per-stream timing contract here.
-Explicit reset on unplug/replug remains to be checked against Circle's
-device lifecycle. RTP-MIDI fragment reassembly remains outstanding.
+The assembler is explicitly reset by the USB device-removed callback so a
+partial or discarded message cannot leak across unplug/replug. RTP-MIDI fragment reassembly remains outstanding.
