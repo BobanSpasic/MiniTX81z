@@ -462,6 +462,23 @@ int main()
         &snapshotMaskResult));
     assert(memcmp(&snapshotMaskResult, &noteResult,
                   sizeof(noteResult)) == 0);
+    CTX81ZDelayRecordBank::TEvent echoEvent = {};
+    echoEvent.Type = CTX81ZDelayRecordBank::EchoStart;
+    echoEvent.Note = static_cast<uint8_t>(pitchNote);
+    echoEvent.Level = feedbackLevel;
+    CTX81ZDelayVoiceSnapshot::TNoteResult echoNoteResult;
+    assert(CTX81ZDelayVoiceSnapshot::CalculateEchoNoteSlot(
+        result, 0, echoEvent, dynamicTable, &echoNoteResult));
+    assert(memcmp(&echoNoteResult, &noteResult, sizeof(noteResult)) == 0);
+    echoEvent.Type = CTX81ZDelayRecordBank::EchoStop;
+    CTX81ZDelayVoiceSnapshot::TNoteResult rejectedEchoResult;
+    memset(&rejectedEchoResult, 0x6B, sizeof(rejectedEchoResult));
+    CTX81ZDelayVoiceSnapshot::TNoteResult rejectedEchoBefore =
+        rejectedEchoResult;
+    assert(!CTX81ZDelayVoiceSnapshot::CalculateEchoNoteSlot(
+        result, 0, echoEvent, dynamicTable, &rejectedEchoResult));
+    assert(memcmp(&rejectedEchoResult, &rejectedEchoBefore,
+                  sizeof(rejectedEchoResult)) == 0);
     uint8_t noteIndex = 0;
     assert(CTX81ZDelayOperatorLevel::CalculateNoteAdjustmentIndexFromBytes(
         result.M791B[0], static_cast<uint8_t>(pitchNote - 0x0Du), &noteIndex));
