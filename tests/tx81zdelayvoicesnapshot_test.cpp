@@ -106,9 +106,70 @@ static void TestM780ESourceSnapshotIdentityAndRefresh()
     assert(memcmp(&untouched, &before, sizeof(untouched)) == 0);
 }
 
+static void TestF_9B02OPZRegisterSnapshot()
+{
+    CTX81ZPerformance performance;
+    CTX81ZPerformance::TPart part;
+    for (unsigned p = 0; p < CTX81ZPerformance::PartCount; ++p)
+    {
+        assert(performance.GetPart(p, &part));
+        part.MaxNotes = 0;
+        assert(performance.SetPart(p, &part));
+    }
+    assert(performance.GetPart(0, &part));
+    part.MaxNotes = 1;
+    part.LFOSelect = 0;
+    part.VoiceNumber = 0;
+    assert(performance.SetPart(0, &part));
+    assert(performance.GetPart(1, &part));
+    part.MaxNotes = 1;
+    part.LFOSelect = 1;
+    part.VoiceNumber = 1;
+    assert(performance.SetPart(1, &part));
+
+    uint8_t sourceData[CTX81ZVoice::DataSize] = {};
+    sourceData[0x36] = 22;
+    sourceData[0x3B] = 0;
+    uint8_t consumerData[CTX81ZVoice::DataSize] = {};
+    consumerData[0x36] = 7;
+    consumerData[0x3B] = 3;
+    CTX81ZVoice sourceVoice(sourceData);
+    CTX81ZVoice consumerVoice(consumerData);
+    const CTX81ZVoice *voices[CTX81ZPerformance::PartCount] = {};
+    voices[0] = &sourceVoice;
+    voices[1] = &consumerVoice;
+
+    CTX81ZDelayVoiceSnapshot::TState snapshot = {};
+    assert(CTX81ZDelayVoiceSnapshot::BuildPerformance(
+        performance, voices, false, 0, &snapshot));
+    assert(snapshot.M7846[0] == 0);
+    assert(snapshot.M7846[1] == 1);
+    assert((snapshot.M781EOPZValidMask & 0x02u) != 0);
+    assert(snapshot.M781EOPZRegister[1] == 0x18);
+    const unsigned scaled = (22u * 660u) >> 8;
+    assert(snapshot.M781EOPZValue[1] == static_cast<uint8_t>(~static_cast<uint8_t>(0x00)));
+    assert(snapshot.M781EOPZSourceSlot[1] == 0);
+    assert(snapshot.M781EOPZSourceVoiceTarget[1] == 0);
+    (void)scaled;
+
+    // The special byte $3B == 3 bypasses D_A82B and writes MUL_660 directly.
+    uint8_t specialData[CTX81ZVoice::DataSize] = {};
+    specialData[0x36] = 99;
+    specialData[0x3B] = 3;
+    CTX81ZVoice specialVoice(specialData);
+    voices[0] = &specialVoice;
+    CTX81ZDelayVoiceSnapshot::TState specialSnapshot = {};
+    assert(CTX81ZDelayVoiceSnapshot::BuildPerformance(
+        performance, voices, false, &snapshot, &specialSnapshot));
+    assert(specialSnapshot.M781EOPZRegister[1] == 0x18);
+    assert(specialSnapshot.M781EOPZValue[1] ==
+        static_cast<uint8_t>((99u * 660u) >> 8));
+}
+
 int main()
 {
     TestM780ESourceSnapshotIdentityAndRefresh();
+    TestF_9B02OPZRegisterSnapshot();
     CTX81ZPerformance performance;
     CTX81ZVoice voices[8];
     const CTX81ZVoice *voicePointers[8];
