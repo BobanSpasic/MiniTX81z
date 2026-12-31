@@ -86,6 +86,28 @@ int main()
     assert(coordinator.CompleteNextA68F(&state));
     assert(!coordinator.IsBusy());
 
+    // A refresh plan is bound to the exact per-chip state that scheduled
+    // it. Accidentally passing another chip's state must not calculate or
+    // commit that chip's table under this coordinator's pending transaction.
+    Coordinator otherCoordinator;
+    Coordinator::TState otherState;
+    assert(Coordinator::Initialize(&otherState, true, 0, 1, initial));
+    assert(otherCoordinator.BeginCMI(&state, false, &plan));
+    assert(plan.Count == 2);
+    assert(otherCoordinator.CompleteECFE());
+    const uint8_t otherBefore[32] = {
+        0,7,14,21,28,35,42,49,56,63,70,77,84,91,98,105,
+        112,119,126,133,140,147,154,161,168,175,182,189,196,203,210,217
+    };
+    assert(memcmp(otherState.Refresh.DynamicTable, otherBefore, 32) == 0);
+    assert(!otherCoordinator.ApplyNextA68F(&otherState, controller,
+        voiceScale, branchFlags, outputBase, 0, 0, &result));
+    assert(otherCoordinator.ApplyNextA68F(&state, controller, voiceScale,
+        branchFlags, outputBase, 0, 0, &result));
+    assert(!otherCoordinator.CompleteNextA68F(&otherState));
+    assert(otherCoordinator.CompleteNextA68F(&state));
+    assert(!otherCoordinator.IsBusy());
+
     // An empty scheduler event does not lock the coordinator.
     assert(coordinator.BeginNoteOn(&state, false, true, &plan));
     assert(plan.Count == 0 && !coordinator.IsBusy());
