@@ -157,6 +157,9 @@ not a field in \`CTX81ZVoice\` or a VCED/VMEM record.
   from VCED bulk data. Its four-bit data value is decoded in firmware bit
   order and updates the engine mask. The subgroup selector is `0x12`;
   the System Parameter Change selector `0x20` is not interchangeable.
+- `CalculateEchoNoteSlot` now bridges an `EchoStart` record event to
+  `F_A155`, using the event's generated note and current feedback `Level`
+  together with the snapshot's OP_ENABLE mask. It rejects `EchoStop` events.
 - Coherent performance and chip-local Delay snapshots carry the current
   mask. The snapshot-based \`CalculateNoteSlot\` overload passes it into the
   F_A155 calculation; the explicit-mask overload remains available for
