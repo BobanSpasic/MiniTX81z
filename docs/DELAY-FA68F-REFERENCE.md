@@ -1304,3 +1304,14 @@ this register write. `CTX81ZDelayOPZRegister` implements this pure calculation
 and the host test exhaustively checks all 256 input byte values for both
 selectors and the special-mode bypass. Actual OPZ I/O and firmware timing are
 still deliberately outside this helper.
+
+The pure voice snapshot now carries the calculated F_9B02 write per routed
+physical slot: destination register, byte value, selected source slot, and
+source voice target, plus a validity mask. It resolves the source through the
+actual chip-local allocator map when building a chip snapshot, rather than
+assuming the static PCED slot partition. Host tests cover selector 1 and 2,
+the `$3B == 3` bypass, stale-write invalidation after routing changes, and a
+reversed allocator order where the source voice differs from the static slot
+owner. This remains a prepared register-write snapshot: it is not yet sent
+to the YM2414 sink, because the precise ordering against global LFO
+programming and live voice refresh still needs to be established.
