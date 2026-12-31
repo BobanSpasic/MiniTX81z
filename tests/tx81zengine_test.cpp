@@ -1790,5 +1790,98 @@ int main()
     assert(!performanceLiveEngine.GetLiveInstrumentSustain(0, 0, &sustainApplied));
     assert(!performanceLiveEngine.ApplyLiveInstrumentSustain(0x01, 64, 0));
 
+
+    // M780E's source is the selected stored voice's VCED byte $37
+    // (Breath Pitch Bias). Shared parts must observe the same stored voice;
+    // the edit buffer must not leak into the performance source.
+    CTestSink m780eSink;
+    CTX81ZEngine m780eEngine(&m780eSink);
+    CTX81ZSysEx::TVoiceBank m780eBank = {};
+    for (unsigned voice = 0; voice < CTX81ZEngine::VoicesPerBank; ++voice)
+    {
+        MakeVoice(m780eBank.Voice[voice]);
+        m780eBank.Voice[voice][55] = voice == 0 ? 10
+            : voice == 1 ? 30 : 20;
+    }
+    assert(m780eEngine.LoadVoiceBank(0, m780eBank));
+    for (unsigned partNumber = 0; partNumber < CTX81ZEngine::PartCount; ++partNumber)
+    {
+        CTX81ZPerformance::TPart part;
+        assert(m780eEngine.GetPart(partNumber, &part));
+        part.MaxNotes = partNumber < 2 ? 2 : partNumber == 2 ? 4 : 0;
+        part.VoiceNumberMSB = 0;
+        part.VoiceNumber = partNumber == 0 || partNumber == 1
+            ? 0 : partNumber == 2 ? 2 : static_cast<uint8_t>(partNumber);
+        assert(m780eEngine.SetPart(partNumber, &part));
+    }
+    CTX81ZDelayVoiceSnapshot::TState m780eSnapshot;
+    assert(m780eEngine.BuildPerformanceDelayVoiceSnapshot(
+        false, 0, &m780eSnapshot));
+    assert(m780eSnapshot.M780ESourceValidMask == 0xFF);
+    for (unsigned slot = 0; slot < 4; ++slot)
+    {
+        assert(m780eSnapshot.M780ESourceVoiceTarget[slot] == 0);
+        assert(m780eSnapshot.M780ESourceBreathPitchBias[slot] == 10);
+    }
+    for (unsigned slot = 4; slot < 8; ++slot)
+    {
+        assert(m780eSnapshot.M780ESourceVoiceTarget[slot] == 2);
+        assert(m780eSnapshot.M780ESourceBreathPitchBias[slot] == 20);
+    }
+
+    // Editing byte $37 through either part updates the shared bank voice,
+    // and every slot currently routed to that voice sees the new value.
+    assert(m780eEngine.SetVoiceGlobalParameter(0, 23, 30));
+    assert(m780eEngine.BuildPerformanceDelayVoiceSnapshot(
+        false, &m780eSnapshot, &m780eSnapshot));
+    for (unsigned slot = 0; slot < 4; ++slot)
+        assert(m780eSnapshot.M780ESourceBreathPitchBias[slot] == 30);
+
+    // Retarget part 0 to a different voice with the same byte-$37 value.
+    // Identity changes independently of the numerical M780E producer input.
+    assert(m780eEngine.ProgramChangeVoiceTarget(0, 1));
+    assert(m780eEngine.BuildPerformanceDelayVoiceSnapshot(
+        false, &m780eSnapshot, &m780eSnapshot));
+    assert(m780eSnapshot.M780ESourceVoiceTarget[0] == 1);
+    assert(m780eSnapshot.M780ESourceBreathPitchBias[0] == 30);
+    assert(m780eSnapshot.M780ESourceVoiceTarget[2] == 0);
+    assert(m780eSnapshot.M780ESourceBreathPitchBias[2] == 30);
+
+    // Common-mode program selection only changes the edit buffer. It must
+    // not change the voice currently selected by a performance part.
+    assert(m780eEngine.ProgramChangeCommonVoiceTarget(2));
+    assert(m780eEngine.BuildPerformanceDelayVoiceSnapshot(
+        false, &m780eSnapshot, &m780eSnapshot));
+    assert(m780eSnapshot.M780ESourceVoiceTarget[0] == 1);
+    assert(m780eSnapshot.M780ESourceBreathPitchBias[0] == 30);
+
+    // Replacing the stored bank refreshes the source on the next coherent
+    // snapshot. The active PCED targets remain unchanged.
+    m780eBank.Voice[0][55] = 77;
+    m780eBank.Voice[1][55] = 66;
+    assert(m780eEngine.LoadVoiceBank(0, m780eBank));
+    assert(m780eEngine.BuildPerformanceDelayVoiceSnapshot(
+        false, &m780eSnapshot, &m780eSnapshot));
+    assert(m780eSnapshot.M780ESourceVoiceTarget[0] == 1);
+    assert(m780eSnapshot.M780ESourceBreathPitchBias[0] == 66);
+    assert(m780eSnapshot.M780ESourceVoiceTarget[2] == 0);
+    assert(m780eSnapshot.M780ESourceBreathPitchBias[2] == 77);
+
+    // Loading and editing the Common VCED buffer does not mutate the stored
+    // performance voice until StoreEditBufferVoice explicitly commits it.
+    assert(m780eEngine.ProgramChangeCommonVoiceTarget(0));
+    CTX81ZVoice editedM780EVoice(m780eBank.Voice[0]);
+    assert(editedM780EVoice.SetGlobalParameter(23, 99));
+    uint8_t editedM780EVCED[CTX81ZVoice::VCEDSize];
+    assert(editedM780EVoice.ExportVCED(editedM780EVCED));
+    assert(m780eEngine.LoadVoiceEdit(editedM780EVCED));
+    assert(m780eEngine.BuildPerformanceDelayVoiceSnapshot(
+        false, &m780eSnapshot, &m780eSnapshot));
+    assert(m780eSnapshot.M780ESourceBreathPitchBias[2] == 77);
+    assert(m780eEngine.StoreEditBufferVoice(0, 0));
+    assert(m780eEngine.BuildPerformanceDelayVoiceSnapshot(
+        false, &m780eSnapshot, &m780eSnapshot));
+    assert(m780eSnapshot.M780ESourceBreathPitchBias[2] == 99);
+
     return 0;
 }
