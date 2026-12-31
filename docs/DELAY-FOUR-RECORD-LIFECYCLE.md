@@ -151,7 +151,10 @@ not a field in `CTX81ZVoice` or a VCED/VMEM record.
 - ACED/ACED2 supplementary loads leave it unchanged.
 - The TX voice editor exposes an On/Off control in each operator submenu.
   The setting is global, as in the firmware, rather than stored separately
-  per performance part.
+  per performance part. Toggling it immediately refreshes the affected TL
+  registers for sounding voices and is also applied when subsequent notes
+  are allocated. The driver attenuation vector uses the firmware operator
+  remap `{3,1,2,0}`.
 - The separate seven-byte Yamaha VCED parameter-change message
   (F0 43 1n 12 5D dd F7) for address `$5D` is parsed independently
   from VCED bulk data. Its four-bit data value is decoded in firmware bit
