@@ -196,6 +196,62 @@ static void TestF_9B02OPZRegisterSnapshot()
 
 }
 
+static void TestSingleModeF9B02LFOOverrides()
+{
+    uint8_t sourceData[CTX81ZVoice::DataSize] = {};
+    sourceData[0x36] = 22;
+    sourceData[0x3B] = 0;
+    uint8_t secondData[CTX81ZVoice::DataSize] = {};
+    secondData[0x36] = 99;
+    secondData[0x3B] = 3;
+    CTX81ZVoice firstVoice(sourceData);
+    CTX81ZVoice secondVoice(secondData);
+    const CTX81ZVoice *voices[CTX81ZPerformance::PartCount] = {};
+    voices[0] = &firstVoice;
+    voices[1] = &secondVoice;
+
+    // Ordinary single mode allocates all eight physical slots to instrument
+    // zero. HI_CALL_0F forces every M7846 entry to selector 1/source slot 0.
+    uint8_t maxNotes[CTX81ZPerformance::PartCount] = {8,0,0,0,0,0,0,0};
+    CTX81ZDelayVoiceSnapshot::TFinalLFOOverrides result =
+        {0xA5,0xA5,0xA5,0xA5,0xA5};
+    assert(CTX81ZDelayVoiceSnapshot::BuildSingleModeLFOOverrides(
+        maxNotes, voices, &result));
+    CTX81ZDelayOPZRegister::TResult expected;
+    assert(CTX81ZDelayOPZRegister::Calculate(1, 22, 0, &expected));
+    assert(result.ValidMask == 0x01);
+    assert(result.LFO1Register18 == expected.Value);
+    assert(result.LFO1LastSlot == 7);
+    assert(result.LFO2LastSlot == 0xFF);
+
+    // The two-instrument editor allocates four slots to each instrument, but
+    // the single-mode override still routes every F_9B02 call to slot zero.
+    maxNotes[0] = 4;
+    maxNotes[1] = 4;
+    assert(CTX81ZDelayVoiceSnapshot::BuildSingleModeLFOOverrides(
+        maxNotes, voices, &result));
+    assert(result.ValidMask == 0x01);
+    assert(result.LFO1Register18 == expected.Value);
+    assert(result.LFO1LastSlot == 7);
+    CTX81ZDelayOPZRegister::TResult secondExpected;
+    assert(CTX81ZDelayOPZRegister::Calculate(1, 99, 3, &secondExpected));
+    assert(result.LFO1Register18 != secondExpected.Value);
+
+    // A missing instrument-zero source or an over-budget map fails without
+    // changing the caller's previously published result.
+    CTX81ZDelayVoiceSnapshot::TFinalLFOOverrides before = result;
+    const CTX81ZVoice *missing[CTX81ZPerformance::PartCount] = {};
+    missing[1] = &secondVoice;
+    assert(!CTX81ZDelayVoiceSnapshot::BuildSingleModeLFOOverrides(
+        maxNotes, missing, &result));
+    assert(memcmp(&result, &before, sizeof(result)) == 0);
+    maxNotes[0] = 8;
+    maxNotes[1] = 1;
+    assert(!CTX81ZDelayVoiceSnapshot::BuildSingleModeLFOOverrides(
+        maxNotes, voices, &result));
+    assert(memcmp(&result, &before, sizeof(result)) == 0);
+}
+
 static void TestFinalF9B02LFORegisterOverrides()
 {
     CTX81ZDelayVoiceSnapshot::TState snapshot = {};
@@ -242,6 +298,7 @@ int main()
     TestM780ESourceSnapshotIdentityAndRefresh();
     TestF_9B02OPZRegisterSnapshot();
     TestFinalF9B02LFORegisterOverrides();
+    TestSingleModeF9B02LFOOverrides();
     CTX81ZPerformance performance;
     CTX81ZVoice voices[8];
     const CTX81ZVoice *voicePointers[8];
