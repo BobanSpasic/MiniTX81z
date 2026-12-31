@@ -1923,6 +1923,7 @@ int main()
             : voice == 1 ? 22 : 33;
         allocatorBank.Voice[voice][55] = voice == 0 ? 12
             : voice == 1 ? 68 : 24;
+        allocatorBank.Voice[voice][0x3B] = 0;
     }
     assert(allocatorEngine.LoadVoiceBank(0, allocatorBank));
     CTX81ZPerformance allocatorPerformance;
@@ -1933,6 +1934,7 @@ int main()
         allocatorPart.MaxNotes = partNumber < 2 ? 2 : 0;
         allocatorPart.VoiceNumberMSB = 0;
         allocatorPart.VoiceNumber = partNumber == 0 ? 0 : 1;
+        allocatorPart.LFOSelect = partNumber == 0 ? 1 : 0;
         assert(allocatorPerformance.SetPart(partNumber, &allocatorPart));
     }
     uint8_t allocatorPCED[CTX81ZPerformance::DataSize];
@@ -1953,6 +1955,15 @@ int main()
     assert(allocatorSnapshot.M780ESourceBreathPitchBias[1] == 12);
     assert(allocatorSnapshot.M781ESourceBreathControllerAmplitude[1] == 11);
     assert(allocatorSnapshot.M781EIncrement[1] == 0x01C9);
+    // The second local channel belongs to part 0, whose LFO1 source is the
+    // first allocated channel (part 1, voice 1), not static slot owner 0.
+    assert(allocatorSnapshot.M7846[1] == 1);
+    assert((allocatorSnapshot.M781EOPZValidMask & 0x02u) != 0);
+    assert(allocatorSnapshot.M781EOPZRegister[1] == 0x18);
+    assert(allocatorSnapshot.M781EOPZSourceSlot[1] == 0);
+    assert(allocatorSnapshot.M781EOPZSourceVoiceTarget[1] == 1);
+    assert(allocatorSnapshot.M781EOPZValue[1] ==
+        static_cast<uint8_t>(~static_cast<uint8_t>(0x46)));
     assert(allocatorSnapshot.M780ESourceValidMask == 0x03);
     // Other chips have independent eight-channel state and remain empty.
     CTX81ZDelayVoiceSnapshot::TState emptyChipSnapshot;
