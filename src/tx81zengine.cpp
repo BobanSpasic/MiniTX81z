@@ -1105,6 +1105,7 @@ void CTX81ZEngine::EndNotesForVoiceUnlocked(unsigned voiceNumber)
 void CTX81ZEngine::ClearSlotsUnlocked()
 {
     m_DelayScheduler.Reset();
+    m_DelaySourceTracker.Reset();
     m_PerformanceEffectMilliseconds = 0;
     m_PerformanceEffectFrameRemainder = 0;
     for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
@@ -1347,6 +1348,9 @@ bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t vel
                         ReleaseSlotUnlocked(slot);
                 return false;
             }
+            // The source key is one logical owner even when its chord expands
+            // into several allocator voices. Register only after the complete
+            // expansion succeeded; rollback leaves no stale key identity.
             return true;
         }
     }
@@ -1445,6 +1449,17 @@ bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t vel
     state.DelayGenerated = delayGenerated;
     state.PitchEGCurrentLevel = 50;
 
+    // Keep the physical source-key lifetime separate from its allocator slot.
+    // A later voice steal may reuse TSlot before MIDI Note Off arrives.
+    if (!chordGenerated && !delayGenerated && partNumber == 0
+        && performanceGlobals.EffectSelect >= 1
+        && performanceGlobals.EffectSelect <= 12
+        && ((performanceGlobals.EffectSelect - 1u) % 3u) == 0u
+        && state.ChordGroupAge != 0)
+        m_DelaySourceTracker.Register(note, static_cast<uint8_t>(partNumber),
+            static_cast<uint8_t>(partNumber), static_cast<uint8_t>(voiceNumber),
+            state.ChordGroupAge);
+
     // Native Delay is a retriggered voice event, not a sample-buffer echo.
     // This live path still uses a provisional velocity approximation. The
     // exact firmware four-record/feedback/operator-level model is tested in
@@ -1519,10 +1534,23 @@ bool CTX81ZEngine::NoteOffUnlocked(unsigned partNumber, uint8_t note)
             oldestGroup = m_Slots[i].Age;
     if (oldestGroup == 0xffffffffu)
     {
-        // The allocator can steal the source voice while its delayed event is
-        // still pending. MIDI Note Off must still cancel that queued retrigger.
-        return partNumber == 0
-            && m_DelayScheduler.CancelOldestGroupForNote(note) != 0;
+        // If the source allocator slot was stolen, recover the original
+        // generation token from the key ledger instead of cancelling an
+        // unrelated same-pitch group's delayed events.
+        if (partNumber == 0)
+        {
+            CTX81ZDelaySourceTracker::TSource source;
+            if (m_DelaySourceTracker.TakeOldest(
+                    static_cast<uint8_t>(partNumber), note, &source))
+            {
+                m_DelayScheduler.CancelGroup(source.AllocatorToken);
+                return true;
+            }
+            // Compatibility fallback for keys started before source tracking
+            // was available or when the bounded ledger was full.
+            return m_DelayScheduler.CancelOldestGroupForNote(note) != 0;
+        }
+        return false;
     }
 
     // A chord's generated pitches share ChordGroupAge. Select the oldest
@@ -1551,6 +1579,8 @@ bool CTX81ZEngine::NoteOffUnlocked(unsigned partNumber, uint8_t note)
         }
         handled = true;
     }
+    if (handled && partNumber == 0 && !m_PartState[partNumber].Sustain)
+        m_DelaySourceTracker.RemoveToken(groupAge);
     return handled;
 }
 
@@ -1564,7 +1594,11 @@ bool CTX81ZEngine::SetSustainUnlocked(unsigned part, bool enabled)
         for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
             if (m_Slots[i].Active && m_Slots[i].Part == part && m_Slots[i].Sustained)
             {
-                if (part == 0) m_DelayScheduler.CancelGroup(m_Slots[i].ChordGroupAge);
+                if (part == 0)
+                {
+                    m_DelayScheduler.CancelGroup(m_Slots[i].ChordGroupAge);
+                    m_DelaySourceTracker.RemoveToken(m_Slots[i].ChordGroupAge);
+                }
                 ReleaseSlotUnlocked(i, true);
             }
         for (unsigned i = 0; i < m_PartState[part].MonoNoteCount; )
@@ -1614,6 +1648,7 @@ bool CTX81ZEngine::AllNotesOff(unsigned part)
 bool CTX81ZEngine::AllNotesOffUnlocked(unsigned part)
 {
     if (part == 0) m_DelayScheduler.Reset();
+    m_DelaySourceTracker.ClearPart(static_cast<uint8_t>(part));
     for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
         if (m_Slots[i].Active && m_Slots[i].Part == part)
             ReleaseSlotUnlocked(i, true);
@@ -1624,6 +1659,7 @@ bool CTX81ZEngine::AllNotesOffUnlocked(unsigned part)
 bool CTX81ZEngine::AllSoundOffUnlocked(unsigned part)
 {
     if (part == 0) m_DelayScheduler.Reset();
+    m_DelaySourceTracker.ClearPart(static_cast<uint8_t>(part));
     // MIDI CC120 is an immediate mute: unlike CC123, it also discards
     // software pitch-envelope release state left by already-keyed-off notes.
     for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
