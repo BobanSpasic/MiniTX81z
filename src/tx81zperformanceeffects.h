@@ -660,6 +660,75 @@ private:
 // Inputs are a consistent snapshot of the selected operator and part state.
 // This helper models the arithmetic and returned OPZ output byte; it does not
 // perform the hardware port write or mutate shared firmware state.
+// Effective firmware INST_VOLUME image. This models the three confirmed
+// writers: F_C7FF baseline/reset, CALC_INST_VOLUME PCED setup/edit, and
+// RX_CC_VOLUME live MIDI override. It is intentionally independent of engine
+// event wiring until the host's setup/edit lifecycle is reconciled.
+class CTX81ZInstrumentVolumeState
+{
+public:
+    enum { PartCount = 8 };
+
+    CTX81ZInstrumentVolumeState()
+    {
+        memset(m_Values, 0, sizeof(m_Values));
+    }
+
+    // F_C7FF: when the firmware mode bit is clear, clear the whole array;
+    // when set, recalculate every entry from its PCED volume byte.
+    bool ApplyF_C7FF(bool recalculateFromPerformance,
+                     const uint8_t *performanceVolumes)
+    {
+        if (recalculateFromPerformance && performanceVolumes == 0)
+            return false;
+        uint8_t staged[PartCount] = {};
+        if (recalculateFromPerformance)
+            for (unsigned i = 0; i < PartCount; ++i)
+                if (!ScalePerformanceVolume(performanceVolumes[i], &staged[i]))
+                    return false;
+        memcpy(m_Values, staged, sizeof(m_Values));
+        return true;
+    }
+
+    // F_C832 / C_C135: CALC_INST_VOLUME writes one part directly from PCED.
+    bool ApplyPerformanceVolume(unsigned part, uint8_t performanceVolume)
+    {
+        if (part >= PartCount) return false;
+        uint8_t scaled = 0;
+        if (!ScalePerformanceVolume(performanceVolume, &scaled)) return false;
+        m_Values[part] = scaled;
+        return true;
+    }
+
+    // RX_CC_VOLUME overwrites only the addressed part's effective byte.
+    bool ApplyMidiCC7(unsigned part, uint8_t midiValue)
+    {
+        if (part >= PartCount) return false;
+        uint8_t scaled = 0;
+        if (!ScaleMidiVolumeValue(midiValue, &scaled)) return false;
+        m_Values[part] = scaled;
+        return true;
+    }
+
+    bool Get(unsigned part, uint8_t *value) const
+    {
+        if (part >= PartCount || value == 0) return false;
+        *value = m_Values[part];
+        return true;
+    }
+
+    bool CopyTo(uint8_t *values, unsigned count) const
+    {
+        if (values == 0 || count < PartCount) return false;
+        memcpy(values, m_Values, sizeof(m_Values));
+        return true;
+    }
+
+private:
+    uint8_t m_Values[PartCount];
+};
+
+
 // Exact phase-1 M7893/M7D23/M7D2B refresh from HI-bank F_A68F.
 class CTX81ZDelayControllerRefresh
 {
