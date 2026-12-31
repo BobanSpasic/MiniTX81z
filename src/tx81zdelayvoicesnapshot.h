@@ -314,6 +314,46 @@ public:
         return true;
     }
 
+    struct TFinalLFOOverrides
+    {
+        // Bit 0 is OPZ register $18 (LFO1); bit 1 is register $16 (LFO2).
+        uint8_t ValidMask;
+        uint8_t LFO1Register18;
+        uint8_t LFO2Register16;
+    };
+
+    // F_9B02 visits active physical slots in ascending order. If several
+    // slots target the same global LFO register, each later write replaces
+    // the previous value. Resolve the final register state without I/O.
+    static bool ResolveFinalLFOOverrides(
+        const TState &snapshot, TFinalLFOOverrides *result)
+    {
+        if (result == 0) return false;
+        TFinalLFOOverrides staged = { 0, 0, 0 };
+        for (unsigned slot = 0; slot < SlotCount; ++slot)
+        {
+            if ((snapshot.M781EOPZValidMask & (1u << slot)) == 0)
+                continue;
+            const uint8_t address = snapshot.M781EOPZRegister[slot];
+            if (address == 0x18u)
+            {
+                staged.LFO1Register18 = snapshot.M781EOPZValue[slot];
+                staged.ValidMask = static_cast<uint8_t>(
+                    staged.ValidMask | 0x01u);
+            }
+            else if (address == 0x16u)
+            {
+                staged.LFO2Register16 = snapshot.M781EOPZValue[slot];
+                staged.ValidMask = static_cast<uint8_t>(
+                    staged.ValidMask | 0x02u);
+            }
+            else
+                return false;
+        }
+        *result = staged;
+        return true;
+    }
+
     struct TNoteResult
     {
         uint8_t M78A3[OperatorCount];
