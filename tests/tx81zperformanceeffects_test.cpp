@@ -1272,5 +1272,25 @@ int main()
         assert(tracker.GetCount() == 0);
     }
 
+    // Sustained keys remain owned for pedal release but are excluded
+    // from subsequent physical Note Off matching of the same pitch.
+    {
+        CTX81ZDelaySourceTracker tracker;
+        CTX81ZDelaySourceTracker::TSource source = {};
+        assert(tracker.Register(64, 0, 0, 7, 0x6101u));
+        assert(tracker.Register(64, 0, 0, 7, 0x6102u));
+        assert(tracker.FindOldest(0, 64, &source));
+        assert(source.AllocatorToken == 0x6101u && source.KeyDown);
+        assert(tracker.MarkSustained(0x6101u));
+        assert(tracker.FindOldest(0, 64, &source));
+        assert(source.AllocatorToken == 0x6102u && source.KeyDown);
+        assert(tracker.TakeOldest(0, 64, &source));
+        assert(source.AllocatorToken == 0x6102u);
+        assert(!tracker.FindOldest(0, 64, &source));
+        assert(tracker.GetCount() == 1);
+        assert(tracker.RemoveToken(0x6101u));
+        assert(tracker.GetCount() == 0);
+    }
+
     return 0;
 }
