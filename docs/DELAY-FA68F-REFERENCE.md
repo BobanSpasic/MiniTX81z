@@ -725,3 +725,23 @@ Tests now exercise the intermediate capture, routing clears, zero-sum wrap,
 signed output, and invalid-argument failure atomicity. The arithmetic helper
 still depends on caller-supplied coherent snapshots; it does not resolve
 M7D73/M77A6 from engine state or schedule the alternating CMI phase.
+
+
+### M77A6 producer and alternating-phase dependency
+
+The M77A6 input is not a static voice parameter. In the CMI handler,
+`F_A64D` runs on the phase opposite `F_AAF7`. For each of the eight
+physical slots it adds the slot's M780E word to M7796, saturating M7796 at
+`$FFFF`. If the resulting M7796 word is `$FFFF`, the following
+`ADDD #1` wraps to zero and triggers a second accumulation: M780E is added
+to M77A6, also saturating at `$FFFF`. This makes M77A6 a per-slot,
+16-bit overflow-stage accumulator. `F_AAF7` reads its high byte with
+`LDAB ,X` and uses that byte as the first MUL operand.
+
+The two alternating CMI phases therefore form a coupled update sequence:
+`F_A64D` advances M7796/M77A6 on one phase, while `F_AAF7` advances
+M7836 and calculates M77B6 on the other. A faithful host adapter must preserve
+that ordering and snapshot M77A6 after the preceding F_A64D phase; a stale
+or independently reconstructed M77A6 value changes the M77B6 result. The
+current contribution helper accepts the high-byte-bearing 16-bit M77A6
+snapshot but intentionally does not yet own the M7796/M77A6 accumulator.
