@@ -1582,6 +1582,7 @@ public:
         uint8_t VoiceNumber;
         uint32_t AllocatorToken;
         uint32_t Age;
+        bool KeyDown;
     };
 
     CTX81ZDelaySourceTracker() : m_Count(0), m_Age(0)
@@ -1612,6 +1613,7 @@ public:
         source.VoiceNumber = voiceNumber;
         source.AllocatorToken = allocatorToken;
         source.Age = ++m_Age;
+        source.KeyDown = true;
         m_Sources[m_Count++] = source;
         return true;
     }
@@ -1624,7 +1626,8 @@ public:
         int selected = -1;
         for (unsigned i = 0; i < m_Count; ++i)
         {
-            if (m_Sources[i].Part != part || m_Sources[i].Note != note)
+            if (m_Sources[i].Part != part || m_Sources[i].Note != note
+                || !m_Sources[i].KeyDown)
                 continue;
             if (selected < 0 || IsOlder(m_Sources[i].Age, m_Sources[selected].Age))
                 selected = static_cast<int>(i);
@@ -1638,6 +1641,17 @@ public:
     {
         if (!FindOldest(part, note, source)) return false;
         return RemoveToken(source->AllocatorToken);
+    }
+
+    bool MarkSustained(uint32_t allocatorToken)
+    {
+        for (unsigned i = 0; i < m_Count; ++i)
+            if (m_Sources[i].AllocatorToken == allocatorToken)
+            {
+                m_Sources[i].KeyDown = false;
+                return true;
+            }
+        return false;
     }
 
     bool RemoveToken(uint32_t allocatorToken)
