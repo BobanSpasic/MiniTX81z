@@ -1312,9 +1312,11 @@ actual chip-local allocator map when building a chip snapshot, rather than
 assuming the static PCED slot partition. Host tests cover selector 1 and 2,
 the `$3B == 3` bypass, stale-write invalidation after routing changes, and a
 reversed allocator order where the source voice differs from the static slot
-owner. This remains a prepared register-write snapshot: it is not yet sent
-to the YM2414 sink, because the precise ordering against global LFO
-programming and live voice refresh still needs to be established.
+owner. This remains a prepared register-write snapshot. The performance-mode
+engine integration now uses the configured eight-slot PCED map when its
+voice budget fits the firmware map, and applies the resolved writes after
+base global-LFO programming. The separate runtime 32-channel map is not
+substituted for this firmware map.
 
 
 ## F_9B02 register-write ordering (2026-12-31)
@@ -1329,11 +1331,13 @@ now exposes ResolveFinalLFOOverrides() to reproduce that ordered final state.
 
 CTX81ZOPZDriver::ProgramFirmwareLFOOverrides() applies those resolved values
 after ProgramGlobalLFO(), because the latter writes the base $18/$16 LFO
-configuration. The method is deliberately not called from the engine yet:
-the engine still needs a proven point to rebuild the live per-chip snapshot
-and apply these overrides after every firmware-equivalent voice preparation
-or routing/source change. Host tests cover last-slot-wins per register,
-missing overrides, invalid destinations, and the driver's write order.
+configuration. CTX81ZEngine::ProgramGlobalLFOUnlocked() now builds the
+configured eight-slot performance snapshot from the current PCED and stored
+voice bank, then applies the final overrides to each configured OPZ chip.
+The integration runs on performance load/edit, part or voice-target changes,
+and the first required global-LFO initialization. Host tests cover the engine
+register output as well as last-slot-wins, missing overrides, invalid
+destinations, and chronological write order.
 
 The final-write resolver also retains the physical slot index of each register's last write. The driver emits the two final writes in that same relative slot order (rather than always writing `$16` before `$18`), so the resulting bus trace preserves the firmware's ordering even when the last LFO1 and LFO2 source slots occur in the opposite order.
 
@@ -1363,3 +1367,26 @@ This is why the current implementation stops at a tested, ordered snapshot
 and a driver write primitive. It intentionally does not call the primitive
 from NoteOn/NoteOff or ProgramGlobalLFOUnlocked(): neither is a proven
 equivalent of the firmware preparation sequence.
+
+## Performance-mode F_9B02 engine integration (2026-12-31)
+
+The engine now applies the F_9B02 register side effect as part of
+ProgramGlobalLFOUnlocked(): base global LFO programming is completed first,
+then the eight-slot performance snapshot is built from the current PCED
+MaxNotes allocation and the selected stored voice images. ResolveFinalLFOOverrides
+reduces the per-slot writes to the last value for each shared register while
+retaining the final physical slot index. The driver then emits those final
+writes in their firmware-relative order on every configured chip.
+
+This intentionally uses the firmware's configured eight-slot map, not the
+runtime 32-channel sounding-note map. The emulator supports four chips and
+up to 32 shared allocator voices; when the configured MaxNotes total exceeds
+eight, the engine keeps the base global-LFO programming and skips the
+eight-slot override rather than failing an otherwise valid performance.
+A correct per-chip mapping for that expanded allocator remains open work.
+Single-mode live-instrument preparation also remains a separate integration
+boundary; this change covers the performance-mode PCED path.
+
+The engine host test loads two four-slot parts selecting LFO1 and LFO2,
+checks the exact D_A82B-derived values on registers $18 and $16, and verifies
+that the last LFO1 write precedes the last LFO2 write in physical slot order.
