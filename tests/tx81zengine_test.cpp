@@ -1709,6 +1709,44 @@ int main()
     assert(firmwareValidMask == 0xff);
     for (unsigned slot = 0; slot < 8; ++slot)
         assert(firmwareRegisterValues[slot] == static_cast<uint8_t>(singleBase0 | 0x80));
+    // F_9B02 is a preparation-time operation. Once the single-mode live
+    // instruments have been loaded, the explicit engine entry point writes
+    // the resolved shared LFO1 value to every configured OPZ chip.
+    uint8_t f9b02VoiceRaw[CTX81ZVoice::DataSize];
+    memcpy(f9b02VoiceRaw, singleVoice0.GetRawData(), sizeof(f9b02VoiceRaw));
+    f9b02VoiceRaw[0x36] = 22;
+    f9b02VoiceRaw[0x3B] = 0;
+    CTX81ZVoice f9b02Voice(f9b02VoiceRaw);
+    assert(performanceLiveEngine.SetLiveInstrumentVoice(0, f9b02Voice));
+    CTX81ZDelayOPZRegister::TResult expectedSingleF9B02;
+    assert(CTX81ZDelayOPZRegister::Calculate(
+        1, 22, 0, &expectedSingleF9B02));
+    performanceLiveSink.Writes.clear();
+    assert(performanceLiveEngine.ProgramSingleModeFirmwareLFOOverrides(false));
+    assert(performanceLiveSink.Writes.size() == 1);
+    assert(performanceLiveSink.Writes[0].Address == 0x18);
+    assert(performanceLiveSink.Writes[0].Data == expectedSingleF9B02.Value);
+
+    // The two-instrument editor still sources all F_9B02 writes from live
+    // instrument zero; instrument one's different VCED data is not selected.
+    uint8_t secondF9b02Raw[CTX81ZVoice::DataSize];
+    memcpy(secondF9b02Raw, singleVoice1.GetRawData(), sizeof(secondF9b02Raw));
+    secondF9b02Raw[0x36] = 99;
+    secondF9b02Raw[0x3B] = 3;
+    CTX81ZVoice secondF9b02Voice(secondF9b02Raw);
+    assert(performanceLiveEngine.SetLiveInstrumentVoice(1, secondF9b02Voice));
+    performanceLiveSink.Writes.clear();
+    assert(performanceLiveEngine.ProgramSingleModeFirmwareLFOOverrides(true));
+    assert(performanceLiveSink.Writes.size() == 1);
+    assert(performanceLiveSink.Writes[0].Address == 0x18);
+    assert(performanceLiveSink.Writes[0].Data == expectedSingleF9B02.Value);
+
+    // Missing live instrument zero must fail without any OPZ bus writes.
+    CTestSink missingSingleSink;
+    CTX81ZEngine missingSingleEngine(&missingSingleSink);
+    assert(!missingSingleEngine.ProgramSingleModeFirmwareLFOOverrides(false));
+    assert(missingSingleSink.Writes.empty());
+
     assert(!performanceLiveEngine.RefreshSingleModeOPZRegisterData(
         true, 0, &firmwareValidMask));
     assert(!performanceLiveEngine.RefreshSingleModeOPZRegisterData(
