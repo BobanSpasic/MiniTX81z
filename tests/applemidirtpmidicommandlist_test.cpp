@@ -20,8 +20,8 @@ struct Capture : CAppleMIDIRTPMIDICommandList::THandler
 static void TestTwoSysExMessagesInOneCommandList()
 {
  // RTP-MIDI command-list header: 10 command bytes, no delta-time flag.
- const uint8_t packet[] = {0x0A, 0xF0, 0x43, 0xF7, 0xF0, 0x7E, 0x01, 0xF7,
-                           0x90, 60, 100};
+ const uint8_t packet[] = {0x0C, 0xF0, 0x43, 0xF7, 0x00, 0xF0, 0x7E, 0x01, 0xF7,
+                           0x00, 0x90, 60, 100};
  Capture c;
  assert(CAppleMIDIRTPMIDICommandList::Parse(packet, sizeof packet, &c));
  assert(c.count == 3 && c.sysexCount == 2 && c.fragments == 0);
@@ -34,7 +34,7 @@ static void TestTwoSysExMessagesInOneCommandList()
 
 static void TestRunningStatusRestoresStatusByte()
 {
- const uint8_t packet[] = {0x06, 0x90, 60, 100, 61, 110};
+ const uint8_t packet[] = {0x06, 0x90, 60, 100, 0x00, 61, 110};
  Capture c;
  assert(CAppleMIDIRTPMIDICommandList::Parse(packet, sizeof packet, &c));
  assert(c.count == 2);
