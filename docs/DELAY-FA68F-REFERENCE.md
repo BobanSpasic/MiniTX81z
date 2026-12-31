@@ -1271,3 +1271,21 @@ The helper returns the updated M7852 byte, whether firmware would write it,
 and a mask of history words reset. It does not perform OPZ I/O. Tests cover
 both selectors, both non-LFO selectors, negative and invalid source indices,
 slot-zero's independent condition, and failure atomicity.
+
+
+## M781E producer and M7836 history input (2026-12-31)
+
+F_9B02 derives the per-slot M781E word from voice byte `$36` (hex offset
+0x36, decimal 54), which the host voice model exposes as
+`BreathControllerAmplitude`. The exact 100-word `D_9B6D` lookup is now
+implemented in `CTX81ZDelayM781E` and exhaustively tested against a literal
+copy of the firmware table. The performance voice snapshot now records both
+the source byte and the derived `M781EIncrement` for each allocated slot.
+
+Keep the two firmware values distinct: M781E is added to M7836 by F_AAF7 to
+produce the history used for M77B6; M780E is separately accumulated into
+M7796/M77A6 by F_A64D and participates in F_A354's `$1300` history-preserve
+comparison. They are not interchangeable. F_9B02 also has a separate
+M7846/$3B-dependent OPZ register write in its LFO branch; that register-write
+side effect is not represented by the M781E lookup helper and remains a
+separate integration item.
