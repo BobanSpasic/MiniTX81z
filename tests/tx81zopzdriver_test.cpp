@@ -822,6 +822,14 @@ int main()
         assert(FindWrite(delaySink, 0x70) == 28);
         assert(FindWrite(delaySink, 0x68) == 32);
         assert(FindWrite(delaySink, 0x60) == 36);
+        uint8_t saturatingAttenuation[4] = { 127, 127, 127, 127 };
+        delaySink.Writes.clear();
+        assert(delayDriver.SetLevel(0, delayVoice, delayPart, 60, 127,
+                                    0, 0, true, saturatingAttenuation));
+        assert(FindWrite(delaySink, 0x78) == 0xff);
+        assert(FindWrite(delaySink, 0x70) == 0xff);
+        assert(FindWrite(delaySink, 0x68) == 0xff);
+        assert(FindWrite(delaySink, 0x60) == 0xff);
         delaySink.Writes.clear();
         assert(!delayDriver.SetLevel(0, delayVoice, delayPart, 60, 127,
                                      0, 0, false, invalidDelayAttenuation));
