@@ -871,7 +871,9 @@ void CTX81ZEngine::ProgramGlobalLFOUnlocked()
         CTX81ZPerformance::TPart part;
         if (!m_CurrentPerformance.GetPart(partNumber, &part))
         {
-            m_bGlobalLFOProgrammed = false;
+            // The base LFO setup is still valid; omit only this auxiliary
+            // firmware override when the performance snapshot is unavailable.
+            m_bGlobalLFOProgrammed = true;
             return;
         }
         if (part.MaxNotes == 0) continue;
@@ -881,7 +883,9 @@ void CTX81ZEngine::ProgramGlobalLFOUnlocked()
             + part.VoiceNumber;
         if (!GetVoiceUnlocked(target, &slotVoices[partNumber]))
         {
-            m_bGlobalLFOProgrammed = false;
+            // Missing optional bank entries must not make a different valid
+            // part unplayable merely because F_9B02 cannot be snapshotted.
+            m_bGlobalLFOProgrammed = true;
             return;
         }
         voicePointers[partNumber] = &slotVoices[partNumber];
@@ -904,7 +908,9 @@ void CTX81ZEngine::ProgramGlobalLFOUnlocked()
         || !CTX81ZDelayVoiceSnapshot::ResolveFinalLFOOverrides(
             delaySnapshot, &overrides))
     {
-        m_bGlobalLFOProgrammed = false;
+        // A malformed or unsupported auxiliary snapshot must not suppress
+        // otherwise successful base global-LFO initialization.
+        m_bGlobalLFOProgrammed = true;
         return;
     }
 
