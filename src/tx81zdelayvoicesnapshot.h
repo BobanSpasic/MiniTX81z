@@ -320,6 +320,8 @@ public:
         uint8_t ValidMask;
         uint8_t LFO1Register18;
         uint8_t LFO2Register16;
+        uint8_t LFO1LastSlot;
+        uint8_t LFO2LastSlot;
     };
 
     // F_9B02 visits active physical slots in ascending order. If several
@@ -329,7 +331,7 @@ public:
         const TState &snapshot, TFinalLFOOverrides *result)
     {
         if (result == 0) return false;
-        TFinalLFOOverrides staged = { 0, 0, 0 };
+        TFinalLFOOverrides staged = { 0, 0, 0, 0xFFu, 0xFFu };
         for (unsigned slot = 0; slot < SlotCount; ++slot)
         {
             if ((snapshot.M781EOPZValidMask & (1u << slot)) == 0)
@@ -340,12 +342,14 @@ public:
                 staged.LFO1Register18 = snapshot.M781EOPZValue[slot];
                 staged.ValidMask = static_cast<uint8_t>(
                     staged.ValidMask | 0x01u);
+                staged.LFO1LastSlot = static_cast<uint8_t>(slot);
             }
             else if (address == 0x16u)
             {
                 staged.LFO2Register16 = snapshot.M781EOPZValue[slot];
                 staged.ValidMask = static_cast<uint8_t>(
                     staged.ValidMask | 0x02u);
+                staged.LFO2LastSlot = static_cast<uint8_t>(slot);
             }
             else
                 return false;
