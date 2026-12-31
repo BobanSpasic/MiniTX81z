@@ -1811,6 +1811,11 @@ bool CTX81ZEngine::RefreshActiveVoiceLevelsUnlocked()
             result = false;
             continue;
         }
+        CTX81ZPerformance::TGlobals globals;
+        if (m_CurrentPerformance.GetGlobals(&globals))
+            ApplyNativePanToPart(m_EffectMemoryBank, globals, &part,
+                state.Note, state.Velocity,
+                m_TuningParameters.PanRangeScalePercent);
         part.Volume = static_cast<uint8_t>(
             (static_cast<unsigned>(part.Volume)
              * m_PartState[state.Part].Volume
