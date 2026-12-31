@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/tx81z-opz-emulation
+      - feature/audio-effects-correctness
       - DX11
       - research/three-reference-improvements
   pull_request:
