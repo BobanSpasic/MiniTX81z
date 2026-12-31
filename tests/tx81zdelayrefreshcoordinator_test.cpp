@@ -44,6 +44,13 @@ int main()
     assert(coordinator.CompleteECFE());
     assert(coordinator.ApplyNextA68F(&state, controller, voiceScale,
         branchFlags, outputBase, 0, 0, &result));
+    assert(coordinator.HasPendingA68F());
+    assert(state.Refresh.NextHalf == 1); // Not committed before OPZ writes.
+    CTX81ZDelayFirmwareRefresh::TResult retry;
+    assert(coordinator.GetPendingA68FResult(&retry));
+    assert(retry.WriteCount == result.WriteCount);
+    assert(!coordinator.CompleteECFE()); // Wrong action while A68F is pending.
+    assert(coordinator.CompleteNextA68F(&state)); // Caller confirms writes.
     assert(state.Refresh.NextHalf == 0);
     assert(coordinator.IsBusy());
 
@@ -51,6 +58,8 @@ int main()
     controller[0].previousController = 1;
     assert(coordinator.ApplyNextA68F(&state, controller, voiceScale,
         branchFlags, outputBase, 0, 0, &result));
+    assert(state.Refresh.NextHalf == 0);
+    assert(coordinator.CompleteNextA68F(&state));
     assert(state.Refresh.NextHalf == 1);
     assert(!coordinator.IsBusy());
 
@@ -73,6 +82,8 @@ int main()
     assert(coordinator.CompleteECFE());
     assert(coordinator.ApplyNextA68F(&state, controller, voiceScale,
         branchFlags, outputBase, 0, 0, &result));
+    assert(coordinator.IsBusy());
+    assert(coordinator.CompleteNextA68F(&state));
     assert(!coordinator.IsBusy());
 
     // An empty scheduler event does not lock the coordinator.
