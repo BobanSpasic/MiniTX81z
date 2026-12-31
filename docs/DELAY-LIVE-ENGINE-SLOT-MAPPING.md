@@ -35,24 +35,44 @@ construct an eight-entry runtime owner map from the current engine slots:
 - Keep the chip index explicit; never pass the flat 0..31 engine slot to a
   helper expecting a local 0..7 OPZ slot.
 
-The existing CTX81ZDelayVoiceSnapshot::BuildPerformance now accepts an
-optional explicit runtime slot-owner array. When supplied, it uses those
-owners for M793B, voice-derived arrays, and the M7846/M7850/M7851 LFO routing
-derivation. Without that argument it retains the original firmware PCED
-MaxNotes mapping behavior. This preserves existing tests and static
-firmware-derived use cases while adding a deterministic live snapshot path.
+The existing CTX81ZDelayVoiceSnapshot::BuildPerformance accepts an optional
+explicit runtime slot-owner array. When supplied, it uses those owners for
+M793B, voice-derived arrays, and M7846/M7850/M7851 LFO routing. Without that
+argument it retains the original firmware PCED MaxNotes mapping behavior.
+
+The builder now also accepts an optional eight-entry per-slot voice pointer
+array. This is important because voice-derived tables belong to the actual
+voice image assigned to a physical channel, not merely to its performance
+part. The live engine stores the selected absolute VoiceNumber in each TSlot
+when the note starts. The number fits the existing uint8_t field because the
+engine supports 160 voice-bank entries.
+
+The source audit establishes the current lifetime rules:
+
+- Note On and StartMonoNote store the selected VoiceNumber in TSlot.
+- ProgramChangeChannel, ProgramChangeVoiceTarget, ProgramChangeIndividualChannel
+  and SetPart release affected part notes when the selected voice changes.
+- SetVoiceOperatorParameter, SetVoiceGlobalParameter and StoreEditBufferVoice
+  end notes using the replaced voice entry.
+- LoadVoiceBank clears the allocator slots before replacing a bank.
+- SetVoiceNameForPart is explicitly name-only and does not change synthesis
+  parameters or interrupt sounding notes.
+
+Consequently, a live snapshot can safely resolve each active slot's recorded
+VoiceNumber from the voice bank while holding the engine lock. It must not
+infer a slot's voice from the part's current PCED target. The pure snapshot
+builder now supports this per-slot voice input and tests distinct voice images
+for two slots owned by the same part. The original per-part voice input remains
+the default for static firmware-derived callers.
 
 ## Remaining integration requirements
-
-- The current snapshot builder accepts one voice pointer per performance
-  part. The engine's TSlot also stores VoiceNumber, so a live implementation
-  must decide how to represent simultaneous active notes from the same part
-  if that part's program changes while earlier notes are still sounding.
-  Do not silently substitute the current part voice for an older active
-  slot's latched voice.
+- Define the lifetime of channels after ordinary key-off. TSlot may be
+  cleared while the OPZ amplitude envelope is still releasing; a live owner
+  map must not equate software allocator inactivity with immediate physical
+  silence without verifying the hardware write/release lifecycle.
 - Capture controller-derived values and effect flags/state coherently with
-  the slot-owner map. F_A68F uses runtime controller history and effect
-  state not derivable from VCED/PCED alone.
+  the slot-owner map and per-slot voice images. F_A68F uses runtime controller
+  history and effect state not derivable from VCED/PCED alone.
 - Create one scheduler, persistent M7873 table and transactional coordinator
   per active chip. Serialize each chip's CMI/Note On events and write
   acknowledgements against that chip's state.
@@ -63,10 +83,11 @@ firmware-derived use cases while adding a deterministic live snapshot path.
 
 ## Current integration status
 
-No live Note On/CMI wiring has been added. The new runtime-owner snapshot
-entry point is a pure host-side adapter and does no I/O. The shared 32-note
-allocator remains unchanged; this is deliberate and avoids breaking the
-existing shared-pool behavior while the refresh integration is developed.
+No live Note On/CMI wiring has been added. Runtime-owner and per-slot voice
+inputs are pure snapshot-builder options and do no I/O. The engine does not
+yet expose a coherent per-chip snapshot method, because the physical-channel
+release lifetime and controller/effect snapshot boundary still need to be
+established. The shared 32-note allocator remains unchanged.
 
 Host implementation and tests: src/tx81zengine.h, src/tx81zengine.cpp,
 src/tx81zdelayvoicesnapshot.h, tests/tx81zdelayvoicesnapshot_test.cpp,
