@@ -5,11 +5,11 @@
 struct Capture : CAppleMIDIRTPMIDICommandList::THandler
 {
  unsigned count; unsigned sysexCount; unsigned fragments;
- uint8_t messages[4][8]; size_t lengths[4];
+ uint8_t messages[8][8]; size_t lengths[8];
  Capture() : count(0), sysexCount(0), fragments(0) {}
  void OnMIDIData(const uint8_t *p, size_t n) override
  {
-  assert(count < 4 && n <= sizeof messages[0]);
+  assert(count < 8 && n <= sizeof messages[0]);
   memcpy(messages[count], p, n); lengths[count++] = n;
   if (n >= 2 && p[0] == 0xF0 && p[n-1] == 0xF7) ++sysexCount;
  }
@@ -53,7 +53,7 @@ static void TestRejectTruncatedCommand()
 static void TestRunningStatusTransitionsAndRealtime()
 {
   const uint8_t packet[] = {
-      0x0E,
+      0x80, 0x10,
       0x90, 60, 100, 0x00, 61, 110,
       0x91, 62, 120, 0x00, 63, 121,
       0xF8, 0x00, 64, 122
@@ -70,7 +70,7 @@ static void TestRunningStatusTransitionsAndRealtime()
 
 static void TestSystemCommonClearsRunningStatus()
 {
-  const uint8_t packet[] = {0x05, 0x90, 60, 100, 0xF1, 1, 0x00};
+  const uint8_t packet[] = {0x06, 0x90, 60, 100, 0xF1, 1, 0x00};
   Capture c;
   assert(!CAppleMIDIRTPMIDICommandList::Parse(packet, sizeof packet, &c));
 }
