@@ -324,6 +324,48 @@ public:
         uint8_t LFO2LastSlot;
     };
 
+    // HI_CALL_0F's non-performance branch replaces the initially derived
+    // LFO routing with M7846[0..7] = 1, M7850 = 0 and M7851 = $FF.
+    // Consequently every allocated single-mode slot runs F_9B02 against
+    // physical slot zero and writes the shared LFO1 register ($18). The
+    // final write is therefore the same source-derived byte at the highest
+    // allocated physical slot. This is deliberately separate from the
+    // performance-mode M7846/M7850/M7851 construction.
+    static bool BuildSingleModeLFOOverrides(
+        const uint8_t maxNotes[CTX81ZPerformance::PartCount],
+        const CTX81ZVoice *const voices[CTX81ZPerformance::PartCount],
+        TFinalLFOOverrides *result)
+    {
+        if (maxNotes == 0 || voices == 0 || result == 0)
+            return false;
+
+        int8_t slotParts[SlotCount];
+        if (!CTX81ZFirmwareOPZKey::BuildPerformanceSlotPartMap(
+                maxNotes, slotParts))
+            return false;
+
+        unsigned allocated = 0;
+        for (unsigned slot = 0; slot < SlotCount; ++slot)
+            if (slotParts[slot] >= 0) ++allocated;
+        if (allocated == 0 || slotParts[0] != 0 || voices[0] == 0)
+            return false;
+
+        const uint8_t *sourceData = voices[0]->GetRawData();
+        if (sourceData == 0) return false;
+        CTX81ZDelayOPZRegister::TResult write;
+        if (!CTX81ZDelayOPZRegister::Calculate(
+                1u, sourceData[0x36], sourceData[0x3B], &write)
+            || write.Register != 0x18u)
+            return false;
+
+        TFinalLFOOverrides staged = {
+            0x01u, write.Value, 0u,
+            static_cast<uint8_t>(allocated - 1u), 0xFFu
+        };
+        *result = staged;
+        return true;
+    }
+
     // F_9B02 visits active physical slots in ascending order. If several
     // slots target the same global LFO register, each later write replaces
     // the previous value. Resolve the final register state without I/O.
