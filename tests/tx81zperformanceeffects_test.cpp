@@ -281,8 +281,8 @@ int main()
             in.operatorDepth = static_cast<uint8_t>(depth);
             in.partBreath0 = static_cast<uint8_t>(breath);
             in.operatorValue = static_cast<uint8_t>(depth * 37u + breath);
-            in.partBreath8 = static_cast<uint8_t>(breath * 13u + depth);
-            in.partBreath10 = static_cast<uint8_t>(depth * 7u + breath * 3u);
+            in.partFoot = static_cast<uint8_t>(breath * 13u + depth);
+            in.partVolume = static_cast<uint8_t>(depth * 7u + breath * 3u);
             in.partSelector = static_cast<uint8_t>((depth + breath) & 0x7Fu);
             if (((depth ^ breath) & 0x10u) != 0) in.partSelector |= 0x80u;
             in.partEffect = static_cast<uint8_t>(depth * 11u + breath);
@@ -311,11 +311,11 @@ int main()
             const uint8_t expectedM7D23 = static_cast<uint8_t>(
                 in.operatorDepth - breathProduct);
             const uint8_t levelProduct = static_cast<uint8_t>(
-                (static_cast<unsigned>(in.operatorValue) * in.partBreath8) >> 8);
+                (static_cast<unsigned>(in.operatorValue) * in.partFoot) >> 8);
             const uint8_t subtracted = static_cast<uint8_t>(
                 in.operatorValue - levelProduct);
             const unsigned breathSum = static_cast<unsigned>(subtracted)
-                + in.partBreath10;
+                + in.partVolume;
             const uint8_t saturatedBeforeComplement = breathSum > 255u
                 ? 255u : static_cast<uint8_t>(breathSum);
             unsigned expectedM7D2B = a82bReference[
@@ -352,8 +352,8 @@ int main()
         halfInputs[i].operatorDepth = static_cast<uint8_t>(i * 29u);
         halfInputs[i].operatorValue = static_cast<uint8_t>(i * 37u);
         halfInputs[i].partBreath0 = static_cast<uint8_t>(i * 13u);
-        halfInputs[i].partBreath8 = static_cast<uint8_t>(i * 17u);
-        halfInputs[i].partBreath10 = static_cast<uint8_t>(i * 19u);
+        halfInputs[i].partFoot = static_cast<uint8_t>(i * 17u);
+        halfInputs[i].partVolume = static_cast<uint8_t>(i * 19u);
         halfInputs[i].partSelector = static_cast<uint8_t>(i);
         halfInputs[i].previousController = static_cast<uint16_t>(i * 51u);
         halfInputs[i].outputIndex = static_cast<uint8_t>(i);
@@ -474,8 +474,8 @@ int main()
         cycleInputs[i].operatorDepth = static_cast<uint8_t>(i * 31u + 3u);
         cycleInputs[i].partSelector = static_cast<uint8_t>(i);
         cycleInputs[i].partBreath0 = static_cast<uint8_t>(i * 17u + 1u);
-        cycleInputs[i].partBreath8 = static_cast<uint8_t>(i * 19u + 2u);
-        cycleInputs[i].partBreath10 = static_cast<uint8_t>(i * 13u + 4u);
+        cycleInputs[i].partFoot = static_cast<uint8_t>(i * 19u + 2u);
+        cycleInputs[i].partVolume = static_cast<uint8_t>(i * 13u + 4u);
         cycleInputs[i].partEffect = static_cast<uint8_t>(i * 29u + 5u);
         cycleInputs[i].feedback = static_cast<uint8_t>(i * 11u + 6u);
         cycleInputs[i].effectFlags = 2;
