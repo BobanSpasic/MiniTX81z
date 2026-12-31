@@ -155,6 +155,40 @@ not yet integrated. No physical DX11 comparison has
 been performed.
 
 
+## F_A155 OPZ write contract correction (2026-12-31)
+
+A closer instruction-level read of `F_A155` shows that its result is a
+**direct total-level register target**, not an extra attenuation to add to
+the normal voice level:
+
+- For each logical operator, `F_A155` computes the complete value,
+  stores the pre-dynamic accumulator in `M78A3`, conditionally adds
+  `M7873`, shifts right once, and writes the result to
+  `$60 + M0080`.
+- `M0080 = operatorIndex * 8 + firmwareSlot`. The loop uses
+  `D_OPERATOR_MAP` to translate logical operator order into the
+  hardware register order. The driver's register offsets
+  `{24,16,8,0}` use the same logical ordering.
+- A disabled operator enters the calculation with an initial `$FF`
+  accumulator; it therefore resolves to total level 127 (silence).
+- Consequently, `CTX81ZOPZDriver::SetLevel(..., additionalOperatorAttenuation)`
+  is **not** the correct destination for F_A155: it adds the supplied value
+  to ordinary velocity, part-volume and EBS attenuation. That API remains
+  useful for other independent attenuation terms, but must not be used to
+  inject the native Delay result.
+- `CTX81ZOPZDriver::SetOperatorLevelOverrides` now provides the
+  correct low-level write contract: four validated, already-computed
+  7-bit total-level values are written directly to the channel's four
+  operator registers, without recalculating velocity, volume or EBS.
+  Its host regression test checks operator/register ordering, exact values,
+  and rejection without partial writes.
+
+This is only the driver-side output contract. The live path still needs to
+calculate all four F_A155 values from the correct per-chip firmware slot,
+note, operator-enable state, `M78D3`, `M7943`, and current `M7873`, then
+associate those values with an owned generated voice. No native Delay
+integration or physical DX11 validation is claimed.
+
 ## Live Delay path audit (2026-12-31)
 
 A source review of the current live allocator confirms that the provisional
