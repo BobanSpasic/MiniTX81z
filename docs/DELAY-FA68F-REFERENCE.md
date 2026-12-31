@@ -1071,3 +1071,21 @@ reassembled before delivery to the common MIDI handler. The parser's
 middle-fragment length calculation also warrants a dedicated bounds review
 before adding stateful reassembly. Do not treat RTP-MIDI large-dump support
 as working.
+
+## USB MIDI SysEx assembler extraction and host tests (2026-12-31)
+
+The USB host MIDI parser now delegates SysEx stream assembly to
+`src/usbmidisysexassembler.h`, a Circle-independent bounded helper. The
+keyboard class still forwards ordinary non-SysEx USB MIDI packets through
+the existing common MIDI handler; while a SysEx stream is active, the helper
+assembles it and sends completed SysEx and interleaved System Real-Time
+messages through that same handler.
+
+The standalone host test covers a complete SysEx within one packet,
+multi-packet completion, real-time interleaving, ordinary packet pass-through,
+exact-capacity completion, overflow discard and recovery, and malformed
+status-byte abort followed by a fresh SysEx. These tests are included in
+the aggregate host runner. The helper has no timeout because the USB callback
+interface currently provides no reliable per-stream timing contract here.
+Explicit reset on unplug/replug remains to be checked against Circle's
+device lifecycle. RTP-MIDI fragment reassembly remains outstanding.
