@@ -18,6 +18,7 @@
 #include "tx81zperformanceeffects.h"
 #include "tx81zdelaym780e.h"
 #include "tx81zdelaym781e.h"
+#include "tx81zdelayopzregister.h"
 
 class CTX81ZDelayVoiceSnapshot
 {
@@ -42,6 +43,11 @@ public:
         uint16_t M780EIncrement[SlotCount];
         uint8_t M781ESourceBreathControllerAmplitude[SlotCount];
         uint16_t M781EIncrement[SlotCount];
+        uint8_t M781EOPZRegister[SlotCount];
+        uint8_t M781EOPZValue[SlotCount];
+        uint16_t M781EOPZSourceVoiceTarget[SlotCount];
+        uint8_t M781EOPZSourceSlot[SlotCount];
+        uint8_t M781EOPZValidMask;
         uint8_t M780ESourceValidMask;
         uint8_t M7850;
         uint8_t M7851;
@@ -113,6 +119,7 @@ public:
         uint8_t selectors[SlotCount] = {};
         uint8_t noteShifts[SlotCount] = {};
         uint8_t stagedMask = 0;
+        const CTX81ZVoice *slotVoiceImages[SlotCount] = {};
 
         // HI_CALL_0F records the first two allocated physical slots. LFO
         // Select 1/2 routes through those slots, while M7850/M7851 record
@@ -166,6 +173,13 @@ public:
             const CTX81ZVoice *slotVoice = slotVoices != 0
                 ? slotVoices[slot] : voices[owner];
             if (slotVoice == 0) return false;
+            slotVoiceImages[slot] = slotVoice;
+            staged.M781EOPZRegister[slot] = CTX81ZDelayOPZRegister::NoRegister;
+            staged.M781EOPZValue[slot] = 0;
+            staged.M781EOPZSourceVoiceTarget[slot] = 0xFFFFu;
+            staged.M781EOPZSourceSlot[slot] = 0xFFu;
+            staged.M781EOPZValidMask = static_cast<uint8_t>(
+                staged.M781EOPZValidMask & ~(1u << slot));
 
             uint8_t m7913 = 0;
             if (!CTX81ZFirmwareOPZKey::BuildM7913Value(
@@ -211,6 +225,34 @@ public:
                 outputLevel[index] = voiceOperator.OutputLevel;
             }
             stagedMask = static_cast<uint8_t>(stagedMask | (1u << slot));
+        }
+
+        // F_9B02's LFO branch resolves the source voice from M7846 bits
+        // 2..4, then writes one OPZ register per routed physical slot.
+        for (unsigned slot = 0; slot < SlotCount; ++slot)
+        {
+            if ((stagedMask & (1u << slot)) == 0) continue;
+            const uint8_t routing = staged.M7846[slot];
+            const uint8_t selector = routing & 0x03u;
+            if (selector != 1u && selector != 2u) continue;
+            const unsigned sourceSlot = routing >> 2;
+            if (sourceSlot >= SlotCount || slotVoiceImages[sourceSlot] == 0)
+                return false;
+            const uint8_t *sourceData =
+                slotVoiceImages[sourceSlot]->GetRawData();
+            if (sourceData == 0) return false;
+            CTX81ZDelayOPZRegister::TResult write;
+            if (!CTX81ZDelayOPZRegister::Calculate(
+                    routing, sourceData[0x36], sourceData[0x3B], &write))
+                return false;
+            staged.M781EOPZRegister[slot] = write.Register;
+            staged.M781EOPZValue[slot] = write.Value;
+            staged.M781EOPZSourceVoiceTarget[slot] =
+                staged.M780ESourceVoiceTarget[sourceSlot];
+            staged.M781EOPZSourceSlot[slot] =
+                static_cast<uint8_t>(sourceSlot);
+            staged.M781EOPZValidMask = static_cast<uint8_t>(
+                staged.M781EOPZValidMask | (1u << slot));
         }
 
         uint8_t scaleTable[OperatorCount * SlotCount];
