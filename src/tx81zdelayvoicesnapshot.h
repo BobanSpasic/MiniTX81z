@@ -51,7 +51,8 @@ public:
         const CTX81ZVoice *const voices[CTX81ZPerformance::PartCount],
         bool performanceEditMode,
         const TState *previous,
-        TState *result)
+        TState *result,
+        const int8_t *runtimeSlotParts = 0)
     {
         if (voices == 0 || result == 0) return false;
 
@@ -69,8 +70,23 @@ public:
             if (!performance.GetPart(part, &parts[part])) return false;
             maxNotes[part] = parts[part].MaxNotes;
         }
-        if (!CTX81ZFirmwareOPZKey::BuildPerformanceSlotPartMap(
-                maxNotes, slotParts))
+        if (runtimeSlotParts != 0)
+        {
+            // The live 32-channel engine uses a shared allocator. Its local
+            // eight-slot ownership can therefore differ from the firmware's
+            // static MaxNotes partition. Callers may supply the actual owner
+            // of each local channel; -1 denotes an inactive channel.
+            for (unsigned slot = 0; slot < SlotCount; ++slot)
+            {
+                if (runtimeSlotParts[slot] < -1
+                    || runtimeSlotParts[slot] >= static_cast<int8_t>(
+                        CTX81ZPerformance::PartCount))
+                    return false;
+                slotParts[slot] = runtimeSlotParts[slot];
+            }
+        }
+        else if (!CTX81ZFirmwareOPZKey::BuildPerformanceSlotPartMap(
+                     maxNotes, slotParts))
             return false;
 
         uint8_t scaleIndices[OperatorCount * SlotCount] = {};
