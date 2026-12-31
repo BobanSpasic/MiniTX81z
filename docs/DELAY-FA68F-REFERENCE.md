@@ -202,11 +202,12 @@ path must remain explicitly separate from the firmware model:
   firmware-equivalent level calculation: it modifies MIDI velocity before
   the normal voice-level calculation and therefore cannot represent the
   independent per-operator attenuation produced by F_A155.
-- `CTX81ZOPZDriver::SetLevel` already accepts four independent
-  `additionalOperatorAttenuation` values. It adds them after the
-  ordinary voice and EBS level terms, clamps each operator to 127, and
-  preserves the caller's ramp bit. This is the appropriate low-level hook,
-  but the live Delay path does not currently supply the native values.
+- `CTX81ZOPZDriver::SetLevel` accepts four independent
+  `additionalOperatorAttenuation` values, but those are added after ordinary
+  voice and EBS level terms. The F_A155 audit below establishes that native
+  Delay instead writes a complete total-level target. The separate
+  `SetOperatorLevelOverrides` API now matches that direct-write contract;
+  neither API is yet fed by the live Delay path.
 - `CTX81ZDelayOperatorLevel` computes the F_A155 arithmetic tail only
   when given prepared firmware terms. Its own contract explicitly leaves
   the live VMEM-to-firmware-table resolution as a separate step.
