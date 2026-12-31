@@ -248,3 +248,62 @@ not a state-helper defect: the test changed part 3's PCED volume from 25 to
 20, then incorrectly expected untouched part 2 to contain part 3's new
 value. The assertion now compares part 2 against its original independently
 calculated value, preserving the intended cross-part isolation check.
+
+
+## M775B/M775C derivation and EF2 parameter scope
+
+The firmware's `F_EC17` routine provides a useful source-level boundary
+for the next host snapshot. It runs only while Delay-active bit 1 of
+`M776B` is set. It increments `M7765` and performs the expensive
+recalculation when the byte reaches `0x3C` (60 calls), then clears the
+counter. At that point it scans all eight physical slots and finds the
+maximum `INST_VOLUME[slot]` among entries whose `M775D[slot]` active flag
+is nonzero. This is a maximum, not a sum or average.
+
+The selected maximum is transformed through two firmware lookup tables:
+
+1. The index into `D_A82B` is the 8-bit complement of that maximum.
+2. The result from `D_A82B` is complemented and used as the index into
+   `D_EF41`.
+3. The selected `D_EF41` byte becomes `M775B`.
+
+The second derived byte, `M775C`, depends on the effect's `EF2D` mode and
+pre-scaled `EF2R_VALUE`:
+
+- If `EF2D == 0`, `M775C` is the high byte of
+  `D_EF41_value * EF2R_VALUE`.
+- If `EF2D != 0` and `EF2R_VALUE >= 0x40`, `M775C` is simply
+  `D_EF41_value`.
+- If `EF2D != 0` and `EF2R_VALUE < 0x40`, the firmware multiplies
+  `D_EF41_value` by `EF2R_VALUE * 4` and stores the high byte.
+
+`CALC_EF2R_VALUE` computes `EF2R_VALUE = (EF2R * 660) >> 8` from
+`EF2R` (the 0..99 effect parameter). It is called during the performance
+effect initialization/update path, not merely read from the parameter
+record at every Delay event. The host must preserve this derived byte or
+recompute it from a coherent current `EF2R` snapshot before using it.
+
+The live event paths further constrain the mode:
+
+- `F_EC77` is the `EF2D != 0` path. It chooses source note or source
+  velocity according to the exact value of `EF2D` (1 selects velocity;
+  other nonzero values select note), doubles that byte, and applies the
+  signed/range-dependent `EF2R_VALUE` arithmetic before calling
+  `F_ED1E`.
+- `F_ECFE` is the `EF2D == 0` path. It derives its source from
+  `M7836`, then calls `F_ED1E`.
+- `F_ED1E` first multiplies its source by `M775B`. It then applies the
+  matching `EF2D`/`EF2R_VALUE` rate calculation, subtracts `M775C`,
+  and writes the two complementary result bytes to `M7751` and
+  `M7752`. When `EF2S` is nonzero, those two values are swapped before
+  being stored. Each active physical slot receives one of those bytes
+  according to bit 1 of its `M7933` assignment flags; inactive slots are
+  cleared in `M7753`.
+
+These observations establish arithmetic and indexing, but do not yet
+identify the host-side source and lifetime for the complete live firmware
+effect image (including the effect selection, `EF2D`, `EF2S`, `EF2R`,
+`M7836`, and the 60-call refresh phase). The host implementation must not
+substitute current UI parameter values without also reproducing the
+firmware's derived-value refresh and event ordering. No live-engine wiring
+is justified by this audit alone.
