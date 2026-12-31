@@ -527,6 +527,41 @@ int main()
     assert((LastRegisterData(panSink, 0x78) & 0x7f) == centeredPanLevel);
     assert(panEngine.NoteOff(0, 60));
 
+    // Host-policy regression: the current multi-chip implementation samples
+    // chip 0's LFO once and applies that value to active voices on every chip.
+    // This verifies routing consistency only; it does not establish DX11
+    // hardware LFO phase/topology.
+    CTestSink panMultiSinks[CTX81ZEngine::ChipCount];
+    CTX81ZRegisterSink *panMultiSinkPointers[CTX81ZEngine::ChipCount] = {
+        &panMultiSinks[0], &panMultiSinks[1],
+        &panMultiSinks[2], &panMultiSinks[3]
+    };
+    CTX81ZEngine panMultiEngine(panMultiSinkPointers);
+    for (unsigned chip = 0; chip < CTX81ZEngine::ChipCount; ++chip)
+        panMultiSinks[chip].LFOValue = 127;
+    panMultiSinks[0].HasLFO = true;
+    assert(panMultiEngine.LoadVoiceBank(0, voiceBank));
+    assert(panMultiEngine.LoadEffectGroup(0, panEffectMessage, panEffectLength));
+    assert(panMultiEngine.SetEffectParameter(0, 4, 0));
+    assert(panMultiEngine.SetEffectParameter(0, 5, 0));
+    assert(panMultiEngine.SetEffectParameter(0, 6, 99));
+    assert(panMultiEngine.LoadPerformanceEdit(panPced));
+    for (unsigned note = 0; note < 9; ++note)
+        assert(panMultiEngine.NoteOn(0, static_cast<uint8_t>(48 + note), 100));
+    assert(panMultiEngine.GetActiveVoiceCount() == 9);
+    panMultiEngine.AdvancePitchEnvelope(128, 48000);
+    assert(panMultiSinks[0].LFOReads == 1);
+    assert(panMultiSinks[1].LFOReads == 0);
+    assert((LastRegisterData(panMultiSinks[0], 0x78) & 0x7f) == 127);
+    assert((LastRegisterData(panMultiSinks[1], 0x78) & 0x7f) == 127);
+    panMultiSinks[0].LFOValue = 64;
+    panMultiEngine.AdvancePitchEnvelope(128, 48000);
+    assert(panMultiSinks[0].LFOReads == 2);
+    assert((LastRegisterData(panMultiSinks[0], 0x78) & 0x7f) < 127);
+    assert((LastRegisterData(panMultiSinks[1], 0x78) & 0x7f) < 127);
+    for (unsigned note = 0; note < 9; ++note)
+        assert(panMultiEngine.NoteOff(0, static_cast<uint8_t>(48 + note)));
+
     // DX11 can have four delayed notes sounding at once. The single-chip
     // engine has only eight hardware voices, so echo allocation may also
     // steal an older source voice when the pool is full.
