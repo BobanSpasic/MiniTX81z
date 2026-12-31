@@ -126,6 +126,11 @@ static void TestF_9B02OPZRegisterSnapshot()
     part.LFOSelect = 1;
     part.VoiceNumber = 1;
     assert(performance.SetPart(1, &part));
+    assert(performance.GetPart(2, &part));
+    part.MaxNotes = 1;
+    part.LFOSelect = 2;
+    part.VoiceNumber = 2;
+    assert(performance.SetPart(2, &part));
 
     uint8_t sourceData[CTX81ZVoice::DataSize] = {};
     sourceData[0x36] = 22;
@@ -133,24 +138,32 @@ static void TestF_9B02OPZRegisterSnapshot()
     uint8_t consumerData[CTX81ZVoice::DataSize] = {};
     consumerData[0x36] = 7;
     consumerData[0x3B] = 3;
+    uint8_t consumer2Data[CTX81ZVoice::DataSize] = {};
+    consumer2Data[0x36] = 9;
+    consumer2Data[0x3B] = 0;
     CTX81ZVoice sourceVoice(sourceData);
     CTX81ZVoice consumerVoice(consumerData);
+    CTX81ZVoice consumer2Voice(consumer2Data);
     const CTX81ZVoice *voices[CTX81ZPerformance::PartCount] = {};
     voices[0] = &sourceVoice;
     voices[1] = &consumerVoice;
+    voices[2] = &consumer2Voice;
 
     CTX81ZDelayVoiceSnapshot::TState snapshot = {};
     assert(CTX81ZDelayVoiceSnapshot::BuildPerformance(
         performance, voices, false, 0, &snapshot));
     assert(snapshot.M7846[0] == 0);
     assert(snapshot.M7846[1] == 1);
-    assert((snapshot.M781EOPZValidMask & 0x02u) != 0);
+    assert(snapshot.M7846[2] == 6);
+    assert((snapshot.M781EOPZValidMask & 0x06u) == 0x06u);
     assert(snapshot.M781EOPZRegister[1] == 0x18);
-    const unsigned scaled = (22u * 660u) >> 8;
     assert(snapshot.M781EOPZValue[1] == static_cast<uint8_t>(~static_cast<uint8_t>(0x46)));
     assert(snapshot.M781EOPZSourceSlot[1] == 0);
     assert(snapshot.M781EOPZSourceVoiceTarget[1] == 0);
-    (void)scaled;
+    assert(snapshot.M781EOPZRegister[2] == 0x16);
+    assert(snapshot.M781EOPZValue[2] == static_cast<uint8_t>((7u * 660u) >> 8));
+    assert(snapshot.M781EOPZSourceSlot[2] == 1);
+    assert(snapshot.M781EOPZSourceVoiceTarget[2] == 1);
 
     // The special byte $3B == 3 bypasses D_A82B and writes MUL_660 directly.
     uint8_t specialData[CTX81ZVoice::DataSize] = {};
@@ -164,6 +177,9 @@ static void TestF_9B02OPZRegisterSnapshot()
     assert(specialSnapshot.M781EOPZRegister[1] == 0x18);
     assert(specialSnapshot.M781EOPZValue[1] ==
         static_cast<uint8_t>((99u * 660u) >> 8));
+    assert(specialSnapshot.M781EOPZRegister[2] == 0x16);
+    // Slot 2 selects slot 1, whose special byte $3B is 3, so the raw
+    // MUL_660 result is used without applying D_A82B.
 }
 
 int main()
