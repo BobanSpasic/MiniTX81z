@@ -5,8 +5,95 @@
 static const uint8_t ScaleMap[8] =
     { 0x00,0x25,0x49,0x6E,0x92,0xB7,0xDB,0xFF };
 
+
+static void TestM780ESourceSnapshotIdentityAndRefresh()
+{
+    CTX81ZPerformance performance;
+    CTX81ZPerformance::TPart part;
+    assert(performance.GetPart(1, &part));
+    part.MaxNotes = 2;
+    part.VoiceNumberMSB = 0;
+    part.VoiceNumber = 5;
+    assert(performance.SetPart(1, &part));
+    assert(performance.GetPart(3, &part));
+    part.MaxNotes = 1;
+    part.VoiceNumberMSB = 0;
+    part.VoiceNumber = 5;
+    assert(performance.SetPart(3, &part));
+
+    CTX81ZVoice sharedVoice;
+    assert(sharedVoice.SetGlobalParameter(23, 44));
+    const CTX81ZVoice *voicePointers[8] = {};
+    voicePointers[1] = &sharedVoice;
+    voicePointers[3] = &sharedVoice;
+
+    CTX81ZDelayVoiceSnapshot::TState first;
+    memset(&first, 0xA5, sizeof(first));
+    assert(CTX81ZDelayVoiceSnapshot::BuildPerformance(
+        performance, voicePointers, false, 0, &first));
+    assert(first.M780ESourceValidMask == 0x07);
+    for (unsigned slot = 0; slot < 3; ++slot)
+    {
+        assert(first.M780ESourceVoiceTarget[slot] == 5);
+        assert(first.M780ESourceBreathPitchBias[slot] == 44);
+    }
+
+    // Editing VCED byte $37 changes the source value for every slot that
+    // resolves to this shared voice target.
+    assert(sharedVoice.SetGlobalParameter(23, 72));
+    CTX81ZDelayVoiceSnapshot::TState updated;
+    assert(CTX81ZDelayVoiceSnapshot::BuildPerformance(
+        performance, voicePointers, false, &first, &updated));
+    for (unsigned slot = 0; slot < 3; ++slot)
+    {
+        assert(updated.M780ESourceVoiceTarget[slot] == 5);
+        assert(updated.M780ESourceBreathPitchBias[slot] == 72);
+    }
+
+    // A target change is observable even when the replacement voice has the
+    // same byte-$37 value. The target identity must therefore be part of any
+    // future cache key, not just the parameter value.
+    CTX81ZVoice replacementVoice;
+    assert(replacementVoice.SetGlobalParameter(23, 72));
+    assert(performance.GetPart(3, &part));
+    part.VoiceNumber = 6;
+    assert(performance.SetPart(3, &part));
+    voicePointers[3] = &replacementVoice;
+    CTX81ZDelayVoiceSnapshot::TState retargeted;
+    assert(CTX81ZDelayVoiceSnapshot::BuildPerformance(
+        performance, voicePointers, false, &updated, &retargeted));
+    assert(retargeted.M780ESourceVoiceTarget[0] == 5);
+    assert(retargeted.M780ESourceVoiceTarget[1] == 5);
+    assert(retargeted.M780ESourceVoiceTarget[2] == 6);
+    assert(retargeted.M780ESourceBreathPitchBias[2] == 72);
+
+    // A bank-image replacement is represented by the newly selected voice
+    // image on the next snapshot build, even when its target identity stays.
+    CTX81ZVoice bankReplacement;
+    assert(bankReplacement.SetGlobalParameter(23, 13));
+    voicePointers[1] = &bankReplacement;
+    voicePointers[3] = &replacementVoice;
+    CTX81ZDelayVoiceSnapshot::TState bankReloaded;
+    assert(CTX81ZDelayVoiceSnapshot::BuildPerformance(
+        performance, voicePointers, false, &retargeted, &bankReloaded));
+    assert(bankReloaded.M780ESourceVoiceTarget[0] == 5);
+    assert(bankReloaded.M780ESourceBreathPitchBias[0] == 13);
+    assert(bankReloaded.M780ESourceBreathPitchBias[1] == 13);
+
+    // Invalid source resolution cannot partially overwrite the caller's
+    // previously published snapshot.
+    CTX81ZDelayVoiceSnapshot::TState untouched;
+    memset(&untouched, 0x6B, sizeof(untouched));
+    CTX81ZDelayVoiceSnapshot::TState before = untouched;
+    voicePointers[3] = 0;
+    assert(!CTX81ZDelayVoiceSnapshot::BuildPerformance(
+        performance, voicePointers, false, &bankReloaded, &untouched));
+    assert(memcmp(&untouched, &before, sizeof(untouched)) == 0);
+}
+
 int main()
 {
+    TestM780ESourceSnapshotIdentityAndRefresh();
     CTX81ZPerformance performance;
     CTX81ZVoice voices[8];
     const CTX81ZVoice *voicePointers[8];
