@@ -674,6 +674,10 @@ int main()
         assert(records.Allocate(static_cast<uint8_t>(120 + i), 99, 1, 24, 0));
     assert(records.GetActiveCount() == 4);
     bool stopInstrumentVoices = false;
+    assert(!records.Allocate(100, 100, 1, 24, 0, &stopInstrumentVoices));
+    assert(!stopInstrumentVoices && records.GetActiveCount() == 4);
+    assert(records.NoteOff(120)); // invalid allocation did not evict record zero
+    assert(!records.NoteOff(120));
     assert(records.Allocate(100, 99, 1, 24, 0, &stopInstrumentVoices));
     assert(stopInstrumentVoices); // F_EA0E clears M7751 and calls F_E821
     assert(records.GetActiveCount() == 4);
