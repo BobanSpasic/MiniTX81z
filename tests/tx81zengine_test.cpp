@@ -1824,11 +1824,15 @@ int main()
     {
         assert(m780eSnapshot.M780ESourceVoiceTarget[slot] == 0);
         assert(m780eSnapshot.M780ESourceBreathPitchBias[slot] == 10);
+        assert(m780eSnapshot.M781ESourceBreathControllerAmplitude[slot] == 1);
+        assert(m780eSnapshot.M781EIncrement[slot] == 0x0002);
     }
     for (unsigned slot = 4; slot < 8; ++slot)
     {
         assert(m780eSnapshot.M780ESourceVoiceTarget[slot] == 2);
         assert(m780eSnapshot.M780ESourceBreathPitchBias[slot] == 20);
+        assert(m780eSnapshot.M781ESourceBreathControllerAmplitude[slot] == 3);
+        assert(m780eSnapshot.M781EIncrement[slot] == 0x000E);
     }
 
     // Editing byte $37 through either part updates the shared bank voice,
