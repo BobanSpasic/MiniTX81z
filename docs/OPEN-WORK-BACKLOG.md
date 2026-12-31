@@ -11,7 +11,7 @@ This file records unfinished work found in the current branch, the PR descriptio
 
 - [ ] Replace the current 32-entry `CTX81ZDelayScheduler` plus provisional first-echo velocity scaling in `CTX81ZEngine::NoteOnUnlocked` with the four-record `CTX81ZDelayRecordBank` as the source of live events.
 - [ ] Route record-bank echo-start and echo-stop events through the actual voice allocator and OPZ key/release path. The record bank now carries source part/instrument/voice, allocator token, record index, and record ID; pair `RecordId + EchoIndex` identifies the generated note across its matching start/stop. The engine/driver adapter and allocator-steal handling remain to be implemented.
-- [ ] Implement firmware Note Off semantics: begin the independent delayed-stop countdown for the first matching active record; do not cancel all pending echoes immediately as the current group-cancellation path does.
+- [ ] Integrate firmware Note Off semantics into the live engine: the record bank now supports owner-qualified Note Off (source note + part/instrument/voice + allocator token), selecting the oldest matching active record and starting its independent delayed-stop countdown. The engine still needs to retain and pass the source ownership identity when a key is released; do not cancel all pending echoes immediately as the current group-cancellation path does.
 - [ ] Implement the firmware four-record-full behavior: replace record zero and perform the corresponding selected-instrument voice stop. Do not substitute oldest-record eviction.
 - [ ] Calibrate the Timer 1/Timer 2 interrupt-to-delay-tick relationship. The current nominal `DelayTimerTickMs` is adjustable and is not a proven firmware clock conversion.
 - [ ] Integrate the exact feedback accumulator recurrence into repeated live echo creation. The recurrence helper and record-bank model exist, but the current live engine emits only the first echo.
@@ -19,7 +19,7 @@ This file records unfinished work found in the current branch, the PR descriptio
 - [ ] Resolve live Delay operator state per physical OPZ chip and actual allocator slot ownership; do not map 32 software voices onto one static eight-slot table.
 - [ ] Add end-to-end host tests for multi-echo timing, feedback termination, delayed Note Off stops, record-zero replacement, allocator stealing, sustain, All Notes Off/Sound Off, and multi-chip routing.
 
-**Evidence/status:** `CTX81ZDelayRecordBank`, feedback recurrence, key map, pitch fold-back, and operator-level arithmetic have standalone tests. The record bank now preserves allocator ownership metadata in every echo-start/echo-stop event; invalid allocation is validated before record-zero replacement, so a rejected fifth record cannot destroy a live record. The live engine still uses the provisional scheduler/velocity path. See `docs/sound-engine-correctness-audit.md` and `docs/DELAY-FA68F-REFERENCE.md`.
+**Evidence/status:** `CTX81ZDelayRecordBank`, feedback recurrence, key map, pitch fold-back, and operator-level arithmetic have standalone tests. The record bank now preserves allocator ownership metadata in every echo-start/echo-stop event; owner-qualified Note Off avoids stopping another part/generation's same-pitch record; invalid allocation is validated before record-zero replacement, so a rejected fifth record cannot destroy a live record. The live engine still uses the provisional scheduler/velocity path. See `docs/sound-engine-correctness-audit.md` and `docs/DELAY-FA68F-REFERENCE.md`.
 
 ## P1 — Firmware Delay state and refresh integration
 
