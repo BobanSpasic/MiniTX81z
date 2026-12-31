@@ -286,6 +286,32 @@ int main()
     assert(!CTX81ZDelayVoiceSnapshot::ResolveF_A354Slot(
         8, slotControl, 2, 0, &resolvedSlot));
 
+    // F_A354 uses the same resolved physical slot for M780E lookup.
+    // Force slot 0 to borrow slot 2's M780E source and verify the value is
+    // selected from slot 2 rather than the original input slot.
+    CTX81ZDelayVoiceSnapshot::TState m780eRouting = result;
+    m780eRouting.M7846[0] = 1;
+    m780eRouting.M7850 = 2;
+    uint16_t selectedM780E = 0;
+    uint8_t selectedM780ESlot = 0xFF;
+    assert(CTX81ZDelayVoiceSnapshot::ResolveM780EIncrement(
+        m780eRouting, 0, &selectedM780E, &selectedM780ESlot));
+    assert(selectedM780ESlot == 2);
+    assert(selectedM780E == result.M780EIncrement[2]);
+    // An unavailable signed LFO source falls back to the input slot.
+    m780eRouting.M7850 = 0xFF;
+    assert(CTX81ZDelayVoiceSnapshot::ResolveM780EIncrement(
+        m780eRouting, 0, &selectedM780E, &selectedM780ESlot));
+    assert(selectedM780ESlot == 0);
+    // Unallocated resolved slots and invalid inputs leave outputs untouched.
+    selectedM780E = 0xA55A;
+    selectedM780ESlot = 0xA5;
+    m780eRouting.M7846[0] = 1;
+    m780eRouting.M7850 = 7;
+    assert(!CTX81ZDelayVoiceSnapshot::ResolveM780EIncrement(
+        m780eRouting, 0, &selectedM780E, &selectedM780ESlot));
+    assert(selectedM780E == 0xA55A && selectedM780ESlot == 0xA5);
+
     // F_A354 may resolve an incoming note slot to another physical
     // firmware slot through the shared LFO owner. The caller passes that
     // resolved M0084 explicitly; all per-slot tables and output addresses
