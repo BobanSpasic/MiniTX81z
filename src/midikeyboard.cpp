@@ -27,8 +27,8 @@
 
 CMIDIKeyboard::CMIDIKeyboard (CMiniDexed *pSynthesizer, CConfig *pConfig, CUserInterface *pUI, unsigned nInstance)
 :	CMIDIDevice (pSynthesizer, pConfig, pUI),
-	m_nSysExIdx (0),
-	m_bDiscardSysEx (false),
+	m_SysExAssembler (m_SysEx, sizeof (m_SysEx)),
+	m_nCurrentCable (0),
 	m_nInstance (nInstance),
 	m_pMIDIDevice (0)
 {
@@ -89,6 +89,13 @@ void CMIDIKeyboard::Send (const u8 *pMessage, size_t nLength, unsigned nCable)
 // Most packets will be passed straight onto the main MIDI message handler
 // but SysEx messages are multiple USB packets and so will need building up
 // before parsing.
+void CMIDIKeyboard::AssembledMessageHandler (void *pContext, const uint8_t *pMessage, size_t nLength)
+{
+	CMIDIKeyboard *pThis = static_cast<CMIDIKeyboard *> (pContext);
+	assert (pThis != 0);
+	pThis->MIDIMessageHandler (pMessage, nLength, pThis->m_nCurrentCable);
+}
+
 void CMIDIKeyboard::USBMIDIMessageHandler (u8 *pPacket, unsigned nLength, unsigned nCable, unsigned nDevice)
 {
 	assert (nDevice == m_nInstance + 1);
@@ -96,84 +103,9 @@ void CMIDIKeyboard::USBMIDIMessageHandler (u8 *pPacket, unsigned nLength, unsign
 	if (nLength == 0)
 		return;
 
-	// Ordinary USB-MIDI event packets can be forwarded intact. SysEx packets
-	// are assembled byte-by-byte because one SysEx may span many USB events.
-	if (m_nSysExIdx == 0 && !m_bDiscardSysEx && pPacket[0] != 0xF0)
-	{
+	m_nCurrentCable = nCable;
+	if (!m_SysExAssembler.ProcessPacket (pPacket, nLength, AssembledMessageHandler, this))
 		MIDIMessageHandler (pPacket, nLength, nCable);
-		return;
-	}
-
-	for (unsigned i = 0; i < nLength; ++i)
-	{
-		const u8 byte = pPacket[i];
-
-		// System Real-Time bytes are independent of the current SysEx stream.
-		if (byte == 0xF8 || byte == 0xFA || byte == 0xFB ||
-		    byte == 0xFC || byte == 0xFE || byte == 0xFF)
-		{
-			MIDIMessageHandler (&pPacket[i], 1, nCable);
-			continue;
-		}
-
-		if (m_bDiscardSysEx)
-		{
-			if (byte == 0xF0)
-			{
-				// A fresh start resynchronizes after an oversized or abandoned dump.
-				m_bDiscardSysEx = false;
-				m_nSysExIdx = 0;
-			}
-			else
-			{
-				if (byte == 0xF7)
-					m_bDiscardSysEx = false;
-				continue;
-			}
-		}
-
-		if (byte == 0xF0)
-		{
-			// Restart if a new SysEx start arrives before the previous one ends.
-			m_nSysExIdx = 0;
-			m_SysEx[m_nSysExIdx++] = byte;
-			continue;
-		}
-
-		if (m_nSysExIdx == 0)
-			continue;
-
-		if (byte == 0xF7)
-		{
-			if (m_nSysExIdx >= USB_SYSEX_BUFFER_SIZE)
-			{
-				m_nSysExIdx = 0;
-				m_bDiscardSysEx = false;
-				continue;
-			}
-
-			m_SysEx[m_nSysExIdx++] = byte;
-			MIDIMessageHandler (m_SysEx, m_nSysExIdx, nCable);
-			m_nSysExIdx = 0;
-			continue;
-		}
-
-		if (byte & 0x80)
-		{
-			// A non-realtime status other than F7 aborts the partial SysEx.
-			m_nSysExIdx = 0;
-			continue;
-		}
-
-		if (m_nSysExIdx >= USB_SYSEX_BUFFER_SIZE)
-		{
-			m_nSysExIdx = 0;
-			m_bDiscardSysEx = true;
-			continue;
-		}
-
-		m_SysEx[m_nSysExIdx++] = byte;
-	}
 }
 
 void CMIDIKeyboard::MIDIPacketHandler (unsigned nCable, u8 *pPacket, unsigned nLength, unsigned nDevice, void *pParam)
