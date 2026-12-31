@@ -119,6 +119,7 @@ public:
         uint8_t selectors[SlotCount] = {};
         uint8_t noteShifts[SlotCount] = {};
         uint8_t stagedMask = 0;
+        staged.M781EOPZValidMask = 0;
         const CTX81ZVoice *slotVoiceImages[SlotCount] = {};
 
         // HI_CALL_0F records the first two allocated physical slots. LFO
