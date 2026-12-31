@@ -1647,6 +1647,18 @@ public:
         return false;
     }
 
+    unsigned ClearPart(uint8_t part)
+    {
+        unsigned removed = 0;
+        for (unsigned i = 0; i < m_Count; )
+        {
+            if (m_Sources[i].Part != part) { ++i; continue; }
+            Erase(i);
+            ++removed;
+        }
+        return removed;
+    }
+
     unsigned GetCount() const { return m_Count; }
 
 private:
