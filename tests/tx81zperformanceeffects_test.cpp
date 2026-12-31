@@ -1233,5 +1233,44 @@ int main()
             }
     }
 
+    // A stolen allocator slot must not erase the logical source-key
+    // ownership needed to match a later Note Off. Same-pitch overlaps are
+    // resolved oldest-first within the MIDI part.
+    {
+        CTX81ZDelaySourceTracker tracker;
+        CTX81ZDelaySourceTracker::TSource first = {};
+        CTX81ZDelaySourceTracker::TSource second = {};
+        assert(tracker.Register(60, 0, 0, 12, 0x1001u));
+        assert(tracker.Register(60, 0, 0, 12, 0x1002u));
+        assert(tracker.Register(60, 1, 1, 44, 0x2001u));
+        assert(tracker.GetCount() == 3);
+        assert(!tracker.Register(60, 0, 0, 12, 0x1002u));
+        assert(!tracker.Register(128, 0, 0, 12, 0x3001u));
+        assert(!tracker.Register(61, 8, 0, 12, 0x3001u));
+
+        assert(tracker.TakeOldest(0, 60, &first));
+        assert(first.AllocatorToken == 0x1001u);
+        assert(first.Part == 0 && first.Instrument == 0
+            && first.VoiceNumber == 12);
+        // The second source is still retrievable after the first was consumed;
+        // its physical slot may have been stolen without affecting this ledger.
+        assert(tracker.TakeOldest(0, 60, &second));
+        assert(second.AllocatorToken == 0x1002u);
+        assert(tracker.TakeOldest(1, 60, &second));
+        assert(second.AllocatorToken == 0x2001u);
+        assert(!tracker.TakeOldest(0, 60, &second));
+        assert(tracker.GetCount() == 0);
+
+        for (unsigned i = 0; i < CTX81ZDelaySourceTracker::Capacity; ++i)
+            assert(tracker.Register(static_cast<uint8_t>(i), 0, 0, 0,
+                                    0x4000u + i));
+        assert(tracker.GetCount() == CTX81ZDelaySourceTracker::Capacity);
+        assert(!tracker.Register(70, 0, 0, 0, 0x5000u));
+        assert(tracker.RemoveToken(0x4007u));
+        assert(tracker.Register(70, 0, 0, 0, 0x5000u));
+        tracker.Reset();
+        assert(tracker.GetCount() == 0);
+    }
+
     return 0;
 }
