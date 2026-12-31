@@ -423,9 +423,12 @@ bool CTX81ZEngine::BuildPerformanceDelayVoiceSnapshot(
     }
 
     if (valid)
+    {
         valid = CTX81ZDelayVoiceSnapshot::BuildPerformance(
             m_CurrentPerformance, voicePointers, performanceEditMode,
             previous, result);
+        if (valid) result->OperatorEnableMask = m_OperatorEnableMask;
+    }
 
     self->m_Lock.Release();
     return valid;
@@ -465,6 +468,7 @@ bool CTX81ZEngine::BuildChipDelayVoiceSnapshot(
     const bool resultValid = CTX81ZDelayVoiceSnapshot::BuildPerformance(
         m_CurrentPerformance, 0, performanceEditMode, previous, result,
         runtimeSlotParts, slotVoices, voiceTargets);
+    if (resultValid) result->OperatorEnableMask = m_OperatorEnableMask;
     self->m_Lock.Release();
     return resultValid;
 }
