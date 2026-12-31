@@ -802,3 +802,32 @@ establish when the firmware refreshes this value relative to every possible
 voice edit or live parameter change. Keep the model input explicit until
 the voice-preparation dispatcher and edit/update paths are mapped. No
 engine integration is implied by this documentation update.
+
+
+### Voice-preparation refresh lifecycle for M780E
+
+The call-site audit shows two confirmed refresh contexts for `F_9C35`.
+The full voice-preparation sequence in `HI_CALL_05` invokes
+`F_9B02` and then `F_9C35` through the `F_92E3` eight-slot
+dispatcher. The voice-edit command path `C_C18F` likewise runs
+`F_9A87`, `F_9B02`, and `F_9C35` in sequence before returning
+through `C_C1D8`. Thus M780E is refreshed during full voice setup and
+during this specific voice-edit refresh path; it is not recalculated by
+every individual parameter update.
+
+The source also contains partial-update paths that deliberately omit
+`F_9C35`. For example, `F_95E5` refreshes `F_9A41` and
+`F_9F00`, while `COPY_OPERATOR_EG` refreshes operator envelope-related
+tables. These paths do not touch M780E. This is consistent with M780E
+depending specifically on VCED byte `$37`, but the full set of edit
+commands capable of changing that byte still needs to be traced before
+the host decides which UI/SysEx mutations must invalidate the cached
+per-slot increment.
+
+Practical integration constraint: calculate or refresh the M780E image
+when the selected voice is prepared, and when a change to that voice's
+parameter `$37` is committed through a path equivalent to the firmware's
+full voice refresh. Do not blindly recalculate M780E for unrelated
+operator-envelope or effect edits. Until the host edit/invalidation paths
+are mapped, retain explicit M780E inputs in the accumulator model rather
+than coupling it to a broad "patch changed" notification.
