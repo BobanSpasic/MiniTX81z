@@ -285,16 +285,18 @@ int main()
         // Bulk builders must enforce the same semantic ranges as the receive
         // parser and the in-memory EFG bank.
         uint8_t invalidEffect[CTX81ZSysEx::EffectGroupSize];
+        uint8_t invalidOutbound[73] = {};
+        size_t invalidWritten = 0;
         memcpy(invalidEffect, effectData, sizeof(invalidEffect));
         invalidEffect[1] = 49; // Delay pitch maximum is 48.
         assert(CTX81ZSysEx::BuildEffectGroup(0, invalidEffect, 5,
-            outbound, sizeof(outbound), &written) == CTX81ZSysEx::ResultDataByte);
+            invalidOutbound, sizeof(invalidOutbound), &invalidWritten) == CTX81ZSysEx::ResultDataByte);
         memcpy(invalidEffect, effectData, sizeof(invalidEffect));
         invalidEffect[54] = 50; // Chord note encoding maximum is 49.
         assert(CTX81ZSysEx::BuildEffectGroup(0, invalidEffect, 5,
-            outbound, sizeof(outbound), &written) == CTX81ZSysEx::ResultDataByte);
+            invalidOutbound, sizeof(invalidOutbound), &invalidWritten) == CTX81ZSysEx::ResultDataByte);
         assert(CTX81ZSysEx::BuildEffectGroup(0, 0, 5,
-            outbound, sizeof(outbound), &written) == CTX81ZSysEx::ResultNull);
+            invalidOutbound, sizeof(invalidOutbound), &invalidWritten) == CTX81ZSysEx::ResultNull);
     }
 
     // DX11 single-parameter effect changes use k=124,120,121,122 for EFG1..4.
