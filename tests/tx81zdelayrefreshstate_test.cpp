@@ -23,9 +23,17 @@ int main()
         branchFlags,outputBase,0,0,&result));
     assert(state.NextHalf==0);
     assert(result.WriteCount>=16 && result.OperatorWriteCount==16);
-    for(unsigned i=0;i<16;++i) assert(result.DynamicTable[i]==initial[i]);
+    // Half 1 updates the odd four-operator groups in each eight-entry
+    // physical-slot block: indices 4..7, 12..15, 20..23, 28..31.
+    // The table is interleaved by operator and physical slot, not split
+    // into contiguous 16-byte halves.
     bool changed=false;
-    for(unsigned i=16;i<32;++i) if(result.DynamicTable[i]!=initial[i]) changed=true;
+    for(unsigned i=0;i<32;++i)
+    {
+        const bool selected = (i % 8u) >= 4u;
+        if (selected && result.DynamicTable[i] != initial[i]) changed=true;
+        if (!selected) assert(result.DynamicTable[i] == initial[i]);
+    }
     assert(changed);
     assert(memcmp(state.DynamicTable,result.DynamicTable,32)==0);
 
