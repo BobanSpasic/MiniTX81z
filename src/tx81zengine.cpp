@@ -478,6 +478,46 @@ bool CTX81ZEngine::RefreshSingleModeOPZRegisterData(
     return result;
 }
 
+bool CTX81ZEngine::ProgramSingleModeFirmwareLFOOverrides(
+    bool twoInstrumentEditor)
+{
+    m_Lock.Acquire();
+
+    uint8_t maxNotes[LiveInstrumentCount] = {0};
+    maxNotes[0] = twoInstrumentEditor ? 4u : 8u;
+    maxNotes[1] = twoInstrumentEditor ? 4u : 0u;
+    const CTX81ZVoice *voices[LiveInstrumentCount] = {0};
+    if (m_LiveInstrumentVoiceValid[0])
+        voices[0] = &m_LiveInstrumentVoice[0];
+    if (twoInstrumentEditor && m_LiveInstrumentVoiceValid[1])
+        voices[1] = &m_LiveInstrumentVoice[1];
+
+    CTX81ZDelayVoiceSnapshot::TFinalLFOOverrides overrides;
+    const bool built = CTX81ZDelayVoiceSnapshot::BuildSingleModeLFOOverrides(
+        maxNotes, voices, &overrides);
+    bool result = built;
+    if (built)
+    {
+        // HI_CALL_0F performs the base instrument/LFO setup before F_9B02.
+        // This API is only the F_9B02 side effect; it intentionally does not
+        // call the performance-mode ProgramGlobalLFOUnlocked() path.
+        for (unsigned chip = 0; chip < m_nChipCount; ++chip)
+        {
+            if (!m_Driver[chip].ProgramFirmwareLFOOverrides(
+                    overrides.ValidMask, overrides.LFO1Register18,
+                    overrides.LFO1LastSlot, overrides.LFO2Register16,
+                    overrides.LFO2LastSlot))
+            {
+                result = false;
+                break;
+            }
+        }
+    }
+
+    m_Lock.Release();
+    return result;
+}
+
 bool CTX81ZEngine::RefreshLiveInstrumentVoicesFromPerformance()
 {
     CTX81ZVoice candidate[LiveInstrumentCount];
