@@ -716,6 +716,30 @@ int main()
     assert(records.NoteOffOwned(60, ownerA));
     assert(!records.NoteOffOwned(60, ownerB));
 
+    // Repeated source keys from the same allocator generation can own
+    // multiple firmware records. Each Note Off selects the oldest record
+    // that has not already entered its stop sequence.
+    {
+        CTX81ZDelayRecordBank repeatedOwnerBank;
+        CTX81ZDelayRecordBank::TEvent repeatedEvents[
+            CTX81ZDelayRecordBank::MaxEventsPerTick];
+        CTX81ZDelayRecordBank::TSourceIdentity repeatedOwner =
+            { 0, 0, 12, 0xCAFEu };
+        assert(repeatedOwnerBank.AllocateOwned(
+            64, 99, 1, 0, 0, repeatedOwner));
+        assert(repeatedOwnerBank.AllocateOwned(
+            64, 99, 1, 0, 0, repeatedOwner));
+        assert(repeatedOwnerBank.NoteOffOwned(64, repeatedOwner));
+        assert(repeatedOwnerBank.NoteOffOwned(64, repeatedOwner));
+        assert(!repeatedOwnerBank.NoteOffOwned(64, repeatedOwner));
+        assert(repeatedOwnerBank.Tick(repeatedEvents,
+            CTX81ZDelayRecordBank::MaxEventsPerTick) == 2);
+        assert(repeatedEvents[0].Type == CTX81ZDelayRecordBank::EchoStart);
+        assert(repeatedEvents[1].Type == CTX81ZDelayRecordBank::EchoStart);
+        assert(repeatedEvents[0].RecordIndex != repeatedEvents[1].RecordIndex);
+        assert(repeatedEvents[0].RecordId != repeatedEvents[1].RecordId);
+    }
+
     // The firmware has four records, not an unbounded or 32-entry record bank.
     records.Reset();
     for (unsigned i = 0; i < CTX81ZDelayRecordBank::Capacity; ++i)
