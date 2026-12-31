@@ -76,10 +76,26 @@ atomicity, four-record capacity, record-zero replacement, and reset.
 The model emits events and a record-zero replacement indication. It does not
 allocate an OPZ voice, write operator-level registers, or manage physical chip
 slots. The live engine still uses the provisional `CTX81ZDelayScheduler`
-until a separate adapter safely connects these events to the 32-voice
-allocator and per-chip operator attenuation path. In particular, the live
-allocator must supply a generation token that changes whenever a slot is
-reused; a physical slot index alone is not sufficient.
+rather than this four-record lifecycle.
 
-Host tests validate the software model only. No Pi build or physical
+The live provisional path now has a separate `CTX81ZDelaySourceTracker`.
+Successful Delay Note On registers a source-key generation token; Note Off
+matches the oldest still-key-down token for that part and pitch. This identity
+is independent of the physical `TSlot`, so when an older source voice has
+been stolen, its Note Off cancels only its own pending scheduler group rather
+than a newer same-pitch key. Sustained owners are marked separately and remain
+available for pedal-up cleanup. All Notes Off, All Sound Off and slot reset
+clear the corresponding ownership state. The engine regression test exercises
+two same-pitch keys with a one-voice allocator: the older source is stolen,
+its Note Off must leave the newer key sounding, and only the newer key's echo
+may subsequently start.
+
+This tracker is an intermediate safeguard, not a substitute for the native
+four-record lifecycle. Scheduler events still do not carry the full record /
+echo identity, generated voices are not stopped through firmware's independent
+stop countdown, and Delay level still does not flow through the exact
+per-operator attenuation path. Per-chip allocation and the 32-voice / four-chip
+mapping remain open.
+
+Host tests validate software behavior only. No Pi build or physical
 TX81Z/DX11 audio validation is claimed.
