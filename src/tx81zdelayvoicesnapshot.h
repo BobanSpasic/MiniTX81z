@@ -326,6 +326,27 @@ public:
         return true;
     }
 
+    // Exact F_A354 note-start decision. After resolving the selected
+    // source slot, firmware preserves M7796/M77A6 only when M780E is $1300;
+    // every other value clears both 16-bit accumulators for that slot.
+    static bool ResolveM780EForNote(const TState &snapshot,
+                                    unsigned inputSlot,
+                                    uint16_t *increment,
+                                    bool *resetAccumulators,
+                                    uint8_t *resolvedSlot = 0)
+    {
+        if (increment == 0 || resetAccumulators == 0) return false;
+        uint16_t selectedIncrement = 0;
+        uint8_t selected = 0;
+        if (!ResolveM780EIncrement(snapshot, inputSlot,
+                                   &selectedIncrement, &selected))
+            return false;
+        *increment = selectedIncrement;
+        *resetAccumulators = selectedIncrement != 0x1300u;
+        if (resolvedSlot != 0) *resolvedSlot = selected;
+        return true;
+    }
+
     // F_A155's note-specific arithmetic for one firmware slot.
     // firmwareSlot is M0084 after F_A354 has resolved the incoming slot
     // through M7846/M7850/M7851. It is not necessarily the original
