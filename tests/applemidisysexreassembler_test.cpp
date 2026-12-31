@@ -94,6 +94,21 @@ static void TestCancelAndInvalidOrder ()
 	assert (capture.messages == 0);
 }
 
+static void TestExactCapacity ()
+{
+	uint8_t buffer[4]; TCapture capture = {};
+	CAppleMIDISysExReassembler r (buffer, sizeof buffer);
+	const uint8_t first[] = {0xF0, 1};
+	const uint8_t last[] = {2};
+	assert (!r.ProcessSegment (CAppleMIDISysExReassembler::TSegment::First,
+	                           first, sizeof first, Capture, &capture));
+	assert (r.ProcessSegment (CAppleMIDISysExReassembler::TSegment::Last,
+	                          last, sizeof last, Capture, &capture));
+	const uint8_t expected[] = {0xF0, 1, 2, 0xF7};
+	assert (capture.messages == 1 && capture.length == sizeof expected);
+	assert (memcmp (capture.data, expected, sizeof expected) == 0);
+}
+
 static void TestFinalFragmentOverflowResets ()
 {
 	uint8_t buffer[4]; TCapture capture = {};
@@ -141,5 +156,6 @@ int main ()
 	TestCancelAndInvalidOrder();
 	TestOverflowDiscardAndRestart();
 	TestFinalFragmentOverflowResets();
+	TestExactCapacity();
 	return 0;
 }
