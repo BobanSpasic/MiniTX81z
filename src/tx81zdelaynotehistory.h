@@ -54,6 +54,84 @@ public:
         return true;
     }
 
+    // Models F_AAF7's derived M77B6 contribution from an already
+    // advanced history image. m7d73Base and m7d73Plus8 are the two bytes
+    // read from M7D73[slot] and M7D73[slot + 8]; m77a6 is the low byte of
+    // the slot's 16-bit M77A6 entry (the firmware loads it into B).
+    // M77B6 is the sign extension of the final product's low byte.
+    // Slot zero's pre-offset intermediate is returned as M776A.
+    static bool CalculateContributions(
+        const TState *state, const uint8_t *routing,
+        const uint8_t *m7d73Base, const uint8_t *m7d73Plus8,
+        const uint16_t *m77a6, int16_t *m77b6,
+        uint8_t *slotZeroIntermediate)
+    {
+        if (state == 0 || !state->Initialized || routing == 0
+            || m7d73Base == 0 || m7d73Plus8 == 0 || m77a6 == 0
+            || m77b6 == 0 || slotZeroIntermediate == 0)
+            return false;
+
+        int16_t staged[SlotCount];
+        uint8_t stagedSlotZero = 0;
+        for (unsigned slot = 0; slot < SlotCount; ++slot)
+        {
+            if (slot != 0 && (routing[slot] & 0x03u) != 0x03u)
+            {
+                staged[slot] = 0;
+                continue;
+            }
+
+            const uint32_t shifted =
+                static_cast<uint32_t>(state->History[slot]) << 1;
+            uint8_t intermediate = static_cast<uint8_t>(shifted >> 8);
+            if ((shifted & 0x10000u) != 0)
+                intermediate = static_cast<uint8_t>(~intermediate);
+
+            if (slot == 0) stagedSlotZero = intermediate;
+
+            const uint8_t factor = static_cast<uint8_t>(
+                m7d73Plus8[slot] + m7d73Base[slot]);
+            if (factor == 0)
+            {
+                staged[slot] = 0;
+                continue;
+            }
+
+            const uint8_t saturatedFactor =
+                (static_cast<unsigned>(m7d73Plus8[slot])
+                 + m7d73Base[slot]) > 0xFFu ? 0xFFu : factor;
+            const uint8_t firstProductLow = static_cast<uint8_t>(
+                static_cast<unsigned>(saturatedFactor)
+                * static_cast<uint8_t>(m77a6[slot]));
+
+            const uint8_t signedFactor =
+                static_cast<uint8_t>(intermediate + 0x80u);
+            uint16_t product;
+            if ((signedFactor & 0x80u) != 0)
+            {
+                const uint8_t magnitude =
+                    static_cast<uint8_t>(0u - signedFactor);
+                product = static_cast<uint16_t>(
+                    static_cast<unsigned>(magnitude) * firstProductLow);
+                product = static_cast<uint16_t>(~product + 1u);
+            }
+            else
+            {
+                product = static_cast<uint16_t>(
+                    static_cast<unsigned>(signedFactor) * firstProductLow);
+            }
+
+            const uint8_t low = static_cast<uint8_t>(product);
+            staged[slot] = (low & 0x80u) != 0
+                ? static_cast<int16_t>(static_cast<int>(low) - 256)
+                : static_cast<int16_t>(low);
+        }
+
+        memcpy(m77b6, staged, sizeof(staged));
+        *slotZeroIntermediate = stagedSlotZero;
+        return true;
+    }
+
     // F_8525's history initialization is conditional on M782E. The caller
     // computes that firmware condition from the current routing/slot state.
     static bool InitializeSlot(TState *state, unsigned slot,
