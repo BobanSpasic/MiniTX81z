@@ -369,7 +369,9 @@ bool CTX81ZOPZDriver::ProgramVoice(unsigned channel, const CTX81ZVoice &voice,
             | (global.PitchModSensitivity << 4) | global.AmplitudeModSensitivity);
     if (!Write(static_cast<uint8_t>(0x38 + channel), lfoControl)) return false;
 
-    static const uint8_t operatorOffsets[4] = { 24, 16, 8, 0 };
+    // F_A155 writes $60 + (loopOperator * 8 + firmwareSlot); unlike
+    // the ordinary VMEM operator writer, this is ascending loop order.
+    static const uint8_t operatorOffsets[4] = { 0, 8, 16, 24 };
     for (unsigned opIndex = 0; opIndex < 4; ++opIndex)
     {
         CTX81ZVoice::TOperator op;
