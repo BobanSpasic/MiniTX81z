@@ -102,6 +102,13 @@ public:
         bool performanceEditMode,
         const CTX81ZDelayVoiceSnapshot::TState *previous,
         CTX81ZDelayVoiceSnapshot::TState *result) const;
+    // Build one chip-local eight-channel snapshot from the actual shared
+    // allocator. Inactive channels remain unallocated; voice identity follows
+    // the voice captured by each active channel, not the current PCED target.
+    bool BuildChipDelayVoiceSnapshot(
+        unsigned chipNumber, bool performanceEditMode,
+        const CTX81ZDelayVoiceSnapshot::TState *previous,
+        CTX81ZDelayVoiceSnapshot::TState *result) const;
     // Single-mode counterpart. twoInstrumentEditor is the firmware UI-state
     // predicate (M7774 == 0x1A && M7788 != 0), supplied by the caller.
     bool RefreshSingleModeOPZRegisterData(bool twoInstrumentEditor,
