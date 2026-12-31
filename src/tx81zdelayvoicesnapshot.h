@@ -301,6 +301,26 @@ public:
         return true;
     }
 
+    // F_A354 resolves the incoming physical slot through M7846/M7850/
+    // M7851 before it reads M780E[resolvedSlot]. Return that exact 16-bit
+    // increment and optionally expose the selected slot for diagnostics.
+    static bool ResolveM780EIncrement(const TState &snapshot,
+                                      unsigned inputSlot,
+                                      uint16_t *increment,
+                                      uint8_t *resolvedSlot = 0)
+    {
+        if (increment == 0) return false;
+        uint8_t selected = 0;
+        if (!ResolveF_A354Slot(inputSlot, snapshot.M7846,
+                               snapshot.M7850, snapshot.M7851, &selected)
+            || (snapshot.M780ESourceValidMask & (1u << selected)) == 0)
+            return false;
+        const uint16_t staged = snapshot.M780EIncrement[selected];
+        *increment = staged;
+        if (resolvedSlot != 0) *resolvedSlot = selected;
+        return true;
+    }
+
     // F_A155's note-specific arithmetic for one firmware slot.
     // firmwareSlot is M0084 after F_A354 has resolved the incoming slot
     // through M7846/M7850/M7851. It is not necessarily the original
