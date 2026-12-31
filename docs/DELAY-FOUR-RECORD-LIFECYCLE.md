@@ -78,6 +78,15 @@ allocate an OPZ voice, write operator-level registers, or manage physical chip
 slots. The live engine still uses the provisional `CTX81ZDelayScheduler`
 rather than this four-record lifecycle.
 
+The OPZ driver's `SetLevel` now accepts an optional four-element
+per-operator attenuation vector. Values are added independently to each
+operator's existing total-level calculation, after the normal voice,
+velocity, part-volume and EBS terms, with 7-bit saturation. This creates a
+tested register-writing boundary for native Delay attenuation without
+converting Delay level into MIDI velocity. It is deliberately an input
+interface only: the live engine does not yet derive or pass the vector from
+the firmware M78A3/M7873/M7943 state.
+
 The live provisional path now has a separate `CTX81ZDelaySourceTracker`.
 Successful Delay Note On registers a source-key generation token; Note Off
 matches the oldest still-key-down token for that part and pitch. This identity
