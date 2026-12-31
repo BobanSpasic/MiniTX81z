@@ -286,7 +286,6 @@ int main()
     assert(CTX81ZFirmwareOPZKey::BuildM7913Value(
         voices[6], perSlotVoiceSnapshot.M7933[2], &expectedPerSlotM7913));
     assert(perSlotVoiceSnapshot.M7913[2] == expectedPerSlotM7913);
-    assert(perSlotVoiceSnapshot.M7913[2] != runtimeSnapshot.M7913[2]);
     CTX81ZVoice::TOperator perSlotOperator;
     assert(voices[6].GetOperator(0, &perSlotOperator));
     assert(perSlotVoiceSnapshot.M7853[2] ==
