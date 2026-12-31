@@ -429,6 +429,44 @@ bool CTX81ZEngine::BuildPerformanceDelayVoiceSnapshot(
     return valid;
 }
 
+bool CTX81ZEngine::BuildChipDelayVoiceSnapshot(
+    unsigned chipNumber, bool performanceEditMode,
+    const CTX81ZDelayVoiceSnapshot::TState *previous,
+    CTX81ZDelayVoiceSnapshot::TState *result) const
+{
+    if (chipNumber >= m_nChipCount || result == 0) return false;
+
+    CTX81ZEngine *self = const_cast<CTX81ZEngine *>(this);
+    self->m_Lock.Acquire();
+
+    int8_t runtimeSlotParts[CTX81ZDelayVoiceSnapshot::SlotCount];
+    CTX81ZVoice candidate[CTX81ZDelayVoiceSnapshot::SlotCount];
+    const CTX81ZVoice *slotVoices[CTX81ZDelayVoiceSnapshot::SlotCount] = {0};
+    uint16_t voiceTargets[CTX81ZDelayVoiceSnapshot::SlotCount] = {};
+    for (unsigned localSlot = 0;
+         localSlot < CTX81ZDelayVoiceSnapshot::SlotCount; ++localSlot)
+    {
+        runtimeSlotParts[localSlot] = -1;
+        const TSlot &state = m_Slots[chipNumber * ChannelsPerChip + localSlot];
+        if (!state.Active) continue;
+        if (state.Part >= PartCount
+            || !GetVoiceUnlocked(state.VoiceNumber, &candidate[localSlot]))
+        {
+            self->m_Lock.Release();
+            return false;
+        }
+        runtimeSlotParts[localSlot] = static_cast<int8_t>(state.Part);
+        voiceTargets[localSlot] = state.VoiceNumber;
+        slotVoices[localSlot] = &candidate[localSlot];
+    }
+
+    const bool resultValid = CTX81ZDelayVoiceSnapshot::BuildPerformance(
+        m_CurrentPerformance, 0, performanceEditMode, previous, result,
+        runtimeSlotParts, slotVoices, voiceTargets);
+    self->m_Lock.Release();
+    return resultValid;
+}
+
 bool CTX81ZEngine::RefreshSingleModeOPZRegisterData(
     bool twoInstrumentEditor, uint8_t registerValues[8], uint8_t *validMask)
 {
