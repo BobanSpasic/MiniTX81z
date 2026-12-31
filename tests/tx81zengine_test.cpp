@@ -2046,6 +2046,71 @@ int main()
     assert(allocatorEngine.NoteOff(0, 60));
 
 
+    // The runtime allocator is a flat 32-voice pool, but OPZ register
+    // addresses are chip-local. The first eight allocations map to chip 0
+    // channels 0..7; allocation eight maps to chip 1 channel 0. Verify the
+    // actual note programming reaches the corresponding independent sinks.
+    {
+        CTestSink chipSinks[CTX81ZEngine::ChipCount];
+        CTX81ZRegisterSink *sinkPointers[CTX81ZEngine::ChipCount];
+        for (unsigned chip = 0; chip < CTX81ZEngine::ChipCount; ++chip)
+            sinkPointers[chip] = &chipSinks[chip];
+        CTX81ZEngine multiChipEngine(sinkPointers);
+        CTX81ZSysEx::TVoiceBank multiChipBank = {};
+        for (unsigned voice = 0; voice < CTX81ZEngine::VoicesPerBank; ++voice)
+            MakeVoice(multiChipBank.Voice[voice]);
+        assert(multiChipEngine.LoadVoiceBank(0, multiChipBank));
+
+        CTX81ZPerformance multiChipPerformance;
+        for (unsigned partNumber = 0; partNumber < CTX81ZEngine::PartCount;
+             ++partNumber)
+        {
+            CTX81ZPerformance::TPart part;
+            assert(multiChipPerformance.GetPart(partNumber, &part));
+            part.MaxNotes = partNumber < 2 ? 8 : 0;
+            part.VoiceNumberMSB = 0;
+            part.VoiceNumber = 0;
+            part.LowNote = 0;
+            part.HighNote = 127;
+            assert(multiChipPerformance.SetPart(partNumber, &part));
+        }
+        uint8_t multiChipPCED[CTX81ZPerformance::DataSize];
+        assert(multiChipPerformance.ExportPCED(multiChipPCED));
+        assert(multiChipEngine.LoadPerformanceEdit(multiChipPCED));
+
+        for (unsigned note = 0; note < CTX81ZEngine::ChannelsPerChip; ++note)
+            assert(multiChipEngine.NoteOn(0, static_cast<uint8_t>(40 + note), 100));
+        assert(multiChipEngine.NoteOn(1, 60, 100));
+        assert(multiChipEngine.GetActiveVoiceCount() == 9);
+
+        bool chipZeroHasAllEightKeyOns = true;
+        for (unsigned channel = 0; channel < CTX81ZEngine::ChannelsPerChip; ++channel)
+        {
+            bool found = false;
+            for (size_t write = 0; write < chipSinks[0].Writes.size(); ++write)
+                if (chipSinks[0].Writes[write].Address == 0x08
+                    && chipSinks[0].Writes[write].Data == static_cast<uint8_t>(0x78u | channel))
+                    found = true;
+            chipZeroHasAllEightKeyOns = chipZeroHasAllEightKeyOns && found;
+        }
+        assert(chipZeroHasAllEightKeyOns);
+        bool chipOneChannelZeroKeyOn = false;
+        for (size_t write = 0; write < chipSinks[1].Writes.size(); ++write)
+            if (chipSinks[1].Writes[write].Address == 0x08
+                && chipSinks[1].Writes[write].Data == 0x78)
+                chipOneChannelZeroKeyOn = true;
+        assert(chipOneChannelZeroKeyOn);
+        for (unsigned chip = 2; chip < CTX81ZEngine::ChipCount; ++chip)
+            assert(chipSinks[chip].Writes.empty());
+
+        CTX81ZDelayVoiceSnapshot::TState chipOneSnapshot;
+        memset(&chipOneSnapshot, 0xA5, sizeof(chipOneSnapshot));
+        assert(multiChipEngine.BuildChipDelayVoiceSnapshot(
+            1, false, 0, &chipOneSnapshot));
+        assert(chipOneSnapshot.ValidMask == 0x01);
+        assert(chipOneSnapshot.M780ESourceVoiceTarget[0] == 0);
+    }
+
     // Firmware F_9B02 overrides are applied after the base global-LFO
     // programming, using the eight configured PCED slots rather than the
     // runtime 32-channel allocator. The later physical slot wins per LFO,
