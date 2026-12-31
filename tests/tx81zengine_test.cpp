@@ -1802,6 +1802,8 @@ int main()
         MakeVoice(m780eBank.Voice[voice]);
         m780eBank.Voice[voice][55] = voice == 0 ? 10
             : voice == 1 ? 30 : 20;
+        m780eBank.Voice[voice][54] = voice == 0 ? 1
+            : voice == 1 ? 2 : 3;
     }
     assert(m780eEngine.LoadVoiceBank(0, m780eBank));
     for (unsigned partNumber = 0; partNumber < CTX81ZEngine::PartCount; ++partNumber)
