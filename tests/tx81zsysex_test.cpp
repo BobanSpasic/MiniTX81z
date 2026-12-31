@@ -320,17 +320,17 @@ int main()
     {
         uint8_t outbound[8] = {};
         size_t outboundLength = 0;
-        assert(CTX81ZSysEx::BuildEffectParameterChange(3, group, 54, 77,
+        assert(CTX81ZSysEx::BuildEffectParameterChange(3, group, 54, 49,
             outbound, sizeof(outbound), &outboundLength) == CTX81ZSysEx::ResultOK);
         assert(outboundLength == sizeof(outbound));
         assert(outbound[2] == 0x13 && outbound[3] == 0x20);
         assert(outbound[4] == effectGroupCodes[group]);
-        assert(outbound[5] == 54 && outbound[6] == 77);
+        assert(outbound[5] == 54 && outbound[6] == 49);
         CTX81ZSysEx::TEffectParameterChange decoded = {};
         assert(CTX81ZSysEx::ParseEffectParameterChange(
             outbound, outboundLength, &decoded) == CTX81ZSysEx::ResultOK);
         assert(decoded.Channel == 3 && decoded.Group == group);
-        assert(decoded.Parameter == 54 && decoded.Data == 77);
+        assert(decoded.Parameter == 54 && decoded.Data == 49);
     }
     {
         uint8_t outbound[8] = {};
