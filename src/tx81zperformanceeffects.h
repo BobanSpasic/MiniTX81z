@@ -982,7 +982,7 @@ public:
 
     struct TInputs
     {
-        uint8_t PartFlags[SlotCount]; // M775D; bit 0 active, bit 1 selects M7752
+        uint8_t PartFlags[SlotCount]; // M775D indexed by physical slot; bit 0 active, bit 1 selects M7752
         uint8_t InstrumentVolume[SlotCount];
         uint8_t EffectFlags;          // M776B
         uint8_t EffectDepth;          // EF2D
@@ -993,9 +993,12 @@ public:
         uint8_t AlternateValue;       // M7836
     };
 
-    // F_E963 builds M775D from M7933 and M793B. The firmware skips
-    // empty/odd assignment bytes and selectors with bit 7 set; accepted
-    // assignment bytes are masked to even bits and marked active with bit 0.
+    // F_E963 builds M775D[physicalSlot] from M7933[physicalSlot] and
+    // M793B[physicalSlot]. Despite the legacy PartFlags name below, these
+    // are eight physical-slot flags, not eight part-indexed flags. The
+    // firmware skips empty/odd assignment bytes and selectors with bit 7
+    // set; accepted assignment bytes are masked to even bits and marked
+    // active with bit 0.
     static bool BuildPartFlags(const uint8_t assignment[SlotCount],
                                const uint8_t selector[SlotCount],
                                uint8_t flags[SlotCount])
@@ -1052,7 +1055,8 @@ public:
         memset(state, 0, sizeof(*state));
     }
 
-    // F_EC17: refreshes M775B/M775C and the periodic counter. It returns
+    // F_EC17: refreshes M775B/M775C and the periodic counter. M775D and
+    // InstrumentVolume are both indexed by physical firmware slot. It returns
     // true only on the 60th enabled tick, when a new snapshot is produced.
     static bool Refresh(TState *state, const TInputs &in)
     {
@@ -1081,8 +1085,10 @@ public:
         return true;
     }
 
-    // F_EC77's note/velocity path. It updates the two shared scratch values
-    // through F_ED1E; caller models F_ECDD's matching decrement separately.
+    // F_EC77's note/velocity path. slotIndex is the physical firmware slot
+    // whose M775D flag enables the event. F_ED1E then writes M7753 by slot,
+    // selecting M7751/M7752 from that slot's M7933 bit 1. Caller models
+    // F_ECDD's matching decrement separately.
     static bool ApplyNoteEvent(TState *state, const TInputs &in,
                                unsigned slotIndex)
     {
@@ -1120,7 +1126,8 @@ public:
         return true;
     }
 
-    // F_ECFE's alternate M7836 path, only called when EF2D is zero.
+    // F_ECFE's alternate M7836 path, only called when EF2D is zero. Its
+    // F_ED1E writeback also addresses M7753 by physical firmware slot.
     static bool ApplyAlternateEvent(TState *state, const TInputs &in)
     {
         if (state == 0 || in.EffectDepth != 0
