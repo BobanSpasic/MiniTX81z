@@ -167,7 +167,7 @@ routine to the live audio path.
 |---|---|---|---|
 | Eight firmware OPZ instrument slots | `HI_CALL_0F` expands each part's `M00F6` MaxNotes count into up to eight physical slot selectors; a part can therefore occupy multiple slots. Unused slots are marked negative. | `CTX81ZFirmwareOPZKey::BuildPerformanceSlotPartMap` already implements this exact expansion from PCED MaxNotes. | Exact host counterpart exists. Do not confuse these eight firmware slots with the engine's 32 software allocator slots. |
 | `M793B[slot]` | The expanded `M00F6` map selects the owning performance part for each physical slot. | `CTX81ZFirmwareOPZKey::BuildPerformanceSlotPartMap`. | Exact mapping already implemented and reusable by the snapshot adapter. |
-| `INST_BREATH[part]` | `F_A68F` indexes this array using the part selector from `M793B`, not the physical slot index. `RX_CC_BREATH` executes `ASLA` before `F_D012`; channel aftertouch also executes `ASLA` and writes through the same `INST_BREATH` base when `SYS_AT` and `SYS_COINF` permit it. | `m_PartState[part].Breath` is the raw 7-bit CC2 value; aftertouch-as-breath is represented by the engine's controller switch. | The first eight firmware bytes use exact `value << 1` scaling (0..254), now exposed as `ScaleMidiBreathValue` and exhaustively tested. The engine must scale only at the firmware snapshot boundary. The meaning/population of the additional `INST_BREATH + 8` and `+16` fields is still unresolved; do not duplicate the first array into them. |
+| `INST_BREATH[part]` / `INST_FOOT[part]` / `INST_VOLUME[part]` | `inc/ram.asm` defines the three contiguous eight-byte arrays at `$7D5B`, `$7D63`, and `$7D6B`. `F_A68F` reads them as `INST_BREATH + 0`, `+8`, and `+16`. `RX_CC_BREATH` and `RX_CC_FOOT` execute `ASLA`; `RX_CC_VOLUME` executes `ASLA`, `COMA`, `DECA`. `CALC_INST_VOLUME` instead uses `MUL_660` then `COMA` for the PCED 0..99 value. Channel aftertouch also writes through the `INST_BREATH` base when `SYS_AT` and `SYS_COINF` permit it. | `m_PartState[part].Breath`, `Foot`, and `Volume` retain raw 7-bit controller values; PCED volume remains in `TPart::Volume`. | Exact conversions now exist: Breath/Foot = `midi << 1`; CC Volume = `254 - (midi << 1)`; PCED Volume = `~((volume * 660) >> 8)`. All legal input domains are exhaustively tested. The live snapshot still needs to know whether each `INST_VOLUME` value currently comes from the PCED default calculation or a later CC7 override; do not select a source by guessing. |
 | `M7D1B[slot]`, `M7D33[slot]` | `F_A100/F_A110` scale VCED offsets `$43` and `$4C`; `F_9AD2` repeats each part's scaled value into its allocated slots using `M007B=M00F6[part]`. | `m_LiveInstrumentVoice[part].ExportVCED()` plus the firmware slot map. | Exact offsets/scaling and expansion are now implemented by `BuildInstrumentParameterArrays`; host tests exhaust all 10,000 legal value/depth pairs and check repeated slots and failure atomicity. |
 | `M7753[part]` | `F_ED1E` selects `M7751` or `M7752` for each active part marked by `M775D`, using bit 1 of that slot's `M7933` flags; inactive parts are cleared. `M7751/M7752` are calculated from `M775B/M775C`, `EF2R_VALUE`, `EF2D`, and `EF2S`. | EFG memory is represented by `TEffectMemoryBank::TMemory`; the live Delay scheduler consumes its Delay fields. | The per-part selection is now understood; the upstream parameter/state calculation and its exact connection to the selected EFG memory still need to be traced. Do not copy a raw EFG parameter into `M7753`. |
 | `M776D` | Master Volume setting displayed by `C_9E9E`; `F_AB9E` changes it in the UI editor and phase one indexes `D_A82B[~M776D]`. | No explicit engine-wide master-volume setting is currently exposed; part volume and output-level paths are separate. | Firmware value and editor arithmetic are modeled; host master-volume ownership and application point remain unresolved. |
@@ -218,31 +218,36 @@ state lifecycle; it is not a millisecond timer and should not be folded into
 the host CMI tick until its scheduler relationship is mapped.
 
 
-### Breath input scaling verified against MIDI receive code
+### Breath, Foot and Volume input mapping verified against RAM and MIDI code
 
-The upstream HI-bank receive handlers establish one exact conversion:
+The upstream RAM map in `inc/ram.asm` defines:
 
-- `RX_CC_BREATH` ignores CC2 when `SYS_AT` is set; otherwise it executes
-  `ASLA` and calls `F_D012` with `INST_BREATH` as the destination.
-- `RX_AFTERTOUCH` is enabled only when `SYS_AT` is set and `SYS_COINF`
-  is nonzero; it also executes `ASLA` and calls `F_D012` with the same
-  `INST_BREATH` destination.
-- Therefore the stored first-array value is the 7-bit MIDI input shifted
-  left by one, not the unscaled host controller value and not a 0..255
-  normalization. The valid output range is 0..254.
-- The host `TPartState::Breath` remains a raw 0..127 MIDI-domain value.
-  `CTX81ZDelayControllerRefresh::ScaleMidiBreathValue` now performs the
-  firmware conversion explicitly at the snapshot boundary. Its test checks
-  all 128 legal inputs, rejects 128, and verifies failure atomicity.
-- `F_A68F` also reads the same base address at offsets `+8` and `+16`.
-  The receive-handler audit only proves writes through the base array; it
-  does not yet establish the lifecycle or source of those additional fields.
-  They remain required independent snapshot inputs, not safe aliases for
-  the first eight values.
+- `INST_BREATH` at `$7D5B` (eight bytes),
+- `INST_FOOT` at `$7D63` (eight bytes),
+- `INST_VOLUME` at `$7D6B` (eight bytes).
 
-This resolves the raw CC2 scaling question only. It does not complete the
-three-field `INST_BREATH` mapping, M7753/effect state, or the coherent
-per-chip snapshot boundary, so live integration remains deferred.
+`F_A68F` reads the three arrays using offsets 0, 8 and 16 from
+`INST_BREATH`; the names in the assembly therefore resolve to Breath,
+Foot and Volume respectively.
+
+The MIDI receive handlers establish the conversions:
+
+- `RX_CC_BREATH`: when `SYS_AT` is clear, `ASLA` then
+  `F_D012(INST_BREATH)`; enabled channel aftertouch also uses `ASLA` and
+  the same destination when `SYS_AT` and `SYS_COINF` permit it.
+- `RX_CC_FOOT`: `ASLA` then `F_D012(INST_FOOT)`.
+- `RX_CC_VOLUME`: `ASLA`, `COMA`, `DECA`, then
+  `F_D012(INST_VOLUME)`, yielding `254 - 2*CC7`.
+- The PCED initialization path `CALC_INST_VOLUME` uses `MUL_660`
+  (`value * 660 / 256`, high byte) then `COMA`; this differs from the
+  live CC7 override conversion.
+
+The helpers `ScaleMidiBreathValue`, `ScaleMidiFootValue`,
+`ScaleMidiVolumeValue`, and `ScalePerformanceVolume` now implement these
+conversions. Tests exhaust all 128 MIDI inputs and all 100 PCED volume
+values. The host still needs explicit ownership state to distinguish an
+`INST_VOLUME` value last written by PCED initialization from one last
+overridden by CC7. Do not choose between these sources by assumption.
 
 ## M776D Master Volume update
 
