@@ -17,6 +17,9 @@ until every action in the current plan has been acknowledged/applied.
   F_ECFE, OPZ I/O, or audio-thread work.
 - A failed A68F calculation does not consume its plan step or mutate the
   persistent table. The caller may correct the snapshot and retry.
+- A prepared A68F step remains pending until the caller confirms all OPZ
+  writes succeeded. Do not start another event or prepare another half while
+  this pending write batch exists.
 - The coordinator blocks overlapping CMI/Note On plans, but it is not a
   mutex. All methods must be called by one serialized owner/queue. Do not
   call it concurrently from interrupt and audio contexts.
