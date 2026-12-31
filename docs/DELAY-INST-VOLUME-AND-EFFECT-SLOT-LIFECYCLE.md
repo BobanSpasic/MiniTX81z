@@ -182,9 +182,37 @@ initialization and controller routing need defined reset semantics, and
 the firmware's `F_C7FF` mode gate must be represented or deliberately
 reconciled with the host's performance-edit model.
 
-**No ownership flag or guessed conversion was added.** The next safe
-implementation step is to define a small per-part effective-volume state
-with explicit firmware-source events, after the `F_C7FF` mode condition
-and the direct `F_EC17` index behavior are reconciled with host semantics.
-Until then, keep the effect helper's eight-byte volume input explicit and
-caller-owned.
+**A pure firmware-writer state model is now implemented.**
+`CTX81ZInstrumentVolumeState` in `src/tx81zperformanceeffects.h` owns an
+eight-byte effective image and exposes three explicit operations:
+`ApplyF_C7FF` (whole-array zero or PCED baseline),
+`ApplyPerformanceVolume` (one-entry `CALC_INST_VOLUME` write), and
+`ApplyMidiCC7` (one-entry live CC7 override). Reads and whole-image copies
+are bounds-checked. Operations stage converted values before committing,
+so invalid inputs leave the existing image unchanged. Host tests cover the
+writer precedence transitions and invalid-input behavior.
+
+This is deliberately **not yet wired into `CTX81ZEngine`**. The engine's
+performance-load and edit entry points still need to be mapped to the
+firmware setup events, and the `F_C7FF` mode bit must be sourced explicitly.
+Until that mapping is complete, the effect helper's eight-byte volume input
+remains caller-owned; no claim is made that live engine snapshots now
+reproduce firmware `INST_VOLUME`.
+
+
+## Pure state-model implementation
+
+The new `CTX81ZInstrumentVolumeState` helper represents the firmware
+last-writer byte array without inventing a persistent CC7-ownership flag:
+
+- `ApplyF_C7FF(false, ...)` clears all eight bytes.
+- `ApplyF_C7FF(true, pcedVolumes)` rebuilds all eight bytes from PCED.
+- `ApplyPerformanceVolume(part, value)` applies the one-entry
+  `CALC_INST_VOLUME` conversion used by instrument setup and PCED edit.
+- `ApplyMidiCC7(part, value)` applies the one-entry CC7 conversion.
+- `Get` and `CopyTo` expose the current firmware image with bounds checks.
+
+Tests cover PCED baseline -> CC7 override -> PCED recalculation -> CC7
+override -> whole-array reset, plus invalid arguments and state preservation.
+The model intentionally does not decide which engine event invokes each
+operation; that is the next integration audit.
