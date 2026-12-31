@@ -139,11 +139,78 @@ static void TestM77B6FailureAtomicity()
     assert(slotZero == 0x5Au);
 }
 
+static void TestExactF_8525InitializationBranches()
+{
+    CTX81ZDelayNoteHistory::TState state = {};
+    const uint16_t initial[8] = {
+        0x1000, 0x1001, 0x1002, 0x1003,
+        0x1004, 0x1005, 0x1006, 0x1007
+    };
+    const uint8_t m782e[8] = { 1, 0, 1, 1, 0, 0, 0, 0 };
+    uint8_t routing[8] = {};
+    CTX81ZDelayNoteHistory::TInitializationResult result = {};
+    CTX81ZDelayNoteHistory::Initialize(&state, initial);
+
+    // Selector 1: source slot 2 is active, so M7852 bit $10 is set.
+    // The input slot's history is not reset, but slot zero is independently
+    // reset because M782E[0] is active.
+    routing[1] = 1;
+    assert(CTX81ZDelayNoteHistory::InitializeFromF_8525(
+        &state, 1, routing, 2, 3, m782e, 0x04, &result));
+    assert(result.WriteM7852 && result.M7852 == 0x14);
+    assert(result.HistoryResetMask == 0x01);
+    assert(state.History[0] == 0x3FFF && state.History[1] == 0x1001);
+    assert(state.History[2] == 0x1002);
+
+    // Selector 2: source slot 3 is active, so M7852 bit $20 is set.
+    routing[3] = 2;
+    assert(CTX81ZDelayNoteHistory::InitializeFromF_8525(
+        &state, 3, routing, 2, 3, m782e, result.M7852, &result));
+    assert(result.WriteM7852 && result.M7852 == 0x34);
+    assert(result.HistoryResetMask == 0x01);
+    assert(state.History[3] == 0x1003);
+
+    // Selector 0 and selector 3 take the other branch: reset the input
+    // history only when its own M782E flag is active, then check slot zero.
+    routing[4] = 0;
+    assert(CTX81ZDelayNoteHistory::InitializeFromF_8525(
+        &state, 4, routing, 2, 3, m782e, result.M7852, &result));
+    assert(!result.WriteM7852 && result.HistoryResetMask == 0x01);
+    assert(state.History[4] == 0x1004);
+    routing[3] = 3;
+    assert(CTX81ZDelayNoteHistory::InitializeFromF_8525(
+        &state, 3, routing, 2, 3, m782e, result.M7852, &result));
+    assert(result.HistoryResetMask == 0x09);
+    assert(state.History[3] == 0x3FFF);
+
+    // A negative source slot skips the M7852 write; it does not trigger the
+    // selector-0/3 history reset branch. Slot zero remains independently gated.
+    routing[1] = 1;
+    const uint8_t negativeFlags[8] = { 0, 1, 0, 0, 0, 0, 0, 0 };
+    assert(CTX81ZDelayNoteHistory::InitializeFromF_8525(
+        &state, 1, routing, 0xFF, 3, negativeFlags, 0x40, &result));
+    assert(!result.WriteM7852 && result.M7852 == 0x40);
+    assert(result.HistoryResetMask == 0);
+    assert(state.History[1] == 0x1001);
+
+    // Corrupt nonnegative source indices fail atomically.
+    const CTX81ZDelayNoteHistory::TState before = state;
+    result.M7852 = 0xA5;
+    result.HistoryResetMask = 0x5A;
+    result.WriteM7852 = true;
+    assert(!CTX81ZDelayNoteHistory::InitializeFromF_8525(
+        &state, 1, routing, 8, 3, m782e, 0x11, &result));
+    assert(memcmp(&state, &before, sizeof(state)) == 0);
+    assert(result.M7852 == 0xA5 && result.HistoryResetMask == 0x5A
+           && result.WriteM7852);
+}
+
 int main()
 {
     TestRoutingGatesAndSlotZero();
     TestSixteenBitWrapAndRepeatedCadence();
     TestConditionalFirmwareInitialization();
+    TestExactF_8525InitializationBranches();
     TestInvalidInputsAreFailureAtomic();
     TestM77B6ContributionStages();
     TestM77B6ZeroFactorAndSaturation();
