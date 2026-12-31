@@ -1747,6 +1747,10 @@ int main()
     assert(!missingSingleEngine.ProgramSingleModeFirmwareLFOOverrides(false));
     assert(missingSingleSink.Writes.empty());
 
+    // Restore the bank-derived live instruments for the subsequent
+    // LOAD_INSTRUMENTS mirror-consistency checks in this test.
+    assert(performanceLiveEngine.RefreshLiveInstrumentVoicesFromPerformance());
+
     assert(!performanceLiveEngine.RefreshSingleModeOPZRegisterData(
         true, 0, &firmwareValidMask));
     assert(!performanceLiveEngine.RefreshSingleModeOPZRegisterData(
