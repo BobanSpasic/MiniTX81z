@@ -1,3 +1,16 @@
+static void TestOperatorEnableSysExBitOrder()
+{
+    // The firmware maps the high-to-low bits of SYSEX_B4 to OP_ENABLE[0..3].
+    assert(CTX81ZDelayVoiceSnapshot::DecodeOperatorEnableMask(0x00) == 0x00);
+    assert(CTX81ZDelayVoiceSnapshot::DecodeOperatorEnableMask(0x01) == 0x08);
+    assert(CTX81ZDelayVoiceSnapshot::DecodeOperatorEnableMask(0x02) == 0x04);
+    assert(CTX81ZDelayVoiceSnapshot::DecodeOperatorEnableMask(0x04) == 0x02);
+    assert(CTX81ZDelayVoiceSnapshot::DecodeOperatorEnableMask(0x08) == 0x01);
+    assert(CTX81ZDelayVoiceSnapshot::DecodeOperatorEnableMask(0x0F) == 0x0F);
+    // Bits outside the four-operator field are ignored.
+    assert(CTX81ZDelayVoiceSnapshot::DecodeOperatorEnableMask(0xF5) == 0x0A);
+}
+
 #include "../src/tx81zdelayvoicesnapshot.h"
 #include "../src/tx81zdelayaccumulator.h"
 #include <assert.h>
@@ -695,6 +708,8 @@ int main()
         &fA354Accumulators, fA354ResolvedSlot, fA354Increment));
     assert(fA354Accumulators.M7796[2] == 0x2345
            && fA354Accumulators.M77A6[2] == 0x6789);
+
+    TestOperatorEnableSysExBitOrder();
 
     return 0;
 }
