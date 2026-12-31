@@ -684,7 +684,7 @@ public:
         uint8_t staged[PartCount] = {};
         if (recalculateFromPerformance)
             for (unsigned i = 0; i < PartCount; ++i)
-                if (!ScalePerformanceVolume(performanceVolumes[i], &staged[i]))
+                if (!ScalePerformance(performanceVolumes[i], &staged[i]))
                     return false;
         memcpy(m_Values, staged, sizeof(m_Values));
         return true;
@@ -695,7 +695,7 @@ public:
     {
         if (part >= PartCount) return false;
         uint8_t scaled = 0;
-        if (!ScalePerformanceVolume(performanceVolume, &scaled)) return false;
+        if (!ScalePerformance(performanceVolume, &scaled)) return false;
         m_Values[part] = scaled;
         return true;
     }
@@ -705,7 +705,7 @@ public:
     {
         if (part >= PartCount) return false;
         uint8_t scaled = 0;
-        if (!ScaleMidiVolumeValue(midiValue, &scaled)) return false;
+        if (!ScaleMidiVolume(midiValue, &scaled)) return false;
         m_Values[part] = scaled;
         return true;
     }
@@ -725,6 +725,22 @@ public:
     }
 
 private:
+    static bool ScalePerformance(uint8_t value, uint8_t *scaled)
+    {
+        if (scaled == 0 || value > 99u) return false;
+        const uint8_t productHigh = static_cast<uint8_t>(
+            (static_cast<unsigned>(value) * 660u) >> 8);
+        *scaled = static_cast<uint8_t>(~productHigh);
+        return true;
+    }
+
+    static bool ScaleMidiVolume(uint8_t value, uint8_t *scaled)
+    {
+        if (scaled == 0 || value > 127u) return false;
+        *scaled = static_cast<uint8_t>(254u - value * 2u);
+        return true;
+    }
+
     uint8_t m_Values[PartCount];
 };
 
