@@ -300,6 +300,33 @@ int main()
             invalidOutbound, sizeof(invalidOutbound), &invalidWritten) == CTX81ZSysEx::ResultNull);
     }
 
+    // Voice parameter 93 is a separate four-bit OP_ENABLE change.
+    {
+        const uint8_t operatorEnableMessage[7] = {
+            0xF0, 0x43, 0x13, 0x10, 0x5D, 0x0B, 0xF7
+        };
+        CTX81ZSysEx::TOperatorEnableChange change = {};
+        assert(CTX81ZSysEx::ParseOperatorEnableChange(
+            operatorEnableMessage, sizeof(operatorEnableMessage), &change)
+            == CTX81ZSysEx::ResultOK);
+        assert(change.Channel == 3 && change.Data == 0x0B);
+        uint8_t invalidData[7];
+        memcpy(invalidData, operatorEnableMessage, sizeof(invalidData));
+        invalidData[5] = 0x10;
+        assert(CTX81ZSysEx::ParseOperatorEnableChange(
+            invalidData, sizeof(invalidData), &change)
+            == CTX81ZSysEx::ResultDataByte);
+        assert(CTX81ZSysEx::ParseOperatorEnableChange(
+            operatorEnableMessage, sizeof(operatorEnableMessage) - 1, &change)
+            == CTX81ZSysEx::ResultLength);
+        uint8_t invalidHeader[7];
+        memcpy(invalidHeader, operatorEnableMessage, sizeof(invalidHeader));
+        invalidHeader[4] = 0x5C;
+        assert(CTX81ZSysEx::ParseOperatorEnableChange(
+            invalidHeader, sizeof(invalidHeader), &change)
+            == CTX81ZSysEx::ResultHeader);
+    }
+
     // DX11 single-parameter effect changes use k=124,120,121,122 for EFG1..4.
     const uint8_t effectGroupCodes[4] = {124, 120, 121, 122};
     for (unsigned group = 0; group < 4; ++group)
