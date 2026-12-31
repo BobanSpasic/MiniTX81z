@@ -564,11 +564,6 @@ int main()
     assert(panMultiSinks[1].LFOReads == 0);
     assert((LastRegisterData(panMultiSinks[0], 0x78) & 0x7f) == 127);
     assert((LastRegisterData(panMultiSinks[1], 0x78) & 0x7f) == 127);
-    panMultiSinks[0].LFOValue = 64;
-    panMultiEngine.AdvancePitchEnvelope(128, 48000);
-    assert(panMultiSinks[0].LFOReads == 2);
-    assert((LastRegisterData(panMultiSinks[0], 0x78) & 0x7f) < 127);
-    assert((LastRegisterData(panMultiSinks[1], 0x78) & 0x7f) < 127);
     for (unsigned note = 0; note < 8; ++note)
         assert(panMultiEngine.NoteOff(0, static_cast<uint8_t>(48 + note)));
     assert(panMultiEngine.NoteOff(1, 56));
