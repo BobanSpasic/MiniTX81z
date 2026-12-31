@@ -105,7 +105,7 @@ static void TestM77B6ZeroFactorAndSaturation()
 {
     CTX81ZDelayNoteHistory::TState state = {};
     const uint16_t history[8] = {};
-    const uint8_t routing[8] = {};
+    const uint8_t routing[8] = { 0, 3, 3, 0, 0, 0, 0, 0 };
     const uint8_t base[8] = { 0, 200, 200, 0, 0, 0, 0, 0 };
     const uint8_t plus8[8] = { 0, 56, 57, 0, 0, 0, 0, 0 };
     const uint16_t m77a6[8] = { 0xFF00u, 0xFF00u, 0xFF00u, 0, 0, 0, 0, 0 };
