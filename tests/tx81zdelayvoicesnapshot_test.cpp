@@ -244,5 +244,41 @@ int main()
     assert(fresh.M791B[1] == 0xE8);
     assert(fresh.M791B[2] == 0xE8);
 
+    // The live four-chip engine uses a shared 32-slot allocator, so the
+    // actual part owning a local OPZ channel need not match the static PCED
+    // MaxNotes partition. Supply that runtime ownership explicitly.
+    const int8_t runtimeOwners[8] = { 3, -1, 1, 1, -1, 0, -1, -1 };
+    CTX81ZDelayVoiceSnapshot::TState runtimeSnapshot;
+    memset(&runtimeSnapshot, 0, sizeof(runtimeSnapshot));
+    assert(CTX81ZDelayVoiceSnapshot::BuildPerformance(
+        performance, voicePointers, true, 0, &runtimeSnapshot,
+        runtimeOwners));
+    assert(runtimeSnapshot.ValidMask == 0x2D);
+    assert(runtimeSnapshot.M793B[0] == 3);
+    assert(runtimeSnapshot.M793B[1] == 0xFF);
+    assert(runtimeSnapshot.M793B[2] == 1);
+    assert(runtimeSnapshot.M793B[3] == 1);
+    assert(runtimeSnapshot.M793B[4] == 0xFF);
+    assert(runtimeSnapshot.M793B[5] == 0);
+    // Runtime LFO source resolution follows the first two *active* physical
+    // slots, not the static MaxNotes owner list.
+    assert(runtimeSnapshot.M7846[0] == 10); // owner 3 selects LFO2 from slot 2
+    assert(runtimeSnapshot.M7846[2] == 1);  // owner 1 selects LFO1 from slot 0
+    assert(runtimeSnapshot.M7846[3] == 1);
+    assert(runtimeSnapshot.M7850 == 2 && runtimeSnapshot.M7851 == 0);
+    assert(runtimeSnapshot.M7913[0] == result.M7913[2]);
+    assert(runtimeSnapshot.M7913[2] == result.M7913[0]);
+
+    // Invalid runtime owners fail atomically and never index the part arrays.
+    int8_t invalidRuntimeOwners[8] = { 3, -1, 8, 1, -1, 0, -1, -1 };
+    CTX81ZDelayVoiceSnapshot::TState runtimeUntouched;
+    memset(&runtimeUntouched, 0xC7, sizeof(runtimeUntouched));
+    CTX81ZDelayVoiceSnapshot::TState runtimeBefore = runtimeUntouched;
+    assert(!CTX81ZDelayVoiceSnapshot::BuildPerformance(
+        performance, voicePointers, true, 0, &runtimeUntouched,
+        invalidRuntimeOwners));
+    assert(memcmp(&runtimeUntouched, &runtimeBefore,
+                  sizeof(runtimeUntouched)) == 0);
+
     return 0;
 }
