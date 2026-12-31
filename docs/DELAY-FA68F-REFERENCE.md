@@ -1089,3 +1089,25 @@ the aggregate host runner. The helper has no timeout because the USB callback
 interface currently provides no reliable per-stream timing contract here.
 The assembler is explicitly reset by the USB device-removed callback so a
 partial or discarded message cannot leak across unplug/replug. RTP-MIDI fragment reassembly remains outstanding.
+
+## RTP-MIDI segmented SysEx reassembly (2026-12-31)
+
+The AppleMIDI parser now distinguishes complete SysEx messages from first,
+middle, last, and cancelled RTP-MIDI SysEx segments. It passes only segment
+payload bytes to the handler: first retains the initial F0 but removes its
+segment-ending F0 marker; middle removes both F7/F0 delimiters; last removes
+the leading F7 marker and lets the reassembler append the final F7. This also
+fixes the previous middle-fragment callback length, which included two bytes
+outside the fragment payload.
+
+`CAppleMIDISysExReassembler` owns bounded per-device state (4104 bytes in the
+UDP MIDI device), rejects out-of-order fragments, discards over-capacity
+messages through their final fragment, resets on cancellation and session
+connect/disconnect, and dispatches only a complete F0...F7 message. Ordinary
+unsegmented SysEx remains on the existing direct path and clears stale
+fragment state.
+
+Host tests cover first/middle/last reconstruction, invalid ordering,
+cancellation, overflow discard, fresh-message recovery, and overflow in the
+last fragment. These tests are included in the aggregate runner and CI.
+No network interoperability or physical-device test has yet been performed.
