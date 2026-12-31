@@ -333,16 +333,20 @@ state is shared across all four chips in the host. The correct scope of
 runtime effect state still needs to follow the engine's actual OPZ-chip
 routing and firmware execution model.
 
-`M7836` is not a static effect parameter. It is an eight-byte note-history
-area accessed as four 16-bit entries by `F_AAF7`; that routine combines
-incoming note data with per-slot/performance pitch information and writes
-the resulting note-state words. `F_ECFE` reads the first byte of this
-state area as its source, subtracts `0x3F`, and applies the firmware's
-signed-range conversion before calling `F_ED1E`. Consequently, a host
-implementation of the `EF2D == 0` path needs the correct current note-state
-entry, not simply the MIDI note number. The source mapping and per-chip
-ownership of this history area must be established before connecting the
-coordinator to live events.
+`M7836` is not a static effect parameter. It is a 16-byte note-history
+area containing eight 16-bit entries, indexed by physical firmware slot.
+`F_AAF7` walks the eight slots and, for active/routed slots, combines the
+current note-state word with the matching `M781E` word and pitch-related
+per-slot data before storing the updated word back at `M7836 + 2*slot`.
+`F_8525` also initializes the corresponding 16-bit entry to `$3FFF` when
+its slot-state conditions require it. `F_ECFE` specifically reads the
+first byte of `M7836` (slot zero's word), subtracts `0x3F`, and applies
+the firmware's signed-range conversion before calling `F_ED1E`.
+Consequently, a host implementation of the `EF2D == 0` path needs the
+correct slot-zero note-history value after the relevant firmware update,
+not simply the MIDI note number. The source mapping and per-chip ownership
+of all eight entries must be established before connecting the coordinator
+to live events.
 
 The firmware's parameter table and the initialization/editor call sites
 now establish where the effect parameters and derived range originate.
