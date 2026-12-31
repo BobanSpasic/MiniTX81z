@@ -196,10 +196,49 @@ static void TestF_9B02OPZRegisterSnapshot()
 
 }
 
+static void TestFinalF9B02LFORegisterOverrides()
+{
+    CTX81ZDelayVoiceSnapshot::TState snapshot = {};
+    snapshot.M781EOPZValidMask = 0x27u; // slots 0, 1, 2 and 5
+    snapshot.M781EOPZRegister[0] = 0x18;
+    snapshot.M781EOPZValue[0] = 0x11;
+    snapshot.M781EOPZRegister[1] = 0x16;
+    snapshot.M781EOPZValue[1] = 0x22;
+    snapshot.M781EOPZRegister[2] = 0x18;
+    snapshot.M781EOPZValue[2] = 0x33;
+    snapshot.M781EOPZRegister[5] = 0x16;
+    snapshot.M781EOPZValue[5] = 0x55;
+
+    CTX81ZDelayVoiceSnapshot::TFinalLFOOverrides finalWrites = { 0xFF, 0xFF, 0xFF };
+    assert(CTX81ZDelayVoiceSnapshot::ResolveFinalLFOOverrides(
+        snapshot, &finalWrites));
+    assert(finalWrites.ValidMask == 0x03);
+    assert(finalWrites.LFO1Register18 == 0x33); // last slot targeting $18
+    assert(finalWrites.LFO2Register16 == 0x55); // last slot targeting $16
+
+    snapshot.M781EOPZValidMask = 0;
+    assert(CTX81ZDelayVoiceSnapshot::ResolveFinalLFOOverrides(
+        snapshot, &finalWrites));
+    assert(finalWrites.ValidMask == 0);
+    assert(finalWrites.LFO1Register18 == 0 && finalWrites.LFO2Register16 == 0);
+
+    snapshot.M781EOPZValidMask = 0x01;
+    snapshot.M781EOPZRegister[0] = 0x17; // invalid destination must fail atomically
+    finalWrites.ValidMask = 0xA5;
+    finalWrites.LFO1Register18 = 0xA5;
+    finalWrites.LFO2Register16 = 0xA5;
+    assert(!CTX81ZDelayVoiceSnapshot::ResolveFinalLFOOverrides(
+        snapshot, &finalWrites));
+    assert(finalWrites.ValidMask == 0xA5
+           && finalWrites.LFO1Register18 == 0xA5
+           && finalWrites.LFO2Register16 == 0xA5);
+}
+
 int main()
 {
     TestM780ESourceSnapshotIdentityAndRefresh();
     TestF_9B02OPZRegisterSnapshot();
+    TestFinalF9B02LFORegisterOverrides();
     CTX81ZPerformance performance;
     CTX81ZVoice voices[8];
     const CTX81ZVoice *voicePointers[8];
