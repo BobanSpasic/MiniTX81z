@@ -31,7 +31,9 @@
 class CAppleMIDIHandler
 {
 public:
+	enum class TSysExSegment { First, Middle, Last, Cancelled };
 	virtual void OnAppleMIDIDataReceived(const u8* pData, size_t nSize) = 0;
+	virtual void OnAppleMIDISysExFragment(TSysExSegment Segment, const u8* pData, size_t nSize) = 0;
 	virtual void OnAppleMIDIConnect(const CIPAddress* pIPAddress, const char* pName) = 0;
 	virtual void OnAppleMIDIDisconnect(const CIPAddress* pIPAddress, const char* pName) = 0;
 };
