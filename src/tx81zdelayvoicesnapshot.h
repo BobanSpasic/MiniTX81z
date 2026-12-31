@@ -83,7 +83,10 @@ public:
         if (previous != 0)
             memcpy(&staged, previous, sizeof(staged));
         else
+        {
             memset(&staged, 0, sizeof(staged));
+            staged.OperatorEnableMask = 0x0F; // Firmware voice-load default.
+        }
 
         CTX81ZPerformance::TPart parts[CTX81ZPerformance::PartCount];
         uint8_t maxNotes[CTX81ZPerformance::PartCount];
