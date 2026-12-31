@@ -83,15 +83,14 @@ effect/controller history consumed by F_A68F. Do not feed these host fields
 directly into the dynamic-table calculator until each firmware input has a
 documented host-side source and the chip/channel scope is established.
 
-The upstream MIDI receive handlers now confirm the scaling of the
-first `INST_BREATH` array: both CC2 and enabled channel aftertouch execute
-`ASLA` before writing through `F_D012`. The host keeps raw 7-bit controller
-values, so the firmware snapshot boundary must shift them left once (0..127
-to 0..254). This conversion is implemented as
-`CTX81ZDelayControllerRefresh::ScaleMidiBreathValue` and tested exhaustively.
-The firmware routine also reads `INST_BREATH + 8` and `+16`; their population
-and lifecycle are not yet mapped, so they must not be copied from the first
-array or fabricated from Foot/ModWheel.
+The upstream RAM map resolves the three `F_A68F` inputs as `INST_BREATH`,
+`INST_FOOT`, and `INST_VOLUME` (eight entries each). Breath and Foot MIDI
+inputs are stored as `value << 1`; CC7 Volume uses `254 - 2*value`; PCED
+Volume uses the separate `MUL_660` curve. The corresponding conversion
+helpers and exhaustive tests are now in `tx81zperformanceeffects.h`. The
+engine still needs explicit ownership state to tell whether `INST_VOLUME`
+currently reflects the PCED default or a later CC7 override. No guessed
+source selection is permitted.
 The engine's selected performance effect is represented by the current
 performance EFSEL and the loaded EFG memory bank. The current live Delay path
 still schedules provisional velocity-scaled retriggers; it does not execute
