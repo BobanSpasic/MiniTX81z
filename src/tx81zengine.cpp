@@ -852,7 +852,61 @@ void CTX81ZEngine::ProgramGlobalLFOUnlocked()
     for (unsigned chip = 0; chip < m_nChipCount; ++chip)
         programmed = m_Driver[chip].ProgramGlobalLFO(firstVoice,
             haveSecond ? &secondVoice : 0) && programmed;
-    m_bGlobalLFOProgrammed = programmed;
+    if (!programmed)
+    {
+        m_bGlobalLFOProgrammed = false;
+        return;
+    }
+
+    // HI_CALL_0F's F_9B02 pass follows base global-LFO programming and uses
+    // the firmware's eight configured instrument slots, not the 32-channel
+    // runtime note allocator. Build from the current PCED ownership map and
+    // stored voice images, then emit the final shared-register writes on
+    // every independent OPZ chip in firmware slot order.
+    CTX81ZVoice slotVoices[PartCount];
+    const CTX81ZVoice *voicePointers[PartCount] = {0};
+    for (unsigned partNumber = 0; partNumber < PartCount; ++partNumber)
+    {
+        CTX81ZPerformance::TPart part;
+        if (!m_CurrentPerformance.GetPart(partNumber, &part))
+        {
+            m_bGlobalLFOProgrammed = false;
+            return;
+        }
+        if (part.MaxNotes == 0) continue;
+        const unsigned target =
+            static_cast<unsigned>(part.VoiceNumberMSB) * 128u
+            + part.VoiceNumber;
+        if (!GetVoiceUnlocked(target, &slotVoices[partNumber]))
+        {
+            m_bGlobalLFOProgrammed = false;
+            return;
+        }
+        voicePointers[partNumber] = &slotVoices[partNumber];
+    }
+
+    CTX81ZDelayVoiceSnapshot::TState delaySnapshot;
+    CTX81ZDelayVoiceSnapshot::TFinalLFOOverrides overrides;
+    if (!CTX81ZDelayVoiceSnapshot::BuildPerformance(
+            m_CurrentPerformance, voicePointers, false, 0, &delaySnapshot)
+        || !CTX81ZDelayVoiceSnapshot::ResolveFinalLFOOverrides(
+            delaySnapshot, &overrides))
+    {
+        m_bGlobalLFOProgrammed = false;
+        return;
+    }
+
+    for (unsigned chip = 0; chip < m_nChipCount; ++chip)
+        if (!m_Driver[chip].ProgramFirmwareLFOOverrides(
+                overrides.ValidMask, overrides.LFO1Register18,
+                overrides.LFO1LastSlot, overrides.LFO2Register16,
+                overrides.LFO2LastSlot))
+        {
+            m_bGlobalLFOProgrammed = false;
+            return;
+        }
+
+    m_bGlobalLFOProgrammed = true;
 }
 
 // Firmware resolves the two shared LFO sources from the first two active
