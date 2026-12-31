@@ -220,9 +220,14 @@ int main()
         }
     }
 
-    effectData[54] = 50;
+    // The outbound builder correctly refuses malformed payloads. Construct a
+    // checksum-valid but semantically invalid inbound message to test the
+    // engine's transactional receive path.
+    effectData[54] = 49;
     assert(CTX81ZSysEx::BuildEffectGroup(1, effectData, 0, effectMessage,
         sizeof(effectMessage), &effectLength) == CTX81ZSysEx::ResultOK);
+    effectMessage[70] = 50;
+    effectMessage[71] = CTX81ZSysEx::CalculateChecksum(&effectMessage[6], 65);
     assert(!engine.LoadEffectGroup(1, effectMessage, effectLength));
     assert(engine.GetEffectMemory(1, &retainedEffect));
     assert(retainedEffect.ChordNotes[11][3] == 49);
