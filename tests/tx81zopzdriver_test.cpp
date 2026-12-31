@@ -798,6 +798,36 @@ int main()
     assert(FindWrite(additiveControllerSink, 0x19, 1) == 0xec); // PMD = 108.
 
 
+    // The OPZ level writer accepts independent per-operator attenuation
+    // without misusing MIDI velocity. This is the destination for the
+    // firmware-derived Delay operator-level calculation.
+    {
+        uint8_t delayAttenuation[4] = { 5, 9, 13, 17 };
+        uint8_t invalidDelayAttenuation[4] = { 0, 0, 128, 0 };
+        uint8_t delayRaw[CTX81ZVoice::DataSize] = {0};
+        delayRaw[40] = 0;
+        for (unsigned op = 0; op < 4; ++op)
+        {
+            const unsigned rawOffset = (3 - op) * 10;
+            delayRaw[rawOffset + 7] = 80;
+        }
+        CTX81ZVoice delayVoice(delayRaw);
+        CTX81ZPerformance::TPart delayPart = part;
+        delayPart.Volume = 99;
+        CTestSink delaySink;
+        CTX81ZOPZDriver delayDriver(&delaySink);
+        assert(delayDriver.SetLevel(0, delayVoice, delayPart, 60, 127,
+                                    0, 0, false, delayAttenuation));
+        assert(FindWrite(delaySink, 0x78) == 24);
+        assert(FindWrite(delaySink, 0x70) == 28);
+        assert(FindWrite(delaySink, 0x68) == 32);
+        assert(FindWrite(delaySink, 0x60) == 36);
+        delaySink.Writes.clear();
+        assert(!delayDriver.SetLevel(0, delayVoice, delayPart, 60, 127,
+                                     0, 0, false, invalidDelayAttenuation));
+        assert(delaySink.Writes.empty());
+    }
+
     // TX81Z EBS is a live total-level contribution driven by Breath EG Bias
     // and EBS sensitivity. Foot Controller Volume adds attenuation to carriers.
     uint8_t ebsRaw[CTX81ZVoice::DataSize] = {0};
