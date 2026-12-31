@@ -49,6 +49,14 @@ int main()
     CTX81ZDelayFirmwareRefresh::TResult retry;
     assert(coordinator.GetPendingA68FResult(&retry));
     assert(retry.WriteCount == result.WriteCount);
+    assert(retry.ControllerWriteCount == result.ControllerWriteCount);
+    assert(retry.OperatorWriteCount == result.OperatorWriteCount);
+    assert(memcmp(retry.DynamicTable, result.DynamicTable, 32) == 0);
+    for (unsigned i = 0; i < result.WriteCount; ++i)
+    {
+        assert(retry.Writes[i].Register == result.Writes[i].Register);
+        assert(retry.Writes[i].Value == result.Writes[i].Value);
+    }
     assert(!coordinator.CompleteECFE()); // Wrong action while A68F is pending.
     assert(coordinator.CompleteNextA68F(&state)); // Caller confirms writes.
     assert(state.Refresh.NextHalf == 0);
