@@ -19,6 +19,42 @@ static void Capture (void *pContext, const uint8_t *pData, size_t nLength)
 	memcpy (p->data, pData, nLength);
 }
 
+static void TestFragmentBoundaryDecoding ()
+{
+	CAppleMIDISysExReassembler::TSegment segment;
+	const uint8_t *payload = 0;
+	size_t length = 0;
+	const uint8_t first[] = {0xF0, 1, 2, 0xF0, 0x90, 60};
+	size_t consumed = CAppleMIDISysExReassembler::DecodeSegment (
+		first, sizeof first, segment, payload, length);
+	assert (consumed == 4 && segment == CAppleMIDISysExReassembler::TSegment::First);
+	assert (payload == first && length == 3);
+
+	const uint8_t middle[] = {0xF7, 3, 4, 0xF0, 0x90, 61};
+	consumed = CAppleMIDISysExReassembler::DecodeSegment (
+		middle, sizeof middle, segment, payload, length);
+	assert (consumed == 4 && segment == CAppleMIDISysExReassembler::TSegment::Middle);
+	assert (payload == middle + 1 && length == 2); // No two-byte over-read.
+
+	const uint8_t last[] = {0xF7, 5, 6, 0xF7, 0x90, 62};
+	consumed = CAppleMIDISysExReassembler::DecodeSegment (
+		last, sizeof last, segment, payload, length);
+	assert (consumed == 4 && segment == CAppleMIDISysExReassembler::TSegment::Last);
+	assert (payload == last + 1 && length == 2);
+
+	const uint8_t complete[] = {0xF0, 7, 0xF7};
+	consumed = CAppleMIDISysExReassembler::DecodeSegment (
+		complete, sizeof complete, segment, payload, length);
+	assert (consumed == 3 && segment == CAppleMIDISysExReassembler::TSegment::Complete);
+	assert (payload == complete && length == sizeof complete);
+
+	const uint8_t cancel[] = {0xF7, 0xF4};
+	consumed = CAppleMIDISysExReassembler::DecodeSegment (
+		cancel, sizeof cancel, segment, payload, length);
+	assert (consumed == 2 && segment == CAppleMIDISysExReassembler::TSegment::Cancelled);
+	assert (length == 0);
+}
+
 static void TestFirstMiddleLast ()
 {
 	uint8_t buffer[16]; TCapture capture = {};
@@ -100,6 +136,7 @@ static void TestOverflowDiscardAndRestart ()
 
 int main ()
 {
+	TestFragmentBoundaryDecoding();
 	TestFirstMiddleLast();
 	TestCancelAndInvalidOrder();
 	TestOverflowDiscardAndRestart();
