@@ -120,34 +120,34 @@ TX81Z/DX11 audio validation is claimed.
 A second instruction-level trace resolves the value passed to F_A155 for
 ordinary notes versus generated Delay echoes:
 
-- \`RX_NOTE_ON\` maps the incoming MIDI velocity through \`D_VELOCITY_MAP\`
-  and stores the result in \`M00F1\`.
-- \`F_83C0\` copies \`M00F1\` to \`M00F0\` immediately before calling \`F_A155\`.
-- \`F_EA0E\` initializes each Delay record's offset \`$04\` (\`Level\`) using
+- `RX_NOTE_ON` maps the incoming MIDI velocity through `D_VELOCITY_MAP`
+  and stores the result in `M00F1`.
+- `F_83C0` copies `M00F1` to `M00F0` immediately before calling `F_A155`.
+- `F_EA0E` initializes each Delay record's offset `$04` (`Level`) using
   the source-note velocity mapping and the selected Delay Level parameter.
-- When an echo is due, \`F_EB28\` copies that record's current offset \`$04\`
-  into \`M00F1\` immediately before \`NOTE_START\`. The subsequent \`F_83C0\`
-  therefore supplies that record's current feedback level to \`F_A155\`.
-- After starting the echo, \`F_EB28\` advances the record's \`$04\` level
+- When an echo is due, `F_EB28` copies that record's current offset `$04`
+  into `M00F1` immediately before `NOTE_START`. The subsequent `F_83C0`
+  therefore supplies that record's current feedback level to `F_A155`.
+- After starting the echo, `F_EB28` advances the record's `$04` level
   through the firmware feedback recurrence and terminates the chain on the
-  firmware carry / \`$78\` boundary.
+  firmware carry / `$78` boundary.
 
-Consequently, an echo's \`feedbackLevel\` input to
-\`CTX81ZDelayVoiceSnapshot::CalculateNoteSlot\` must be the matching record's
-current \`Level\`, not the original MIDI velocity, the raw velocity-map
+Consequently, an echo's `feedbackLevel` input to
+`CTX81ZDelayVoiceSnapshot::CalculateNoteSlot` must be the matching record's
+current `Level`, not the original MIDI velocity, the raw velocity-map
 index, or the source note. The original source note and generated echo
 share the same note/voice context only where the record lifecycle says they
 do; their feedback levels are not interchangeable.
 
 ### OP_ENABLE runtime-state implementation
 
-\`CTX81ZEngine\` now owns one global four-bit \`m_OperatorEnableMask\`, matching
-the firmware's four-byte \`OP_ENABLE\` array. It is transient editor state,
-not a field in \`CTX81ZVoice\` or a VCED/VMEM record.
+`CTX81ZEngine` now owns one global four-bit `m_OperatorEnableMask`, matching
+the firmware's four-byte `OP_ENABLE` array. It is transient editor state,
+not a field in `CTX81ZVoice` or a VCED/VMEM record.
 
-- Both engine constructors initialize the mask to \`0x0F\`.
+- Both engine constructors initialize the mask to `0x0F`.
 - A successful VCED edit-buffer load and common-voice edit-buffer reload
-  reset it to \`0x0F\`, matching the firmware voice-reload paths.
+  reset it to `0x0F`, matching the firmware voice-reload paths.
 - ACED/ACED2 supplementary loads leave it unchanged.
 - The TX voice editor exposes an On/Off control in each operator submenu.
   The setting is global, as in the firmware, rather than stored separately
@@ -161,7 +161,7 @@ not a field in \`CTX81ZVoice\` or a VCED/VMEM record.
   `F_A155`, using the event's generated note and current feedback `Level`
   together with the snapshot's OP_ENABLE mask. It rejects `EchoStop` events.
 - Coherent performance and chip-local Delay snapshots carry the current
-  mask. The snapshot-based \`CalculateNoteSlot\` overload passes it into the
+  mask. The snapshot-based `CalculateNoteSlot` overload passes it into the
   F_A155 calculation; the explicit-mask overload remains available for
   independent reference tests.
 
@@ -171,5 +171,5 @@ through both performance-wide and chip-local snapshots.
 
 This closes the runtime-state and snapshot plumbing only. The live engine
 still does not execute the four-record echo lifecycle or route each record's
-current \`Level\` through the complete F_A155/M7873 calculation to owned echo
+current `Level` through the complete F_A155/M7873 calculation to owned echo
 voices. No physical DX11 comparison is claimed.
