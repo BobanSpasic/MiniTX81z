@@ -303,7 +303,7 @@ int main()
     // Voice parameter 93 is a separate four-bit OP_ENABLE change.
     {
         const uint8_t operatorEnableMessage[7] = {
-            0xF0, 0x43, 0x13, 0x10, 0x5D, 0x0B, 0xF7
+            0xF0, 0x43, 0x13, 0x12, 0x5D, 0x0B, 0xF7
         };
         CTX81ZSysEx::TOperatorEnableChange change = {};
         assert(CTX81ZSysEx::ParseOperatorEnableChange(
