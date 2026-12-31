@@ -733,11 +733,19 @@ int main()
         assert(repeatedOwnerBank.NoteOffOwned(64, repeatedOwner));
         assert(!repeatedOwnerBank.NoteOffOwned(64, repeatedOwner));
         assert(repeatedOwnerBank.Tick(repeatedEvents,
-            CTX81ZDelayRecordBank::MaxEventsPerTick) == 2);
+            CTX81ZDelayRecordBank::MaxEventsPerTick) == 0);
+        assert(repeatedOwnerBank.Tick(repeatedEvents,
+            CTX81ZDelayRecordBank::MaxEventsPerTick) == 4);
         assert(repeatedEvents[0].Type == CTX81ZDelayRecordBank::EchoStart);
-        assert(repeatedEvents[1].Type == CTX81ZDelayRecordBank::EchoStart);
-        assert(repeatedEvents[0].RecordIndex != repeatedEvents[1].RecordIndex);
-        assert(repeatedEvents[0].RecordId != repeatedEvents[1].RecordId);
+        assert(repeatedEvents[1].Type == CTX81ZDelayRecordBank::EchoStop);
+        assert(repeatedEvents[2].Type == CTX81ZDelayRecordBank::EchoStart);
+        assert(repeatedEvents[3].Type == CTX81ZDelayRecordBank::EchoStop);
+        assert(repeatedEvents[0].RecordIndex == repeatedEvents[1].RecordIndex);
+        assert(repeatedEvents[2].RecordIndex == repeatedEvents[3].RecordIndex);
+        assert(repeatedEvents[0].RecordIndex != repeatedEvents[2].RecordIndex);
+        assert(repeatedEvents[0].RecordId == repeatedEvents[1].RecordId);
+        assert(repeatedEvents[2].RecordId == repeatedEvents[3].RecordId);
+        assert(repeatedEvents[0].RecordId != repeatedEvents[2].RecordId);
     }
 
     // The firmware has four records, not an unbounded or 32-entry record bank.
