@@ -53,10 +53,10 @@ static void TestRejectTruncatedCommand()
 static void TestRunningStatusTransitionsAndRealtime()
 {
   const uint8_t packet[] = {
-      0x80, 0x10,
+      0x80, 0x12,
       0x90, 60, 100, 0x00, 61, 110,
-      0x91, 62, 120, 0x00, 63, 121,
-      0xF8, 0x00, 64, 122
+      0x00, 0x91, 62, 120, 0x00, 63, 121,
+      0x00, 0xF8, 0x00, 64, 122
   };
   Capture c;
   assert(CAppleMIDIRTPMIDICommandList::Parse(packet, sizeof packet, &c));
@@ -71,7 +71,7 @@ static void TestRunningStatusTransitionsAndRealtime()
 
 static void TestSystemCommonClearsRunningStatus()
 {
-  const uint8_t packet[] = {0x06, 0x90, 60, 100, 0xF1, 1, 0x00};
+  const uint8_t packet[] = {0x09, 0x90, 60, 100, 0x00, 0xF1, 1, 0x00, 61, 110};
   Capture c;
   assert(!CAppleMIDIRTPMIDICommandList::Parse(packet, sizeof packet, &c));
 }
