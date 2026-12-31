@@ -211,22 +211,24 @@ bool ParseSyncPacket(const u8* pBuffer, size_t nSize, TAppleMIDISync* pOutPacket
 	return true;
 }
 
-u8 ParseMIDIDeltaTime(const u8* pBuffer)
+size_t ParseMIDIDeltaTime(const u8* pBuffer, size_t nSize)
 {
-	u8 nLength = 0;
+	size_t nLength = 0;
 	u32 nDeltaTime = 0;
 
-	while (nLength < 4)
+	while (nLength < 4 && nLength < nSize)
 	{
-		nDeltaTime <<= 7;
-		nDeltaTime |= pBuffer[nLength] & 0x7F;
+		const u8 nByte = pBuffer[nLength++];
+		nDeltaTime = (nDeltaTime << 7) | (nByte & 0x7F);
 
-		// Upper bit not set; end of timestamp
-		if ((pBuffer[nLength++] & (1 << 7)) == 0)
-			break;
+		// Upper bit not set; end of timestamp.
+		if ((nByte & 0x80) == 0)
+			return nLength;
 	}
 
-	return nLength;
+	// A delta time must terminate within four bytes and within the
+	// remaining command-list payload.
+	return 0;
 }
 
 size_t ParseSysExCommand(const u8* pBuffer, size_t nSize, CAppleMIDIHandler* pHandler)
@@ -272,6 +274,9 @@ size_t ParseSysExCommand(const u8* pBuffer, size_t nSize, CAppleMIDIHandler* pHa
 
 size_t ParseMIDICommand(const u8* pBuffer, size_t nSize, u8& nRunningStatus, CAppleMIDIHandler* pHandler)
 {
+	if (nSize == 0)
+		return 0;
+
 	size_t nBytesParsed = 0;
 	u8 nByte = pBuffer[0];
 
@@ -327,6 +332,10 @@ size_t ParseMIDICommand(const u8* pBuffer, size_t nSize, u8& nRunningStatus, CAp
 				break;
 		}
 
+		// Reject truncated channel messages before dispatch.
+		if (nBytesParsed > nSize)
+			return 0;
+
 		// Handle command
 		pHandler->OnAppleMIDIDataReceived(pBuffer, nBytesParsed);
 		return nBytesParsed;
@@ -348,6 +357,9 @@ size_t ParseMIDICommand(const u8* pBuffer, size_t nSize, u8& nRunningStatus, CAp
 			nBytesParsed += 2;
 			break;
 	}
+
+	if (nBytesParsed > nSize)
+		return 0;
 
 	pHandler->OnAppleMIDIDataReceived(pBuffer, nBytesParsed);
 	return nBytesParsed;
@@ -388,9 +400,14 @@ bool ParseMIDICommandSection(const u8* pBuffer, size_t nSize, CAppleMIDIHandler*
 	while (nMIDICommandLength)
 	{
 		// If Z flag is set, first list entry is a delta time
-		if (nMIDICommandsProcessed || nMIDIHeader & (1 << 5))
+		if (nMIDICommandsProcessed || (nMIDIHeader & (1 << 5)))
 		{
-			const u8 nBytesParsed = ParseMIDIDeltaTime(pMIDICommands);
+			const size_t nBytesParsed = ParseMIDIDeltaTime(pMIDICommands, nMIDICommandLength);
+			if (nBytesParsed == 0 || nBytesParsed > nMIDICommandLength)
+			{
+				LOGERR("Invalid MIDI delta time");
+				return false;
+			}
 			nMIDICommandLength -= nBytesParsed;
 			pMIDICommands += nBytesParsed;
 		}
@@ -398,6 +415,11 @@ bool ParseMIDICommandSection(const u8* pBuffer, size_t nSize, CAppleMIDIHandler*
 		if (nMIDICommandLength)
 		{
 			const size_t nBytesParsed = ParseMIDICommand(pMIDICommands, nMIDICommandLength, nRunningStatus, pHandler);
+			if (nBytesParsed == 0 || nBytesParsed > nMIDICommandLength)
+			{
+				LOGERR("Invalid or truncated MIDI command");
+				return false;
+			}
 			nMIDICommandLength -= nBytesParsed;
 			pMIDICommands += nBytesParsed;
 			++nMIDICommandsProcessed;
