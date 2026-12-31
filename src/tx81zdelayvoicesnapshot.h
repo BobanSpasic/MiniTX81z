@@ -400,6 +400,23 @@ public:
         return true;
     }
 
+    // Decode the firmware's OP_ENABLE state from SysEx parameter $5D.
+    // The firmware shifts SYSEX_B4 LSB-first into OP_ENABLE[3..0], so the
+    // resulting logical operator mask is the reversed low nibble.
+    // Bit N in the result corresponds to OP_ENABLE[N] bit zero.
+    static uint8_t DecodeOperatorEnableMask(uint8_t sysexB4)
+    {
+        uint8_t mask = 0;
+        for (unsigned operatorNumber = 0; operatorNumber < OperatorCount;
+             ++operatorNumber)
+        {
+            const unsigned sourceBit = OperatorCount - 1u - operatorNumber;
+            if ((sysexB4 & (1u << sourceBit)) != 0)
+                mask = static_cast<uint8_t>(mask | (1u << operatorNumber));
+        }
+        return mask;
+    }
+
     struct TNoteResult
     {
         uint8_t M78A3[OperatorCount];
