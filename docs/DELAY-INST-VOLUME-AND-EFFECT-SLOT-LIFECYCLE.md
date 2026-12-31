@@ -76,7 +76,7 @@ active; the remaining retained bits carry the output-assignment selection.
 The name `BuildPartFlags` in the host helper is historical; its input and
 output arrays are slot-indexed.
 
-### M7753: per-slot modulation contribution
+### M7753: slot-written modulation contribution with owner-indexed consumption
 
 `F_EC17` periodically examines `M775D[slot]` and the matching
 `INST_VOLUME[slot]` value when finding the maximum active-slot volume.
@@ -87,12 +87,19 @@ translate that index through `M793B`. The relationship between this direct
 index and the expanded multi-slot owner map therefore remains an explicit
 firmware behavior to preserve, not a host-side assumption.
 
-`F_ED1E` then scans slots 0..7. For an active `M775D[slot]`, it reads
-bit 1 from `M7933[slot]` and writes either `M7751` or `M7752` to
-`M7753[slot]`. Inactive slots are explicitly cleared. The selected
-scratch value depends on `EF2S` swap state. This is not a part-indexed
-table: it is a physical-slot table whose owner can be resolved through
-`M793B[slot]` when a part-scoped input is required.
+`F_ED1E` then scans indices 0..7 in parallel across `M775D` and
+`M7933`. For an active index it reads bit 1 from `M7933[index]` and writes
+either `M7751` or `M7752` to `M7753[index]`; inactive entries are cleared.
+The selected scratch value depends on `EF2S` swap state. This writer is
+therefore indexed by the same eight-entry slot scan as `M775D`.
+
+There is an important asymmetry at the consumer: `F_A68F` reads
+`M793B[slot]` into `M0093`, then indexes `M7753` with `M0093` (the owner
+part selector), not with the original slot index. The firmware thus writes
+this eight-byte table in the `F_ED1E` slot scan but consumes it through the
+slot's owner selector in `F_A68F`. Do not simplify this into a consistently
+slot-indexed or consistently part-indexed host array without preserving
+and testing this exact writer/reader relationship.
 
 The event sources are distinct:
 
@@ -104,11 +111,12 @@ The event sources are distinct:
 - `F_ECDD` decrements the shared modulation-event counter for the matching
   active Delay note lifecycle.
 
-The host `CTX81ZDelayEffectState` already models these calculations and
-has an eight-entry `PartFlags` input. The field's current name is
-misleading; its semantics are now explicitly documented in the source
-comment as M775D indexed by physical slot. Its `M7753` output is also
-slot-indexed.
+The host `CTX81ZDelayEffectState` already models the `F_ED1E` writer
+calculation and has an eight-entry `PartFlags` input. The field's current
+name is misleading; its semantics are explicitly documented in the source
+comment as M775D indexed by the eight-entry slot scan. Its `M7753` output
+is written in that same scan order. A separate consumer adapter must apply
+the `F_A68F` owner-selector lookup when reading the table.
 
 ## Consequences for the live snapshot
 
@@ -121,8 +129,10 @@ slot-indexed.
    it does not resolve `i` through `M793B`. Do not expand part values through
    the slot-owner map unless an independent trace proves that mapping is
    required for this specific routine.
-4. Keep `M7753[slot]` in physical-slot order when feeding the M7873
-   refresh calculation; do not index it by performance part.
+4. Preserve the asymmetry in `M7753`: `F_ED1E` writes by the eight-entry
+   slot scan, while `F_A68F` reads by `M793B[slot]` owner selector. Model
+   both operations explicitly; do not silently relabel the array as only
+   slot-indexed or only part-indexed.
 5. Preserve the distinction between firmware's eight physical slots and
    MiniTX81z's shared 32-channel allocator. Each chip needs its own
    eight-slot firmware state and serialized update lifecycle.
