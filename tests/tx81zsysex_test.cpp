@@ -260,6 +260,29 @@ int main()
     }
     assert(!allEffectGroups.LoadSysEx(4, effectMessage.data(), effectMessage.size()));
 
+    // Verify the corresponding outbound bulk builders preserve each EFG
+    // identity and the complete 55-byte payload.
+    {
+        uint8_t effectData[CTX81ZSysEx::EffectGroupSize] = {};
+        effectData[0] = 12; effectData[1] = 24; effectData[2] = 3;
+        effectData[3] = 80; effectData[4] = 1; effectData[5] = 1;
+        effectData[6] = 40;
+        for (unsigned i = 7; i < CTX81ZSysEx::EffectGroupSize; ++i)
+            effectData[i] = static_cast<uint8_t>(i % 50);
+        for (unsigned group = 0; group < 4; ++group)
+        {
+            uint8_t outbound[73] = {};
+            size_t written = 0;
+            assert(CTX81ZSysEx::BuildEffectGroup(group, effectData, 5,
+                outbound, sizeof(outbound), &written) == CTX81ZSysEx::ResultOK);
+            assert(written == sizeof(outbound));
+            uint8_t parsed[CTX81ZSysEx::EffectGroupSize] = {};
+            assert(CTX81ZSysEx::ParseEffectGroup(group, outbound, written, parsed)
+                == CTX81ZSysEx::ResultOK);
+            assert(memcmp(parsed, effectData, sizeof(effectData)) == 0);
+        }
+    }
+
     // DX11 single-parameter effect changes use k=124,120,121,122 for EFG1..4.
     const uint8_t effectGroupCodes[4] = {124, 120, 121, 122};
     for (unsigned group = 0; group < 4; ++group)
