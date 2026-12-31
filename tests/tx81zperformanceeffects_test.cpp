@@ -737,6 +737,38 @@ int main()
     records.Reset();
     assert(records.GetActiveCount() == 0);
 
+    // Replacing full-bank record zero invalidates its pending lifecycle
+    // identity. The next timer service must publish only the new owner.
+    {
+        CTX81ZDelayRecordBank replacementBank;
+        CTX81ZDelayRecordBank::TEvent replacementEvents[
+            CTX81ZDelayRecordBank::MaxEventsPerTick];
+        uint32_t oldRecordZeroId = 0;
+        for (unsigned i = 0; i < CTX81ZDelayRecordBank::Capacity; ++i)
+            assert(replacementBank.Allocate(
+                static_cast<uint8_t>(50 + i), 99, 0, 24, 0));
+        assert(replacementBank.Tick(replacementEvents,
+            CTX81ZDelayRecordBank::MaxEventsPerTick) == 4);
+        for (unsigned i = 0; i < 4; ++i)
+            if (replacementEvents[i].SourceNote == 50)
+            {
+                assert(replacementEvents[i].Type
+                    == CTX81ZDelayRecordBank::EchoStart);
+                oldRecordZeroId = replacementEvents[i].RecordId;
+            }
+        assert(oldRecordZeroId != 0);
+
+        bool replacedInstrumentVoices = false;
+        assert(replacementBank.Allocate(90, 99, 0, 24, 0, &replacedInstrumentVoices));
+        assert(replacedInstrumentVoices);
+        assert(replacementBank.Tick(replacementEvents,
+            CTX81ZDelayRecordBank::MaxEventsPerTick) == 1);
+        assert(replacementEvents[0].Type == CTX81ZDelayRecordBank::EchoStart);
+        assert(replacementEvents[0].SourceNote == 90);
+        assert(replacementEvents[0].RecordIndex == 0);
+        assert(replacementEvents[0].RecordId != oldRecordZeroId);
+    }
+
     CTX81ZDelayScheduler delay;
     assert(delay.GetPendingCount() == 0);
     assert(delay.Schedule(60, 100, 0, 24, 1000, 1));
