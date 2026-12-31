@@ -115,12 +115,12 @@ EFSEL values 1..12 are equivalent to firmware selector values 1..3.
 
 The host regression suite now exercises active Pan voices on both the first and
 second OPZ chips. It verifies that the current implementation reads the LFO
-sample from chip 0 once per audio update and applies the resulting gain to
-voices on both chips, including restoration when the sample returns to center.
-This is a test of the implementation's present host-side policy, not evidence
-that a real four-chip DX11 uses a chip-0 master LFO or phase-coherent LFOs.
-The hardware topology remains unresolved; retain that distinction in any
-future compatibility claims.
+sample from chip 0 once per audio update and applies the resulting extreme-pan
+gain to voices on both chips. Center-return/non-compounding behavior is covered
+by a separate single-chip regression. These are tests of the implementation's
+present host-side policy, not evidence that a real four-chip DX11 uses a chip-0
+master LFO or phase-coherent LFOs. The hardware topology remains unresolved;
+retain that distinction in any future compatibility claims.
 
 ## Current native Pan runtime boundary
 
