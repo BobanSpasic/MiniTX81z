@@ -769,6 +769,25 @@ int main()
         assert(replacementEvents[0].RecordId != oldRecordZeroId);
     }
 
+    // When the source key is released before the first timer service,
+    // echo and stop countdowns expire together. Firmware processes echo first,
+    // then stop, for each record in that timer pass.
+    {
+        CTX81ZDelayRecordBank simultaneousBank;
+        CTX81ZDelayRecordBank::TEvent simultaneousEvents[
+            CTX81ZDelayRecordBank::MaxEventsPerTick];
+        assert(simultaneousBank.Allocate(60, 99, 0, 24, 0));
+        assert(simultaneousBank.NoteOff(60));
+        assert(simultaneousBank.Tick(simultaneousEvents,
+            CTX81ZDelayRecordBank::MaxEventsPerTick) == 2);
+        assert(simultaneousEvents[0].Type == CTX81ZDelayRecordBank::EchoStart);
+        assert(simultaneousEvents[0].EchoIndex == 1);
+        assert(simultaneousEvents[1].Type == CTX81ZDelayRecordBank::EchoStop);
+        assert(simultaneousEvents[1].EchoIndex == 1);
+        assert(simultaneousEvents[0].RecordIndex == simultaneousEvents[1].RecordIndex);
+        assert(simultaneousEvents[0].RecordId == simultaneousEvents[1].RecordId);
+    }
+
     CTX81ZDelayScheduler delay;
     assert(delay.GetPendingCount() == 0);
     assert(delay.Schedule(60, 100, 0, 24, 1000, 1));
