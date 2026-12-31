@@ -668,13 +668,18 @@ int main()
     }
     assert(stoppedEchoes == generatedEchoes);
 
-    // Same-pitch notes owned by different parts/allocator generations must
-    // receive independent delayed Note Off countdowns.
+    // Same-pitch notes with identical part/instrument/voice but different
+    // allocator generations must receive independent delayed Note Off countdowns.
     records.Reset();
     CTX81ZDelayRecordBank::TSourceIdentity ownerA = { 0, 0, 12, 0xA001u };
-    CTX81ZDelayRecordBank::TSourceIdentity ownerB = { 3, 2, 44, 0xB002u };
+    // Same part, instrument, voice and pitch; only the allocator generation
+    // differs. This isolates the token comparison from all other owner fields.
+    CTX81ZDelayRecordBank::TSourceIdentity ownerB = { 0, 0, 12, 0xB002u };
+    CTX81ZDelayRecordBank::TSourceIdentity staleGeneration = ownerA;
+    staleGeneration.AllocatorToken = 0xBAD0u;
     assert(records.AllocateOwned(60, 99, 1, 0, 0, ownerA));
     assert(records.AllocateOwned(60, 99, 1, 0, 0, ownerB));
+    assert(!records.NoteOffOwned(60, staleGeneration));
     assert(records.NoteOffOwned(60, ownerB));
     assert(!records.NoteOffOwned(60, ownerB));
     assert(records.Tick(recordEvents,
