@@ -9,7 +9,7 @@ This file records unfinished work found in the current branch, the PR descriptio
 
 ## P0 — Native DX11 Delay: complete the live firmware event lifecycle
 
-- [ ] Implement and test the native four-record Delay state model. The current branch contains no `CTX81ZDelayRecordBank` implementation; `CTX81ZDelayScheduler` is a separate 32-entry provisional queue.
+- [x] Add a standalone four-record native Delay state model (`src/tx81zdelayrecordbank.h`) with source identity, independent echo/stop counters, feedback termination, and firmware record-zero replacement. Host CI coverage is being added; live engine/allocator integration remains open. The existing `CTX81ZDelayScheduler` remains a separate 32-entry provisional queue.
 - [ ] Define source ownership explicitly before connecting native records to the allocator. Current `TSlot` stores `Part`, `VoiceNumber`, `SourceNote`, `Age`, and `ChordGroupAge`; the provisional scheduler stores only `Group`. There is no dedicated allocator-generation token or record/echo identity in the live path.
 - [ ] Route native record echo-start and echo-stop events through the actual voice allocator and OPZ key/release path. Preserve source part/instrument/voice and a generation-safe source token, and identify each generated echo across its matching start/stop. Handle allocator stealing without allowing a stale stop to release a replacement voice.
 - [ ] Implement firmware Note Off semantics in the native record model and live engine: match the source key's ownership identity, select the correct active record, and start its independent delayed-stop countdown. The current provisional path cancels queued events by chord group; when the source slot has already been stolen it falls back to cancelling the oldest queued group with the same note, which is not an owner-qualified match.
@@ -20,7 +20,7 @@ This file records unfinished work found in the current branch, the PR descriptio
 - [ ] Resolve live Delay operator state per physical OPZ chip and actual allocator slot ownership; do not map 32 software voices onto one static eight-slot table.
 - [ ] Add end-to-end host tests for multi-echo timing, feedback termination, delayed Note Off stops, record-zero replacement, allocator stealing, sustain, All Notes Off/Sound Off, and multi-chip routing.
 
-**Evidence/status:** The checked-in source currently contains `CTX81ZDelayScheduler` in `src/tx81zperformanceeffects.h`, not a native four-record bank. The scheduler supports group cancellation and oldest-same-note fallback; `TSlot::ChordGroupAge` is assigned from a monotonic engine age for ordinary notes and shared by generated chord members. This is useful grouping metadata, but it is not the owner-qualified record-bank API described in earlier draft backlog text. No standalone record-bank implementation or tests are present in this branch. The live path still uses provisional first-echo velocity scaling. See `docs/sound-engine-correctness-audit.md` and `docs/DELAY-FA68F-REFERENCE.md`.
+**Evidence/status:** `CTX81ZDelayRecordBank` now exists as a standalone pure state model with tests. It does not perform OPZ I/O or allocate voices. The checked-in live engine still uses `CTX81ZDelayScheduler` and provisional first-echo velocity scaling; no claim of live four-record integration is made. See `docs/sound-engine-correctness-audit.md` and `docs/DELAY-FA68F-REFERENCE.md`.
 
 ## P1 — Firmware Delay state and refresh integration
 
