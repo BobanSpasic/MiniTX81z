@@ -399,6 +399,22 @@ CTX81ZSysEx::TResult CTX81ZSysEx::ParseProgramChangeTable(
 }
 
 
+static bool IsValidEffectParameterData(uint8_t parameter, uint8_t data)
+{
+    if (data > 0x7f || parameter > 54) return false;
+    switch (parameter)
+    {
+    case 0: return true;       // Delay time: 0..127
+    case 1: return data <= 48; // Delay pitch
+    case 2: return data <= 7;  // Delay feedback
+    case 3: return data <= 99; // Delay level
+    case 4: return data <= 2;  // Pan source
+    case 5: return data <= 1;  // Pan direction
+    case 6: return data <= 99; // Pan range
+    default: return data <= 49; // Chord note encoding
+    }
+}
+
 CTX81ZSysEx::TResult CTX81ZSysEx::ParseEffectParameterChange(
     const uint8_t *message, size_t length, TEffectParameterChange *change)
 {
@@ -408,7 +424,7 @@ CTX81ZSysEx::TResult CTX81ZSysEx::ParseEffectParameterChange(
         || (message[2] & 0xf0) != 0x10 || message[3] != 0x20
         || message[7] != 0xf7)
         return ResultHeader;
-    if (message[5] > 54 || message[6] > 0x7f) return ResultDataByte;
+    if (!IsValidEffectParameterData(message[5], message[6])) return ResultDataByte;
 
     unsigned group;
     switch (message[4])
@@ -434,7 +450,7 @@ CTX81ZSysEx::TResult CTX81ZSysEx::BuildEffectParameterChange(
 {
     if (!message || !written) return ResultNull;
     if (capacity < 8) return ResultCapacity;
-    if (channel > 15 || group > 3 || parameter > 54 || data > 0x7f)
+    if (channel > 15 || group > 3 || !IsValidEffectParameterData(parameter, data))
         return ResultDataByte;
 
     static const uint8_t groupCodes[4] = {124, 120, 121, 122};
