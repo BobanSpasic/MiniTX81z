@@ -511,6 +511,22 @@ bool CTX81ZOPZDriver::SetLevel(unsigned channel, const CTX81ZVoice &voice,
     return true;
 }
 
+
+bool CTX81ZOPZDriver::SetOperatorLevelOverrides(
+    unsigned channel, const uint8_t levels[4])
+{
+    if (channel >= 8 || levels == 0) return false;
+    for (unsigned op = 0; op < 4; ++op)
+        if (levels[op] > 127) return false;
+
+    static const uint8_t operatorOffsets[4] = { 24, 16, 8, 0 };
+    for (unsigned op = 0; op < 4; ++op)
+        if (!Write(static_cast<uint8_t>(0x60 + channel + operatorOffsets[op]),
+                   levels[op]))
+            return false;
+    return true;
+}
+
 bool CTX81ZOPZDriver::SetController(unsigned channel, const CTX81ZVoice &voice,
                                      const CTX81ZPerformance::TPart &part,
                                      uint8_t modWheel, uint8_t breath,
