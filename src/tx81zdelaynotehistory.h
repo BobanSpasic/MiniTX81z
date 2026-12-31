@@ -90,7 +90,8 @@ public:
         return true;
     }
 
-    // Models only F_AAF7's M7836 word update. Slot zero is unconditional;
+    // Models only F_AAF7's M7836 word update. increments is the per-slot
+    // M781E table output from F_9B02 (not M780E). Slot zero is unconditional;
     // slots 1..7 advance only for (routing[slot] & 3) == 3. Arithmetic wraps
     // exactly as the firmware's 16-bit ADDD/STD sequence does. The derived
     // M77B6 scaling is intentionally a separate, not-yet-modeled stage.
