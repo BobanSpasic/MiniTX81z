@@ -883,3 +883,43 @@ override. Do not calculate M780E from the edit buffer unless the firmware
 slot resolver actually selects that buffer for the active mode. Bulk SysEx
 receiver dispatch and all voice-bank load call sites must be audited before
 connecting the helper to live refresh scheduling.
+
+## Performance and SysEx source-identity paths (continued audit)
+
+The engine's public mutation paths confirm these additional distinctions:
+
+- `SetPart` changes the current PCED part's voice target when the target
+  fields differ. It releases that part's sounding notes, but does not
+  rebuild the separate single-mode live-instrument snapshots.
+- `ProgramChangeVoiceTarget` and `ProgramChangeChannel` update current
+  performance part voice targets. `ProgramChangeIndividualChannel`
+  applies the corresponding target change to matching active parts (subject
+  to assign-mode handling). Each is a performance-mode source-identity
+  change for the affected parts.
+- `SetVoiceGlobalParameter(part, 23, value)` writes the stored voice-bank
+  entry, so its effect is shared by every part pointing at that entry.
+- `LoadVoiceBank` replaces every stored voice in one bank and clears active
+  slots. It does not itself refresh the separate live-instrument snapshots.
+- `LoadPerformanceBank` only replaces the stored PMEM bank. The current
+  performance is changed separately by `SetPerformance`; loading a bank
+  alone is not proof that the active slot-to-voice map changed.
+- `LoadVoiceEdit`/additional edit loads update the edit buffer. The edit
+  buffer becomes a stored voice only through `StoreEditBufferVoice`.
+
+The generic `tx81zsysex.cpp` layer parses and validates messages into
+typed payloads; the state-changing effects occur in engine methods. The
+repository audit therefore needs to include the caller/receiver that maps
+parsed payload types to these engine methods. The core engine API has no
+single universal “voice changed” event today.
+
+### Consequence for a safe refresh adapter
+
+A future adapter should receive explicit change notifications with scope:
+(1) stored voice entry replaced/edited, (2) performance part target changed,
+(3) live single-mode instrument replaced, and (4) active mode/performance
+changed. It should then resolve physical slots using the firmware OPZ
+register map and the exact voice source selected by that mode. It must not
+treat an edit-buffer load as an active voice change, nor assume a stored
+voice-bank load also updates live single-mode snapshots.
+
+No production M780E cache or audio-path wiring is introduced by this audit.
