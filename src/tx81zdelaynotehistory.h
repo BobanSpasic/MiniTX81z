@@ -57,7 +57,7 @@ public:
     // Models F_AAF7's derived M77B6 contribution from an already
     // advanced history image. m7d73Base and m7d73Plus8 are the two bytes
     // read from M7D73[slot] and M7D73[slot + 8]; m77a6 is the low byte of
-    // the slot's 16-bit M77A6 entry (the firmware loads it into B).
+    // the slot's 16-bit M77A6 entry (the firmware loads its high byte into B).
     // M77B6 is the sign extension of the final product's low byte.
     // Slot zero's pre-offset intermediate is returned as M776A.
     static bool CalculateContributions(
@@ -102,7 +102,7 @@ public:
                  + m7d73Base[slot]) > 0xFFu ? 0xFFu : factor;
             const uint8_t firstProductLow = static_cast<uint8_t>(
                 static_cast<unsigned>(saturatedFactor)
-                * static_cast<uint8_t>(m77a6[slot]));
+                * static_cast<uint8_t>(m77a6[slot] >> 8));
 
             const uint8_t signedFactor =
                 static_cast<uint8_t>(intermediate + 0x80u);
