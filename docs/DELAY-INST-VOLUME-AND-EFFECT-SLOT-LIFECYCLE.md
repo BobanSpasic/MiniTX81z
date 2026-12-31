@@ -81,7 +81,11 @@ output arrays are slot-indexed.
 `F_EC17` periodically examines `M775D[slot]` and the matching
 `INST_VOLUME[slot]` value when finding the maximum active-slot volume.
 The same routine derives `M775B` and `M775C` from that maximum, the
-`D_A82B` and `D_EF41` tables, and the effect parameters.
+`D_A82B` and `D_EF41` tables, and the effect parameters. It indexes
+`INST_VOLUME` with the same loop index as `M775D`; this code does not first
+translate that index through `M793B`. The relationship between this direct
+index and the expanded multi-slot owner map therefore remains an explicit
+firmware behavior to preserve, not a host-side assumption.
 
 `F_ED1E` then scans slots 0..7. For an active `M775D[slot]`, it reads
 bit 1 from `M7933[slot]` and writes either `M7751` or `M7752` to
@@ -112,8 +116,11 @@ slot-indexed.
    by the voice-derived tables.
 2. Resolve each slot's owner through `M793B` only when reading
    part-indexed state such as PCED/controller values.
-3. Supply the effective `INST_VOLUME[slot]` values, not raw PCED volume
-   or raw MIDI CC7 values.
+3. Supply the effective eight-byte `INST_VOLUME` image exactly as firmware
+   indexes it. `F_EC17` reads `INST_VOLUME[i]` directly beside `M775D[i]`;
+   it does not resolve `i` through `M793B`. Do not expand part values through
+   the slot-owner map unless an independent trace proves that mapping is
+   required for this specific routine.
 4. Keep `M7753[slot]` in physical-slot order when feeding the M7873
    refresh calculation; do not index it by performance part.
 5. Preserve the distinction between firmware's eight physical slots and
@@ -134,3 +141,40 @@ slot-indexed.
 
 No Pi build or physical audio comparison was performed as part of this
 source-level audit.
+
+## Host engine lifecycle audit
+
+The current engine source was checked in `src/tx81zengine.cpp`:
+
+- Both constructors initialize `m_PartState[].Volume` to raw MIDI 127.
+  This is a host controller default, not the firmware's scaled
+  `INST_VOLUME` byte.
+- `ControllerChannel` stores CC7 directly in
+  `m_PartState[p].Volume` and immediately recomputes active operator
+  levels. It does not retain whether CC7 has ever overridden the PCED
+  volume-derived firmware value.
+- `SetController` has no CC7 case; it updates Mod Wheel, Breath, Foot,
+  Expression and other listed controls, but not Volume.
+- `SetPerformance` and `LoadPerformanceEdit` replace the performance and
+  clear active slots, but do not reset or recalculate
+  `m_PartState[].Volume`.
+- `SetPart` updates the PCED part. It terminates notes when the selected
+  voice changes, but it does not detect a PCED Volume change and does not
+  update a firmware-equivalent effective Delay volume.
+- The engine's ordinary output-level path combines PCED volume, raw CC7
+  volume and Expression as a host gain. That combined gain is not the
+  firmware `INST_VOLUME` byte and cannot be reused as such.
+
+This confirms that the host currently lacks the firmware-equivalent
+last-writer state. It also shows that a simple `CC7Received` flag would
+not be sufficient: performance replacement, PCED volume edits, setup
+initialization and controller routing need defined reset semantics, and
+the firmware's `F_C7FF` mode gate must be represented or deliberately
+reconciled with the host's performance-edit model.
+
+**No ownership flag or guessed conversion was added.** The next safe
+implementation step is to define a small per-part effective-volume state
+with explicit firmware-source events, after the `F_C7FF` mode condition
+and the direct `F_EC17` index behavior are reconciled with host semantics.
+Until then, keep the effect helper's eight-byte volume input explicit and
+caller-owned.
