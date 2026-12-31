@@ -49,7 +49,8 @@ public:
     bool SetPitchBendMode(EControllerChangeMode mode, uint8_t globalChannel = 0);
     bool SetAftertouchToBreath(bool enabled);
     bool SetNoteSwitch(uint8_t mode);
-    // Runtime editor state corresponding to the DX11/TX81Z OP_ENABLE array.
+    // Global transient editor state: one four-operator OP_ENABLE array,
+    // shared by the firmware voice path and deliberately not stored in VCED.
     bool GetOperatorEnableMask(uint8_t *mask) const;
     bool SetOperatorEnableMask(uint8_t mask);
     bool SetOperatorEnabled(unsigned operatorNumber, bool enabled);
