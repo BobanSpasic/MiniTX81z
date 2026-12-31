@@ -34,9 +34,9 @@ public:
         uint8_t M7933[SlotCount];
         uint8_t M793B[SlotCount];
         uint8_t M7846[SlotCount];
-        // Exact voice-bank identity and VCED byte $37 (Breath Pitch Bias)
-        // selected for each physical slot. This is the M780E producer input,
-        // not the derived M780E fixed-point increment.
+        // Exact voice-bank identity for both M780E/M781E producer inputs.
+        // The following source bytes are VCED $37 (Breath Pitch Bias) and
+        // $36 (Breath Controller Amplitude), respectively.
         uint16_t M780ESourceVoiceTarget[SlotCount];
         uint8_t M780ESourceBreathPitchBias[SlotCount];
         uint16_t M780EIncrement[SlotCount];
