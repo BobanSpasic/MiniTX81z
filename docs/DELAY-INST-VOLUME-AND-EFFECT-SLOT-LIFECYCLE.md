@@ -412,30 +412,46 @@ Until the transfer semantics and timing are proven, do not wire the live
 Delay coordinator to `GetSelectedEffect()` as if the selector alone
 supplied a coherent firmware runtime image.
 
-### Additional EFG boundary from the low-level transfer code
+### DX11 EFG groups, PCED EFSEL and the TX81Z firmware boundary
 
-The low-level firmware's bulk/tape transfer dispatcher treats effect
-parameters as one global 55-byte object. Its case 6 copies exactly
-55 bytes to or from `EFFECTS_PARAMS`; initialization also copies one
-55-byte default image into that address. The same dispatcher handles
-voice, performance, system, program-change, and microtuning blocks as
-separate cases. This confirms that the tape/bulk storage path preserves
-the active System-2 image as one object, not as four independently
-addressable EFG images.
+The DX11 Service Manual confirms that the host's four-group interpretation
+is the correct DX11 data model. DX11 has four independent EFG groups,
+each containing Delay, Pan and Chord data. They are transferred as four
+separate 55-byte universal SysEx payloads with identifiers
+`LM  8976S2` through `LM  8976S5`. The same manual defines PCED parameter
+98 (EFSEL) as values 0..12 and gives the exact formula
+`EFSEL = EFSEL2 * 3 + EFSEL1`: 0 is Off, then each group selects Delay,
+Pan or Chord. PMEM stores EFSEL2 in byte 64 bits 4..5 and EFSEL1 in byte
+65 bits 1..2.
 
-There is also a significant selector mismatch to keep visible. The
-host's `GetSelectedEffect()` interprets PCED `EffectSelect` values
-1..12 as three effect types across four EFG memories. In the audited
-firmware's `HI_CALL_15`, the PCED value is compared only with 1, 2,
-and 3; all other values clear the effect-enable bit. The available
-source therefore does not support treating host values 4..12 as proven
-firmware PCED semantics. This does not rule out an external editor or
-XROM-level convention, but it does mean the current host selector mapping
-must be regarded as a host abstraction, not a verified firmware mapping.
+The manual also assigns the single-parameter Effect Parameter Change
+numbers 124, 120, 121 and 122 to EFG1..EFG4 respectively. The host parser
+and PMEM conversion follow these definitions. See
+`docs/DX11-EFFECT-GROUP-AND-EFSEL-MAPPING.md` for the complete table and
+regression-test references.
 
-The live Delay work must keep these two concepts separate:
-(1) the firmware-visible active System-2 effect parameter block and
-(2) the host's four EFG memory bank and 1..12 selector abstraction.
-Do not silently bridge them. A compatibility adapter needs an explicit,
-verified mapping and lifecycle for both the active bytes and the selected
-effect type.
+The audited `raybellis/TX81Z` source remains useful, but it is TX81Z
+firmware, not the complete DX11 implementation. Its low-level bulk/tape
+dispatcher copies one 55-byte active `EFFECTS_PARAMS` image, and its
+`HI_CALL_15` reads the TX81Z-compatible `PFM_EDIT_EFFECT` as 1 (Delay),
+2 (Pan) or 3 (Chord). The DX11 service manual explicitly documents
+compatibility reduction when DX11 data is transferred to a TX81Z:
+four Delay groups collapse to Delay, four Pan groups to Pan, and four
+Chord groups to Chord. Therefore the TX81Z single-image path must not be
+used to invalidate the DX11 PCED EFSEL 1..12 mapping.
+
+The remaining gap is narrower: the available TX81Z source does not show
+the DX11 runtime lifecycle that selects a particular EFG and makes its
+55-byte contents active for the effect processor. Keep the following
+distinct until that DX11-specific lifecycle is traced:
+
+1. Four stored DX11 EFG images.
+2. PCED EFSEL 0..12, identifying group and effect type.
+3. The TX81Z-compatible active 55-byte System-2 image and three-way
+   selector.
+4. The host engine's selected-effect state.
+
+The host's four-memory and 1..12 selector mapping is supported by the
+DX11 service manual. Do not, however, invent the missing active-image
+copy/selection lifecycle or wire the live Delay coordinator to an
+unverified adapter.
