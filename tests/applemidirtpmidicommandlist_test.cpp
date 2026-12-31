@@ -95,5 +95,9 @@ int main()
  TestTwoSysExMessagesInOneCommandList();
  TestRunningStatusRestoresStatusByte();
  TestRejectTruncatedCommand();
+ TestRunningStatusTransitionsAndRealtime();
+ TestSystemCommonClearsRunningStatus();
+ TestRejectStatusBytesInsideChannelData();
+ TestRejectStatusBytesInsideSystemCommonData();
  return 0;
 }
