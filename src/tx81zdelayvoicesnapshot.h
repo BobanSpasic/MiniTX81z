@@ -64,7 +64,9 @@ public:
         const CTX81ZVoice *const slotVoices[SlotCount] = 0,
         const uint16_t *slotVoiceTargets = 0)
     {
-        if (voices == 0 || result == 0) return false;
+        if (result == 0
+            || (voices == 0 && (runtimeSlotParts == 0 || slotVoices == 0)))
+            return false;
 
         TState staged;
         if (previous != 0)
