@@ -167,7 +167,7 @@ routine to the live audio path.
 |---|---|---|---|
 | Eight firmware OPZ instrument slots | `HI_CALL_0F` expands each part's `M00F6` MaxNotes count into up to eight physical slot selectors; a part can therefore occupy multiple slots. Unused slots are marked negative. | `CTX81ZFirmwareOPZKey::BuildPerformanceSlotPartMap` already implements this exact expansion from PCED MaxNotes. | Exact host counterpart exists. Do not confuse these eight firmware slots with the engine's 32 software allocator slots. |
 | `M793B[slot]` | The expanded `M00F6` map selects the owning performance part for each physical slot. | `CTX81ZFirmwareOPZKey::BuildPerformanceSlotPartMap`. | Exact mapping already implemented and reusable by the snapshot adapter. |
-| `INST_BREATH[part]` | `F_A68F` indexes this array using the part selector from `M793B`, not the physical slot index. | `m_PartState[part].Breath` is updated by MIDI CC2. | Strong candidate correspondence; confirm firmware scaling/storage convention before use. |
+| `INST_BREATH[part]` | `F_A68F` indexes this array using the part selector from `M793B`, not the physical slot index. `RX_CC_BREATH` executes `ASLA` before `F_D012`; channel aftertouch also executes `ASLA` and writes through the same `INST_BREATH` base when `SYS_AT` and `SYS_COINF` permit it. | `m_PartState[part].Breath` is the raw 7-bit CC2 value; aftertouch-as-breath is represented by the engine's controller switch. | The first eight firmware bytes use exact `value << 1` scaling (0..254), now exposed as `ScaleMidiBreathValue` and exhaustively tested. The engine must scale only at the firmware snapshot boundary. The meaning/population of the additional `INST_BREATH + 8` and `+16` fields is still unresolved; do not duplicate the first array into them. |
 | `M7D1B[slot]`, `M7D33[slot]` | `F_A100/F_A110` scale VCED offsets `$43` and `$4C`; `F_9AD2` repeats each part's scaled value into its allocated slots using `M007B=M00F6[part]`. | `m_LiveInstrumentVoice[part].ExportVCED()` plus the firmware slot map. | Exact offsets/scaling and expansion are now implemented by `BuildInstrumentParameterArrays`; host tests exhaust all 10,000 legal value/depth pairs and check repeated slots and failure atomicity. |
 | `M7753[part]` | `F_ED1E` selects `M7751` or `M7752` for each active part marked by `M775D`, using bit 1 of that slot's `M7933` flags; inactive parts are cleared. `M7751/M7752` are calculated from `M775B/M775C`, `EF2R_VALUE`, `EF2D`, and `EF2S`. | EFG memory is represented by `TEffectMemoryBank::TMemory`; the live Delay scheduler consumes its Delay fields. | The per-part selection is now understood; the upstream parameter/state calculation and its exact connection to the selected EFG memory still need to be traced. Do not copy a raw EFG parameter into `M7753`. |
 | `M776D` | Master Volume setting displayed by `C_9E9E`; `F_AB9E` changes it in the UI editor and phase one indexes `D_A82B[~M776D]`. | No explicit engine-wide master-volume setting is currently exposed; part volume and output-level paths are separate. | Firmware value and editor arithmetic are modeled; host master-volume ownership and application point remain unresolved. |
@@ -216,6 +216,33 @@ be replaced with a direct copy of Delay Level, Delay Feedback, or a
 similarly named host parameter. The 60-tick refresh is part of the firmware
 state lifecycle; it is not a millisecond timer and should not be folded into
 the host CMI tick until its scheduler relationship is mapped.
+
+
+### Breath input scaling verified against MIDI receive code
+
+The upstream HI-bank receive handlers establish one exact conversion:
+
+- `RX_CC_BREATH` ignores CC2 when `SYS_AT` is set; otherwise it executes
+  `ASLA` and calls `F_D012` with `INST_BREATH` as the destination.
+- `RX_AFTERTOUCH` is enabled only when `SYS_AT` is set and `SYS_COINF`
+  is nonzero; it also executes `ASLA` and calls `F_D012` with the same
+  `INST_BREATH` destination.
+- Therefore the stored first-array value is the 7-bit MIDI input shifted
+  left by one, not the unscaled host controller value and not a 0..255
+  normalization. The valid output range is 0..254.
+- The host `TPartState::Breath` remains a raw 0..127 MIDI-domain value.
+  `CTX81ZDelayControllerRefresh::ScaleMidiBreathValue` now performs the
+  firmware conversion explicitly at the snapshot boundary. Its test checks
+  all 128 legal inputs, rejects 128, and verifies failure atomicity.
+- `F_A68F` also reads the same base address at offsets `+8` and `+16`.
+  The receive-handler audit only proves writes through the base array; it
+  does not yet establish the lifecycle or source of those additional fields.
+  They remain required independent snapshot inputs, not safe aliases for
+  the first eight values.
+
+This resolves the raw CC2 scaling question only. It does not complete the
+three-field `INST_BREATH` mapping, M7753/effect state, or the coherent
+per-chip snapshot boundary, so live integration remains deferred.
 
 ## M776D Master Volume update
 
