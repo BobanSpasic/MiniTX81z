@@ -770,12 +770,16 @@ failure atomicity. No live engine wiring is added.
 
 The firmware's voice-preparation dispatcher invokes `F_9C35` as part of
 the same per-slot setup sequence that invokes `F_9B02`. `F_9C35`
-starts with parameter offset `$37` and calls `F_A121` to establish the
-slot iteration context. For each physical slot it applies the routing
-selector in `M7846`: when the slot is routed to a distinct voice, the
-high selector bits resolve that voice through `GET_VOICE_PTR_A`; otherwise
-the current voice pointer is retained. It then calls `F_9CF5` and stores
-the returned 16-bit value into `M780E[slot]`.
+starts with parameter offset `$37` and calls `F_A121` to resolve that
+parameter in the current performance part's VCED image. The enclosing
+`F_9306` dispatcher supplies the active-part slot count from `M00F6`,
+advances the VCED offset in `M0074` by 110 bytes per part, and maintains
+`M0076` as the physical-slot index across the eight-slot pass. For each
+physical slot, `F_9C35` applies the routing selector in `M7846`: when the
+slot is routed to a distinct voice, the high selector bits resolve that
+voice through `GET_VOICE_PTR_A`; otherwise the current part's voice pointer
+is retained. It then calls `F_9CF5` and stores the returned 16-bit value
+into `M780E[slot]`.
 
 `F_9CF5` converts the selected voice's byte at offset `$37` into a
 16-bit value. Its operations are literal: calculate `$63 - voice[$37]`,
@@ -788,9 +792,8 @@ pitch at note-on.
 
 This completes the immediate producer chain for the accumulator input:
 `F_9C35 -> F_9CF5 -> M780E[physical slot]`, followed by
-`F_A64D` consuming that per-slot word on its CMI phase. The exact slot
-iteration setup is supplied by `F_A121`; the selected voice pointer is
-governed by the physical-slot routing map in `M7846`. A host adapter
+`F_A64D` consuming that per-slot word on its CMI phase. The slot iteration is supplied by `F_9306`/`M0076`; the selected voice
+pointer is governed by the physical-slot routing map in `M7846`. A host adapter
 must therefore resolve the same per-slot voice image used by the firmware
 and calculate the fixed-point value from that image's byte `$37`.
 
