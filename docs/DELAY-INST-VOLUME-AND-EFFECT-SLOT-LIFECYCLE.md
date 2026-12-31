@@ -307,3 +307,47 @@ effect image (including the effect selection, `EF2D`, `EF2S`, `EF2R`,
 substitute current UI parameter values without also reproducing the
 firmware's derived-value refresh and event ordering. No live-engine wiring
 is justified by this audit alone.
+
+
+## EF2D/EF2S/EF2R storage and note-state source
+
+The upstream RAM map defines `EF2D`, `EF2S`, and `EF2R` as offsets
+4, 5, and 6 from the shared `EFFECTS_PARAMS` block. Their legal maxima
+are 2, 1, and 99 respectively in the firmware parameter-range table.
+They are therefore the currently loaded second-effect parameter image,
+not per-part controller fields. The derived `EF2R_VALUE` is a separate
+runtime byte at `$7750`; it is refreshed by `CALC_EF2R_VALUE` using
+`MUL_660` whenever the effect-range editor changes the parameter and in
+the performance/effect initialization path (`F_D8BB`). The host must
+snapshot the three effect parameters and their derived range byte together;
+reading only the EFG source bank while ignoring the active runtime image
+would not reproduce firmware behavior.
+
+The two event modes are not interchangeable: `EF2D == 0` uses the
+firmware-derived `M7836` note-state input in `F_ECFE`, while nonzero
+`EF2D` uses either note number or note velocity in `F_EC77` (mode 1
+selects velocity; mode 2 selects note). `EF2S` swaps the two calculated
+feedback bytes before they are distributed to active slots. These fields
+are shared effect parameters; they do not establish that the associated
+state is shared across all four chips in the host. The correct scope of
+runtime effect state still needs to follow the engine's actual OPZ-chip
+routing and firmware execution model.
+
+`M7836` is not a static effect parameter. It is an eight-byte note-history
+area accessed as four 16-bit entries by `F_AAF7`; that routine combines
+incoming note data with per-slot/performance pitch information and writes
+the resulting note-state words. `F_ECFE` reads the first byte of this
+state area as its source, subtracts `0x3F`, and applies the firmware's
+signed-range conversion before calling `F_ED1E`. Consequently, a host
+implementation of the `EF2D == 0` path needs the correct current note-state
+entry, not simply the MIDI note number. The source mapping and per-chip
+ownership of this history area must be established before connecting the
+coordinator to live events.
+
+The firmware's parameter table and the initialization/editor call sites
+now establish where the effect parameters and derived range originate.
+What remains open is the precise mapping from the host's loaded EFG memory
+bank and active performance-effect selection to a coherent runtime image,
+and how the four host OPZ chips should own or share that image and the
+four-entry `M7836` history. This audit therefore remains documentation-only;
+no guessed effect-state adapter or live Delay wiring has been introduced.
