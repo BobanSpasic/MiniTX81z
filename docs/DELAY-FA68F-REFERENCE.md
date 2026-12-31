@@ -1336,3 +1336,30 @@ or routing/source change. Host tests cover last-slot-wins per register,
 missing overrides, invalid destinations, and the driver's write order.
 
 The final-write resolver also retains the physical slot index of each register's last write. The driver emits the two final writes in that same relative slot order (rather than always writing `$16` before `$18`), so the resulting bus trace preserves the firmware's ordering even when the last LFO1 and LFO2 source slots occur in the opposite order.
+
+## Firmware trigger boundaries for F_9B02 (2026-12-31)
+
+The source call sites distinguish instrument preparation from note allocation:
+
+- The reachable HI_CALL_0F path prepares the instrument map, calls
+  F_9A87, invokes F_9B02 through F_92E3, then invokes F_9C35
+  through F_92E3. F_9A87 writes register $1B; the following
+  F_9B02 pass writes $16/$18; the subsequent F_9C35 pass builds
+  the M780E table.
+- C_C18F repeats the same F_9A87 -> F_9B02 -> F_9C35 sequence
+  for the voice-edit path, before the remaining per-slot preparation
+  routines.
+- F_92E3 dispatches the supplied per-slot routine via F_9306.
+  F_9306 starts M0076 at zero and increments it after each allocation
+  entry, with M00F6 supplying the per-entry iteration count. Thus the
+  writes are emitted in ascending physical allocation-slot order.
+- The ordinary note-on engine path is not itself evidence of a new
+  F_9B02 preparation pass. Do not trigger these shared-register writes
+  merely because a note starts or ends. The engine integration point must
+  correspond to the firmware instrument reload / voice-edit preparation
+  operation and must use that operation's allocation map.
+
+This is why the current implementation stops at a tested, ordered snapshot
+and a driver write primitive. It intentionally does not call the primitive
+from NoteOn/NoteOff or ProgramGlobalLFOUnlocked(): neither is a proven
+equivalent of the firmware preparation sequence.
