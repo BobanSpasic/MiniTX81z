@@ -28,6 +28,7 @@
 CMIDIKeyboard::CMIDIKeyboard (CMiniDexed *pSynthesizer, CConfig *pConfig, CUserInterface *pUI, unsigned nInstance)
 :	CMIDIDevice (pSynthesizer, pConfig, pUI),
 	m_nSysExIdx (0),
+	m_bDiscardSysEx (false),
 	m_nInstance (nInstance),
 	m_pMIDIDevice (0)
 {
@@ -92,56 +93,86 @@ void CMIDIKeyboard::USBMIDIMessageHandler (u8 *pPacket, unsigned nLength, unsign
 {
 	assert (nDevice == m_nInstance + 1);
 
-	if ((pPacket[0] == 0xF0) && (m_nSysExIdx == 0))
+	if (nLength == 0)
+		return;
+
+	// Ordinary USB-MIDI event packets can be forwarded intact. SysEx packets
+	// are assembled byte-by-byte because one SysEx may span many USB events.
+	if (m_nSysExIdx == 0 && !m_bDiscardSysEx && pPacket[0] != 0xF0)
 	{
-		// Start of SysEx message
-		//printf("SysEx Start  Idx=%d, (%d)\n", m_nSysExIdx, nLength);
-		for (unsigned i=0; i<USB_SYSEX_BUFFER_SIZE; i++) {
-			m_SysEx[i] = 0;
-		}
-		for (unsigned i=0; i<nLength; i++) {
-			m_SysEx[m_nSysExIdx++] = pPacket[i];
-		}
+		MIDIMessageHandler (pPacket, nLength, nCable);
+		return;
 	}
-	else if (m_nSysExIdx != 0)
+
+	for (unsigned i = 0; i < nLength; ++i)
 	{
-		// Continue processing SysEx message
-		//printf("SysEx Packet Idx=%d, (%d)\n", m_nSysExIdx, nLength);
-		for (unsigned i=0; i<nLength; i++) {
-			if (pPacket[i] == 0xF8 || pPacket[i] == 0xFA || pPacket[i] == 0xFB || pPacket[i] == 0xFC || pPacket[i] == 0xFE || pPacket[i] == 0xFF) {
-				// Singe-byte System Realtime Messages can happen at any time!
-				MIDIMessageHandler (&pPacket[i], 1, nCable);
-			}
-			else if (m_nSysExIdx >= USB_SYSEX_BUFFER_SIZE) {
-				// Run out of space, so reset and ignore rest of the message
+		const u8 byte = pPacket[i];
+
+		// System Real-Time bytes are independent of the current SysEx stream.
+		if (byte == 0xF8 || byte == 0xFA || byte == 0xFB ||
+		    byte == 0xFC || byte == 0xFE || byte == 0xFF)
+		{
+			MIDIMessageHandler (&pPacket[i], 1, nCable);
+			continue;
+		}
+
+		if (m_bDiscardSysEx)
+		{
+			if (byte == 0xF0)
+			{
+				// A fresh start resynchronizes after an oversized or abandoned dump.
+				m_bDiscardSysEx = false;
 				m_nSysExIdx = 0;
-				break;
-			}
-			else if (pPacket[i] == 0xF7) {
-				// End of SysEx message
-				m_SysEx[m_nSysExIdx++] = pPacket[i];
-				//printf ("SysEx End    Idx=%d\n", m_nSysExIdx);
-				MIDIMessageHandler (m_SysEx, m_nSysExIdx, nCable);
-				// Reset ready for next time
-				m_nSysExIdx = 0;
-			}
-			else if ((pPacket[i] & 0x80) != 0) {
-				// Received another command, so reset processing as something has gone wrong
-				//printf ("SysEx Reset\n");
-				m_nSysExIdx = 0;
-				break;
 			}
 			else
 			{
-				// Store the byte
-				m_SysEx[m_nSysExIdx++] = pPacket[i];
+				if (byte == 0xF7)
+					m_bDiscardSysEx = false;
+				continue;
 			}
 		}
-	}
-	else
-	{
-		// Assume it is a standard message
-		MIDIMessageHandler (pPacket, nLength, nCable);
+
+		if (byte == 0xF0)
+		{
+			// Restart if a new SysEx start arrives before the previous one ends.
+			m_nSysExIdx = 0;
+			m_SysEx[m_nSysExIdx++] = byte;
+			continue;
+		}
+
+		if (m_nSysExIdx == 0)
+			continue;
+
+		if (byte == 0xF7)
+		{
+			if (m_nSysExIdx >= USB_SYSEX_BUFFER_SIZE)
+			{
+				m_nSysExIdx = 0;
+				m_bDiscardSysEx = false;
+				continue;
+			}
+
+			m_SysEx[m_nSysExIdx++] = byte;
+			MIDIMessageHandler (m_SysEx, m_nSysExIdx, nCable);
+			m_nSysExIdx = 0;
+			continue;
+		}
+
+		if (byte & 0x80)
+		{
+			// A non-realtime status other than F7 aborts the partial SysEx.
+			m_nSysExIdx = 0;
+			continue;
+		}
+
+		if (m_nSysExIdx >= USB_SYSEX_BUFFER_SIZE)
+		{
+			m_nSysExIdx = 0;
+			m_bDiscardSysEx = true;
+			continue;
+		}
+
+		m_SysEx[m_nSysExIdx++] = byte;
 	}
 }
 
