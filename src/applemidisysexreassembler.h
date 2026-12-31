@@ -17,10 +17,65 @@ public:
 		First,
 		Middle,
 		Last,
-		Cancelled
+		Cancelled,
+		Complete,
+		Invalid
 	};
 
 	typedef void (*TMessageHandler) (void *pContext, const uint8_t *pMessage, size_t nLength);
+
+	// Decode one RTP-MIDI SysEx segment. Delimiter bytes are excluded from
+	// fragment payloads; Complete retains the full F0...F7 MIDI message.
+	static size_t DecodeSegment (const uint8_t *pData, size_t nSize,
+	                             TSegment &segment, const uint8_t *&pPayload,
+	                             size_t &nPayloadLength)
+	{
+		pPayload = pData;
+		nPayloadLength = 0;
+		if (pData == 0 || nSize == 0)
+		{
+			segment = TSegment::Invalid;
+			return 0;
+		}
+
+		size_t nParsed = 1;
+		uint8_t tail = 0;
+		while (nParsed < nSize && tail != 0xF0 && tail != 0xF7 && tail != 0xF4)
+			tail = pData[nParsed++];
+
+		if (pData[0] == 0xF0 && tail == 0xF0)
+		{
+			segment = TSegment::First;
+			nPayloadLength = nParsed - 1;
+		}
+		else if (pData[0] == 0xF7 && tail == 0xF0 && nParsed >= 2)
+		{
+			segment = TSegment::Middle;
+			pPayload = pData + 1;
+			nPayloadLength = nParsed - 2;
+		}
+		else if (pData[0] == 0xF7 && tail == 0xF7 && nParsed >= 2)
+		{
+			segment = TSegment::Last;
+			pPayload = pData + 1;
+			nPayloadLength = nParsed - 2;
+		}
+		else if (pData[0] == 0xF7 && tail == 0xF4)
+		{
+			segment = TSegment::Cancelled;
+		}
+		else if (pData[0] == 0xF0 && tail == 0xF7)
+		{
+			segment = TSegment::Complete;
+			nPayloadLength = nParsed;
+		}
+		else
+		{
+			segment = TSegment::Invalid;
+		}
+
+		return nParsed;
+	}
 
 	CAppleMIDISysExReassembler (uint8_t *pBuffer, size_t nCapacity)
 	: m_pBuffer (pBuffer), m_nCapacity (nCapacity), m_nLength (0), m_bDiscard (false)
