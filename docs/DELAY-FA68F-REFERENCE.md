@@ -709,7 +709,7 @@ not a claim of complete Delay equivalence.
 The remaining arithmetic in `F_AAF7` is now represented by
 `CTX81ZDelayNoteHistory::CalculateContributions`. It consumes the already
 updated M7836 history plus per-slot `M7D73[slot]`,
-`M7D73[slot + 8]`, and `M77A6[slot]` snapshots. It models the 16-bit
+`M7D73[slot + 8]`, and `M77A6[slot]` snapshots (specifically the high byte of each 16-bit M77A6 word, which the 6800-family `LDAB ,X` instruction reads). It models the 16-bit
 history left shift and carry-dependent high-byte complement, captures the
 slot-zero intermediate as `M776A`, performs the 8-bit M7D73 sum and its
 carry saturation, then follows the firmware's two MUL stages and signed
