@@ -888,7 +888,11 @@ bool CAppleMIDIParticipant::SendFeedbackPacket()
 
 bool CAppleMIDIParticipant::SendMIDIToHost(const u8* pData, size_t nSize)
 {
-	if (m_State != TState::Connected)
+	// The RTP-MIDI command-list length field is 12 bits. Do not truncate
+	// larger individual MIDI messages when encoding the packet header.
+	constexpr size_t MaxRTPMIDICommandLength = 0x0FFF;
+	if (m_State != TState::Connected || pData == nullptr
+		|| nSize == 0 || nSize > MaxRTPMIDICommandLength)
 		return false;
 
 	// Build RTP-MIDI packet
