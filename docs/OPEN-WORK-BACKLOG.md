@@ -19,7 +19,8 @@ This file records unfinished work found in the current branch, the PR descriptio
 - [ ] Implement the firmware four-record-full behavior: replace record zero and perform the corresponding selected-instrument voice stop. Do not substitute oldest-record eviction.
 - [ ] Calibrate the Timer 1/Timer 2 interrupt-to-delay-tick relationship. The current nominal `DelayTimerTickMs` is adjustable and is not a proven firmware clock conversion.
 - [ ] Integrate the exact feedback accumulator recurrence into repeated live echo creation. The recurrence helper and record-bank model exist, but the current live engine emits only the first echo.
-- [ ] Connect the internal Delay level accumulator to the per-operator output-level path. It is not MIDI velocity. Complete/validate the F_9F00 M7943 table construction and live M7873 controller/EG-bias state before claiming exact attenuation.
+- [x] Add a tested OPZ-driver boundary for four independent per-operator attenuation values, applied after normal voice/velocity/part-volume/EBS terms with 7-bit saturation. This is an input interface only; it is not yet fed by native Delay tables.
+- [ ] Connect the internal Delay level accumulator to the per-operator output-level path through that boundary. It is not MIDI velocity. Complete/validate the F_9F00 M7943 table construction and live M7873 controller/EG-bias state before claiming exact attenuation.
 - [ ] Resolve live Delay operator state per physical OPZ chip and actual allocator slot ownership; do not map 32 software voices onto one static eight-slot table.
 - [ ] Add end-to-end host tests for multi-echo timing, feedback termination, delayed Note Off stops, record-zero replacement, allocator stealing, sustain, All Notes Off/Sound Off, and multi-chip routing.
 
