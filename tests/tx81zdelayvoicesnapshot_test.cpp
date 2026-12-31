@@ -442,20 +442,22 @@ int main()
     }
 
 
-    // F_A155 note-specific calculation: source-note D_VELOCITY_MAP,
-    // NOTE_NUMBER-$0D, per-slot M791B, remapped M7943 operator curves,
-    // and unremapped M78D3/M78A3/M7873 operator-major entries.
+    // F_A155 keeps pitch and feedback level independent: NOTE_NUMBER-$0D
+    // selects the M7943 curve, while M00F0 (copied from M00F1 by F_83C0)
+    // multiplies the M78D3 coefficient. D_VELOCITY_MAP is used upstream
+    // when the feedback accumulator is initialized, not in F_A155.
     uint8_t dynamicTable[32];
     for (unsigned i = 0; i < 32; ++i)
         dynamicTable[i] = static_cast<uint8_t>(i * 3u);
+    const unsigned pitchNote = 60;
+    const uint8_t feedbackLevel = 0x35;
     CTX81ZDelayVoiceSnapshot::TNoteResult noteResult;
     memset(&noteResult, 0xCC, sizeof(noteResult));
     assert(CTX81ZDelayVoiceSnapshot::CalculateNoteSlot(
-        result, 0, 60, 0x0D, dynamicTable, &noteResult));
-    uint8_t mappedKey = 0, noteIndex = 0;
-    assert(CTX81ZDelayFeedback::GetKeyMapValue(60, &mappedKey));
+        result, 0, pitchNote, feedbackLevel, 0x0D, dynamicTable, &noteResult));
+    uint8_t noteIndex = 0;
     assert(CTX81ZDelayOperatorLevel::CalculateNoteAdjustmentIndexFromBytes(
-        result.M791B[0], static_cast<uint8_t>(60u - 0x0Du), &noteIndex));
+        result.M791B[0], static_cast<uint8_t>(pitchNote - 0x0Du), &noteIndex));
     const unsigned operatorMap[4] = { 3, 1, 2, 0 };
     for (unsigned op = 0; op < 4; ++op)
     {
@@ -468,7 +470,7 @@ int main()
         uint8_t expectedBase = 0xFF;
         if (enabled)
             assert(CTX81ZDelayOperatorLevel::CalculateBase(
-                mappedKey, result.M78D3[voiceIndex + 32],
+                feedbackLevel, result.M78D3[voiceIndex + 32],
                 result.M78D3[voiceIndex],
                 result.M7943[curveOffset + noteIndex], &expectedBase));
         assert(noteResult.M78A3[op] == expectedBase);
@@ -478,6 +480,18 @@ int main()
                 : static_cast<unsigned>(expectedBase) + dynamicTable[voiceIndex]);
         assert(noteResult.OutputValue[op] == (finalLevel >> 1));
     }
+    // Changing only M00F0 changes the operator level, not the pitch curve.
+    CTX81ZDelayVoiceSnapshot::TNoteResult differentFeedback;
+    assert(CTX81ZDelayVoiceSnapshot::CalculateNoteSlot(
+        result, 0, pitchNote, 0x18, 0x0D, dynamicTable, &differentFeedback));
+    for (unsigned op = 0; op < 4; ++op)
+        assert(differentFeedback.NoteAdjustmentIndex[op] == noteResult.NoteAdjustmentIndex[op]);
+    // Changing only pitch leaves the feedback multiplier independent.
+    CTX81ZDelayVoiceSnapshot::TNoteResult differentPitch;
+    assert(CTX81ZDelayVoiceSnapshot::CalculateNoteSlot(
+        result, 0, 67, feedbackLevel, 0x0D, dynamicTable, &differentPitch));
+    assert(differentPitch.NoteAdjustmentIndex[0] != noteResult.NoteAdjustmentIndex[0]);
+
     // F_A354 chooses M7850/M7851 only for M7846 selectors 1/2;
     // unavailable signed source values and selectors 0/3 keep the input.
     uint8_t slotControl[8] = { 1, 2, 1, 3, 0, 0, 0, 0 };
