@@ -2040,11 +2040,13 @@ int main()
     assert(allocatorEngine.LoadPerformanceEdit(allocatorPCED));
     assert(allocatorEngine.NoteOn(1, 61, 100)); // chip 0, channel 0
     assert(allocatorEngine.NoteOn(0, 60, 100)); // chip 0, channel 1
+    assert(allocatorEngine.SetOperatorEnableMask(0x0A));
     CTX81ZDelayVoiceSnapshot::TState allocatorSnapshot;
     memset(&allocatorSnapshot, 0xA5, sizeof(allocatorSnapshot));
     assert(allocatorEngine.BuildChipDelayVoiceSnapshot(
         0, false, 0, &allocatorSnapshot));
     assert(allocatorSnapshot.ValidMask == 0x03);
+    assert(allocatorSnapshot.OperatorEnableMask == 0x0A);
     assert(allocatorSnapshot.M780ESourceVoiceTarget[0] == 1);
     assert(allocatorSnapshot.M780ESourceBreathPitchBias[0] == 68);
     assert(allocatorSnapshot.M781ESourceBreathControllerAmplitude[0] == 22);
