@@ -463,6 +463,25 @@ int main()
     engine.AdvancePitchEnvelope(7200, 48000);
     assert(engine.GetActiveVoiceCount() == 0);
 
+    // Two same-pitch Delay keys can overlap while the allocator has only
+    // one physical voice. The first key's slot is stolen, but its generation
+    // token must make the first Note Off cancel only the older pending echo.
+    assert(engine.GetPart(0, &chordPart));
+    const uint8_t savedDelayMaxNotes = chordPart.MaxNotes;
+    chordPart.MaxNotes = 1;
+    assert(engine.SetPart(0, &chordPart));
+    assert(engine.NoteOn(0, 67, 100)); // owner A
+    assert(engine.NoteOn(0, 67, 90));  // steals A's physical slot; owner B
+    assert(engine.GetActiveVoiceCount() == 1);
+    assert(engine.NoteOff(0, 67));     // consumes A, not B
+    assert(engine.GetActiveVoiceCount() == 1);
+    engine.AdvancePitchEnvelope(6240, 48000); // B's 130ms echo remains due.
+    assert(engine.GetActiveVoiceCount() == 2);
+    assert(engine.NoteOff(0, 67));     // releases B and its generated echo.
+    assert(engine.GetActiveVoiceCount() == 0);
+    chordPart.MaxNotes = savedDelayMaxNotes;
+    assert(engine.SetPart(0, &chordPart));
+
     // Restore a valid EFG fixture after the preceding atomic-rejection test.
     effectData[54] = 49;
     assert(CTX81ZSysEx::BuildEffectGroup(1, effectData, 0, effectMessage,
