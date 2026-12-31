@@ -78,8 +78,8 @@ static void TestM77B6ContributionStages()
     const uint8_t base[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
     const uint8_t plus8[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
     const uint16_t m77a6[8] = {
-        0x0001u, 0x0002u, 0x0003u, 0x0004u,
-        0x0005u, 0x0006u, 0x0007u, 0x0008u
+        0x0100u, 0x0200u, 0x0300u, 0x0400u,
+        0x0500u, 0x0600u, 0x0700u, 0x0800u
     };
     int16_t result[8];
     uint8_t slotZero = 0xFFu;
@@ -108,7 +108,7 @@ static void TestM77B6ZeroFactorAndSaturation()
     const uint8_t routing[8] = {};
     const uint8_t base[8] = { 0, 200, 200, 0, 0, 0, 0, 0 };
     const uint8_t plus8[8] = { 0, 56, 57, 0, 0, 0, 0, 0 };
-    const uint16_t m77a6[8] = { 255, 255, 255, 0, 0, 0, 0, 0 };
+    const uint16_t m77a6[8] = { 0xFF00u, 0xFF00u, 0xFF00u, 0, 0, 0, 0, 0 };
     int16_t result[8] = { 11, 11, 11, 11, 11, 11, 11, 11 };
     uint8_t slotZero = 0xA5u;
     CTX81ZDelayNoteHistory::Initialize(&state, history);
