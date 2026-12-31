@@ -218,6 +218,7 @@ int main()
     effectMessage[26] = 37;
     effectMessage[70] = 49;  // explicit unused chord slot
     effectMessage[71] = CTX81ZSysEx::CalculateChecksum(&effectMessage[6], 65);
+    assert(CTX81ZSysEx::ParseEffectGroup(2, effectMessage.data(), effectMessage.size(), effect) == CTX81ZSysEx::ResultOK);
     CTX81ZSysEx::TEffectMemoryBank effectBank;
     CTX81ZSysEx::TEffectMemoryBank::TMemory effectMemory = {};
     assert(!effectBank.IsLoaded(2));
