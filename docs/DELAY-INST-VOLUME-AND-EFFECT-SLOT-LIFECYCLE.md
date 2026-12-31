@@ -355,3 +355,46 @@ bank and active performance-effect selection to a coherent runtime image,
 and how the four host OPZ chips should own or share that image and the
 four-entry `M7836` history. This audit therefore remains documentation-only;
 no guessed effect-state adapter or live Delay wiring has been introduced.
+
+### Active EFFECTS_PARAMS image versus the four host EFG memories
+
+The firmware RAM map identifies one 55-byte `EFFECTS_PARAMS` block at
+`$75F1`, laid out exactly like the Yamaha System-2 bulk payload. Its
+first seven bytes are `EF1T`, `EF1P`, `EF1F`, `EF1L`, `EF2D`, `EF2S`,
+and `EF2R`; the remaining 48 bytes are the chord table. The firmware
+SysEx receive handler `RECV_SYSEX_SYS2` writes incoming payload bytes
+directly into this one active block. `SEND_SYSEX_SYS2` transmits that
+same block.
+
+`F_D8BB` refreshes performance/effect runtime state by calling
+`HI_CALL_0F`, `HI_CALL_18`, `CALC_EF2R_VALUE`, `HI_CALL_15`, and
+`HI_CALL_16` in that order. The performance/effect setup path also
+calls `HI_CALL_18` followed by `CALC_EF2R_VALUE`. This confirms that
+the active parameter image and its derived `EF2R_VALUE` are refreshed
+as a coordinated lifecycle, rather than the Delay calculator reading
+an arbitrary EFG memory on demand.
+
+The PCED effect selector is stored in `PFM_EDIT_EFFECT` (the PCED
+global effect-select byte). The host decodes it as 0=off and 1..12 as
+Delay/Pan/Chord across four EFG memories. `CTX81ZEngine::GetSelectedEffect`
+resolves this selector against the host's four-memory `TEffectMemoryBank`.
+That is a useful semantic host model, but it is not yet proof that the
+firmware copies a selected 55-byte EFG payload into `EFFECTS_PARAMS`
+at the same points or with the same gating.
+
+Specifically, the audited firmware `RECV_SYSEX_SYS2` path writes the
+active `EFFECTS_PARAMS` image directly; it does not itself select one
+of four host-style EFG banks. The `HI_CALL_18` vector is part of the
+firmware's external XROM call table, and its implementation is not
+present in the audited `hi.asm`/include sources. Therefore the exact
+firmware transfer from PCED selection and stored EFG memories to the
+active 55-byte block remains unproven from this source set.
+
+Do not wire the live Delay coordinator to `GetSelectedEffect()` as if
+that alone supplied the firmware runtime image. The next compatibility
+step is to resolve the `HI_CALL_18` implementation/source and establish
+when the active effect bytes are loaded, whether they are global or
+per-chip, and how the selection interacts with direct System-2 SysEx
+updates. Until then, the host bank remains the authoritative semantic
+EFG store, while the exact firmware-equivalent active-image adapter is
+an explicit open item.
