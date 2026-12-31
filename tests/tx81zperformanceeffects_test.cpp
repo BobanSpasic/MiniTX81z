@@ -1290,6 +1290,16 @@ int main()
         assert(tracker.GetCount() == 1);
         assert(tracker.RemoveToken(0x6101u));
         assert(tracker.GetCount() == 0);
+        assert(tracker.Register(65, 0, 0, 7, 0x6103u));
+        assert(tracker.Register(65, 1, 1, 8, 0x6104u));
+        assert(tracker.MarkSustained(0x6103u));
+        assert(tracker.MarkSustained(0x6104u));
+        assert(tracker.RemoveSustained(0) == 1);
+        assert(tracker.GetCount() == 1);
+        assert(tracker.FindOldest(1, 65, &source));
+        assert(source.AllocatorToken == 0x6104u);
+        assert(tracker.RemoveSustained(1) == 1);
+        assert(tracker.GetCount() == 0);
     }
 
     return 0;
