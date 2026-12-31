@@ -527,6 +527,24 @@ int main()
     assert((LastRegisterData(panSink, 0x78) & 0x7f) == centeredPanLevel);
     assert(panEngine.NoteOff(0, 60));
 
+    // If the register sink cannot expose the chip's primary LFO sample,
+    // native LFO Pan remains inactive instead of substituting a guessed
+    // oscillator value or silently treating the missing sample as centre.
+    CTestSink panNoLfoSink;
+    CTX81ZEngine panNoLfoEngine(&panNoLfoSink);
+    assert(panNoLfoEngine.LoadVoiceBank(0, voiceBank));
+    assert(panNoLfoEngine.LoadEffectGroup(0, panEffectMessage, panEffectLength));
+    assert(panNoLfoEngine.SetEffectParameter(0, 4, 0));
+    assert(panNoLfoEngine.SetEffectParameter(0, 5, 0));
+    assert(panNoLfoEngine.SetEffectParameter(0, 6, 99));
+    assert(panNoLfoEngine.LoadPerformanceEdit(panPced));
+    assert(panNoLfoEngine.NoteOn(0, 60, 100));
+    const uint8_t noLfoInitialLevel = LastRegisterData(panNoLfoSink, 0x78);
+    panNoLfoEngine.AdvancePitchEnvelope(128, 48000);
+    assert(panNoLfoSink.LFOReads == 1);
+    assert(LastRegisterData(panNoLfoSink, 0x78) == noLfoInitialLevel);
+    assert(panNoLfoEngine.NoteOff(0, 60));
+
     // Host-policy regression: the current multi-chip implementation samples
     // chip 0's LFO once and applies that value to active voices on every chip.
     // This verifies routing consistency only; it does not establish DX11
