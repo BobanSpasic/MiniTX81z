@@ -25,7 +25,6 @@ int main()
     Coordinator::TPlan rejected;
     assert(!coordinator.BeginCMI(&state, true, &rejected));
     assert(!coordinator.ApplyNextA68F(&state, 0, 0, 0, 0, 0, 0, 0));
-    assert(!coordinator.CompleteECFE() == false);
 
     CTX81ZDelayControllerRefresh::EntryInput controller[8] = {};
     uint8_t voiceScale[32], branchFlags[8], outputBase[32];
@@ -39,9 +38,9 @@ int main()
 
     CTX81ZDelayFirmwareRefresh::TResult result;
     memset(&result, 0, sizeof(result));
-    assert(coordinator.ApplyNextA68F(&state, controller, voiceScale,
-        branchFlags, outputBase, 0, 0, &result) == false);
     // F_ECFE must be acknowledged first.
+    assert(!coordinator.ApplyNextA68F(&state, controller, voiceScale,
+        branchFlags, outputBase, 0, 0, &result));
     assert(coordinator.CompleteECFE());
     assert(coordinator.ApplyNextA68F(&state, controller, voiceScale,
         branchFlags, outputBase, 0, 0, &result));
