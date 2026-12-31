@@ -361,40 +361,42 @@ no guessed effect-state adapter or live Delay wiring has been introduced.
 The firmware RAM map identifies one 55-byte `EFFECTS_PARAMS` block at
 `$75F1`, laid out exactly like the Yamaha System-2 bulk payload. Its
 first seven bytes are `EF1T`, `EF1P`, `EF1F`, `EF1L`, `EF2D`, `EF2S`,
-and `EF2R`; the remaining 48 bytes are the chord table. The firmware
-SysEx receive handler `RECV_SYSEX_SYS2` writes incoming payload bytes
-directly into this one active block. `SEND_SYSEX_SYS2` transmits that
-same block.
+and `EF2R`; the remaining 48 bytes are the chord table.
 
-`F_D8BB` refreshes performance/effect runtime state by calling
-`HI_CALL_0F`, `HI_CALL_18`, `CALC_EF2R_VALUE`, `HI_CALL_15`, and
-`HI_CALL_16` in that order. The performance/effect setup path also
-calls `HI_CALL_18` followed by `CALC_EF2R_VALUE`. This confirms that
-the active parameter image and its derived `EF2R_VALUE` are refreshed
-as a coordinated lifecycle, rather than the Delay calculator reading
-an arbitrary EFG memory on demand.
+The System-2 receive handler is exact and direct. `RECV_SYSEX_SYS2`
+computes the destination offset as `MIDI_RX_DATA_COUNT - 0x0F`, writes
+the received byte to `EFFECTS_PARAMS + offset` for offsets 0 through
+54, and includes every received byte in the running checksum. It advances
+the receive count until `0x46`, then marks the block complete. The
+transmit handler sends the same 55-byte block, masking each payload byte
+to seven bits for MIDI and accumulating the checksum. Thus System-2
+SysEx is a direct read/write interface to the active image; this handler
+does not choose among stored EFG memories.
 
-The PCED effect selector is stored in `PFM_EDIT_EFFECT` (the PCED
-global effect-select byte). The host decodes it as 0=off and 1..12 as
-Delay/Pan/Chord across four EFG memories. `CTX81ZEngine::GetSelectedEffect`
-resolves this selector against the host's four-memory `TEffectMemoryBank`.
-That is a useful semantic host model, but it is not yet proof that the
-firmware copies a selected 55-byte EFG payload into `EFFECTS_PARAMS`
-at the same points or with the same gating.
+A correction to the earlier audit is important: `HI_CALL_18` is fully
+implemented in the audited `hi.asm`. It reads `SYS_TUNE`, performs a
+signed fixed-point conversion, and stores the two-byte result in
+`M0086`. It is a tuning helper, not an effect-image loader, and there
+is no missing external implementation to resolve for this vector.
+The previous statement that its implementation was absent, and the
+resulting proposal to search for an EFG transfer behind that vector,
+were incorrect.
 
-Specifically, the audited firmware `RECV_SYSEX_SYS2` path writes the
-active `EFFECTS_PARAMS` image directly; it does not itself select one
-of four host-style EFG banks. The `HI_CALL_18` vector is part of the
-firmware's external XROM call table, and its implementation is not
-present in the audited `hi.asm`/include sources. Therefore the exact
-firmware transfer from PCED selection and stored EFG memories to the
-active 55-byte block remains unproven from this source set.
+The effect-enable logic is instead visible in `HI_CALL_15`. When
+performance-edit mode is active (`M7772 & 0x04`), it reads
+`PFM_EDIT_EFFECT`: values 1, 2, and 3 select the firmware's Delay,
+Pan, and Chord enable paths respectively; other values clear the
+effect-enable bit. Outside performance-edit mode it uses editor context
+(`M7772`, `M7774`, and `M7788`) rather than the PCED selector.
+This routine configures effect enable flags in `M776B`; it does not
+copy an EFG payload into `EFFECTS_PARAMS`.
 
-Do not wire the live Delay coordinator to `GetSelectedEffect()` as if
-that alone supplied the firmware runtime image. The next compatibility
-step is to resolve the `HI_CALL_18` implementation/source and establish
-when the active effect bytes are loaded, whether they are global or
-per-chip, and how the selection interacts with direct System-2 SysEx
-updates. Until then, the host bank remains the authoritative semantic
-EFG store, while the exact firmware-equivalent active-image adapter is
-an explicit open item.
+The current source audit therefore establishes the active 55-byte
+parameter image, its direct System-2 SysEx interface, and the selector's
+role in enabling an effect type. It does not yet establish the exact
+firmware operation that transfers a selected stored EFG memory into the
+active image. That operation may be in another call path or outside the
+available source, but it must not be attributed to `HI_CALL_18`.
+Until the transfer semantics and timing are proven, do not wire the live
+Delay coordinator to `GetSelectedEffect()` as if the selector alone
+supplied a coherent firmware runtime image.
