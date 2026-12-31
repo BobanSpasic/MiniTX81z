@@ -493,14 +493,16 @@ int main()
            && fA354Accumulators.M77A6[2] == 0);
     assert(fA354Accumulators.M7796[0] == 1
            && fA354Accumulators.M77A6[0] == 11);
+    fA354Accumulators.M7796[2] = 0x2345;
+    fA354Accumulators.M77A6[2] = 0x6789;
     fA354State.M780EIncrement[2] = 0x1300;
     assert(CTX81ZDelayVoiceSnapshot::ResolveM780EForNote(
         fA354State, 0, &fA354Increment, &fA354Reset, &fA354ResolvedSlot));
     assert(!fA354Reset && fA354Increment == 0x1300);
     assert(CTX81ZDelayAccumulator::PrepareSlotForNote(
         &fA354Accumulators, fA354ResolvedSlot, fA354Increment));
-    assert(fA354Accumulators.M7796[2] == 0
-           && fA354Accumulators.M77A6[2] == 0);
+    assert(fA354Accumulators.M7796[2] == 0x2345
+           && fA354Accumulators.M77A6[2] == 0x6789);
 
     return 0;
 }
