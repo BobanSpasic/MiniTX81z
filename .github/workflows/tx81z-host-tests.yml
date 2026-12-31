@@ -21,6 +21,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y build-essential
       - name: USB MIDI SysEx assembler tests
         run: sh -x tests/run_usbmidisysexassembler_tests.sh
+      - name: RTP-MIDI SysEx reassembler tests
+        run: sh -x tests/run_applemidisysexreassembler_tests.sh
       - name: SysEx parser tests
         run: sh -x tests/run_tx81zsysex_tests.sh
       - name: Voice and edit-buffer tests
