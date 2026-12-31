@@ -455,6 +455,13 @@ int main()
     memset(&noteResult, 0xCC, sizeof(noteResult));
     assert(CTX81ZDelayVoiceSnapshot::CalculateNoteSlot(
         result, 0, pitchNote, feedbackLevel, 0x0D, dynamicTable, &noteResult));
+    result.OperatorEnableMask = 0x0D;
+    CTX81ZDelayVoiceSnapshot::TNoteResult snapshotMaskResult;
+    assert(CTX81ZDelayVoiceSnapshot::CalculateNoteSlot(
+        result, 0, pitchNote, feedbackLevel, dynamicTable,
+        &snapshotMaskResult));
+    assert(memcmp(&snapshotMaskResult, &noteResult,
+                  sizeof(noteResult)) == 0);
     uint8_t noteIndex = 0;
     assert(CTX81ZDelayOperatorLevel::CalculateNoteAdjustmentIndexFromBytes(
         result.M791B[0], static_cast<uint8_t>(pitchNote - 0x0Du), &noteIndex));
