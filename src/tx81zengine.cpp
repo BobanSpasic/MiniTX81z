@@ -1095,6 +1095,8 @@ void CTX81ZEngine::EndNotesForVoiceUnlocked(unsigned voiceNumber)
 
         m_PartState[partNumber].HasLastNote = false;
         m_PartState[partNumber].MonoNoteCount = 0;
+        m_DelaySourceTracker.ClearPart(static_cast<uint8_t>(partNumber));
+        if (partNumber == 0) m_DelayScheduler.Reset();
         for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
             if ((m_Slots[slot].Active || m_Slots[slot].PitchEGRelease)
                 && m_Slots[slot].Part == partNumber)
