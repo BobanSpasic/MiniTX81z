@@ -831,3 +831,55 @@ full voice refresh. Do not blindly recalculate M780E for unrelated
 operator-envelope or effect edits. Until the host edit/invalidation paths
 are mapped, retain explicit M780E inputs in the accumulator model rather
 than coupling it to a broad "patch changed" notification.
+
+
+## M780E invalidation: host edit-path audit (2026-12-31)
+
+The source mapping for the input to `F_9CF5` is now explicit:
+
+- The assembly reads VCED byte offset `$37` (decimal 55).
+- In the host's 128-byte VMEM layout, `m_Data[55]` is
+  `BreathPitchBias`. `CTX81ZVoice::GetGlobalParameters` exposes it
+  as `TGlobal::BreathPitchBias`; `ExportVCED` places it at VCED byte 55.
+- `CTX81ZVoice::SetGlobalParameter(23, value)` writes `m_Data[55]`.
+  The accepted range is 0..99. This is the direct UI/editor setter that
+  can alter the M780E source without replacing the whole voice.
+
+The engine paths have different scope and must not be conflated:
+
+- `SetVoiceGlobalParameter(part, 23, value)` edits the shared stored
+  voice selected by that performance part and ends notes for that voice.
+  If multiple parts select the same stored voice, all of them observe the
+  changed source byte.
+- `LoadVoiceEdit` and `LoadVoiceEditWithReset` replace only the global
+  edit buffer. They do not, by themselves, replace a performance part's
+  stored voice or its live instrument snapshot.
+- `StoreEditBufferVoice` copies the edit buffer into a stored voice-bank
+  entry. This can change the source for every performance part targeting
+  that entry; the edit buffer's previous value is not itself a live part
+  voice.
+- `ProgramChangeCommonVoiceTarget` changes the global edit buffer only;
+  it does not change PCED performance-part voice targets.
+- `SetLiveInstrumentVoice` changes a live single-mode instrument snapshot.
+  `RefreshLiveInstrumentVoicesFromPerformance` replaces the live
+  instrument snapshots from the current PCED part voice targets.
+- Performance part voice-target changes and voice-bank/bulk loads must be
+  treated as source-identity changes, not just byte-55 parameter edits.
+
+Therefore a correct M780E cache key needs both the selected voice identity
+(or the live single-mode instrument identity) and the current byte-55 value.
+A byte-55 edit invalidates every physical firmware slot routed to a part
+using the changed shared voice. A voice-target change invalidates the
+affected part's slots even when the new voice happens to have the same
+byte-55 value. In single mode, a live-instrument replacement invalidates
+the slots mapped to that instrument. Unrelated ACED/ACED2/ACED3 edits,
+operator edits, voice-name edits, and changes to other global parameters
+do not alter this particular M780E input.
+
+This is an invalidation analysis, not a live implementation. The host still
+needs one authoritative mapping from current firmware physical slots to
+their selected voice images, including single-mode's one-/two-instrument
+override. Do not calculate M780E from the edit buffer unless the firmware
+slot resolver actually selects that buffer for the active mode. Bulk SysEx
+receiver dispatch and all voice-bank load call sites must be audited before
+connecting the helper to live refresh scheduling.
