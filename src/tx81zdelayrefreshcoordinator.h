@@ -12,6 +12,7 @@
 #include <stdint.h>
 #include "tx81zdelayrefreshscheduler.h"
 #include "tx81zdelayrefreshstate.h"
+#include <string.h>
 
 class CTX81ZDelayRefreshCoordinator
 {
@@ -51,9 +52,11 @@ public:
     }
 
     CTX81ZDelayRefreshCoordinator()
-        : m_NextStep(0), m_StepCount(0), m_Active(false)
+        : m_NextStep(0), m_StepCount(0), m_Active(false),
+          m_PendingA68F(false), m_PendingHalf(0)
     {
         ClearPlan();
+        memset(&m_PendingResult, 0, sizeof(m_PendingResult));
     }
 
     // Begin one firmware CMI event. The scheduler's M006D/M7767 state
@@ -93,9 +96,9 @@ public:
         return true;
     }
 
-    // Apply the next F_A68F half using a fresh caller-supplied coherent
-    // snapshot. Failed calculations do not consume the step or mutate the
-    // persistent table. The caller performs the returned OPZ writes.
+    // Prepare the next F_A68F half using a fresh coherent snapshot.
+    // This does not commit M7873 or advance the plan: the caller must apply
+    // every returned OPZ write, then call CompleteNextA68F().
     bool ApplyNextA68F(
         TState *state,
         const CTX81ZDelayControllerRefresh::EntryInput *controllerInputs,
@@ -104,19 +107,55 @@ public:
         uint8_t effectState,
         CTX81ZDelayFirmwareRefresh::TResult *result)
     {
-        if (!m_Active || state == 0 || m_NextStep >= m_StepCount
+        if (!m_Active || m_PendingA68F || state == 0
+            || !state->Refresh.Initialized
+            || m_NextStep >= m_StepCount
+            || m_Steps[m_NextStep] != StepA68F || result == 0)
+            return false;
+        CTX81ZDelayFirmwareRefresh::TResult staged;
+        if (!CTX81ZDelayFirmwareRefresh::UpdateHalf(
+                controllerInputs, voiceScale, branchFlags,
+                operatorOutputBase, state->Refresh.DynamicTable,
+                state->Refresh.NextHalf, effectFlags, effectState, &staged))
+            return false;
+        m_PendingHalf = state->Refresh.NextHalf;
+        memcpy(&m_PendingResult, &staged, sizeof(staged));
+        memcpy(result, &staged, sizeof(staged));
+        m_PendingA68F = true;
+        return true;
+    }
+
+    // Re-read the exact prepared writes if a hardware write batch needs to
+    // be retried. No new snapshot/calculation is performed.
+    bool GetPendingA68FResult(
+        CTX81ZDelayFirmwareRefresh::TResult *result) const
+    {
+        if (!m_PendingA68F || result == 0) return false;
+        memcpy(result, &m_PendingResult, sizeof(*result));
+        return true;
+    }
+
+    // Call only after all OPZ writes from the prepared result succeeded.
+    // The persistent M7873 table and half phase then commit atomically.
+    bool CompleteNextA68F(TState *state)
+    {
+        if (!m_Active || !m_PendingA68F || state == 0
+            || !state->Refresh.Initialized
+            || state->Refresh.NextHalf != m_PendingHalf
+            || m_NextStep >= m_StepCount
             || m_Steps[m_NextStep] != StepA68F)
             return false;
-        if (!CTX81ZDelayRefreshState::ApplyHalf(
-                &state->Refresh, controllerInputs, voiceScale, branchFlags,
-                operatorOutputBase, effectFlags, effectState, result))
-            return false;
+        memcpy(state->Refresh.DynamicTable, m_PendingResult.DynamicTable,
+               CTX81ZDelayRefreshState::DynamicEntryCount);
+        state->Refresh.NextHalf ^= 1u;
+        m_PendingA68F = false;
         ++m_NextStep;
         UpdateActive();
         return true;
     }
 
     bool IsBusy() const { return m_Active; }
+    bool HasPendingA68F() const { return m_PendingA68F; }
 
 private:
     bool CanBegin(const TState *state, const TPlan *plan) const
@@ -160,6 +199,9 @@ private:
     unsigned m_NextStep;
     unsigned m_StepCount;
     bool m_Active;
+    bool m_PendingA68F;
+    uint8_t m_PendingHalf;
+    CTX81ZDelayFirmwareRefresh::TResult m_PendingResult;
 };
 
 #endif
