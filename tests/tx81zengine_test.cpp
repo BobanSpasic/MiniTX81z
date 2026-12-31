@@ -512,6 +512,19 @@ int main()
     assert(panSink.LFOReads == 1);
     // LFO at its positive extreme pans output-I fully away (carrier TL=127).
     assert((LastRegisterData(panSink, 0x78) & 0x7f) == 127);
+
+    // Returning the LFO to center must restore the unpanned level. This
+    // catches accidental compounding of attenuation across audio updates.
+    panSink.LFOValue = 64;
+    panEngine.AdvancePitchEnvelope(128, 48000);
+    assert(panSink.LFOReads == 2);
+    assert((LastRegisterData(panSink, 0x78) & 0x7f) < 127);
+
+    // Repeated updates at the same center value must remain stable.
+    const uint8_t centeredPanLevel = LastRegisterData(panSink, 0x78) & 0x7f;
+    panEngine.AdvancePitchEnvelope(128, 48000);
+    assert(panSink.LFOReads == 3);
+    assert((LastRegisterData(panSink, 0x78) & 0x7f) == centeredPanLevel);
     assert(panEngine.NoteOff(0, 60));
 
     // DX11 can have four delayed notes sounding at once. The single-chip
