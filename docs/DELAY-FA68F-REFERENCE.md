@@ -1252,3 +1252,22 @@ F_9CF5 conversion produces exactly $1300 when VCED Breath Pitch Bias byte
 $37 is zero. Thus the comparison is not an unreachable special case; it
 changes whether a newly started note inherits or clears the selected slot's
 existing M7796/M77A6 history.
+
+
+## Exact F_8525 history initialization branches (2026-12-31)
+
+The earlier `InitializeSlot()` helper only represented the primitive
+conditional `$3FFF` write; it was not a complete translation of F_8525.
+`InitializeFromF_8525()` now models the full branch structure from the HI-bank
+assembly. For M7846 selector 1/2, it checks M782E at M7850/M7851 and, when
+active, ORs `$10`/`$20` into M7852 for the firmware register write. It does
+not reset the input slot's M7836 history on those branches. For selectors
+0/3, it checks M782E[inputSlot] and conditionally resets that history word to
+`$3FFF`. All branches then independently test M782E[0] and may reset slot
+zero to `$3FFF`. Negative LFO source indices skip the source check, while
+invalid nonnegative indices are rejected atomically by the host helper.
+
+The helper returns the updated M7852 byte, whether firmware would write it,
+and a mask of history words reset. It does not perform OPZ I/O. Tests cover
+both selectors, both non-LFO selectors, negative and invalid source indices,
+slot-zero's independent condition, and failure atomicity.
