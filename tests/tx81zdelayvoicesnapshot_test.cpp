@@ -45,6 +45,8 @@ static void TestM780ESourceSnapshotIdentityAndRefresh()
         assert(first.M780ESourceBreathPitchBias[slot] == 44);
         assert(first.M781ESourceBreathControllerAmplitude[slot] == 0);
         assert(first.M781EIncrement[slot] == 0x0001);
+        assert(first.M781ESourceBreathControllerAmplitude[slot] == 0);
+        assert(first.M781EIncrement[slot] == 0x0001);
         uint16_t expectedM780E = 0;
         assert(CTX81ZDelayM780E::CalculateFromBreathPitchBias(44, &expectedM780E));
         assert(first.M780EIncrement[slot] == expectedM780E);
