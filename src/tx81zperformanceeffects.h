@@ -495,17 +495,18 @@ public:
         return true;
     }
 
-    // F_A155's pre-dynamic result is stored in M78A3. Expose it
-    // separately so callers do not confuse the base level with the final
-    // value after M7873 is added.
-    static bool CalculateBase(uint8_t keyMapValue,
+    // F_A155's pre-dynamic result is stored in M78A3. M00F0 is the
+    // feedback-level accumulator copied from M00F1 by F_83C0; it multiplies
+    // the M78D3 coefficient. Pitch contributes separately through the
+    // M7943 noteAdjustment term. M7873 is added by the caller afterward.
+    static bool CalculateBase(uint8_t feedbackLevel,
                               uint8_t operatorCoefficient,
                               uint8_t operatorBase,
                               uint8_t noteAdjustment,
                               uint8_t *m78a3)
     {
         if (m78a3 == 0) return false;
-        unsigned value = (static_cast<unsigned>(keyMapValue)
+        unsigned value = (static_cast<unsigned>(feedbackLevel)
                           * operatorCoefficient) >> 8;
         value += operatorBase;
         if (value > 255u) value = 255u;
