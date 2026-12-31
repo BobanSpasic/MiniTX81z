@@ -32,6 +32,12 @@ public:
         uint8_t M7933[SlotCount];
         uint8_t M793B[SlotCount];
         uint8_t M7846[SlotCount];
+        // Exact voice-bank identity and VCED byte $37 (Breath Pitch Bias)
+        // selected for each physical slot. This is the M780E producer input,
+        // not the derived M780E fixed-point increment.
+        uint16_t M780ESourceVoiceTarget[SlotCount];
+        uint8_t M780ESourceBreathPitchBias[SlotCount];
+        uint8_t M780ESourceValidMask;
         uint8_t M7850;
         uint8_t M7851;
         uint8_t ValidMask;
@@ -167,6 +173,12 @@ public:
                     global.Transpose, parts[owner].NoteShift,
                     performanceEditMode, false);
             staged.M791B[slot] = noteShifts[slot];
+            staged.M780ESourceVoiceTarget[slot] = static_cast<uint16_t>(
+                static_cast<unsigned>(parts[owner].VoiceNumberMSB) * 128u
+                + parts[owner].VoiceNumber);
+            staged.M780ESourceBreathPitchBias[slot] = global.BreathPitchBias;
+            staged.M780ESourceValidMask = static_cast<uint8_t>(
+                staged.M780ESourceValidMask | (1u << slot));
 
             for (unsigned op = 0; op < OperatorCount; ++op)
             {
@@ -235,6 +247,7 @@ public:
         }
 
         staged.ValidMask = stagedMask;
+        staged.M780ESourceValidMask = stagedMask;
         memcpy(result, &staged, sizeof(staged));
         return true;
     }
