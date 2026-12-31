@@ -1835,6 +1835,20 @@ int main()
         assert(m780eSnapshot.M781EIncrement[slot] == 0x001B);
     }
 
+    // VCED parameter 22 edits byte $36 (Breath Controller Amplitude),
+    // the independent source of M781E. A shared stored voice refreshes every
+    // slot that resolves to it on the next snapshot build.
+    assert(m780eEngine.SetVoiceGlobalParameter(0, 22, 5));
+    assert(m780eEngine.BuildPerformanceDelayVoiceSnapshot(
+        false, &m780eSnapshot, &m780eSnapshot));
+    for (unsigned slot = 0; slot < 4; ++slot)
+    {
+        assert(m780eSnapshot.M781ESourceBreathControllerAmplitude[slot] == 5);
+        assert(m780eSnapshot.M781EIncrement[slot] == 0x0052);
+    }
+    for (unsigned slot = 4; slot < 8; ++slot)
+        assert(m780eSnapshot.M781EIncrement[slot] == 0x001B);
+
     // Editing byte $37 through either part updates the shared bank voice,
     // and every slot currently routed to that voice sees the new value.
     assert(m780eEngine.SetVoiceGlobalParameter(0, 23, 30));
