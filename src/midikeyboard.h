@@ -60,6 +60,7 @@ private:
 	};
 	uint8_t m_SysEx[USB_SYSEX_BUFFER_SIZE];
 	unsigned m_nSysExIdx;
+	bool m_bDiscardSysEx;
 
 private:
 	unsigned m_nInstance;
