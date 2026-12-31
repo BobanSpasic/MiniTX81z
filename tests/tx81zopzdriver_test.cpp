@@ -942,13 +942,13 @@ int main()
         const uint8_t directLevels[4] = { 7, 19, 83, 127 };
         assert(overrideDriver.SetOperatorLevelOverrides(2, directLevels));
         assert(overrideSink.Writes.size() == 4);
-        assert(overrideSink.Writes[0].Address == 0x7a
+        assert(overrideSink.Writes[0].Address == 0x62
             && overrideSink.Writes[0].Data == 7);
-        assert(overrideSink.Writes[1].Address == 0x72
+        assert(overrideSink.Writes[1].Address == 0x6a
             && overrideSink.Writes[1].Data == 19);
-        assert(overrideSink.Writes[2].Address == 0x6a
+        assert(overrideSink.Writes[2].Address == 0x72
             && overrideSink.Writes[2].Data == 83);
-        assert(overrideSink.Writes[3].Address == 0x62
+        assert(overrideSink.Writes[3].Address == 0x7a
             && overrideSink.Writes[3].Data == 127);
 
         overrideSink.Writes.clear();
