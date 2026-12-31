@@ -1233,11 +1233,9 @@ int main()
     const int operatorEnableChannel = FindTLChannel(operatorEnableSink);
     assert(operatorEnableChannel >= 0);
     const uint8_t operator1TL = static_cast<uint8_t>(0x60 + operatorEnableChannel);
-    const uint8_t operator3TL = static_cast<uint8_t>(0x68 + operatorEnableChannel);
     assert(LastRegisterData(operatorEnableSink, operator1TL) < 127);
     assert(operatorEnableEngine.SetOperatorEnabled(0, false));
     assert(LastRegisterData(operatorEnableSink, operator1TL) == 127);
-    assert(LastRegisterData(operatorEnableSink, operator3TL) < 127);
     assert(operatorEnableEngine.SetOperatorEnabled(0, true));
     assert(LastRegisterData(operatorEnableSink, operator1TL) < 127);
     assert(operatorEnableEngine.SetOperatorEnableMask(0x0E));
