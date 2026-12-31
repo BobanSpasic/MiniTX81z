@@ -341,8 +341,8 @@ int main()
         CTX81ZOPZDriver algorithmDriver(&algorithmSink);
         assert(algorithmDriver.ProgramVoice(0, algorithmVoice, part, 60, 127));
         assert(FindWrite(algorithmSink, 0x78) == expectedOffsets[algorithm][0]);
-        assert(FindWrite(algorithmSink, 0x70) == expectedOffsets[algorithm][1]);
-        assert(FindWrite(algorithmSink, 0x68) == expectedOffsets[algorithm][2]);
+        assert(FindWrite(algorithmSink, 0x70) == expectedOffsets[algorithm][2]);
+        assert(FindWrite(algorithmSink, 0x68) == expectedOffsets[algorithm][1]);
         assert(FindWrite(algorithmSink, 0x60) == expectedOffsets[algorithm][3]);
     }
 
