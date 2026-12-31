@@ -30,6 +30,66 @@ public:
         state->Initialized = true;
     }
 
+    struct TInitializationResult
+    {
+        uint8_t M7852;
+        uint8_t HistoryResetMask;
+        bool WriteM7852;
+    };
+
+    // Exact F_8525 history and M7852 branch behavior. Selectors 1/2
+    // inspect M782E at the selected LFO source and conditionally set the
+    // corresponding M7852 bit. Selectors 0/3 instead conditionally reset the
+    // input slot's M7836 history. Every branch then independently checks
+    // M782E[0] and may reset slot zero as well.
+    static bool InitializeFromF_8525(
+        TState *state, unsigned inputSlot, const uint8_t *routing,
+        uint8_t lfo1SourceSlot, uint8_t lfo2SourceSlot,
+        const uint8_t *m782eFlags, uint8_t currentM7852,
+        TInitializationResult *result)
+    {
+        if (state == 0 || !state->Initialized || inputSlot >= SlotCount
+            || routing == 0 || m782eFlags == 0 || result == 0)
+            return false;
+
+        TState staged = *state;
+        TInitializationResult stagedResult = {};
+        stagedResult.M7852 = currentM7852;
+        const unsigned selector = routing[inputSlot] & 0x03u;
+        if (selector == 1u || selector == 2u)
+        {
+            const uint8_t source = selector == 1u
+                ? lfo1SourceSlot : lfo2SourceSlot;
+            if (source < 0x80u)
+            {
+                if (source >= SlotCount) return false;
+                if (m782eFlags[source] != 0)
+                {
+                    stagedResult.M7852 = static_cast<uint8_t>(
+                        stagedResult.M7852 | (selector == 1u ? 0x10u : 0x20u));
+                    stagedResult.WriteM7852 = true;
+                }
+            }
+        }
+        else if (m782eFlags[inputSlot] != 0)
+        {
+            staged.History[inputSlot] = 0x3FFFu;
+            stagedResult.HistoryResetMask = static_cast<uint8_t>(
+                stagedResult.HistoryResetMask | (1u << inputSlot));
+        }
+
+        if (m782eFlags[0] != 0)
+        {
+            staged.History[0] = 0x3FFFu;
+            stagedResult.HistoryResetMask = static_cast<uint8_t>(
+                stagedResult.HistoryResetMask | 1u);
+        }
+
+        *state = staged;
+        *result = stagedResult;
+        return true;
+    }
+
     // Models only F_AAF7's M7836 word update. Slot zero is unconditional;
     // slots 1..7 advance only for (routing[slot] & 3) == 3. Arithmetic wraps
     // exactly as the firmware's 16-bit ADDD/STD sequence does. The derived
