@@ -243,7 +243,29 @@ int main()
     };
     const uint8_t editACED2[CTX81ZVoice::ACED2Size] = {45, 46, 50, 47, 1, 0, 1, 0, 0x0b, 0};
     uint8_t readACED[CTX81ZVoice::ACEDSize], readACED2[CTX81ZVoice::ACED2Size];
+    uint8_t operatorEnableMask = 0;
+    assert(engine.GetOperatorEnableMask(&operatorEnableMask));
+    assert(operatorEnableMask == 0x0F);
+    assert(engine.SetOperatorEnableMask(0x05));
+    assert(engine.GetOperatorEnableMask(&operatorEnableMask));
+    assert(operatorEnableMask == 0x05);
+    assert(engine.SetOperatorEnabled(1, true));
+    assert(engine.SetOperatorEnabled(2, false));
+    assert(engine.GetOperatorEnableMask(&operatorEnableMask));
+    assert(operatorEnableMask == 0x03);
+    assert(!engine.SetOperatorEnableMask(0x10));
+    assert(!engine.SetOperatorEnabled(4, true));
+    assert(!engine.GetOperatorEnableMask(0));
     assert(engine.LoadVoiceEdit(editVCED));
+    assert(engine.GetOperatorEnableMask(&operatorEnableMask));
+    assert(operatorEnableMask == 0x0F);
+    assert(engine.SetOperatorEnableMask(0x06));
+    assert(engine.LoadAdditionalVoiceEdit(editACED));
+    assert(engine.GetOperatorEnableMask(&operatorEnableMask));
+    assert(operatorEnableMask == 0x06); // ACED does not reload/reset OP_ENABLE.
+    assert(engine.LoadVoiceEdit(editVCED));
+    assert(engine.GetOperatorEnableMask(&operatorEnableMask));
+    assert(operatorEnableMask == 0x0F); // VCED load resets all operators on.
     assert(engine.LoadAdditionalVoiceEdit(editACED));
     assert(engine.LoadAdditionalVoiceEdit2(editACED2));
     assert(engine.LoadVoiceEditWithReset(editVCED, false, false)); // Combined sequence preserves both.
