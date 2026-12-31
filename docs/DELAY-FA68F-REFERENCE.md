@@ -923,3 +923,79 @@ treat an edit-buffer load as an active voice change, nor assume a stored
 voice-bank load also updates live single-mode snapshots.
 
 No production M780E cache or audio-path wiring is introduced by this audit.
+
+
+## MIDI SysEx receive and engine dispatch (2026-12-31)
+
+The TX81Z SysEx path is present; it is not routed through the UI. The
+receive path is:
+
+1. USB, serial, AppleMIDI/RTP-MIDI, and UDP-MIDI device handlers deliver
+   complete MIDI messages to `CMIDIDevice::MIDIMessageHandler`.
+   The UDP/RTP device callbacks call that same handler directly; the
+   transport layer does not interpret TX81Z payloads.
+2. For a message beginning with `F0`, `MIDIMessageHandler` takes the
+   SysEx branch and iterates the configured tone generators. For a TX81Z
+   instance, routing is checked with `IsTX81ZSysExChannel`, which uses
+   that instance's Yamaha Basic Receive Channel rather than the generic
+   MiniDexed channel map.
+3. The generic TX816/TX216 seven-byte parameter message is handled in
+   `mididevice.cpp`. Other TX81Z messages reach
+   `CMIDIDevice::HandleSystemExclusive`, which calls
+   `CMiniDexed::checkSystemExclusive`.
+4. `checkSystemExclusive` performs the Yamaha message parsing in
+   `CTX81ZSysEx` and then calls the matching engine or per-TG state
+   method. This is the actual bridge from MIDI reception to the typed
+   SysEx parser and engine mutation APIs.
+
+The currently confirmed dispatch includes:
+
+- Effect Parameter Change -> `SetEffectParameter` (only if that effect
+  memory has already been loaded).
+- System Parameter Change -> runtime TX81Z system-parameter state; these
+  short messages are accepted even when bulk SysEx reception is disabled.
+- System Setup -> `ApplySystemSetup` and the corresponding per-TG
+  receive/transmit/controller flags.
+- Program Change Table (S1) -> the per-TG
+  `TProgramChangeTable` object.
+- EFG1..EFG4 effect bulk data -> `LoadEffectGroup`.
+- User microtuning octave/full dumps -> per-TG retained microtuning data.
+  The source explicitly notes that this data is not yet applied to note
+  pitch.
+- VMEM voice bank -> `LoadVoiceBank`; the receiver assigns the next
+  internal voice-bank slot using `m_nTX81ZBankSlot[t]++` modulo the
+  engine bank count.
+- PMEM performance bank -> `LoadPerformanceBank`.
+- Performance edit -> `LoadPerformanceEdit`.
+- VCED, ACED, ACED2 and ACED3 -> the corresponding edit-buffer load
+  methods, with VCED/ACED/ACED2 sequencing handled by
+  `TVoiceEditSequence`.
+
+Important scope limitations remain visible in the implementation:
+
+- A five-byte Yamaha voice dump request is answered through
+  `getSysExVoiceDump`. The corresponding five-byte bank dump request
+  is explicitly logged as not implemented.
+- A received VMEM bank is loaded into the next internal bank slot; this
+  dispatch does not itself establish which bank the user intended to
+  replace. Verify the bank-slot selection protocol before treating this
+  as fully compatible bank addressing.
+- Loading PMEM replaces the stored performance-bank contents; it does not
+  itself select or activate a performance. Activation is a separate
+  `SetPerformance` operation.
+- VCED/ACED-family dumps update the edit buffer. They do not automatically
+  store that edit buffer into a performance part's voice-bank entry.
+- User microtuning dumps are retained but not yet connected to note pitch.
+- The outer MIDI handler requires a minimum SysEx length of three bytes
+  before reading the Yamaha device/channel byte. The transport callbacks
+  shown above pass messages to the handler; a separate end-to-end test
+  should still verify SysEx packet reassembly for each physical/virtual
+  transport and large bulk dumps.
+
+This confirms that SysEx dispatch is implemented for the listed message
+families. It does not prove complete TX81Z/DX11 protocol coverage or
+real-device interoperability. For M780E work, the relevant distinction is
+that a received VMEM dump changes stored voice-bank entries, while VCED
+and ACED-family messages change the edit buffer. The subsequent store,
+performance-target, and live-instrument refresh paths must remain explicit
+when invalidating the per-slot M780E source cache.
