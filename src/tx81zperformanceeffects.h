@@ -670,8 +670,8 @@ public:
         uint8_t operatorDepth;       // M7D33 + index ($18,X)
         uint8_t partSelector;        // M793B; negative means unused
         uint8_t partBreath0;         // INST_BREATH[part]
-        uint8_t partBreath8;         // INST_BREATH[part + $08]
-        uint8_t partBreath10;        // INST_BREATH[part + $10]
+        uint8_t partFoot;            // INST_FOOT[part] == INST_BREATH[part + $08]
+        uint8_t partVolume;          // INST_VOLUME[part] == INST_BREATH[part + $10]
         uint8_t partEffect;          // M7753[part]
         uint8_t feedback;            // M776D
         uint8_t effectFlags;         // M776B
@@ -702,6 +702,31 @@ public:
         return true;
     }
 
+    // RX_CC_FOOT executes ASLA before F_D012(INST_FOOT).
+    static bool ScaleMidiFootValue(uint8_t midiValue, uint8_t *firmwareValue)
+    {
+        return ScaleMidiBreathValue(midiValue, firmwareValue);
+    }
+
+    // RX_CC_VOLUME executes ASLA, COMA, DECA before F_D012(INST_VOLUME).
+    // This is the live MIDI override representation, not the PCED default.
+    static bool ScaleMidiVolumeValue(uint8_t midiValue, uint8_t *firmwareValue)
+    {
+        if (firmwareValue == 0 || midiValue > 127u) return false;
+        *firmwareValue = static_cast<uint8_t>(254u - midiValue * 2u);
+        return true;
+    }
+
+    // CALC_INST_VOLUME uses MUL_660 then COMA for the PCED 0..99 value.
+    static bool ScalePerformanceVolume(uint8_t performanceValue,
+                                       uint8_t *firmwareValue)
+    {
+        if (firmwareValue == 0 || performanceValue > 99u) return false;
+        const uint8_t productHigh = static_cast<uint8_t>(
+            (static_cast<unsigned>(performanceValue) * 660u) >> 8);
+        *firmwareValue = static_cast<uint8_t>(~productHigh);
+        return true;
+    }
     static bool UpdateHalf(const EntryInput *inputs, unsigned half,
                            EntryResult *results)
     {
@@ -740,11 +765,11 @@ public:
         // M7D2B = M7D1B - high(M7D1B*breath[+8]) + breath[+16].
         // SUBA/ADDA carry saturates to $FF before COMA.
         const uint8_t levelScale = static_cast<uint8_t>(
-            (static_cast<unsigned>(in.operatorValue) * in.partBreath8) >> 8);
+            (static_cast<unsigned>(in.operatorValue) * in.partFoot) >> 8);
         const uint8_t levelSub = static_cast<uint8_t>(
             in.operatorValue - levelScale);
         const unsigned levelAdd = static_cast<unsigned>(levelSub)
-            + in.partBreath10;
+            + in.partVolume;
         const uint8_t levelBeforeComplement = levelAdd > 0xFFu
             ? 0xFFu : static_cast<uint8_t>(levelAdd);
 
