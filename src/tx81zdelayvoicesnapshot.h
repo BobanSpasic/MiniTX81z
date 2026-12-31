@@ -52,6 +52,8 @@ public:
         uint8_t M7850;
         uint8_t M7851;
         uint8_t ValidMask;
+        // Runtime editor state, independent of the stored VCED voice image.
+        uint8_t OperatorEnableMask;
     };
 
     // Build the voice-derived arrays for the eight physical firmware slots.
@@ -425,6 +427,18 @@ public:
         uint8_t NoteAdjustmentIndex[OperatorCount];
         uint8_t OperatorEnabled[OperatorCount];
     };
+
+    // Engine snapshots carry the current transient OP_ENABLE state. This
+    // overload prevents callers from silently substituting an algorithm- or
+    // voice-derived value when calculating the firmware's F_A155 levels.
+    static bool CalculateNoteSlot(const TState &snapshot, unsigned firmwareSlot,
+                                  unsigned pitchNote, unsigned feedbackLevel,
+                                  const uint8_t *dynamicTable,
+                                  TNoteResult *result)
+    {
+        return CalculateNoteSlot(snapshot, firmwareSlot, pitchNote,
+            feedbackLevel, snapshot.OperatorEnableMask, dynamicTable, result);
+    }
 
     // Exact F_A354 selection performed before F_A155. slotControl is
     // M7846[0..7]; lfo1SourceSlot/lfo2SourceSlot are M7850/M7851.
