@@ -28,6 +28,25 @@ static uint8_t FindWrite(const CTestSink &sink, uint8_t address, unsigned occurr
 
 int main()
 {
+    // F_9B02 runs after base global-LFO programming and overrides the
+    // corresponding shared LFO registers with the final per-slot values.
+    {
+        CTestSink overrideSink;
+        CTX81ZOPZDriver overrideDriver(&overrideSink);
+        assert(overrideDriver.ProgramFirmwareLFOOverrides(0x03, 0x18, 0x16));
+        assert(overrideSink.Writes.size() == 2);
+        assert(overrideSink.Writes[0].Address == 0x16
+               && overrideSink.Writes[0].Data == 0x16);
+        assert(overrideSink.Writes[1].Address == 0x18
+               && overrideSink.Writes[1].Data == 0x18);
+        overrideSink.Writes.clear();
+        assert(overrideDriver.ProgramFirmwareLFOOverrides(0, 0xAA, 0xBB));
+        assert(overrideSink.Writes.empty());
+        assert(!overrideDriver.ProgramFirmwareLFOOverrides(0x80, 0, 0));
+        assert(overrideSink.Writes.empty());
+    }
+
+
     // Measured TX81Z LFO delay completion times (1/48 s ticks) and the
     // documented zero-then-linear pitch-depth ramp.
     uint16_t vibratoIncrement = 0;
