@@ -668,6 +668,43 @@ int main()
     }
     assert(stoppedEchoes == generatedEchoes);
 
+    // Same-pitch notes owned by different parts/allocator generations must
+    // receive independent delayed Note Off countdowns.
+    records.Reset();
+    CTX81ZDelayRecordBank::TSourceIdentity ownerA = { 0, 0, 12, 0xA001u };
+    CTX81ZDelayRecordBank::TSourceIdentity ownerB = { 3, 2, 44, 0xB002u };
+    assert(records.AllocateOwned(60, 99, 1, 0, 0, ownerA));
+    assert(records.AllocateOwned(60, 99, 1, 0, 0, ownerB));
+    assert(records.NoteOffOwned(60, ownerB));
+    assert(!records.NoteOffOwned(60, ownerB));
+    assert(records.Tick(recordEvents,
+        CTX81ZDelayRecordBank::MaxEventsPerTick) == 0);
+    const unsigned ownedEvents = records.Tick(recordEvents,
+        CTX81ZDelayRecordBank::MaxEventsPerTick);
+    assert(ownedEvents == 3);
+    uint32_t ownerBRecordId = 0;
+    uint32_t ownerARecordId = 0;
+    bool ownerBStopped = false;
+    for (unsigned i = 0; i < ownedEvents; ++i)
+    {
+        if (recordEvents[i].Type == CTX81ZDelayRecordBank::EchoStart)
+        {
+            if (recordEvents[i].Source.AllocatorToken == ownerA.AllocatorToken)
+                ownerARecordId = recordEvents[i].RecordId;
+            if (recordEvents[i].Source.AllocatorToken == ownerB.AllocatorToken)
+                ownerBRecordId = recordEvents[i].RecordId;
+        }
+        else
+        {
+            assert(recordEvents[i].Source.AllocatorToken == ownerB.AllocatorToken);
+            ownerBStopped = true;
+            assert(recordEvents[i].RecordId == ownerBRecordId);
+        }
+    }
+    assert(ownerARecordId != 0 && ownerBRecordId != 0 && ownerBStopped);
+    assert(records.NoteOffOwned(60, ownerA));
+    assert(!records.NoteOffOwned(60, ownerB));
+
     // The firmware has four records, not an unbounded or 32-entry record bank.
     records.Reset();
     for (unsigned i = 0; i < CTX81ZDelayRecordBank::Capacity; ++i)
