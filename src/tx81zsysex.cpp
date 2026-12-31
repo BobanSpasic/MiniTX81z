@@ -427,6 +427,29 @@ CTX81ZSysEx::TResult CTX81ZSysEx::ParseEffectParameterChange(
     return ResultOK;
 }
 
+
+CTX81ZSysEx::TResult CTX81ZSysEx::BuildEffectParameterChange(
+    uint8_t channel, uint8_t group, uint8_t parameter, uint8_t data,
+    uint8_t *message, size_t capacity, size_t *written)
+{
+    if (!message || !written) return ResultNull;
+    if (capacity < 8) return ResultCapacity;
+    if (channel > 15 || group > 3 || parameter > 54 || data > 0x7f)
+        return ResultDataByte;
+
+    static const uint8_t groupCodes[4] = {124, 120, 121, 122};
+    message[0] = 0xf0;
+    message[1] = 0x43;
+    message[2] = static_cast<uint8_t>(0x10 | channel);
+    message[3] = 0x20; // Group 4, subgroup 0.
+    message[4] = groupCodes[group];
+    message[5] = parameter;
+    message[6] = data;
+    message[7] = 0xf7;
+    *written = 8;
+    return ResultOK;
+}
+
 CTX81ZSysEx::TResult CTX81ZSysEx::ParseSystemParameterChange(
     const uint8_t *message, size_t length, TSystemParameterChange *change)
 {
