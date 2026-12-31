@@ -52,7 +52,8 @@ public:
         bool performanceEditMode,
         const TState *previous,
         TState *result,
-        const int8_t *runtimeSlotParts = 0)
+        const int8_t *runtimeSlotParts = 0,
+        const CTX81ZVoice *const slotVoices[SlotCount] = 0)
     {
         if (voices == 0 || result == 0) return false;
 
@@ -145,17 +146,22 @@ public:
             staged.M7933[slot] = assignmentFlags[slot];
 
             if (owner < 0) continue;
-            if (voices[owner] == 0) return false;
+            // A live allocator slot retains its selected VoiceNumber. Prefer
+            // that exact voice image when supplied; otherwise preserve the
+            // legacy per-performance-part lookup.
+            const CTX81ZVoice *slotVoice = slotVoices != 0
+                ? slotVoices[slot] : voices[owner];
+            if (slotVoice == 0) return false;
 
             uint8_t m7913 = 0;
             if (!CTX81ZFirmwareOPZKey::BuildM7913Value(
-                    *voices[owner], assignmentFlags[slot], &m7913))
+                    *slotVoice, assignmentFlags[slot], &m7913))
                 return false;
             branchFlags[slot] = m7913;
             staged.M7913[slot] = m7913;
 
             CTX81ZVoice::TGlobal global;
-            if (!voices[owner]->GetGlobalParameters(&global)) return false;
+            if (!slotVoice->GetGlobalParameters(&global)) return false;
             noteShifts[slot] =
                 CTX81ZDelayOperatorLevel::CalculateNoteShift(
                     global.Transpose, parts[owner].NoteShift,
@@ -165,7 +171,7 @@ public:
             for (unsigned op = 0; op < OperatorCount; ++op)
             {
                 CTX81ZVoice::TOperator voiceOperator;
-                if (!voices[owner]->GetOperator(op, &voiceOperator))
+                if (!slotVoice->GetOperator(op, &voiceOperator))
                     return false;
                 const unsigned index = op * SlotCount + slot;
                 scaleIndices[index] = voiceOperator.EGBiasSensitivity;
