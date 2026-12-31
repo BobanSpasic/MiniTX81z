@@ -1527,40 +1527,57 @@ bool CTX81ZEngine::NoteOffUnlocked(unsigned partNumber, uint8_t note)
         return true;
     }
 
-    uint32_t oldestGroup = 0xffffffffu;
-    for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
-        if (m_Slots[i].Active && m_Slots[i].KeyDown && m_Slots[i].Part == partNumber
-            && m_Slots[i].SourceNote == note && m_Slots[i].Age < oldestGroup)
-            oldestGroup = m_Slots[i].Age;
-    if (oldestGroup == 0xffffffffu)
+    // For Delay-enabled source keys, the ledger is authoritative: a stolen
+    // older key must be consumed before a newer same-pitch key still sounding
+    // in the allocator. Sustain keeps the ledger entry until pedal release.
+    CTX81ZDelaySourceTracker::TSource trackedSource;
+    const bool tracked = partNumber == 0
+        && m_DelaySourceTracker.FindOldest(
+            static_cast<uint8_t>(partNumber), note, &trackedSource);
+    uint32_t groupAge = tracked ? trackedSource.AllocatorToken : 0;
+    if (tracked)
     {
-        // If the source allocator slot was stolen, recover the original
-        // generation token from the key ledger instead of cancelling an
-        // unrelated same-pitch group's delayed events.
-        if (partNumber == 0)
+        bool ownerStillAllocated = false;
+        for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
+            if (m_Slots[i].Active && m_Slots[i].KeyDown
+                && m_Slots[i].Part == partNumber
+                && m_Slots[i].ChordGroupAge == groupAge)
+            { ownerStillAllocated = true; break; }
+        if (!ownerStillAllocated)
         {
-            CTX81ZDelaySourceTracker::TSource source;
-            if (m_DelaySourceTracker.TakeOldest(
-                    static_cast<uint8_t>(partNumber), note, &source))
-            {
-                m_DelayScheduler.CancelGroup(source.AllocatorToken);
-                return true;
-            }
-            // Compatibility fallback for keys started before source tracking
-            // was available or when the bounded ledger was full.
-            return m_DelayScheduler.CancelOldestGroupForNote(note) != 0;
+            m_DelaySourceTracker.RemoveToken(groupAge);
+            m_DelayScheduler.CancelGroup(groupAge);
+            return true;
         }
-        return false;
+    }
+    else
+    {
+        uint32_t oldestGroup = 0xffffffffu;
+        for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
+            if (m_Slots[i].Active && m_Slots[i].KeyDown
+                && m_Slots[i].Part == partNumber
+                && m_Slots[i].SourceNote == note
+                && m_Slots[i].Age < oldestGroup)
+                oldestGroup = m_Slots[i].Age;
+        if (oldestGroup == 0xffffffffu)
+        {
+            // Compatibility path for keys started before source tracking or
+            // when its bounded ledger is full.
+            return partNumber == 0
+                && m_DelayScheduler.CancelOldestGroupForNote(note) != 0;
+        }
+
+        for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
+            if (m_Slots[i].Active && m_Slots[i].KeyDown
+                && m_Slots[i].Part == partNumber
+                && m_Slots[i].SourceNote == note
+                && m_Slots[i].Age == oldestGroup)
+            { groupAge = m_Slots[i].ChordGroupAge; break; }
+        if (groupAge == 0) return false;
     }
 
-    // A chord's generated pitches share ChordGroupAge. Select the oldest
-    // matching key-down group, then release/sustain every surviving member.
-    uint32_t groupAge = 0;
-    for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
-        if (m_Slots[i].Active && m_Slots[i].KeyDown && m_Slots[i].Part == partNumber
-            && m_Slots[i].SourceNote == note && m_Slots[i].Age == oldestGroup)
-        { groupAge = m_Slots[i].ChordGroupAge; break; }
-    if (groupAge == 0) return false;
+    // Release/sustain only the voices owned by the selected source-key
+    // generation, never a replacement which reused the physical slot.
 
     bool handled = false;
     for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
