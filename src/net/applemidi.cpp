@@ -230,6 +230,9 @@ u8 ParseMIDIDeltaTime(const u8* pBuffer)
 
 size_t ParseSysExCommand(const u8* pBuffer, size_t nSize, CAppleMIDIHandler* pHandler)
 {
+	if (pBuffer == nullptr || nSize == 0)
+		return 0;
+
 	size_t nBytesParsed = 1;
 	const u8 nHead = pBuffer[0];
 	u8 nTail = 0;
@@ -237,54 +240,40 @@ size_t ParseSysExCommand(const u8* pBuffer, size_t nSize, CAppleMIDIHandler* pHa
 	while (nBytesParsed < nSize && !(nTail == 0xF0 || nTail == 0xF7 || nTail == 0xF4))
 		nTail = pBuffer[nBytesParsed++];
 
-	size_t nReceiveLength = nBytesParsed;
-
-	// First segmented SysEx packet
+	// Segmented SysEx delimiters are framing, not payload. Pass only the
+	// actual fragment bytes to the per-session reassembler.
 	if (nHead == 0xF0 && nTail == 0xF0)
 	{
-#ifdef APPLEMIDI_DEBUG
-		LOGNOTE("Received segmented SysEx (first)");
-#endif
-		--nReceiveLength;
+		pHandler->OnAppleMIDISysExFragment(CAppleMIDIHandler::TSysExSegment::First,
+		                                   pBuffer, nBytesParsed - 1);
 	}
-
-	// Middle segmented SysEx packet
-	else if (nHead == 0xF7 && nTail == 0xF0)
+	else if (nHead == 0xF7 && nTail == 0xF0 && nBytesParsed >= 2)
 	{
-#ifdef APPLEMIDI_DEBUG
-		LOGNOTE("Received segmented SysEx (middle)");
-#endif
-		++pBuffer;
-		nBytesParsed -= 2;
+		pHandler->OnAppleMIDISysExFragment(CAppleMIDIHandler::TSysExSegment::Middle,
+		                                   pBuffer + 1, nBytesParsed - 2);
 	}
-
-	// Last segmented SysEx packet
-	else if (nHead == 0xF7 && nTail == 0xF7)
+	else if (nHead == 0xF7 && nTail == 0xF7 && nBytesParsed >= 2)
 	{
-#ifdef APPLEMIDI_DEBUG
-		LOGNOTE("Received segmented SysEx (last)");
-#endif
-		++pBuffer;
-		--nReceiveLength;
+		pHandler->OnAppleMIDISysExFragment(CAppleMIDIHandler::TSysExSegment::Last,
+		                                   pBuffer + 1, nBytesParsed - 2);
 	}
-
-	// Cancelled segmented SysEx packet
 	else if (nHead == 0xF7 && nTail == 0xF4)
 	{
-#ifdef APPLEMIDI_DEBUG
-		LOGNOTE("Received cancelled SysEx");
-#endif
-		nReceiveLength = 1;
+		pHandler->OnAppleMIDISysExFragment(CAppleMIDIHandler::TSysExSegment::Cancelled,
+		                                   nullptr, 0);
 	}
-
-#ifdef APPLEMIDI_DEBUG
+	else if (nHead == 0xF0 && nTail == 0xF7)
+	{
+		// Unsegmented SysEx is already a complete MIDI message.
+		pHandler->OnAppleMIDIDataReceived(pBuffer, nBytesParsed);
+	}
 	else
 	{
-		LOGNOTE("Received complete SysEx");
+		// A malformed or truncated segment must not leave an older message
+		// open for accidental concatenation with a later transfer.
+		pHandler->OnAppleMIDISysExFragment(CAppleMIDIHandler::TSysExSegment::Cancelled,
+		                                   nullptr, 0);
 	}
-#endif
-
-	pHandler->OnAppleMIDIDataReceived(pBuffer, nReceiveLength);
 
 	return nBytesParsed;
 }
