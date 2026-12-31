@@ -643,3 +643,43 @@ needs a per-chip eight-slot history image, the exact selected-voice-derived
 `M781E` values, and serialization of the CMI update with the Delay
 refresh path. It must also preserve the firmware routing gate for slots
 one through seven and the special slot-zero behavior.
+
+
+### M7836 update cadence and initialization gates
+
+The call site is significant: `F_AAF7` is not run on every CMI. The
+CMI handler toggles `M006D` first and calls `F_AAF7` only on the negative
+phase branch. The other phase performs the Delay refresh/countdown logic.
+Consequently, the per-slot history accumulator advances at the alternating
+CMI service cadence, independently of whether a Delay refresh is due on that
+same interrupt. A host implementation must not advance `M7836` from every
+audio block or every CMI callback.
+
+The `F_AAF7` loop's exact gate is also asymmetric: slot zero always enters
+the accumulator path; slots one through seven enter it only when
+`(M7846[slot] & 3) == 3`. For every other slot, the routine clears that
+slot's `M77B6` derived contribution but leaves its 16-bit `M7836` history
+untouched. The slot-zero result is copied to `M776A` before the later
+`M7D73`/`M77A6` scaling. These are separate state transitions and should
+remain separately testable in a host model.
+
+The initialization routine `F_8525` has additional routing-dependent
+behavior; it is not a blanket reset of all eight histories. For routing value
+1 or 2, it checks the corresponding shared LFO owner (`M7850` or
+`M7851`) and the per-slot `M782E` state before issuing the associated OPZ
+command. Other routing values initialize that slot's `M7836` word to
+`$3FFF` only when its `M782E` state is nonzero. A common tail separately
+initializes slot zero when `M782E[0]` is nonzero. Preserve this conditional
+initialization rather than zeroing histories on every note allocation.
+
+Finally, `F_9B02` is one of the per-slot voice-preparation routines run by
+the firmware's voice setup dispatcher. Its `M0076` index walks the physical
+slot list, while `M007B` controls the number of slot entries processed.
+For a routed slot (low routing bits neither 0 nor 3), the high selector bits
+of `M7846` resolve the actual voice-bank entry. The routine derives
+`M781E` from that voice's byte `$36`, the special-case byte `$3B`, and
+the fixed `D_A82B`/ `D_9B6D` tables. Unrouted or shared-routing slots
+skip the voice-specific OPZ write but still receive the table-derived
+`M781E` value from the routine's common tail. This reinforces that a live
+adapter must snapshot the physical slot's selected voice mapping, not merely
+the performance part's currently selected program.
