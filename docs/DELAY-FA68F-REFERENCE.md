@@ -1246,3 +1246,9 @@ refreshes, or replace the existing live voice programming. It currently
 includes sounding active slots; pitch-envelope release-only slots are not
 included because their Delay refresh lifecycle has not yet been established.
 No live audio-path integration is claimed.
+
+The $1300 preservation sentinel is reachable in ordinary voice data: the
+F_9CF5 conversion produces exactly $1300 when VCED Breath Pitch Bias byte
+$37 is zero. Thus the comparison is not an unreachable special case; it
+changes whether a newly started note inherits or clears the selected slot's
+existing M7796/M77A6 history.
