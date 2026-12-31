@@ -547,13 +547,17 @@ int main()
     assert(panMultiEngine.SetEffectParameter(0, 6, 99));
     CTX81ZPerformance panMultiPerformance = panPerformance;
     assert(panMultiPerformance.GetPart(0, &part));
-    part.MaxNotes = 15;
+    part.MaxNotes = 8;
     assert(panMultiPerformance.SetPart(0, &part));
+    assert(panMultiPerformance.GetPart(1, &part));
+    part.MaxNotes = 1; part.VoiceNumber = 0; part.OutputAssign = 1;
+    assert(panMultiPerformance.SetPart(1, &part));
     uint8_t panMultiPced[CTX81ZPerformance::DataSize];
     assert(panMultiPerformance.ExportPCED(panMultiPced));
     assert(panMultiEngine.LoadPerformanceEdit(panMultiPced));
-    for (unsigned note = 0; note < 9; ++note)
+    for (unsigned note = 0; note < 8; ++note)
         assert(panMultiEngine.NoteOn(0, static_cast<uint8_t>(48 + note), 100));
+    assert(panMultiEngine.NoteOn(1, 56, 100));
     assert(panMultiEngine.GetActiveVoiceCount() == 9);
     panMultiEngine.AdvancePitchEnvelope(128, 48000);
     assert(panMultiSinks[0].LFOReads == 1);
@@ -565,8 +569,9 @@ int main()
     assert(panMultiSinks[0].LFOReads == 2);
     assert((LastRegisterData(panMultiSinks[0], 0x78) & 0x7f) < 127);
     assert((LastRegisterData(panMultiSinks[1], 0x78) & 0x7f) < 127);
-    for (unsigned note = 0; note < 9; ++note)
+    for (unsigned note = 0; note < 8; ++note)
         assert(panMultiEngine.NoteOff(0, static_cast<uint8_t>(48 + note)));
+    assert(panMultiEngine.NoteOff(1, 56));
 
     // DX11 can have four delayed notes sounding at once. The single-chip
     // engine has only eight hardware voices, so echo allocation may also
