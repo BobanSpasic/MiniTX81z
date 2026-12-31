@@ -155,6 +155,52 @@ not yet integrated. No physical DX11 comparison has
 been performed.
 
 
+## Live Delay path audit (2026-12-31)
+
+A source review of the current live allocator confirms that the provisional
+path must remain explicitly separate from the firmware model:
+
+- `NoteOnUnlocked` registers a source-key generation in
+  `CTX81ZDelaySourceTracker` and schedules a provisional
+  `CTX81ZDelayScheduler` event.
+- The provisional event currently computes
+  `echoVelocity = velocity * DelayLevel / 99`. This is not a
+  firmware-equivalent level calculation: it modifies MIDI velocity before
+  the normal voice-level calculation and therefore cannot represent the
+  independent per-operator attenuation produced by F_A155.
+- `CTX81ZOPZDriver::SetLevel` already accepts four independent
+  `additionalOperatorAttenuation` values. It adds them after the
+  ordinary voice and EBS level terms, clamps each operator to 127, and
+  preserves the caller's ramp bit. This is the appropriate low-level hook,
+  but the live Delay path does not currently supply the native values.
+- `CTX81ZDelayOperatorLevel` computes the F_A155 arithmetic tail only
+  when given prepared firmware terms. Its own contract explicitly leaves
+  the live VMEM-to-firmware-table resolution as a separate step.
+- `CTX81ZDelayRecordBank` models the four firmware records, feedback,
+  pitch and independent delayed stop sequence. It is not yet the owner of
+  live allocated echo voices.
+
+Consequently, do not promote `DelayLevel` to a velocity, do not feed
+the native record bank into `NoteOnUnlocked` as an ordinary note, and
+do not translate a firmware stop event into an unqualified channel key-off.
+The safe integration sequence remains:
+
+1. Resolve and test the complete F_A155 operator-level inputs from the
+   allocated source voice and firmware slot, including the correct physical
+   slot/chip mapping.
+2. Convert the resulting per-operator attenuation into the existing
+   `SetLevel` argument without changing MIDI velocity or EBS.
+3. Allocate each echo as an explicitly owned generated voice, retaining
+   record ID, echo index, source generation, chip and local channel.
+4. Route delayed stop events only to the exact generated voice generation;
+   a reused channel must never be released by a stale stop.
+5. Add engine-level tests for record replacement, same-pitch overlapping
+   sources, stop/retrigger races, sustain, voice stealing and multi-chip
+   routing before enabling the native path.
+
+This is a source-code audit, not a claim of hardware validation. No physical
+DX11 comparison has been performed.
+
 ## Engine-side snapshot mapping audit (2026-12-30)
 
 The firmware source was rechecked against the engine's current data model.
