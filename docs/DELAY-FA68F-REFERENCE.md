@@ -1560,7 +1560,7 @@ operator editor updates this runtime array directly: C_B233 selects an
 OP_ENABLE byte for an operator toggle, and the SysEx parameter handler for
 parameter $5D clears all four bytes then unpacks the four enable bits from
 SYSEX_B4 into OP_ENABLE[0..3]. The voice-reset / voice-reload paths
-(C_B09E, C_B291, HI_CALL_1B and the corresponding SysEx voice-load path)
+(C_B09E, HI_CALL_1B and the VCED bulk-load completion path F_D730)
 explicitly initialize all four entries to 1.
 
 Consequences for the emulator:
