@@ -1883,5 +1883,62 @@ int main()
         false, &m780eSnapshot, &m780eSnapshot));
     assert(m780eSnapshot.M780ESourceBreathPitchBias[2] == 99);
 
+
+    // A chip-local Delay snapshot must follow the shared allocator's actual
+    // channel assignment. Start part 1 first so it receives channel 0, then
+    // part 0 receives channel 1; this is intentionally the reverse of the
+    // static MaxNotes partition. The voice source must be the captured slot
+    // voice, not the PCED voice of the static slot owner.
+    CTestSink allocatorSinks[CTX81ZEngine::ChipCount];
+    CTX81ZRegisterSink *allocatorSinkPointers[CTX81ZEngine::ChipCount] = {
+        &allocatorSinks[0], &allocatorSinks[1],
+        &allocatorSinks[2], &allocatorSinks[3]
+    };
+    CTX81ZEngine allocatorEngine(allocatorSinkPointers);
+    CTX81ZSysEx::TVoiceBank allocatorBank = {};
+    for (unsigned voice = 0; voice < CTX81ZEngine::VoicesPerBank; ++voice)
+    {
+        MakeVoice(allocatorBank.Voice[voice]);
+        allocatorBank.Voice[voice][55] = voice == 0 ? 12
+            : voice == 1 ? 68 : 24;
+    }
+    assert(allocatorEngine.LoadVoiceBank(0, allocatorBank));
+    CTX81ZPerformance allocatorPerformance;
+    for (unsigned partNumber = 0; partNumber < CTX81ZEngine::PartCount; ++partNumber)
+    {
+        CTX81ZPerformance::TPart allocatorPart;
+        assert(allocatorPerformance.GetPart(partNumber, &allocatorPart));
+        allocatorPart.MaxNotes = partNumber < 2 ? 2 : 0;
+        allocatorPart.VoiceNumberMSB = 0;
+        allocatorPart.VoiceNumber = partNumber == 0 ? 0 : 1;
+        assert(allocatorPerformance.SetPart(partNumber, &allocatorPart));
+    }
+    uint8_t allocatorPCED[CTX81ZPerformance::DataSize];
+    assert(allocatorPerformance.ExportPCED(allocatorPCED));
+    assert(allocatorEngine.LoadPerformanceEdit(allocatorPCED));
+    assert(allocatorEngine.NoteOn(1, 61, 100)); // chip 0, channel 0
+    assert(allocatorEngine.NoteOn(0, 60, 100)); // chip 0, channel 1
+    CTX81ZDelayVoiceSnapshot::TState allocatorSnapshot;
+    memset(&allocatorSnapshot, 0xA5, sizeof(allocatorSnapshot));
+    assert(allocatorEngine.BuildChipDelayVoiceSnapshot(
+        0, false, 0, &allocatorSnapshot));
+    assert(allocatorSnapshot.ValidMask == 0x03);
+    assert(allocatorSnapshot.M780ESourceVoiceTarget[0] == 1);
+    assert(allocatorSnapshot.M780ESourceBreathPitchBias[0] == 68);
+    assert(allocatorSnapshot.M780ESourceVoiceTarget[1] == 0);
+    assert(allocatorSnapshot.M780ESourceBreathPitchBias[1] == 12);
+    assert(allocatorSnapshot.M780ESourceValidMask == 0x03);
+    // Other chips have independent eight-channel state and remain empty.
+    CTX81ZDelayVoiceSnapshot::TState emptyChipSnapshot;
+    memset(&emptyChipSnapshot, 0x5A, sizeof(emptyChipSnapshot));
+    assert(allocatorEngine.BuildChipDelayVoiceSnapshot(
+        1, false, 0, &emptyChipSnapshot));
+    assert(emptyChipSnapshot.ValidMask == 0);
+    assert(emptyChipSnapshot.M780ESourceValidMask == 0);
+    assert(!allocatorEngine.BuildChipDelayVoiceSnapshot(
+        CTX81ZEngine::ChipCount, false, 0, &emptyChipSnapshot));
+    assert(allocatorEngine.NoteOff(1, 61));
+    assert(allocatorEngine.NoteOff(0, 60));
+
     return 0;
 }
