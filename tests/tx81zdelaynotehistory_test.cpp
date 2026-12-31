@@ -93,11 +93,11 @@ static void TestM77B6ContributionStages()
     assert(result[4] == 0);
     // These expected values exercise positive, negative, and wrapped
     // 16-bit intermediate paths from the firmware's MUL/COM/ADDD sequence.
-    assert(result[1] == -8);
-    assert(result[2] == 0);
+    assert(result[1] == 0);
+    assert(result[2] == -18);
     assert(result[3] == 0);
-    assert(result[5] == -96);
-    assert(result[6] == -112);
+    assert(result[5] == 0);
+    assert(result[6] == 30);
     assert(result[7] == -128);
 }
 
@@ -107,7 +107,7 @@ static void TestM77B6ZeroFactorAndSaturation()
     const uint16_t history[8] = {};
     const uint8_t routing[8] = {};
     const uint8_t base[8] = { 0, 200, 200, 0, 0, 0, 0, 0 };
-    const uint8_t plus8[8] = { 0, 100, 56, 0, 0, 0, 0, 0 };
+    const uint8_t plus8[8] = { 0, 56, 57, 0, 0, 0, 0, 0 };
     const uint16_t m77a6[8] = { 255, 255, 255, 0, 0, 0, 0, 0 };
     int16_t result[8] = { 11, 11, 11, 11, 11, 11, 11, 11 };
     uint8_t slotZero = 0xA5u;
@@ -115,8 +115,8 @@ static void TestM77B6ZeroFactorAndSaturation()
     assert(CTX81ZDelayNoteHistory::CalculateContributions(
         &state, routing, base, plus8, m77a6, result, &slotZero));
     assert(result[0] == 0); // zero factor
-    assert(result[1] == 0); // 200 + 100 wraps to zero before BEQ
-    assert(result[2] == 0); // 200 + 56 wraps to zero before BEQ
+    assert(result[1] == 0); // 200 + 56 wraps to zero before BEQ
+    assert(result[2] == -128); // 200 + 57 carries and saturates to 255
     assert(result[3] == 0);
 }
 
