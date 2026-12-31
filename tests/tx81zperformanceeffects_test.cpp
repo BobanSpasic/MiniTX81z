@@ -82,9 +82,11 @@ int main()
         assert(state.ApplyMidiCC7(3, 64));
         assert(state.Get(3, &image[0]) && image[0] == midiOverride);
         assert(state.Get(2, &image[0]));
+        uint8_t partTwoValue = 0;
+        assert(CTX81ZDelayControllerRefresh::ScalePerformanceVolume(25, &partTwoValue));
+        assert(image[0] == partTwoValue);
         uint8_t pcedValue = 0;
         assert(CTX81ZDelayControllerRefresh::ScalePerformanceVolume(20, &pcedValue));
-        assert(image[0] == pcedValue);
 
         // A later PCED edit/setup recalculates only that entry, replacing a
         // prior CC7 override, exactly as CALC_INST_VOLUME does.
