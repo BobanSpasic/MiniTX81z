@@ -1584,5 +1584,21 @@ and rotates the carry into OP_ENABLE[3], then [2], [1], [0]. The resulting
 array order is therefore the same logical operator order consumed by
 D_OPERATOR_MAP, not the raw four-bit field's apparent left-to-right order.
 
+The two uses of the value 0x5D must not be conflated. F_D480 validates a
+VCED bulk-dump payload length of 0x5D (93 bytes). Separately, F_D8DD routes
+parameter address 0x5D to the OP_ENABLE unpacker in F_DA3F. That parameter
+change is an independent message, not a field inside the VCED payload. The
+VCED bulk receive completion path (F_D730, mode 0x03) resets OP_ENABLE to
+all-enabled; HI_CALL_1B does the same after loading a stored voice. A sender
+that needs a non-default operator-enable selection must therefore send the
+separate parameter change after the VCED load.
+
+There is also a format-length detail still requiring authoritative DX11
+confirmation: F_D520 stores only offsets 0x00..0x56 (87 bytes) in the
+firmware VCED buffer, although F_D480 accepts a 0x5D-byte transfer. The
+emulator currently models bytes 87..92 as a six-byte PEG extension, but this
+assembly path does not store those trailing bytes in VCED. Do not infer that
+the six bytes are retained by the original firmware without further evidence.
+
 This closes the source-identification question for OP_ENABLE, but not the
 runtime-state plumbing. No live Delay note path was enabled by this audit.
