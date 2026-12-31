@@ -1616,10 +1616,9 @@ public:
         return true;
     }
 
-    // Consume the oldest physical key-down lifetime for this part/note.
-    // The returned token remains meaningful even if its original TSlot was
-    // stolen and reused before Note Off.
-    bool TakeOldest(uint8_t part, uint8_t note, TSource *source)
+    // Inspect the oldest physical key-down lifetime without consuming it.
+    // This allows sustain to retain ownership until pedal release.
+    bool FindOldest(uint8_t part, uint8_t note, TSource *source) const
     {
         if (part >= 8 || note > 127 || source == 0) return false;
         int selected = -1;
@@ -1632,8 +1631,13 @@ public:
         }
         if (selected < 0) return false;
         *source = m_Sources[selected];
-        Erase(static_cast<unsigned>(selected));
         return true;
+    }
+
+    bool TakeOldest(uint8_t part, uint8_t note, TSource *source)
+    {
+        if (!FindOldest(part, note, source)) return false;
+        return RemoveToken(source->AllocatorToken);
     }
 
     bool RemoveToken(uint32_t allocatorToken)
