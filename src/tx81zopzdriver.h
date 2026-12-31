@@ -25,7 +25,9 @@ public:
     // validMask bit 0 targets $18 (LFO1), bit 1 targets $16 (LFO2).
     bool ProgramFirmwareLFOOverrides(uint8_t validMask,
                                      uint8_t lfo1Register18,
-                                     uint8_t lfo2Register16);
+                                     uint8_t lfo1LastSlot,
+                                     uint8_t lfo2Register16,
+                                     uint8_t lfo2LastSlot);
     bool ProgramVoice(unsigned channel, const CTX81ZVoice &voice,
                       const CTX81ZPerformance::TPart &part,
                       uint8_t note, uint8_t velocity, int16_t pitchBend = 0);
