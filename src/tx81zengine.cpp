@@ -569,6 +569,7 @@ bool CTX81ZEngine::LoadVoiceEdit(const uint8_t *vcedData)
     {
         m_bEditBufferVoiceValid = true;
         m_OperatorEnableMask = 0x0F; // Firmware resets OP_ENABLE after VCED load.
+        result = RefreshActiveVoiceLevelsUnlocked();
     }
     m_Lock.Release();
     return result;
@@ -584,7 +585,7 @@ bool CTX81ZEngine::LoadVoiceEditWithReset(const uint8_t *vcedData, bool resetACE
     bool result = candidate.LoadVCED(vcedData);
     if (result && resetACED) result = candidate.LoadACED(emptyACED);
     if (result && resetACED2) result = candidate.LoadACED2(emptyACED2);
-    if (result) { m_EditBufferVoice = candidate; m_bEditBufferVoiceValid = true; m_OperatorEnableMask = 0x0F; }
+    if (result) { m_EditBufferVoice = candidate; m_bEditBufferVoiceValid = true; m_OperatorEnableMask = 0x0F; result = RefreshActiveVoiceLevelsUnlocked(); }
     m_Lock.Release();
     return result;
 }
@@ -1209,9 +1210,12 @@ bool CTX81ZEngine::StartMonoNoteUnlocked(unsigned partNumber, uint8_t note, uint
         * m_PartState[partNumber].Volume * m_PartState[partNumber].Expression + 8064u) / 16129u);
     const unsigned channel = static_cast<unsigned>(slot) % ChannelsPerChip;
     CTX81ZOPZDriver &driver = m_Driver[static_cast<unsigned>(slot) / ChannelsPerChip];
+    uint8_t operatorEnableAttenuation[4];
+    BuildOperatorEnableAttenuationUnlocked(operatorEnableAttenuation);
     if (!driver.ProgramVoice(channel, voice, part, note, velocity, m_PartState[partNumber].PitchBend)
         || !driver.SetLevel(channel, voice, part, note, velocity,
-                            m_PartState[partNumber].Breath, m_PartState[partNumber].Foot)
+                            m_PartState[partNumber].Breath, m_PartState[partNumber].Foot,
+                            false, operatorEnableAttenuation)
         || (portamentoStartOffset != 0
             && !driver.SetPitch(channel, voice, part, note, m_PartState[partNumber].PitchBend, portamentoStartOffset))
         || !driver.KeyOn(channel)) return false;
@@ -1453,9 +1457,12 @@ bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t vel
     { ProgramGlobalLFOUnlocked(); if (!m_bGlobalLFOProgrammed) return false; }
     part.Volume = static_cast<uint8_t>((static_cast<unsigned>(part.Volume)
         * m_PartState[partNumber].Volume * m_PartState[partNumber].Expression + 8064u) / 16129u);
+    uint8_t operatorEnableAttenuation[4];
+    BuildOperatorEnableAttenuationUnlocked(operatorEnableAttenuation);
     if (!m_Driver[slot / ChannelsPerChip].ProgramVoice(slot % ChannelsPerChip, voice, part, note, velocity, m_PartState[partNumber].PitchBend)
         || !m_Driver[slot / ChannelsPerChip].SetLevel(slot % ChannelsPerChip, voice, part, note, velocity,
-            m_PartState[partNumber].Breath, m_PartState[partNumber].Foot)
+            m_PartState[partNumber].Breath, m_PartState[partNumber].Foot,
+            false, operatorEnableAttenuation)
         || (portamentoStartOffset != 0 && !m_Driver[slot / ChannelsPerChip].SetPitch(slot % ChannelsPerChip, voice, part, note,
             m_PartState[partNumber].PitchBend, portamentoStartOffset))
         || !m_Driver[slot / ChannelsPerChip].KeyOn(slot % ChannelsPerChip)) return false;
@@ -1754,8 +1761,9 @@ bool CTX81ZEngine::SetOperatorEnableMask(uint8_t mask)
     if ((mask & 0xF0u) != 0) return false;
     m_Lock.Acquire();
     m_OperatorEnableMask = mask;
+    const bool result = RefreshActiveVoiceLevelsUnlocked();
     m_Lock.Release();
-    return true;
+    return result;
 }
 
 bool CTX81ZEngine::SetOperatorEnabled(unsigned operatorNumber, bool enabled)
@@ -1766,8 +1774,54 @@ bool CTX81ZEngine::SetOperatorEnabled(unsigned operatorNumber, bool enabled)
     m_OperatorEnableMask = enabled
         ? static_cast<uint8_t>(m_OperatorEnableMask | bit)
         : static_cast<uint8_t>(m_OperatorEnableMask & ~bit);
+    const bool result = RefreshActiveVoiceLevelsUnlocked();
     m_Lock.Release();
-    return true;
+    return result;
+}
+
+void CTX81ZEngine::BuildOperatorEnableAttenuationUnlocked(
+    uint8_t attenuation[4]) const
+{
+    static const uint8_t OperatorMap[4] = { 3, 1, 2, 0 };
+    for (unsigned loopOperator = 0; loopOperator < 4; ++loopOperator)
+        attenuation[loopOperator] =
+            (m_OperatorEnableMask & (1u << OperatorMap[loopOperator])) != 0
+                ? 0u : 127u;
+}
+
+bool CTX81ZEngine::RefreshActiveVoiceLevelsUnlocked()
+{
+    uint8_t attenuation[4];
+    BuildOperatorEnableAttenuationUnlocked(attenuation);
+    bool result = true;
+    for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
+    {
+        const TSlot &state = m_Slots[slot];
+        if (!state.Active) continue;
+        if (state.Part >= PartCount)
+        {
+            result = false;
+            continue;
+        }
+        CTX81ZPerformance::TPart part;
+        CTX81ZVoice voice;
+        if (!m_CurrentPerformance.GetPart(state.Part, &part)
+            || !GetVoiceUnlocked(state.VoiceNumber, &voice))
+        {
+            result = false;
+            continue;
+        }
+        part.Volume = static_cast<uint8_t>(
+            (static_cast<unsigned>(part.Volume)
+             * m_PartState[state.Part].Volume
+             * m_PartState[state.Part].Expression + 8064u) / 16129u);
+        if (!m_Driver[slot / ChannelsPerChip].SetLevel(
+                slot % ChannelsPerChip, voice, part, state.Note,
+                state.Velocity, m_PartState[state.Part].Breath,
+                m_PartState[state.Part].Foot, false, attenuation))
+            result = false;
+    }
+    return result;
 }
 
 bool CTX81ZEngine::SetAftertouchToBreath(bool enabled)
@@ -2059,10 +2113,13 @@ void CTX81ZEngine::AdvancePitchEnvelope(uint32_t frames, uint32_t sampleRate)
                      * m_PartState[state.Part].Expression + 8064u) / 16129u);
                 part.Volume = static_cast<uint8_t>(
                     (static_cast<unsigned>(part.Volume) * gain + 63u) / 127u);
+                uint8_t operatorEnableAttenuation[4];
+                BuildOperatorEnableAttenuationUnlocked(operatorEnableAttenuation);
                 m_Driver[slot / ChannelsPerChip].SetLevel(
                     slot % ChannelsPerChip, voice, part, state.Note,
                     state.Velocity, m_PartState[state.Part].Breath,
-                    m_PartState[state.Part].Foot, true);
+                    m_PartState[state.Part].Foot, true,
+                    operatorEnableAttenuation);
             }
         }
     }
@@ -2217,9 +2274,12 @@ bool CTX81ZEngine::ControllerChannel(uint8_t channel, uint8_t controller, uint8_
                 CTX81ZPerformance::TPart activePart = part;
                 activePart.Volume = static_cast<uint8_t>((static_cast<unsigned>(part.Volume)
                     * m_PartState[p].Volume * m_PartState[p].Expression + 8064u) / 16129u);
+                uint8_t operatorEnableAttenuation[4];
+                BuildOperatorEnableAttenuationUnlocked(operatorEnableAttenuation);
                 result = m_Driver[slot / ChannelsPerChip].SetLevel(slot % ChannelsPerChip, voice,
                     activePart, m_Slots[slot].Note, m_Slots[slot].Velocity,
-                    m_PartState[p].Breath, m_PartState[p].Foot, true) && result;
+                    m_PartState[p].Breath, m_PartState[p].Foot, true,
+                    operatorEnableAttenuation) && result;
             }
         }
     }
@@ -2308,6 +2368,8 @@ bool CTX81ZEngine::ProgramChangeCommonVoiceTarget(unsigned voiceTarget)
         m_EditBufferVoice = selectedVoice;
         m_bEditBufferVoiceValid = true;
         m_OperatorEnableMask = 0x0F; // Firmware HI_CALL_1B reloads all operators enabled.
+        const bool levelsRefreshed = RefreshActiveVoiceLevelsUnlocked();
+        if (!levelsRefreshed) result = false;
     }
     m_Lock.Release();
     return result;
