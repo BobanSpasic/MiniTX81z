@@ -692,6 +692,16 @@ public:
         bool outputChanged;
     };
 
+    // RX_CC_BREATH and RX_AFTERTOUCH both execute ASLA before calling
+    // F_D012 with INST_BREATH as the destination. Preserve that exact
+    // 7-bit MIDI to 8-bit firmware conversion (0..127 -> 0..254).
+    static bool ScaleMidiBreathValue(uint8_t midiValue, uint8_t *firmwareValue)
+    {
+        if (firmwareValue == 0 || midiValue > 127u) return false;
+        *firmwareValue = static_cast<uint8_t>(midiValue << 1);
+        return true;
+    }
+
     static bool UpdateHalf(const EntryInput *inputs, unsigned half,
                            EntryResult *results)
     {
