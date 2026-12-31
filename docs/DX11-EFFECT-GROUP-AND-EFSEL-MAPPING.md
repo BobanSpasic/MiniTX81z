@@ -47,8 +47,18 @@ through its parameter-number byte:
 | 121 | EFG3 | 2 |
 | 122 | EFG4 | 3 |
 
-The parser's current mapping is consistent with the service manual and is
-covered by the four-group regression test in
+The parser and outbound builder use the same four-group mapping. The
+outbound `BuildEffectParameterChange` helper emits the appropriate selector
+byte and the complete 8-byte checksum-free message. Both parsing and building
+validate the parameter-specific value range: Delay time 0..127, pitch 0..48,
+feedback 0..7, level 0..99; Pan source 0..2, direction 0..1, range 0..99;
+and each chord-note byte 0..49.
+
+The bulk `BuildEffectGroup` path now applies those same semantic limits to
+all 55 payload bytes before constructing the Yamaha universal bulk message.
+This prevents the host from generating a syntactically valid dump that its
+own effect-memory loader would reject. Regression tests cover all four
+selector bytes, round-trip parsing, and invalid boundary values in
 `tests/tx81zsysex_test.cpp`.
 
 ## PCED EFSEL and PMEM packing
