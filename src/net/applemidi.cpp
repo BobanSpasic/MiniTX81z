@@ -30,6 +30,7 @@
 
 #include "applemidi.h"
 #include "applemidisysexreassembler.h"
+#include "applemidirtpmidicommandlist.h"
 #include "byteorder.h"
 
 #define MAX_DX7_SYSEX_LENGTH 4104
@@ -211,221 +212,38 @@ bool ParseSyncPacket(const u8* pBuffer, size_t nSize, TAppleMIDISync* pOutPacket
 	return true;
 }
 
-size_t ParseMIDIDeltaTime(const u8* pBuffer, size_t nSize)
-{
-	size_t nLength = 0;
-	u32 nDeltaTime = 0;
-
-	while (nLength < 4 && nLength < nSize)
-	{
-		const u8 nByte = pBuffer[nLength++];
-		nDeltaTime = (nDeltaTime << 7) | (nByte & 0x7F);
-
-		// Upper bit not set; end of timestamp.
-		if ((nByte & 0x80) == 0)
-			return nLength;
-	}
-
-	// A delta time must terminate within four bytes and within the
-	// remaining command-list payload.
-	return 0;
-}
-
-size_t ParseSysExCommand(const u8* pBuffer, size_t nSize, CAppleMIDIHandler* pHandler)
-{
-	CAppleMIDISysExReassembler::TSegment Segment;
-	const u8* pPayload = nullptr;
-	size_t nPayloadLength = 0;
-	const size_t nBytesParsed = CAppleMIDISysExReassembler::DecodeSegment (
-		pBuffer, nSize, Segment, pPayload, nPayloadLength);
-
-	if (nBytesParsed == 0)
-		return 0;
-
-	switch (Segment)
-	{
-		case CAppleMIDISysExReassembler::TSegment::First:
-			pHandler->OnAppleMIDISysExFragment (CAppleMIDIHandler::TSysExSegment::First,
-			                                    pPayload, nPayloadLength);
-			break;
-		case CAppleMIDISysExReassembler::TSegment::Middle:
-			pHandler->OnAppleMIDISysExFragment (CAppleMIDIHandler::TSysExSegment::Middle,
-			                                    pPayload, nPayloadLength);
-			break;
-		case CAppleMIDISysExReassembler::TSegment::Last:
-			pHandler->OnAppleMIDISysExFragment (CAppleMIDIHandler::TSysExSegment::Last,
-			                                    pPayload, nPayloadLength);
-			break;
-		case CAppleMIDISysExReassembler::TSegment::Cancelled:
-			pHandler->OnAppleMIDISysExFragment (CAppleMIDIHandler::TSysExSegment::Cancelled,
-			                                    nullptr, 0);
-			break;
-		case CAppleMIDISysExReassembler::TSegment::Complete:
-			pHandler->OnAppleMIDIDataReceived (pPayload, nPayloadLength);
-			break;
-		default:
-			pHandler->OnAppleMIDISysExFragment (CAppleMIDIHandler::TSysExSegment::Cancelled,
-			                                    nullptr, 0);
-			break;
-	}
-
-	return nBytesParsed;
-}
-
-size_t ParseMIDICommand(const u8* pBuffer, size_t nSize, u8& nRunningStatus, CAppleMIDIHandler* pHandler)
-{
-	if (nSize == 0)
-		return 0;
-
-	size_t nBytesParsed = 0;
-	u8 nByte = pBuffer[0];
-
-	// System Real-Time message - single byte, handle immediately
-	// Can appear anywhere in the stream, even in between status/data bytes
-	if (nByte >= 0xF8)
-	{
-		// Ignore undefined System Real-Time
-		if (nByte != 0xF9 && nByte != 0xFD)
-			pHandler->OnAppleMIDIDataReceived(&nByte, 1);
-
-		return 1;
-	}
-
-	// Is it a status byte?
-	if (nByte & 0x80)
-	{
-		// Update running status if non Real-Time System status
-		if (nByte < 0xF0)
-			nRunningStatus = nByte;
-		else
-			nRunningStatus = 0;
-
-		++nBytesParsed;
-	}
-	else
-	{
-		// First byte not a status byte and no running status - invalid
-		if (!nRunningStatus)
-			return 0;
-
-		// Use running status
-		nByte = nRunningStatus;
-	}
-
-	// Channel messages
-	if (nByte < 0xF0)
-	{
-		// How many data bytes?
-		switch (nByte & 0xF0)
-		{
-			case 0x80:				// Note off
-			case 0x90:				// Note on
-			case 0xA0:				// Polyphonic key pressure/aftertouch
-			case 0xB0:				// Control change
-			case 0xE0:				// Pitch bend
-				nBytesParsed += 2;
-				break;
-
-			case 0xC0:				// Program change
-			case 0xD0:				// Channel pressure/aftertouch
-				nBytesParsed += 1;
-				break;
-		}
-
-		// Reject truncated channel messages before dispatch.
-		if (nBytesParsed > nSize)
-			return 0;
-
-		// Handle command
-		pHandler->OnAppleMIDIDataReceived(pBuffer, nBytesParsed);
-		return nBytesParsed;
-	}
-
-	// System common commands
-	switch (nByte)
-	{
-		case 0xF0:					// Start of System Exclusive
-		case 0xF7:					// End of Exclusive
-			return ParseSysExCommand(pBuffer, nSize, pHandler);
-
-		case 0xF1:					// MIDI Time Code Quarter Frame
-		case 0xF3:					// Song Select
-			++nBytesParsed;
-			break;
-
-		case 0xF2:					// Song Position Pointer
-			nBytesParsed += 2;
-			break;
-	}
-
-	if (nBytesParsed > nSize)
-		return 0;
-
-	pHandler->OnAppleMIDIDataReceived(pBuffer, nBytesParsed);
-	return nBytesParsed;
-}
-
 bool ParseMIDICommandSection(const u8* pBuffer, size_t nSize, CAppleMIDIHandler* pHandler)
 {
-	// Must have at least a header byte and a single status byte
-	if (nSize < 2)
-		return false;
-
-	size_t nMIDICommandsProcessed = 0;
-	size_t nBytesRemaining = nSize - 1;
-	u8 nRunningStatus = 0;
-
-	const u8 nMIDIHeader = pBuffer[0];
-	const u8* pMIDICommands = pBuffer + 1;
-
-	// Lower 4 bits of the header is length
-	u16 nMIDICommandLength = nMIDIHeader & 0x0F;
-
-	// If B flag is set, length value is 12 bits
-	if (nMIDIHeader & (1 << 7))
+	class THandlerAdapter : public CAppleMIDIRTPMIDICommandList::THandler
 	{
-		nMIDICommandLength <<= 8;
-		nMIDICommandLength |= pMIDICommands[0];
-		++pMIDICommands;
-		--nBytesRemaining;
-	}
-
-	if (nMIDICommandLength > nBytesRemaining)
-	{
-		LOGERR("Invalid MIDI command length");
-		return false;
-	}
-
-	// Begin decoding the command list
-	while (nMIDICommandLength)
-	{
-		// If Z flag is set, first list entry is a delta time
-		if (nMIDICommandsProcessed || (nMIDIHeader & (1 << 5)))
+	public:
+		explicit THandlerAdapter(CAppleMIDIHandler* p) : handler(p) {}
+		void OnMIDIData(const uint8_t* data, size_t size) override
 		{
-			const size_t nBytesParsed = ParseMIDIDeltaTime(pMIDICommands, nMIDICommandLength);
-			if (nBytesParsed == 0 || nBytesParsed > nMIDICommandLength)
-			{
-				LOGERR("Invalid MIDI delta time");
-				return false;
-			}
-			nMIDICommandLength -= nBytesParsed;
-			pMIDICommands += nBytesParsed;
+			handler->OnAppleMIDIDataReceived(data, size);
 		}
-
-		if (nMIDICommandLength)
+		void OnSysExFragment(CAppleMIDISysExReassembler::TSegment segment,
+		                     const uint8_t* data, size_t size) override
 		{
-			const size_t nBytesParsed = ParseMIDICommand(pMIDICommands, nMIDICommandLength, nRunningStatus, pHandler);
-			if (nBytesParsed == 0 || nBytesParsed > nMIDICommandLength)
+			CAppleMIDIHandler::TSysExSegment mapped = CAppleMIDIHandler::TSysExSegment::Cancelled;
+			switch (segment)
 			{
-				LOGERR("Invalid or truncated MIDI command");
-				return false;
+				case CAppleMIDISysExReassembler::TSegment::First: mapped = CAppleMIDIHandler::TSysExSegment::First; break;
+				case CAppleMIDISysExReassembler::TSegment::Middle: mapped = CAppleMIDIHandler::TSysExSegment::Middle; break;
+				case CAppleMIDISysExReassembler::TSegment::Last: mapped = CAppleMIDIHandler::TSysExSegment::Last; break;
+				default: mapped = CAppleMIDIHandler::TSysExSegment::Cancelled; break;
 			}
-			nMIDICommandLength -= nBytesParsed;
-			pMIDICommands += nBytesParsed;
-			++nMIDICommandsProcessed;
+			handler->OnAppleMIDISysExFragment(mapped, data, size);
 		}
+	private:
+		CAppleMIDIHandler* handler;
+	};
+	THandlerAdapter adapter(pHandler);
+	if (!CAppleMIDIRTPMIDICommandList::Parse(pBuffer, nSize, &adapter))
+	{
+		LOGERR("Invalid or truncated RTP-MIDI command list");
+		return false;
 	}
-
 	return true;
 }
 
