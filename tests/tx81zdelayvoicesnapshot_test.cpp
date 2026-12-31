@@ -469,10 +469,17 @@ int main()
         assert(noteResult.OutputAddress[op] == 0x60u + voiceIndex);
         uint8_t expectedBase = 0xFF;
         if (enabled)
-            assert(CTX81ZDelayOperatorLevel::CalculateBase(
-                feedbackLevel, result.M78D3[voiceIndex + 32],
-                result.M78D3[voiceIndex],
-                result.M7943[curveOffset + noteIndex], &expectedBase));
+        {
+            // Independent transcription of F_A155: MUL M00F0 by the
+            // M78D3 coefficient, add the M78D3 base, then add M7943.
+            unsigned expected = (static_cast<unsigned>(feedbackLevel)
+                * result.M78D3[voiceIndex + 32]) >> 8;
+            expected += result.M78D3[voiceIndex];
+            if (expected > 0xFFu) expected = 0xFFu;
+            expected += result.M7943[curveOffset + noteIndex];
+            if (expected > 0xFFu) expected = 0xFFu;
+            expectedBase = static_cast<uint8_t>(expected);
+        }
         assert(noteResult.M78A3[op] == expectedBase);
         const unsigned finalLevel = expectedBase == 0xFF ? 0xFF
             : ((static_cast<unsigned>(expectedBase) + dynamicTable[voiceIndex]
@@ -484,8 +491,14 @@ int main()
     CTX81ZDelayVoiceSnapshot::TNoteResult differentFeedback;
     assert(CTX81ZDelayVoiceSnapshot::CalculateNoteSlot(
         result, 0, pitchNote, 0x18, 0x0D, dynamicTable, &differentFeedback));
+    bool feedbackChangedLevel = false;
     for (unsigned op = 0; op < 4; ++op)
+    {
         assert(differentFeedback.NoteAdjustmentIndex[op] == noteResult.NoteAdjustmentIndex[op]);
+        if (differentFeedback.M78A3[op] != noteResult.M78A3[op])
+            feedbackChangedLevel = true;
+    }
+    assert(feedbackChangedLevel);
     // Changing only pitch leaves the feedback multiplier independent.
     CTX81ZDelayVoiceSnapshot::TNoteResult differentPitch;
     assert(CTX81ZDelayVoiceSnapshot::CalculateNoteSlot(
