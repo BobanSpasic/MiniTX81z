@@ -202,6 +202,7 @@ private:
     uint32_t m_PerformanceEffectMilliseconds;
     uint32_t m_PerformanceEffectFrameRemainder;
     CTX81ZDelayScheduler m_DelayScheduler;
+    CTX81ZDelaySourceTracker m_DelaySourceTracker;
     int m_CurrentPerformanceNumber;
     bool m_bGlobalLFOProgrammed;
     bool m_bEditBufferVoiceValid;
