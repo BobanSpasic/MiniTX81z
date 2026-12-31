@@ -466,6 +466,23 @@ CTX81ZSysEx::TResult CTX81ZSysEx::BuildEffectParameterChange(
     return ResultOK;
 }
 
+CTX81ZSysEx::TResult CTX81ZSysEx::ParseOperatorEnableChange(
+    const uint8_t *message, size_t length, TOperatorEnableChange *change)
+{
+    if (!message || !change) return ResultNull;
+    if (length != 7) return ResultLength;
+    if (message[0] != 0xF0 || message[1] != 0x43
+        || (message[2] & 0xF0) != 0x10 || message[3] != 0x10
+        || message[4] != 0x5D || message[6] != 0xF7)
+        return ResultHeader;
+    if (message[5] > 0x0F) return ResultDataByte;
+    TOperatorEnableChange parsed = {
+        static_cast<uint8_t>(message[2] & 0x0F), message[5]
+    };
+    *change = parsed;
+    return ResultOK;
+}
+
 CTX81ZSysEx::TResult CTX81ZSysEx::ParseSystemParameterChange(
     const uint8_t *message, size_t length, TSystemParameterChange *change)
 {
