@@ -321,8 +321,9 @@ int main()
     CTX81ZOPZDriver curveDriver(&curveSink);
     assert(curveDriver.ProgramVoice(0, curveVoice, part, 60, 127));
     assert(FindWrite(curveSink, 0x78) == 127);
-    assert(FindWrite(curveSink, 0x70) == 79);
-    assert(FindWrite(curveSink, 0x68) == 81);
+    // YM2414 operator slots are OP4, OP1, OP3, OP2 in ascending register order.
+    assert(FindWrite(curveSink, 0x68) == 79);
+    assert(FindWrite(curveSink, 0x70) == 81);
     assert(FindWrite(curveSink, 0x60) == 0);
 
     // Algorithm-dependent TL offsets and carrier-only part-volume scaling.
