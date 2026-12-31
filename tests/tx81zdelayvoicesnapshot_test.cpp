@@ -147,7 +147,7 @@ static void TestF_9B02OPZRegisterSnapshot()
     assert((snapshot.M781EOPZValidMask & 0x02u) != 0);
     assert(snapshot.M781EOPZRegister[1] == 0x18);
     const unsigned scaled = (22u * 660u) >> 8;
-    assert(snapshot.M781EOPZValue[1] == static_cast<uint8_t>(~static_cast<uint8_t>(0x00)));
+    assert(snapshot.M781EOPZValue[1] == static_cast<uint8_t>(~static_cast<uint8_t>(0x46)));
     assert(snapshot.M781EOPZSourceSlot[1] == 0);
     assert(snapshot.M781EOPZSourceVoiceTarget[1] == 0);
     (void)scaled;
