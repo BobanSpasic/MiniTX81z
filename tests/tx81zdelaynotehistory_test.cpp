@@ -194,13 +194,16 @@ static void TestExactF_8525InitializationBranches()
     assert(state.History[1] == 0x1001);
 
     // Corrupt nonnegative source indices fail atomically.
-    const CTX81ZDelayNoteHistory::TState before = state;
+    uint16_t before[8];
+    memcpy(before, state.History, sizeof(before));
+    const bool initializedBefore = state.Initialized;
     result.M7852 = 0xA5;
     result.HistoryResetMask = 0x5A;
     result.WriteM7852 = true;
     assert(!CTX81ZDelayNoteHistory::InitializeFromF_8525(
         &state, 1, routing, 8, 3, m782e, 0x11, &result));
-    assert(memcmp(&state, &before, sizeof(state)) == 0);
+    assert(memcmp(state.History, before, sizeof(before)) == 0);
+    assert(state.Initialized == initializedBefore);
     assert(result.M7852 == 0xA5 && result.HistoryResetMask == 0x5A
            && result.WriteM7852);
 }
