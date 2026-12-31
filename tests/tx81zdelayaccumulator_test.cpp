@@ -56,5 +56,20 @@ int main()
 {
     TestThresholdAndSaturation();
     TestRepeatedSaturatedPhaseAndFailureAtomicity();
+    // F_A354 preserves a slot's history only when M780E is exactly $1300.
+    uint16_t resetM7796[8] = { 0x1111, 0x2222, 0x3333, 0x4444,
+                               0x5555, 0x6666, 0x7777, 0x8888 };
+    uint16_t resetM77A6[8] = { 0xAAAA, 0xBBBB, 0xCCCC, 0xDDDD,
+                               0xEEEE, 0x9999, 0x8888, 0x7777 };
+    CTX81ZDelayAccumulator::TState noteStart;
+    CTX81ZDelayAccumulator::Initialize(&noteStart, resetM7796, resetM77A6);
+    assert(CTX81ZDelayAccumulator::PrepareSlotForNote(&noteStart, 3, 0x1300));
+    assert(noteStart.M7796[3] == 0x4444 && noteStart.M77A6[3] == 0xDDDD);
+    assert(CTX81ZDelayAccumulator::PrepareSlotForNote(&noteStart, 3, 0x12FF));
+    assert(noteStart.M7796[3] == 0 && noteStart.M77A6[3] == 0);
+    assert(noteStart.M7796[2] == 0x3333 && noteStart.M77A6[2] == 0xCCCC);
+    assert(!CTX81ZDelayAccumulator::PrepareSlotForNote(&noteStart, 8, 0));
+    assert(!CTX81ZDelayAccumulator::PrepareSlotForNote(0, 0, 0));
+
     return 0;
 }
