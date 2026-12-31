@@ -152,9 +152,11 @@ not a field in \`CTX81ZVoice\` or a VCED/VMEM record.
 - The TX voice editor exposes an On/Off control in each operator submenu.
   The setting is global, as in the firmware, rather than stored separately
   per performance part.
-- The separate seven-byte Yamaha voice parameter-change message for
-  address \`$5D\` is parsed independently from VCED bulk data. Its four-bit
-  data value is decoded in firmware bit order and updates the engine mask.
+- The separate seven-byte Yamaha VCED parameter-change message
+  (F0 43 1n 12 5D dd F7) for address `$5D` is parsed independently
+  from VCED bulk data. Its four-bit data value is decoded in firmware bit
+  order and updates the engine mask. The subgroup selector is `0x12`;
+  the System Parameter Change selector `0x20` is not interchangeable.
 - Coherent performance and chip-local Delay snapshots carry the current
   mask. The snapshot-based \`CalculateNoteSlot\` overload passes it into the
   F_A155 calculation; the explicit-mask overload remains available for
