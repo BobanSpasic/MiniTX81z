@@ -53,7 +53,7 @@ public:
 
     CTX81ZDelayRefreshCoordinator()
         : m_NextStep(0), m_StepCount(0), m_Active(false),
-          m_PendingA68F(false), m_PendingHalf(0)
+          m_PendingA68F(false), m_PendingHalf(0), m_ActiveState(0)
     {
         ClearPlan();
         memset(&m_PendingResult, 0, sizeof(m_PendingResult));
@@ -68,7 +68,7 @@ public:
         if (!CTX81ZDelayRefreshScheduler::OnCMI(
                 &state->Scheduler, delayEffectEnabled, &actions))
             return false;
-        return PublishPlan(actions, plan);
+        return PublishPlan(state, actions, plan);
     }
 
     // Begin one Note On refresh burst. This does not itself execute F_ECFE
@@ -108,6 +108,7 @@ public:
         CTX81ZDelayFirmwareRefresh::TResult *result)
     {
         if (!m_Active || m_PendingA68F || state == 0
+            || state != m_ActiveState
             || !state->Refresh.Initialized
             || m_NextStep >= m_StepCount
             || m_Steps[m_NextStep] != StepA68F || result == 0)
@@ -140,6 +141,7 @@ public:
     bool CompleteNextA68F(TState *state)
     {
         if (!m_Active || !m_PendingA68F || state == 0
+            || state != m_ActiveState
             || !state->Refresh.Initialized
             || state->Refresh.NextHalf != m_PendingHalf
             || m_NextStep >= m_StepCount
@@ -161,7 +163,8 @@ private:
     bool CanBegin(const TState *state, const TPlan *plan) const
     { return state != 0 && state->Refresh.Initialized && plan != 0 && !m_Active; }
 
-    bool PublishPlan(const CTX81ZDelayRefreshScheduler::TActions &actions,
+    bool PublishPlan(TState *state,
+                     const CTX81ZDelayRefreshScheduler::TActions &actions,
                      TPlan *plan)
     {
         if (actions.Count > MaxSteps) return false;
@@ -178,6 +181,7 @@ private:
         }
         m_StepCount = actions.Count;
         m_Active = m_StepCount != 0;
+        m_ActiveState = m_Active ? state : 0;
         plan->Count = m_StepCount;
         for (unsigned i = 0; i < m_StepCount; ++i)
             plan->Steps[i] = m_Steps[i];
@@ -193,7 +197,13 @@ private:
     }
 
     void UpdateActive()
-    { if (m_NextStep >= m_StepCount) m_Active = false; }
+    {
+        if (m_NextStep >= m_StepCount)
+        {
+            m_Active = false;
+            m_ActiveState = 0;
+        }
+    }
 
     TStep m_Steps[MaxSteps];
     unsigned m_NextStep;
@@ -201,6 +211,9 @@ private:
     bool m_Active;
     bool m_PendingA68F;
     uint8_t m_PendingHalf;
+    // A plan is bound to the exact per-chip state object that scheduled it.
+    // The caller must keep that object alive until the plan completes.
+    TState *m_ActiveState;
     CTX81ZDelayFirmwareRefresh::TResult m_PendingResult;
 };
 
