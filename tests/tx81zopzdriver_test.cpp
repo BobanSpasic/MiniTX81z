@@ -934,5 +934,32 @@ int main()
     assert(FindWrite(sink, 0x17, 1) == 0xaa);
     assert(FindWrite(sink, 0x1b) == 0x39);
 
+    // Firmware F_A155 writes the calculated operator total levels directly;
+    // this must bypass the ordinary velocity/part-volume/EBS calculation.
+    {
+        CTestSink overrideSink;
+        CTX81ZOPZDriver overrideDriver(&overrideSink);
+        const uint8_t directLevels[4] = { 7, 19, 83, 127 };
+        assert(overrideDriver.SetOperatorLevelOverrides(2, directLevels));
+        assert(overrideSink.Writes.size() == 4);
+        assert(overrideSink.Writes[0].Address == 0x7a
+            && overrideSink.Writes[0].Data == 7);
+        assert(overrideSink.Writes[1].Address == 0x72
+            && overrideSink.Writes[1].Data == 19);
+        assert(overrideSink.Writes[2].Address == 0x6a
+            && overrideSink.Writes[2].Data == 83);
+        assert(overrideSink.Writes[3].Address == 0x62
+            && overrideSink.Writes[3].Data == 127);
+
+        overrideSink.Writes.clear();
+        const uint8_t invalidLevels[4] = { 1, 2, 128, 4 };
+        assert(!overrideDriver.SetOperatorLevelOverrides(2, invalidLevels));
+        assert(overrideSink.Writes.empty());
+        assert(!overrideDriver.SetOperatorLevelOverrides(8, directLevels));
+        assert(overrideSink.Writes.empty());
+        assert(!overrideDriver.SetOperatorLevelOverrides(2, 0));
+        assert(overrideSink.Writes.empty());
+    }
+
     return 0;
 }
