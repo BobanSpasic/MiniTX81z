@@ -475,8 +475,15 @@ int main()
     assert(engine.GetActiveVoiceCount() == 1);
     assert(engine.NoteOff(0, 67));     // consumes A, not B
     assert(engine.GetActiveVoiceCount() == 1);
+    sink.Writes.clear();
     engine.AdvancePitchEnvelope(6240, 48000); // B's 130ms echo remains due.
-    assert(engine.GetActiveVoiceCount() == 2);
+    unsigned echoKeyOns = 0;
+    for (size_t i = 0; i < sink.Writes.size(); ++i)
+        if (sink.Writes[i].Address == 0x08
+            && (sink.Writes[i].Data & 0x78u) == 0x78u)
+            ++echoKeyOns;
+    assert(echoKeyOns == 1); // Exactly B's echo; A's pending event was cancelled.
+    assert(engine.GetActiveVoiceCount() == 1); // Echo reuses the one-voice slot.
     assert(engine.NoteOff(0, 67));     // releases B and its generated echo.
     assert(engine.GetActiveVoiceCount() == 0);
     chordPart.MaxNotes = savedDelayMaxNotes;
