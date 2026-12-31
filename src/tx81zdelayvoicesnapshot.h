@@ -61,7 +61,8 @@ public:
         const TState *previous,
         TState *result,
         const int8_t *runtimeSlotParts = 0,
-        const CTX81ZVoice *const slotVoices[SlotCount] = 0)
+        const CTX81ZVoice *const slotVoices[SlotCount] = 0,
+        const uint16_t *slotVoiceTargets = 0)
     {
         if (voices == 0 || result == 0) return false;
 
@@ -175,9 +176,11 @@ public:
                     global.Transpose, parts[owner].NoteShift,
                     performanceEditMode, false);
             staged.M791B[slot] = noteShifts[slot];
-            staged.M780ESourceVoiceTarget[slot] = static_cast<uint16_t>(
-                static_cast<unsigned>(parts[owner].VoiceNumberMSB) * 128u
-                + parts[owner].VoiceNumber);
+            staged.M780ESourceVoiceTarget[slot] = slotVoiceTargets != 0
+                ? slotVoiceTargets[slot]
+                : static_cast<uint16_t>(
+                    static_cast<unsigned>(parts[owner].VoiceNumberMSB) * 128u
+                    + parts[owner].VoiceNumber);
             staged.M780ESourceBreathPitchBias[slot] = global.BreathPitchBias;
             if (!CTX81ZDelayM780E::CalculateFromBreathPitchBias(
                     global.BreathPitchBias, &staged.M780EIncrement[slot]))
