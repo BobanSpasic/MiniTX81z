@@ -391,6 +391,17 @@ effect-enable bit. Outside performance-edit mode it uses editor context
 This routine configures effect enable flags in `M776B`; it does not
 copy an EFG payload into `EFFECTS_PARAMS`.
 
+The RAM map places `PFM_EDIT_EFFECT` at `PFM_EDIT_INST_END + 2`,
+inside the PCED edit buffer's global fields. In the audited firmware
+source, its only executable read is the `HI_CALL_15` effect-enable
+dispatch described above; there is no corresponding four-bank EFG
+selector or active-image copy in the available `hi.asm`, `lo.asm`,
+or include files. Consequently, the host's four-memory `TEffectMemoryBank`
+is a host-side abstraction and must not be presented as a proven
+one-to-one mirror of four firmware EFG stores. The exact relationship
+between Yamaha performance selection and System-2's active effect image
+remains unverified.
+
 The current source audit therefore establishes the active 55-byte
 parameter image, its direct System-2 SysEx interface, and the selector's
 role in enabling an effect type. It does not yet establish the exact
