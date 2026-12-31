@@ -16,6 +16,7 @@
 #include "tx81zperformance.h"
 #include "tx81zfirmwareopzkey.h"
 #include "tx81zperformanceeffects.h"
+#include "tx81zdelaym780e.h"
 
 class CTX81ZDelayVoiceSnapshot
 {
@@ -37,6 +38,7 @@ public:
         // not the derived M780E fixed-point increment.
         uint16_t M780ESourceVoiceTarget[SlotCount];
         uint8_t M780ESourceBreathPitchBias[SlotCount];
+        uint16_t M780EIncrement[SlotCount];
         uint8_t M780ESourceValidMask;
         uint8_t M7850;
         uint8_t M7851;
@@ -177,6 +179,9 @@ public:
                 static_cast<unsigned>(parts[owner].VoiceNumberMSB) * 128u
                 + parts[owner].VoiceNumber);
             staged.M780ESourceBreathPitchBias[slot] = global.BreathPitchBias;
+            if (!CTX81ZDelayM780E::CalculateFromBreathPitchBias(
+                    global.BreathPitchBias, &staged.M780EIncrement[slot]))
+                return false;
             staged.M780ESourceValidMask = static_cast<uint8_t>(
                 staged.M780ESourceValidMask | (1u << slot));
 
