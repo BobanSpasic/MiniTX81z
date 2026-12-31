@@ -24,6 +24,7 @@
 #define _midikeyboard_h
 
 #include "mididevice.h"
+#include "usbmidisysexassembler.h"
 #include "config.h"
 #include <circle/usb/usbmidi.h>
 #include <circle/device.h>
@@ -50,6 +51,7 @@ private:
 	static void DeviceRemovedHandler (CDevice *pDevice, void *pContext);
 	
 	void USBMIDIMessageHandler (u8 *pPacket, unsigned nLength, unsigned nCable, unsigned nDevice);
+	static void AssembledMessageHandler (void *pContext, const uint8_t *pMessage, size_t nLength);
 
 private:
 	struct TSendQueueEntry
@@ -59,8 +61,8 @@ private:
 		unsigned nCable;
 	};
 	uint8_t m_SysEx[USB_SYSEX_BUFFER_SIZE];
-	unsigned m_nSysExIdx;
-	bool m_bDiscardSysEx;
+	CUSBMIDISysExAssembler m_SysExAssembler;
+	unsigned m_nCurrentCable;
 
 private:
 	unsigned m_nInstance;
