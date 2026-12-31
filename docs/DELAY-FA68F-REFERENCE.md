@@ -1416,3 +1416,24 @@ the engine has identified every UI/voice-edit trigger for HI_CALL_0F or that
 the resulting writes have been connected to a live single-mode preparation
 path. The caller must supply the actual single-mode M00F6 allocation and the
 live instrument-zero voice image.
+
+
+## Single-mode F_9B02 driver integration (2026-12-31)
+
+The engine now exposes ProgramSingleModeFirmwareLFOOverrides(bool
+twoInstrumentEditor) as the explicit preparation-time F_9B02 operation. It
+uses the live instrument records under the engine lock, builds the firmware
+single-mode allocation (8+0 or 4+4), resolves the final shared-register
+write, and sends it to each configured OPZ chip through
+ProgramFirmwareLFOOverrides(). It does not call the performance-mode global
+LFO initializer and is not invoked from note-on or note-off.
+
+The method is intentionally explicit because the engine API does not itself
+own the front-panel/UI transition that identifies completion of HI_CALL_0F.
+The caller responsible for the single-mode instrument-load/edit preparation
+must invoke it after the preceding base instrument setup, supplying the
+two-instrument-editor predicate. Host engine tests verify the exact $18 write,
+the absence of a $16 write, the 4+4 case continuing to use instrument zero as
+the source, and failure without writes when instrument zero is unavailable.
+Multi-chip delivery is performed by the same loop used by the engine's
+configured OPZ drivers; physical hardware timing remains unverified.
