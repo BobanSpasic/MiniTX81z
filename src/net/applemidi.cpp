@@ -433,12 +433,13 @@ bool ParseMIDIPacket(const u8* pBuffer, size_t nSize, TRTPMIDI* pOutPacket, CApp
 {
 	assert(pHandler != nullptr);
 
+	// Validate the complete fixed header before reading any packet fields.
+	if (pBuffer == nullptr || pOutPacket == nullptr
+		|| nSize < sizeof(TRTPMIDI) + 1)
+		return false;
+
 	const TRTPMIDI* const pInPacket = reinterpret_cast<const TRTPMIDI*>(pBuffer);
 	const u16 nRTPFlags = ntohs(pInPacket->nFlags);
-
-	// Check size (RTP-MIDI header plus MIDI command section header)
-	if (nSize < sizeof(TRTPMIDI) + 1)
-		return false;
 
 	// Check version
 	if (((nRTPFlags >> 14) & 0x03) != RTPMIDIVersion)
