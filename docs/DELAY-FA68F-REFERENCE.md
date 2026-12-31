@@ -745,3 +745,21 @@ that ordering and snapshot M77A6 after the preceding F_A64D phase; a stale
 or independently reconstructed M77A6 value changes the M77B6 result. The
 current contribution helper accepts the high-byte-bearing 16-bit M77A6
 snapshot but intentionally does not yet own the M7796/M77A6 accumulator.
+
+
+### Host model for the M7796/M77A6 phase
+
+`src/tx81zdelayaccumulator.h` now models the other half of the alternating
+CMI update. For each physical slot it adds M780E to M7796 with unsigned
+16-bit saturation. When the stored M7796 reaches exactly `$FFFF`, it also
+adds M780E to M77A6 with the same saturation rule. This includes the exact
+non-overflow sum `$FFFF`, because the firmware's subsequent `ADDD #1`
+sets the zero condition for that value just as it does for a saturated
+result. Once M7796 remains at `$FFFF`, M77A6 continues accumulating on each
+F_A64D phase.
+
+The model is deliberately independent of the M7836/F_AAF7 history class.
+A future per-chip scheduler must invoke the two models on their respective
+alternating CMI phases, with a coherent M780E image. Tests cover the exact
+threshold, both saturation stages, repeated updates after threshold, and
+failure atomicity. No live engine wiring is added.
