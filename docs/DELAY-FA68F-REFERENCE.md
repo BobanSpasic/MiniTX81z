@@ -1334,3 +1334,5 @@ the engine still needs a proven point to rebuild the live per-chip snapshot
 and apply these overrides after every firmware-equivalent voice preparation
 or routing/source change. Host tests cover last-slot-wins per register,
 missing overrides, invalid destinations, and the driver's write order.
+
+The final-write resolver also retains the physical slot index of each register's last write. The driver emits the two final writes in that same relative slot order (rather than always writing `$16` before `$18`), so the resulting bus trace preserves the firmware's ordering even when the last LFO1 and LFO2 source slots occur in the opposite order.
