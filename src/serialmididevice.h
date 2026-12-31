@@ -50,6 +50,7 @@ private:
 	CSerialDevice m_Serial;
 	unsigned m_nSerialState;
 	unsigned m_nSysEx;
+	bool m_bDiscardSysEx;
 	u8 m_SerialMessage[MAX_MIDI_MESSAGE];
 
 	CWriteBufferDevice m_SendBuffer;
