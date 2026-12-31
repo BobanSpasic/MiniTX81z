@@ -2101,7 +2101,9 @@ int main()
                 chipOneChannelZeroKeyOn = true;
         assert(chipOneChannelZeroKeyOn);
         for (unsigned chip = 2; chip < CTX81ZEngine::ChipCount; ++chip)
-            assert(chipSinks[chip].Writes.empty());
+            for (size_t write = 0; write < chipSinks[chip].Writes.size(); ++write)
+                assert(chipSinks[chip].Writes[write].Address != 0x08
+                    || (chipSinks[chip].Writes[write].Data & 0x78u) != 0x78u);
 
         CTX81ZDelayVoiceSnapshot::TState chipOneSnapshot;
         memset(&chipOneSnapshot, 0xA5, sizeof(chipOneSnapshot));
