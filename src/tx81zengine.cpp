@@ -564,7 +564,7 @@ bool CTX81ZEngine::RefreshLiveInstrumentVoicesFromPerformance()
 bool CTX81ZEngine::LoadVoiceEdit(const uint8_t *vcedData)
 {
     m_Lock.Acquire();
-    const bool result = m_EditBufferVoice.LoadVCED(vcedData);
+    bool result = m_EditBufferVoice.LoadVCED(vcedData);
     if (result)
     {
         m_bEditBufferVoiceValid = true;
@@ -2360,7 +2360,7 @@ bool CTX81ZEngine::ProgramChangeCommonVoiceTarget(unsigned voiceTarget)
     if (voiceTarget >= 160) return false;
     m_Lock.Acquire();
     CTX81ZVoice selectedVoice;
-    const bool result = GetVoiceUnlocked(voiceTarget, &selectedVoice);
+    bool result = GetVoiceUnlocked(voiceTarget, &selectedVoice);
     if (result)
     {
         // Firmware F_B784 selects the global voice edit buffer. It does not
