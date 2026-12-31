@@ -61,7 +61,7 @@ For each entry, the index advances from 0 to 3 or from 4 to 7 (ascending):
 6. Add the table value selected by the complemented result from `D_A82B`
    to the table value selected by the complement of `M776D`. Saturate on
    carry. If the effect-enable bit `M776B & 2` is set, add the corresponding
-   `M7753[slot]` table contribution (the current physical-slot index) and saturate again.
+   `M7753[owner]` contribution, where `owner` is `M793B[slot]` and saturate again.
 7. Store this value at record offset `$10`. The complement of offset
    `$08` is mapped through `D_A82B` and added to the computed level. The
    9-bit result is formed by `CLRA`/`ADDB`/`ROLA` and stored in `M7893`.
@@ -169,7 +169,7 @@ routine to the live audio path.
 | `M793B[slot]` | The expanded `M00F6` map selects the owning performance part for each physical slot. | `CTX81ZFirmwareOPZKey::BuildPerformanceSlotPartMap`. | Exact mapping already implemented and reusable by the snapshot adapter. |
 | `INST_BREATH[part]` / `INST_FOOT[part]` / `INST_VOLUME[part]` | `inc/ram.asm` defines the three contiguous eight-byte arrays at `$7D5B`, `$7D63`, and `$7D6B`. `F_A68F` reads them as `INST_BREATH + 0`, `+8`, and `+16`. `RX_CC_BREATH` and `RX_CC_FOOT` execute `ASLA`; `RX_CC_VOLUME` executes `ASLA`, `COMA`, `DECA`. `CALC_INST_VOLUME` instead uses `MUL_660` then `COMA` for the PCED 0..99 value. Channel aftertouch also writes through the `INST_BREATH` base when `SYS_AT` and `SYS_COINF` permit it. | `m_PartState[part].Breath`, `Foot`, and `Volume` retain raw 7-bit controller values; PCED volume remains in `TPart::Volume`. | Exact conversions now exist: Breath/Foot = `midi << 1`; CC Volume = `254 - (midi << 1)`; PCED Volume = `~((volume * 660) >> 8)`. All legal input domains are exhaustively tested. The live snapshot still needs to know whether each `INST_VOLUME` value currently comes from the PCED default calculation or a later CC7 override; do not select a source by guessing. |
 | `M7D1B[slot]`, `M7D33[slot]` | `F_A100/F_A110` scale VCED offsets `$43` and `$4C`; `F_9AD2` repeats each part's scaled value into its allocated slots using `M007B=M00F6[part]`. | `m_LiveInstrumentVoice[part].ExportVCED()` plus the firmware slot map. | Exact offsets/scaling and expansion are now implemented by `BuildInstrumentParameterArrays`; host tests exhaust all 10,000 legal value/depth pairs and check repeated slots and failure atomicity. |
-| `M7753[slot]` | `F_ED1E` writes `M7751` or `M7752` to each active physical slot selected by `M775D`, using bit 1 of that slot's `M7933` flags; inactive slots are cleared. `M7751/M7752` are calculated from `M775B/M775C`, `EF2R_VALUE`, `EF2D`, and `EF2S`. `F_A68F` consumes the contribution using the current physical-slot index. | `CTX81ZDelayEffectState::TState::M7753[slot]`. | Slot-indexed calculation exists as a pure helper; the live per-chip snapshot and exact EFG parameter/state lifecycle remain unconnected. Do not copy a raw EFG parameter into `M7753`. |
+| `M7753` | `F_ED1E` writes `M7751` or `M7752` by its eight-entry `M775D`/`M7933` scan index and clears inactive entries. `F_A68F` reads the same table using `M793B[slot]` (the owning part selector), not the original slot index. This writer/consumer index asymmetry must be preserved. | `CTX81ZDelayEffectState::TState::M7753[8]` models the writer scan; a separate `F_A68F` adapter must apply the owner-selector read. | Pure writer calculation exists; the owner-indexed consumer adapter and live per-chip snapshot remain unconnected. Do not copy a raw EFG parameter into `M7753`. |
 | `M776D` | Master Volume setting displayed by `C_9E9E`; `F_AB9E` changes it in the UI editor and phase one indexes `D_A82B[~M776D]`. | No explicit engine-wide master-volume setting is currently exposed; part volume and output-level paths are separate. | Firmware value and editor arithmetic are modeled; host master-volume ownership and application point remain unresolved. |
 | `M776B & 2`, `M7767` | `F_E963` sets bit 1 when an active firmware slot is assigned exclusively to output I or II (not I+II). On Note On, if bit 1 is set and `M7767` is zero, firmware sets it to 3 and performs two immediate `F_A68F` passes. On the alternating CMI path, nonzero `M7767` is masked to two bits, decremented, and the refresh is skipped; once zero, `F_ECFE` and `F_A68F` run. `F_EC17` also uses this flag to refresh `M775B/M775C` and the active-slot `M7753` state every 60 ticks. | Performance part Output Assign and the existing CMI/audio scheduling path. | The gating and three-step refresh delay are traced. The separate 60-tick effect-state refresh and its relationship to CMI scheduling still need a dedicated host model; do not replace them with wall-clock milliseconds. |
 | `M7853[operator/slot]` | `F_9D68` derives a 32-entry table from the selected VCED field through `D_9D89`, expanding values according to the active slot count. | Selected VCED voice data resolved through the eight-slot part map. | Source curve is known; the operator-major, eight-slot indexing adapter still needs a dedicated reference test. |
@@ -279,8 +279,9 @@ do not confuse it with each performance part's `Volume` field.
 
 The phase-one loop is four of the eight firmware OPZ slots per half-cycle.
 It resolves part-scoped Breath/Foot/Volume and operator inputs through
-`M793B`, while the Delay modulation contribution `M7753` remains indexed
-by the current physical slot. The phase-two loop is a 4-by-8 traversal over operator/slot destinations.
+`M793B`. For the Delay modulation contribution, it reads `M7753` using
+that resolved owner selector; this differs from `F_ED1E`, which writes the
+eight-entry table in its `M775D`/`M7933` scan order. The phase-two loop is a 4-by-8 traversal over operator/slot destinations.
 The existing `BuildPerformanceSlotPartMap` and
 `BuildPerformanceSlotRegisterData` helpers already reproduce the firmware's
 eight-slot ownership and `M7913` construction. The new VCED adapter accepts
@@ -335,7 +336,7 @@ claiming to implement the firmware scheduler or hardware path:
   the 256-byte `D_EF41` curve, and the `M775C` rate scaling.
 - `ApplyNoteEvent` models the shared first-note gate in `F_EC77`, the
   note-versus-velocity source selection, the centered high-rate modulation,
-  and the `F_ED1E` writeback to active physical-slot `M7753` entries.
+  and the `F_ED1E` writeback to active `M7753` entries in scan order.
 - `ApplyAlternateEvent` is the separate `F_ECFE` alternate-input path.
 - `EndNoteEvent` models the corresponding `F_ECDD` shared modulation
   counter decrement.
