@@ -1207,6 +1207,26 @@ int main()
     assert(operatorEditEngine.GetActiveVoiceCount() == 0);
     assert(!operatorEditEngine.NoteOff(0, 60));
 
+    // OP_ENABLE is a live UI state: toggling an operator immediately updates
+    // the corresponding TL register for already-sounding voices and affects
+    // subsequent notes without changing the stored voice image.
+    CTestSink operatorEnableSink;
+    CTX81ZEngine operatorEnableEngine(&operatorEnableSink);
+    assert(operatorEnableEngine.LoadVoiceBank(0, portaBank));
+    assert(operatorEnableEngine.LoadPerformanceEdit(voiceMonoPced));
+    assert(operatorEnableEngine.NoteOn(0, 60, 100));
+    assert(LastRegisterData(operatorEnableSink, 0x60) != 127);
+    assert(operatorEnableEngine.SetOperatorEnabled(0, false));
+    assert(LastRegisterData(operatorEnableSink, 0x60) == 127);
+    assert(LastRegisterData(operatorEnableSink, 0x68) != 127);
+    assert(operatorEnableEngine.SetOperatorEnabled(0, true));
+    assert(LastRegisterData(operatorEnableSink, 0x60) != 127);
+    assert(operatorEnableEngine.SetOperatorEnableMask(0x0E));
+    assert(LastRegisterData(operatorEnableSink, 0x60) == 127);
+    assert(operatorEnableEngine.SetOperatorEnableMask(0x0F));
+    assert(LastRegisterData(operatorEnableSink, 0x60) != 127);
+    assert(operatorEnableEngine.NoteOff(0, 60));
+
     CTestSink globalEditSink;
     CTX81ZEngine globalEditEngine(&globalEditSink);
     assert(globalEditEngine.LoadVoiceBank(0, portaBank));
