@@ -182,9 +182,11 @@ bool CTX81ZPerformance::LoadPMEM(const uint8_t data[PerformanceMemorySize])
     // Byte 65 carries ASSIGN, EFSEL1 and KEY. EFSEL1 is 0 (off) or
     // 1..3 (Delay/Pan/Chord); EFSEL2 selects one of four memories.
     if ((data[64] & 0xc0) || (data[65] & 0x80)) return false;
-    const unsigned effect2 = (data[64] >> 4) & 0x03;
+    unsigned effect2 = (data[64] >> 4) & 0x03;
     const unsigned effect1 = (data[65] >> 1) & 0x03;
-    if (effect1 == 0 && effect2 != 0) return false;
+    // Yamaha DX11 service-manual note 1: EFSEL2=1..3 with EFSEL1=0
+    // is normalized to Off (EFSEL2=0, EFSEL1=0), not rejected.
+    if (effect1 == 0) effect2 = 0;
     pced[96] = data[64] & 0x0f;
     pced[97] = data[65] & 0x01;
     pced[98] = static_cast<uint8_t>(effect2 * 3u + effect1);
