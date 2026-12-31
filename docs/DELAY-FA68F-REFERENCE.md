@@ -600,3 +600,46 @@ curve preparation from explicit firmware inputs. The live adapter still needs to
 selected firmware slot's resolved VCED offsets, `M7913`, `M7933`, `M793B`, and the
 performance-edit flag from the correct host state. This is not yet a
 claim that the host's current `CalculateTotalLevel` is equivalent.
+
+### M7836 and M781E: per-slot note-history inputs
+
+The firmware RAM map and all direct references confirm that `M7836` is a
+16-byte array of eight 16-bit entries, indexed by physical OPZ slot.
+`F_8525` initializes an entry to `$3FFF` when the slot's routing and
+voice-state conditions require initialization. The routine also
+initializes slot zero's entry through its common tail. This is not a
+four-entry or byte-sized note cache.
+
+`F_AAF7` is called from the alternating CMI service path (the branch
+selected when the toggled `M006D` phase is negative). It iterates all
+eight physical slots. Slot zero is always processed; for slots one
+through seven, processing is conditional on the low two bits of
+`M7846[slot]` being `3`. For each processed slot it adds the
+corresponding 16-bit `M781E[slot]` value to `M7836[slot]` and writes
+the updated word back. It then derives the slot's signed/scaled
+contribution using `M7D73` and `M77A6`, storing the result in
+`M77B6[slot]`. The slot-zero intermediate is also copied to `M776A`.
+Slots excluded by the routing condition have their `M77B6` result
+cleared; their `M7836` word is not advanced by this routine.
+
+The audited writer for `M781E` is `F_9B02`. It resolves the active
+slot's selected voice through `M7846`, reads the voice byte at offset
+`$36`, applies `MUL_660`, and, except for the voice special case
+identified by byte `$3B == 3`, applies the `D_A82B` lookup and
+complement. It stores the resulting 16-bit table value from
+`D_9B6D` into `M781E[slot]`. The routine's loop index `M0076` is the
+physical slot index. Thus `M781E` is a voice-derived per-slot increment,
+not a raw MIDI note number.
+
+The Delay source path `F_ECFE` subsequently consumes the first byte
+of `M7836` (slot zero's word), subtracts `$3F`, and performs its
+signed conversion before passing the result into `F_ED1E`. This means
+the host equivalent must preserve the 16-bit slot-zero history and its
+firmware update ordering; deriving the input from the current MIDI note
+alone is not equivalent.
+
+Host integration remains intentionally deferred. A correct implementation
+needs a per-chip eight-slot history image, the exact selected-voice-derived
+`M781E` values, and serialization of the CMI update with the Delay
+refresh path. It must also preserve the firmware routing gate for slots
+one through seven and the special slot-zero behavior.
