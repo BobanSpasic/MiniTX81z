@@ -525,7 +525,11 @@ CTX81ZSysEx::TResult CTX81ZSysEx::BuildEffectGroup(
     unsigned group, const uint8_t data[EffectGroupSize], uint8_t channel,
     uint8_t *message, size_t capacity, size_t *written)
 {
+    if (!data) return ResultNull;
     if (group > 3) return ResultHeader;
+    for (unsigned parameter = 0; parameter < EffectGroupSize; ++parameter)
+        if (!IsValidEffectParameterData(static_cast<uint8_t>(parameter), data[parameter]))
+            return ResultDataByte;
     char magic[11] = "LM  8976S2";
     magic[9] = static_cast<char>('2' + group);
     return BuildUniversalEdit(magic, data, EffectGroupSize,
