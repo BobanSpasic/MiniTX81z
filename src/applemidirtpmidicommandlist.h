@@ -100,6 +100,9 @@ private:
    }
    const size_t total = prefix + dataBytes;
    if (total > n) return 0;
+   const size_t dataOffset = usedRunning ? 0 : 1;
+   for (size_t i = 0; i < dataBytes; ++i)
+    if (p[dataOffset + i] & 0x80) return 0;
    if (usedRunning)
    {
     uint8_t message[3];
@@ -142,6 +145,8 @@ private:
   }
   const size_t total = prefix + dataBytes;
   if (total > n) return 0;
+  for (size_t i = 0; i < dataBytes; ++i)
+   if (p[prefix + i] & 0x80) return 0;
   handler->OnMIDIData(p, total);
   return total;
  }
