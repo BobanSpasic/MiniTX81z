@@ -216,3 +216,35 @@ Tests cover PCED baseline -> CC7 override -> PCED recalculation -> CC7
 override -> whole-array reset, plus invalid arguments and state preservation.
 The model intentionally does not decide which engine event invokes each
 operation; that is the next integration audit.
+
+
+## F_C7FF mode-bit provenance
+
+A follow-up trace of every direct write to `M7772` shows that bit
+`0x04` is not an independent “volume enabled” setting. `M7772` is a
+firmware UI/editor mode byte written by the editor dispatch paths:
+
+- `C_B06E` clears it to mode 0.
+- `F_B084` selects mode 1.
+- `C_B09E` / `C_B0C0` select mode 2.
+- `C_B136` selects mode 4.
+- `C_B14E` selects mode 5.
+- `C_B168` / `C_B179` select mode 6.
+- `C_AFF9` also composes high bits from `SYS_MLOCK` into the byte.
+
+The direct `F_C7FF` test therefore checks whether the current mode byte
+has bit 2 set, which includes the explicit mode-4 and mode-5 editor paths.
+Other code also masks and preserves its low three mode bits. This confirms
+that the host must not invent a persistent boolean such as
+`UsePerformanceVolume` or infer the F_C7FF branch solely from whether a
+performance is loaded. A host mapping requires an explicit equivalent of
+the relevant firmware editor mode and the exact transitions into/out of
+modes 4 and 5. The existing pure state helper correctly accepts the branch
+as an explicit argument and remains intentionally disconnected from engine
+lifecycle until that mode mapping is established.
+
+The host-test failure on commit `d9cf1079` was a test expectation error,
+not a state-helper defect: the test changed part 3's PCED volume from 25 to
+20, then incorrectly expected untouched part 2 to contain part 3's new
+value. The assertion now compares part 2 against its original independently
+calculated value, preserving the intended cross-part isolation check.
