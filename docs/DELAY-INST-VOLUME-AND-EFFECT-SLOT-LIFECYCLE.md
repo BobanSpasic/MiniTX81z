@@ -411,3 +411,31 @@ available source, but it must not be attributed to `HI_CALL_18`.
 Until the transfer semantics and timing are proven, do not wire the live
 Delay coordinator to `GetSelectedEffect()` as if the selector alone
 supplied a coherent firmware runtime image.
+
+### Additional EFG boundary from the low-level transfer code
+
+The low-level firmware's bulk/tape transfer dispatcher treats effect
+parameters as one global 55-byte object. Its case 6 copies exactly
+55 bytes to or from `EFFECTS_PARAMS`; initialization also copies one
+55-byte default image into that address. The same dispatcher handles
+voice, performance, system, program-change, and microtuning blocks as
+separate cases. This confirms that the tape/bulk storage path preserves
+the active System-2 image as one object, not as four independently
+addressable EFG images.
+
+There is also a significant selector mismatch to keep visible. The
+host's `GetSelectedEffect()` interprets PCED `EffectSelect` values
+1..12 as three effect types across four EFG memories. In the audited
+firmware's `HI_CALL_15`, the PCED value is compared only with 1, 2,
+and 3; all other values clear the effect-enable bit. The available
+source therefore does not support treating host values 4..12 as proven
+firmware PCED semantics. This does not rule out an external editor or
+XROM-level convention, but it does mean the current host selector mapping
+must be regarded as a host abstraction, not a verified firmware mapping.
+
+The live Delay work must keep these two concepts separate:
+(1) the firmware-visible active System-2 effect parameter block and
+(2) the host's four EFG memory bank and 1..12 selector abstraction.
+Do not silently bridge them. A compatibility adapter needs an explicit,
+verified mapping and lifecycle for both the active bytes and the selected
+effect type.
