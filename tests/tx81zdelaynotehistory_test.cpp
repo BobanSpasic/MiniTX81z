@@ -67,11 +67,86 @@ static void TestInvalidInputsAreFailureAtomic()
     assert(state.History[7] == 8u);
 }
 
+static void TestM77B6ContributionStages()
+{
+    CTX81ZDelayNoteHistory::TState state = {};
+    const uint16_t history[8] = {
+        0x0000u, 0x4000u, 0x8000u, 0xFFFFu,
+        0x2000u, 0x6000u, 0xA000u, 0xE000u
+    };
+    const uint8_t routing[8] = { 0, 3, 3, 3, 0, 3, 3, 3 };
+    const uint8_t base[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
+    const uint8_t plus8[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
+    const uint16_t m77a6[8] = {
+        0x0001u, 0x0002u, 0x0003u, 0x0004u,
+        0x0005u, 0x0006u, 0x0007u, 0x0008u
+    };
+    int16_t result[8];
+    uint8_t slotZero = 0xFFu;
+    CTX81ZDelayNoteHistory::Initialize(&state, history);
+    assert(CTX81ZDelayNoteHistory::CalculateContributions(
+        &state, routing, base, plus8, m77a6, result, &slotZero));
+
+    // Slot zero's intermediate is captured before adding the 0x80 offset.
+    assert(slotZero == 0x00u);
+    // Unrouted slots are explicitly cleared, not left stale.
+    assert(result[4] == 0);
+    // These expected values exercise positive, negative, and wrapped
+    // 16-bit intermediate paths from the firmware's MUL/COM/ADDD sequence.
+    assert(result[1] == -8);
+    assert(result[2] == 0);
+    assert(result[3] == 0);
+    assert(result[5] == -96);
+    assert(result[6] == -112);
+    assert(result[7] == -128);
+}
+
+static void TestM77B6ZeroFactorAndSaturation()
+{
+    CTX81ZDelayNoteHistory::TState state = {};
+    const uint16_t history[8] = {};
+    const uint8_t routing[8] = {};
+    const uint8_t base[8] = { 0, 200, 200, 0, 0, 0, 0, 0 };
+    const uint8_t plus8[8] = { 0, 100, 56, 0, 0, 0, 0, 0 };
+    const uint16_t m77a6[8] = { 255, 255, 255, 0, 0, 0, 0, 0 };
+    int16_t result[8] = { 11, 11, 11, 11, 11, 11, 11, 11 };
+    uint8_t slotZero = 0xA5u;
+    CTX81ZDelayNoteHistory::Initialize(&state, history);
+    assert(CTX81ZDelayNoteHistory::CalculateContributions(
+        &state, routing, base, plus8, m77a6, result, &slotZero));
+    assert(result[0] == 0); // zero factor
+    assert(result[1] == 0); // 200 + 100 wraps to zero before BEQ
+    assert(result[2] == 0); // 200 + 56 wraps to zero before BEQ
+    assert(result[3] == 0);
+}
+
+static void TestM77B6FailureAtomicity()
+{
+    CTX81ZDelayNoteHistory::TState state = {};
+    const uint16_t history[8] = {};
+    const uint8_t routing[8] = {};
+    const uint8_t values[8] = {};
+    const uint16_t multipliers[8] = {};
+    int16_t result[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
+    const int16_t before[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
+    uint8_t slotZero = 0x5Au;
+    CTX81ZDelayNoteHistory::Initialize(&state, history);
+    assert(!CTX81ZDelayNoteHistory::CalculateContributions(
+        &state, routing, values, values, multipliers, result, 0));
+    assert(!CTX81ZDelayNoteHistory::CalculateContributions(
+        &state, routing, values, values, multipliers, 0, &slotZero));
+    assert(memcmp(result, before, sizeof(result)) == 0);
+    assert(slotZero == 0x5Au);
+}
+
 int main()
 {
     TestRoutingGatesAndSlotZero();
     TestSixteenBitWrapAndRepeatedCadence();
     TestConditionalFirmwareInitialization();
     TestInvalidInputsAreFailureAtomic();
+    TestM77B6ContributionStages();
+    TestM77B6ZeroFactorAndSaturation();
+    TestM77B6FailureAtomicity();
     return 0;
 }
