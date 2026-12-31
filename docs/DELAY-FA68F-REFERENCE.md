@@ -165,10 +165,12 @@ the normal voice level:
   stores the pre-dynamic accumulator in `M78A3`, conditionally adds
   `M7873`, shifts right once, and writes the result to
   `$60 + M0080`.
-- `M0080 = operatorIndex * 8 + firmwareSlot`. The loop uses
-  `D_OPERATOR_MAP` to translate logical operator order into the
-  hardware register order. The driver's register offsets
-  `{24,16,8,0}` use the same logical ordering.
+- `M0080 = loopOperator * 8 + firmwareSlot`. The loop uses
+  `D_OPERATOR_MAP={3,1,2,0}` only when looking up `OP_ENABLE` and the
+  `M7943` curve. It does **not** remap the output address: the four direct
+  writes use offsets `{0,8,16,24}` from `$60 + firmwareSlot`.
+  `SetOperatorLevelOverrides` now follows this ascending F_A155 address
+  order; ordinary VMEM `SetLevel` retains its separate voice-operator map.
 - A disabled operator enters the calculation with an initial `$FF`
   accumulator; it therefore resolves to total level 127 (silence).
 - Consequently, `CTX81ZOPZDriver::SetLevel(..., additionalOperatorAttenuation)`
