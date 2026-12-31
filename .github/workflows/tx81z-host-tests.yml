@@ -46,6 +46,8 @@ jobs:
         run: sh -x tests/run_effect_mixer_stereo_tests.sh
       - name: Native performance effects tests
         run: sh -x tests/run_tx81zperformanceeffects_tests.sh
+      - name: Native four-record Delay lifecycle tests
+        run: sh -x tests/run_tx81zdelayrecordbank_tests.sh
       - name: Firmware Delay OPZ register tests
         run: sh -x tests/run_tx81zdelayopzregister_tests.sh
       - name: Firmware Delay M781E lookup tests
