@@ -472,7 +472,7 @@ CTX81ZSysEx::TResult CTX81ZSysEx::ParseOperatorEnableChange(
     if (!message || !change) return ResultNull;
     if (length != 7) return ResultLength;
     if (message[0] != 0xF0 || message[1] != 0x43
-        || (message[2] & 0xF0) != 0x10 || message[3] != 0x10
+        || (message[2] & 0xF0) != 0x10 || message[3] != 0x12
         || message[4] != 0x5D || message[6] != 0xF7)
         return ResultHeader;
     if (message[5] > 0x0F) return ResultDataByte;
