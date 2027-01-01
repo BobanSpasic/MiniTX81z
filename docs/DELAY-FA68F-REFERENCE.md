@@ -3500,25 +3500,37 @@ the corresponding menu item. The path is still conditional on the
 performance/global editor state (`M7788 == 0)); the route does not
 justify treating unrelated editor modes as equivalent.
 
-#### Remaining live-note question
+#### Sounding-note result — verified key-off (2027-01-01)
 
-The write/update path confirms that the effect reconfiguration callbacks
-run after the selector byte is stored. It still does not prove what
-happens to notes already sounding:
+The pinned firmware source resolves the previously open question. The
+statement above that no direct key-off operation had been established is
+superseded by the trace below.
 
-- `C_C155` itself contains no explicit `NOTE_STOP` call.
-- `HI_CALL_00` rewrites per-operator OPZ D1L/RR register groups while
-  OPZ IRQ processing is disabled, then restores selected DT2/D2R bits.
-- `HI_CALL_01` resets/rebuilds runtime controller and instrument/channel
-  assignment state, then the callback re-evaluates the selected effect
-  and performs old-mode cleanup.
-- No direct key-off or note-off operation has yet been established in
-  this call chain. Conversely, the OPZ register rewrite and runtime
-  state rebuild mean that continued sounding-note ownership cannot be
-  assumed.
+C_C155 calls HI_CALL_00 before rebuilding runtime state. In hi.asm:
 
-Therefore the firmware evidence now identifies the edited field and
-the effect reconfiguration callback, but still does not classify
-sounding notes as retained, released, or cut off. Keep host live-mode
-transition unimplemented until the note/key-off behavior is established
-or an explicit safe host policy is independently validated.
+- HI_CALL_00 calls F_915E, then writes values 0..7 to OPZ register $08
+  (see lines 2461-2475).
+- OPZ register $08 is the channel key-on register: its low three bits
+  select one of eight channels and its operator-enable bits occupy the
+  upper portion. With values 0..7, all operator-enable bits are zero.
+  Each write therefore keys off the selected channel; the loop keys off
+  all eight OPZ channels.
+- Only after that all-channel key-off does HI_CALL_00 re-enable the
+  OPZ IRQ and return. C_C155 then calls HI_CALL_01, followed by
+  HI_CALL_15 and HI_CALL_16.
+
+This is not a normal per-note release path. NOTE_STOP performs
+instrument/note ownership lookup and clears the selected voice's key
+state; HI_CALL_00 instead sends key-off for every OPZ channel without
+filtering by note or instrument. Therefore changing the global Effect
+Select through the verified $34 -> C_C155 path interrupts all notes
+currently sounding on the eight OPZ channels. Do not model this as
+preserving voices or merely releasing the affected effect's voices.
+
+For the host implementation, this establishes the original transition's
+observable note behavior: an Effect Select change causes a global
+all-channel key-off before effect reinitialization. It does not establish
+that every host runtime mode should reproduce this disruptive behavior
+without regard to its own voice allocator; any implementation must make
+the transition atomic with respect to note ownership and must not leave
+stale host voices marked active after issuing the equivalent key-offs.
