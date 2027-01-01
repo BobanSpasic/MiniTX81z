@@ -92,7 +92,7 @@ static void TestEchoStopUsesRecordSelectorAndOccurrence()
     assert(!notes.IsActive(first));
     assert(notes.IsActive(secondEcho));
     assert(!notes.StopEcho(0, 43, 2, 0x0C, secondEcho.EchoIndex, 60, &stopped));
-    assert(notes.StopEcho(0, 44, 2, 0x0C, secondEcho.EchoIndex, 60, &stopped));
+    assert(notes.StopEcho(0, 44, 2, 0x14, secondEcho.EchoIndex, 60, &stopped));
     assert(stopped.VoiceGeneration == secondEcho.VoiceGeneration);
     assert(notes.ActiveCount() == 0);
 }
