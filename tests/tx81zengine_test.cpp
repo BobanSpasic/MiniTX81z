@@ -393,6 +393,47 @@ int main()
     assert(effectChangeEngine.GetActiveVoiceCount() == 0);
     assert(!effectChangeEngine.NoteOff(0, 60));
     assert(effectChangeSink.Writes.size() == 8);
+
+    // A PCED SysEx load that changes Effect Select must use the same
+    // firmware-matched all-channel key-off path as the live UI setter.
+    CTestSink effectPcedSink;
+    CTX81ZEngine effectPcedEngine(&effectPcedSink);
+    assert(effectPcedEngine.LoadVoiceBank(0, voiceBank));
+    assert(effectPcedEngine.LoadPerformanceEdit(failurePced));
+    assert(effectPcedEngine.NoteOn(0, 62, 100));
+    CTX81ZPerformance effectPcedPerformance;
+    CTX81ZPerformance::TGlobals effectPcedGlobals;
+    assert(effectPcedPerformance.GetGlobals(&effectPcedGlobals));
+    effectPcedGlobals.EffectSelect = 1;
+    assert(effectPcedPerformance.SetGlobals(&effectPcedGlobals));
+    uint8_t effectPcedData[CTX81ZPerformance::DataSize];
+    assert(effectPcedPerformance.ExportPCED(effectPcedData));
+    effectPcedSink.Writes.clear();
+    assert(effectPcedEngine.LoadPerformanceEdit(effectPcedData));
+    assert(effectPcedEngine.GetActiveVoiceCount() == 0);
+    assert(effectPcedSink.Writes.size() == 8);
+    for (unsigned channel = 0; channel < 8; ++channel)
+    {
+        assert(effectPcedSink.Writes[channel].Address == 0x08);
+        assert(effectPcedSink.Writes[channel].Data == channel);
+    }
+
+    // A failed all-channel key-off must leave the old PCED and active note
+    // ownership intact so the incoming SysEx edit can be retried.
+    CTestSink effectPcedRetrySink;
+    CTX81ZEngine effectPcedRetryEngine(&effectPcedRetrySink);
+    assert(effectPcedRetryEngine.LoadVoiceBank(0, voiceBank));
+    assert(effectPcedRetryEngine.LoadPerformanceEdit(failurePced));
+    assert(effectPcedRetryEngine.NoteOn(0, 63, 100));
+    effectPcedRetrySink.FailNextKeyOff = true;
+    effectPcedRetrySink.KeyOffsBeforeFailure = 3;
+    assert(!effectPcedRetryEngine.LoadPerformanceEdit(effectPcedData));
+    assert(effectPcedRetryEngine.GetActiveVoiceCount() == 1);
+    CTX81ZPerformance::TGlobals effectPcedUnchanged;
+    assert(effectPcedRetryEngine.GetGlobals(&effectPcedUnchanged));
+    assert(effectPcedUnchanged.EffectSelect == 0);
+    assert(effectPcedRetryEngine.LoadPerformanceEdit(effectPcedData));
+    assert(effectPcedRetryEngine.GetActiveVoiceCount() == 0);
     for (unsigned channel = 0; channel < 8; ++channel)
     {
         assert(effectChangeSink.Writes[channel].Address == 0x08);
