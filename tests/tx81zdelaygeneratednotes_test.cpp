@@ -86,7 +86,7 @@ static void TestEchoStopUsesRecordSelectorAndOccurrence()
     assert(notes.Start(first));
     assert(notes.Start(secondEcho));
     CTX81ZDelayGeneratedNotes::TIdentity stopped = {};
-    assert(!notes.StopEcho(0, 44, 2, 0x0C, first.EchoIndex, 61, &stopped));
+    assert(!notes.FindEchoToStop(0, 44, 2, 0x0C, first.EchoIndex, 61, &stopped));
     assert(notes.StopEcho(0, 44, 2, 0x0C, first.EchoIndex, 60, &stopped));
     assert(stopped.VoiceGeneration == first.VoiceGeneration);
     assert(!notes.IsActive(first));
@@ -115,6 +115,36 @@ static void TestRecordEvictionReturnsExactVoicesAtomically()
     assert(output[1].VoiceGeneration == b.VoiceGeneration);
     assert(!notes.IsActive(a) && !notes.IsActive(b));
     assert(notes.IsActive(other));
+}
+
+
+static void TestRecordEvictionPrepareCommitLifecycle()
+{
+    CTX81ZDelayGeneratedNotes notes;
+    const auto a = Make(2, 77, 1, 0x0C, 60, 700);
+    const auto b = Make(2, 77, 1, 0x14, 62, 701);
+    const auto unrelated = Make(2, 78, 1, 0x0C, 60, 702);
+    assert(notes.Start(a));
+    assert(notes.Start(b));
+    assert(notes.Start(unrelated));
+
+    CTX81ZDelayGeneratedNotes::TIdentity tokens[2] = {};
+    assert(notes.FindRecordVoices(2, 77, tokens, 1) == 0);
+    assert(notes.IsActive(a) && notes.IsActive(b));
+    assert(notes.FindRecordVoices(2, 77, tokens, 2) == 2);
+    assert(notes.IsActive(a) && notes.IsActive(b));
+
+    // A stale/partial token list cannot partially commit an eviction.
+    auto stale = tokens[1];
+    ++stale.VoiceGeneration;
+    CTX81ZDelayGeneratedNotes::TIdentity bad[2] = {tokens[0], stale};
+    assert(!notes.CompleteRecordStop(bad, 2));
+    assert(notes.IsActive(a) && notes.IsActive(b));
+
+    assert(notes.CompleteRecordStop(tokens, 2));
+    assert(!notes.IsActive(a) && !notes.IsActive(b));
+    assert(notes.IsActive(unrelated));
+    assert(!notes.CompleteRecordStop(tokens, 2));
 }
 
 static void TestValidationCapacityAndReset()
@@ -148,6 +178,7 @@ int main()
     TestExactVoiceGenerationAndSelectors();
     TestEchoStopUsesRecordSelectorAndOccurrence();
     TestRecordEvictionReturnsExactVoicesAtomically();
+    TestRecordEvictionPrepareCommitLifecycle();
     TestValidationCapacityAndReset();
     return 0;
 }
