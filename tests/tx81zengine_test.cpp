@@ -826,7 +826,7 @@ int main()
 
     // If the source slot is stolen after an echo has started, its ledger
     // generation still owns that active echo. Note Off must release the echo
-    // and cancel the remaining recurrence without touching newer notes.
+    // and cancel any pending retrigger without touching newer notes.
     CTestSink stolenActiveEchoSink;
     CTX81ZEngine stolenActiveEchoEngine(&stolenActiveEchoSink);
     assert(stolenActiveEchoEngine.LoadVoiceBank(0, voiceBank));
