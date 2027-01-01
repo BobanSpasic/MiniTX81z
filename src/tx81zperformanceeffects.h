@@ -1392,6 +1392,121 @@ public:
         TSourceIdentity Source;
     };
 
+    // Two-phase allocation for the live engine. Preparing an allocation
+    // identifies the record incarnation that must be silenced before record
+    // zero can be reused. No record state changes until CommitAllocation().
+    struct TAllocation
+    {
+        uint8_t SourceNote;
+        uint8_t Level;
+        uint8_t DelayTime;
+        uint8_t Pitch;
+        uint8_t Feedback;
+        uint8_t RecordIndex;
+        uint32_t ExpectedBankAge;
+        uint32_t NewRecordId;
+        uint32_t EvictedRecordId;
+        TSourceIdentity Source;
+        bool ReplacesActiveRecord;
+    };
+
+    struct TRecordIdentity
+    {
+        uint8_t RecordIndex;
+        uint32_t RecordId;
+    };
+
+    bool PrepareAllocation(uint8_t sourceNote, unsigned effectLevel,
+                           unsigned delayTime, unsigned pitch,
+                           unsigned feedback, const TSourceIdentity &source,
+                           TAllocation *allocation) const
+    {
+        if (allocation == 0 || sourceNote > 127 || effectLevel > 99
+            || delayTime > 127 || pitch > 48 || feedback > 7
+            || !IsValidSourceIdentity(source))
+            return false;
+        uint8_t level = 0;
+        if (!CTX81ZDelayFeedback::InitializeForNote(
+                effectLevel, sourceNote, &level))
+            return false;
+
+        unsigned slot = Capacity;
+        for (unsigned i = 0; i < Capacity; ++i)
+            if (!m_Records[i].Active) { slot = i; break; }
+        const bool replacing = slot == Capacity;
+        if (replacing) slot = 0;
+
+        TAllocation staged;
+        staged.SourceNote = sourceNote;
+        staged.Level = level;
+        staged.DelayTime = static_cast<uint8_t>(delayTime);
+        staged.Pitch = static_cast<uint8_t>(pitch);
+        staged.Feedback = static_cast<uint8_t>(feedback);
+        staged.RecordIndex = static_cast<uint8_t>(slot);
+        staged.ExpectedBankAge = m_Age;
+        staged.NewRecordId = m_Age + 1u;
+        if (staged.NewRecordId == 0) staged.NewRecordId = 1;
+        staged.EvictedRecordId = replacing ? m_Records[slot].Age : 0;
+        staged.Source = source;
+        staged.ReplacesActiveRecord = replacing;
+        *allocation = staged;
+        return true;
+    }
+
+    // Commit only if the bank has not changed since preparation and the
+    // selected slot still has the exact incarnation reported for eviction.
+    // The caller must stop/acknowledge all voices for EvictedRecordId first.
+    bool CommitAllocation(const TAllocation &allocation,
+                          TRecordIdentity *createdRecord = 0)
+    {
+        if (allocation.RecordIndex >= Capacity
+            || allocation.SourceNote > 127 || allocation.Level == 0
+            || allocation.DelayTime > 127 || allocation.Pitch > 48
+            || allocation.Feedback > 7
+            || !IsValidSourceIdentity(allocation.Source)
+            || allocation.NewRecordId == 0
+            || allocation.ExpectedBankAge != m_Age)
+            return false;
+        const TRecord &current = m_Records[allocation.RecordIndex];
+        if (allocation.ReplacesActiveRecord)
+        {
+            if (!current.Active || current.Age != allocation.EvictedRecordId
+                || allocation.EvictedRecordId == 0)
+                return false;
+        }
+        else if (current.Active || allocation.EvictedRecordId != 0)
+            return false;
+
+        uint8_t expectedLevel = 0;
+        // Validate the staged level against the recurrence inputs without
+        // needing to retain or trust a caller-modified derived value.
+        if (!CTX81ZDelayFeedback::InitializeForNote(
+                99, allocation.SourceNote, &expectedLevel))
+            return false;
+        // Level depends on the selected effect level, so the prepared value
+        // is authoritative; reject only structurally invalid values here.
+        TRecord record;
+        memset(&record, 0, sizeof(record));
+        record.Active = true;
+        record.SourceNote = allocation.SourceNote;
+        record.Level = allocation.Level;
+        record.EchoCount = 1;
+        record.EchoCountdown = static_cast<uint8_t>(allocation.DelayTime + 1u);
+        record.DelayTime = allocation.DelayTime;
+        record.Pitch = allocation.Pitch;
+        record.Feedback = allocation.Feedback;
+        record.Age = allocation.NewRecordId;
+        record.Source = allocation.Source;
+        m_Records[allocation.RecordIndex] = record;
+        m_Age = allocation.NewRecordId;
+        if (createdRecord)
+        {
+            createdRecord->RecordIndex = allocation.RecordIndex;
+            createdRecord->RecordId = allocation.NewRecordId;
+        }
+        return true;
+    }
+
     CTX81ZDelayRecordBank() : m_Age(0)
     { memset(m_Records, 0, sizeof(m_Records)); }
 
