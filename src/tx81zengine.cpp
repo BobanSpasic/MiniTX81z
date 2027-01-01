@@ -448,6 +448,26 @@ bool CTX81ZEngine::BuildChipDelayVoiceSnapshot(
     CTX81ZVoice candidate[CTX81ZDelayVoiceSnapshot::SlotCount];
     const CTX81ZVoice *slotVoices[CTX81ZDelayVoiceSnapshot::SlotCount] = {0};
     uint16_t voiceTargets[CTX81ZDelayVoiceSnapshot::SlotCount] = {};
+    CTX81ZVoice instrumentCandidates[PartCount];
+    const CTX81ZVoice *instrumentVoices[PartCount] = {0};
+    for (unsigned instrument = 0; instrument < PartCount; ++instrument)
+    {
+        CTX81ZPerformance::TPart part;
+        if (!m_CurrentPerformance.GetPart(instrument, &part))
+        {
+            self->m_Lock.Release();
+            return false;
+        }
+        if (part.MaxNotes == 0) continue;
+        const unsigned voiceNumber =
+            static_cast<unsigned>(part.VoiceNumberMSB) * 128u + part.VoiceNumber;
+        if (!GetVoiceUnlocked(voiceNumber, &instrumentCandidates[instrument]))
+        {
+            self->m_Lock.Release();
+            return false;
+        }
+        instrumentVoices[instrument] = &instrumentCandidates[instrument];
+    }
     for (unsigned localSlot = 0;
          localSlot < CTX81ZDelayVoiceSnapshot::SlotCount; ++localSlot)
     {
@@ -465,9 +485,13 @@ bool CTX81ZEngine::BuildChipDelayVoiceSnapshot(
         slotVoices[localSlot] = &candidate[localSlot];
     }
 
+    // Firmware M784E/M784F and M7846 resolve instrument indices through
+    // the eight performance instrument records, not through the currently
+    // sounding allocator channels. Supply those part-selected voices
+    // separately from the per-channel snapshots used by the live note path.
     const bool resultValid = CTX81ZDelayVoiceSnapshot::BuildPerformance(
-        m_CurrentPerformance, 0, performanceEditMode, previous, result,
-        runtimeSlotParts, slotVoices, voiceTargets);
+        m_CurrentPerformance, instrumentVoices, performanceEditMode, previous,
+        result, runtimeSlotParts, slotVoices, voiceTargets);
     if (resultValid) result->OperatorEnableMask = m_OperatorEnableMask;
     self->m_Lock.Release();
     return resultValid;
