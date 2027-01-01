@@ -3115,3 +3115,26 @@ The next firmware audit should identify the front-panel parameter table or
 edit callback that maps the PCED effect-select byte to `C_C155` (or another
 dispatch path), and inspect whether its caller stops notes or allows them
 to continue.
+
+
+### Front-panel selector descriptor audit (still not a proven callback)
+
+The original firmware UI string table identifies the front-panel item
+`S_EFFECT_SEL` as the performance/global Effect Select display item. Its
+display descriptor ends in token `$17`; the surrounding `T_STRINGS_1`
+table places it at entry `#26`. This is a UI descriptor, not the PCED byte
+offset: the actual PCED field remains `PFM_EDIT_EFFECT = PFM_EDIT_BUF + 98`.
+
+The generic parameter-edit path stores a selected parameter identifier in
+`M7774`, writes the changed byte through the active pointer `M7781`, then
+dispatches through `F_B563` / `C_BF4F` (or the non-performance-mode
+dispatch table). One performance-mode dispatch case reaches `C_C155`,
+which refreshes general state and calls `HI_CALL_15` / `HI_CALL_16`.
+However, the current source trace has not yet proven that the
+`S_EFFECT_SEL` UI descriptor's token `$17` routes to that case, nor that
+the edited pointer is `PFM_EDIT_EFFECT` at that point.
+
+Consequently the live-switch question remains open. The existence of a
+front-panel Effect Select item and a generic effect-refresh dispatch path
+does not prove they are connected in the way required to model active-note
+retirement. Do not implement a live mode transition on this evidence alone.
