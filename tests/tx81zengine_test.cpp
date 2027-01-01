@@ -779,6 +779,28 @@ int main()
         delayEngine.NoteOff(0, static_cast<uint8_t>(60 + i));
     assert(delayEngine.GetActiveVoiceCount() == 0);
 
+    // With two chips, five delayed voices fit without allocator pressure.
+    // If the fifth echo starts but the cap-retirement key-off fails, a later
+    // audio block must retry cleanup even when no more echo becomes due.
+    CTestSink retryDelaySinks[2];
+    CTX81ZRegisterSink *retryDelaySinkPointers[2] = {
+        &retryDelaySinks[0], &retryDelaySinks[1]
+    };
+    CTX81ZEngine retryDelayEngine(retryDelaySinkPointers);
+    assert(retryDelayEngine.LoadVoiceBank(0, voiceBank));
+    assert(retryDelayEngine.LoadEffectGroup(1, effectMessage, effectLength));
+    assert(retryDelayEngine.LoadPerformanceEdit(delayPced));
+    for (unsigned i = 0; i < 5; ++i)
+        assert(retryDelayEngine.NoteOn(0, static_cast<uint8_t>(80 + i), 100));
+    retryDelaySinks[0].FailNextKeyOff = true;
+    retryDelayEngine.AdvancePitchEnvelope(6240, 48000);
+    assert(retryDelayEngine.GetActiveVoiceCount() == 10);
+    retryDelayEngine.AdvancePitchEnvelope(1, 48000);
+    assert(retryDelayEngine.GetActiveVoiceCount() == 9);
+    for (unsigned i = 0; i < 5; ++i)
+        retryDelayEngine.NoteOff(0, static_cast<uint8_t>(80 + i));
+    assert(retryDelayEngine.GetActiveVoiceCount() == 0);
+
     // The allocator can steal the original source voice before its delayed
     // retrigger is due. A later MIDI Note Off must still cancel that pending
     // retrigger, even though no live source slot remains.
