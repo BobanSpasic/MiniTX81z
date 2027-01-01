@@ -176,3 +176,24 @@ This closes the runtime-state and snapshot plumbing only. The live engine
 still does not execute the four-record echo lifecycle or route each record's
 current `Level` through the complete F_A155/M7873 calculation to owned echo
 voices. No physical DX11 comparison is claimed.
+
+## Physical instrument selector gate (M784E)
+
+The HI-bank call sites add an important routing precondition to the four-record
+model. Both `F_EA0E` (record allocation) and `F_EA9B` (source Note Off)
+compare the incoming physical instrument slot in B with `M784E`; they do
+nothing unless the values match and the Delay-active flag is set. The
+`NOTE_START`/`NOTE_STOP` operations emitted by the record timer also use
+`M784E` as their instrument selector. This is a physical OPZ instrument
+slot, not a performance part number or a flat 0..31 software allocator slot.
+
+`HI_CALL_0F` retains the first and second allocated physical slots in
+`M784E` and `M784F`. The performance Delay snapshot now exports both
+selectors, with `0xFF` when the corresponding slot does not exist. This
+makes the record-bank's instrument gate an explicit input for a later engine
+adapter rather than requiring it to infer a slot from a part index.
+
+The snapshot fields and first/second-slot ordering are covered by
+`tx81zdelayvoicesnapshot_test.cpp`. They are still data-only: the live
+engine has not yet selected `M784E` for record allocation or routed the
+generated instrument codes through the OPZ driver.
