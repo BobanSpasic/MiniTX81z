@@ -46,14 +46,14 @@ public:
         uint8_t M781EOPZRegister[SlotCount];
         uint8_t M781EOPZValue[SlotCount];
         uint16_t M781EOPZSourceVoiceTarget[SlotCount];
-        uint8_t M781EOPZSourceSlot[SlotCount];
+        uint8_t M781EOPZSourceInstrument[SlotCount];
         uint8_t M781EOPZValidMask;
         uint8_t M780ESourceValidMask;
         uint8_t M7850;
         uint8_t M7851;
-        // HI_CALL_0F's first and second allocated physical instrument slots.
+        // HI_CALL_0F's first and second allocated performance instrument indices.
         // F_EA0E/F_EA9B accept Delay record allocation and Note Off only
-        // when the caller's slot matches M784E.
+        // when the caller's instrument index matches M784E.
         uint8_t M784E;
         uint8_t M784F;
         uint8_t ValidMask;
@@ -169,20 +169,21 @@ public:
         staged.M781EOPZValidMask = 0;
         const CTX81ZVoice *slotVoiceImages[SlotCount] = {};
 
-        // HI_CALL_0F records the first two allocated physical slots. LFO
-        // Select 1/2 routes through those slots, while M7850/M7851 record
-        // the first physical slot selecting each shared LFO resource.
-        uint8_t firstAllocated[2] = { 0xFF, 0xFF };
+        // HI_CALL_0F scans M00F6 by performance instrument index. M784E
+        // and M784F therefore contain the first two enabled part indices,
+        // not the first two physical OPZ channels currently sounding.
+        uint8_t firstInstrument[2] = { 0xFF, 0xFF };
         unsigned allocatedCount = 0;
-        for (unsigned slot = 0; slot < SlotCount; ++slot)
+        for (unsigned instrument = 0; instrument < PartCount; ++instrument)
         {
-            if (slotParts[slot] < 0) continue;
+            if (maxNotes[instrument] == 0) continue;
             if (allocatedCount < 2)
-                firstAllocated[allocatedCount] = static_cast<uint8_t>(slot);
+                firstInstrument[allocatedCount] =
+                    static_cast<uint8_t>(instrument);
             ++allocatedCount;
         }
-        staged.M784E = firstAllocated[0];
-        staged.M784F = firstAllocated[1];
+        staged.M784E = firstInstrument[0];
+        staged.M784F = firstInstrument[1];
 
         for (unsigned slot = 0; slot < SlotCount; ++slot)
         {
@@ -200,8 +201,8 @@ public:
                     routing = 3;
                 else if (lfoSelect != 0)
                 {
-                    const uint8_t source = firstAllocated[lfoSelect - 1u];
-                    if (source < SlotCount)
+                    const uint8_t source = firstInstrument[lfoSelect - 1u];
+                    if (source < PartCount)
                         routing = static_cast<uint8_t>((source << 2) | lfoSelect);
                 }
             }
@@ -227,7 +228,7 @@ public:
             staged.M781EOPZRegister[slot] = CTX81ZDelayOPZRegister::NoRegister;
             staged.M781EOPZValue[slot] = 0;
             staged.M781EOPZSourceVoiceTarget[slot] = 0xFFFFu;
-            staged.M781EOPZSourceSlot[slot] = 0xFFu;
+            staged.M781EOPZSourceInstrument[slot] = 0xFFu;
             staged.M781EOPZValidMask = static_cast<uint8_t>(
                 staged.M781EOPZValidMask & ~(1u << slot));
 
@@ -285,11 +286,12 @@ public:
             const uint8_t routing = staged.M7846[slot];
             const uint8_t selector = routing & 0x03u;
             if (selector != 1u && selector != 2u) continue;
-            const unsigned sourceSlot = routing >> 2;
-            if (sourceSlot >= SlotCount || slotVoiceImages[sourceSlot] == 0)
+            const unsigned sourceInstrument = routing >> 2;
+            if (sourceInstrument >= PartCount || voices == 0
+                || voices[sourceInstrument] == 0)
                 return false;
             const uint8_t *sourceData =
-                slotVoiceImages[sourceSlot]->GetRawData();
+                voices[sourceInstrument]->GetRawData();
             if (sourceData == 0) return false;
             CTX81ZDelayOPZRegister::TResult write;
             if (!CTX81ZDelayOPZRegister::Calculate(
@@ -298,9 +300,11 @@ public:
             staged.M781EOPZRegister[slot] = write.Register;
             staged.M781EOPZValue[slot] = write.Value;
             staged.M781EOPZSourceVoiceTarget[slot] =
-                staged.M780ESourceVoiceTarget[sourceSlot];
-            staged.M781EOPZSourceSlot[slot] =
-                static_cast<uint8_t>(sourceSlot);
+                static_cast<uint16_t>(
+                    static_cast<unsigned>(parts[sourceInstrument].VoiceNumberMSB)
+                    * 128u + parts[sourceInstrument].VoiceNumber);
+            staged.M781EOPZSourceInstrument[slot] =
+                static_cast<uint8_t>(sourceInstrument);
             staged.M781EOPZValidMask = static_cast<uint8_t>(
                 staged.M781EOPZValidMask | (1u << slot));
         }
