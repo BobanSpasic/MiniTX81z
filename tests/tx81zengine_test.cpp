@@ -2106,6 +2106,19 @@ int main()
         allocatorBank.Voice[0][0x3B], &allocatorLFOExpected));
     assert(allocatorSnapshot.M781EOPZValue[1] == allocatorLFOExpected.Value);
     assert(allocatorSnapshot.M780ESourceValidMask == 0x03);
+
+    // The stable instrument selectors survive when every sounding channel
+    // is released; they come from PCED/M00F6 allocation, not TSlot activity.
+    assert(allocatorEngine.AllSoundOff(0));
+    assert(allocatorEngine.AllSoundOff(1));
+    CTX81ZDelayVoiceSnapshot::TState idleAllocatorSnapshot;
+    memset(&idleAllocatorSnapshot, 0xA5, sizeof(idleAllocatorSnapshot));
+    assert(allocatorEngine.BuildChipDelayVoiceSnapshot(
+        0, false, 0, &idleAllocatorSnapshot));
+    assert(idleAllocatorSnapshot.ValidMask == 0);
+    assert(idleAllocatorSnapshot.M784E == 0);
+    assert(idleAllocatorSnapshot.M784F == 1);
+
     // Other chips have independent eight-channel state and remain empty.
     CTX81ZDelayVoiceSnapshot::TState emptyChipSnapshot;
     memset(&emptyChipSnapshot, 0x5A, sizeof(emptyChipSnapshot));
