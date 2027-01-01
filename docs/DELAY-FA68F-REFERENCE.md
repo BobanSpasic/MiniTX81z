@@ -3415,30 +3415,33 @@ entry. Do not cite that table as the `$34 -> C_C155` post-write dispatch;
 that mapping belongs to the table at `F_B563`'s caller around lines
 8301-8386.
 
-The next useful trace is the path that sets `M7781` while the display is on
-`S_EFFECT_SEL`, including the caller that establishes `M7774`, `M7788`,
-`M7789`, and `M778C` before value adjustment. Until that path is found,
-live mode transition and note-retirement semantics remain unproven.
-#### Display confirms pointer indirection, not pointer identity
+The remaining menu-entry trace must establish the caller's runtime
+state before value adjustment, particularly whether it enters
+`F_B1DD` with `M7774 = $34` and `M7788 = 0`. Under exactly those
+conditions, the pointer calculation is now verified as
+`M7781 = PFM_EDIT_BUF + 98 = PFM_EDIT_EFFECT`. The caller and
+sounding-note behavior remain to be established; the pointer result alone
+does not justify a live mode transition or note-retirement policy.
 
-The low-ROM display path adds one useful constraint. `S_EFFECT_SEL` carries
+#### Display token and verified pointer route
+
+The low-ROM display path identifies the label. `S_EFFECT_SEL` carries
 display token `$17`, which selects `SHOW_FX_TYPE` in `T_SHOW_FUNCS`.
-`SHOW_FX_TYPE` calls `PUT_EQ_LOOKUP_PTR`, which reads the byte at `M7781`,
-then uses that byte to index `T_FX_TYPE` (`Off`, `Delay`, `Pan`, `Chord`).
-Thus the screen renderer does not read `PFM_EDIT_EFFECT` directly: it
-displays whatever byte the current `M7781` points to.
+`SHOW_FX_TYPE` calls `PUT_EQ_LOOKUP_PTR`, which reads the byte at
+`M7781`, then uses that byte to index `T_FX_TYPE`
+(`Off`, `Delay`, `Pan`, `Chord`). The renderer therefore reads
+through the active pointer rather than directly addressing the global field.
 
-This confirms that finding the exact pointer setup is essential. It does
-not resolve it: the generic `F_B1DD` `$34` route described above yields
-per-instrument offsets, while the display token only proves that the
-current pointer is dereferenced. A distinct menu-entry setup path or a
-different identifier/state must be located before attributing the displayed
-value to global PCED offset 98.
+The pointer calculation is no longer unresolved: the generic
+`F_B1DD` `$34` route with `M7788 == 0` resolves to global PCED
+offset 98, as detailed in the verified correction below. What remains
+unproven is whether the physical front-panel selector enters that exact
+editor state when its value is changed.
 
-Also note that `HI_CALL_15` is the only direct `PFM_EDIT_EFFECT` read found
-in the high-ROM source search so far; the display code reads indirectly
-through `M7781`. This supports the current cautious conclusion, but is not
-proof that no other bank or indirect address calculation accesses the field.
+Also note that `HI_CALL_15` is the only direct `PFM_EDIT_EFFECT` read
+found in the high-ROM source search so far; the display code reads
+indirectly through `M7781`. This is not proof that no other bank or
+indirect address calculation accesses the field.
 
 ### Verified Effect Select pointer calculation correction (2027-01-01)
 
