@@ -974,6 +974,27 @@ int main()
     assert(delay.PopDue(2280, &event));
     assert(event.Note == 61 && event.PitchSemitones == 24 && event.Group == 2);
 
+    // A live voice start must be able to prepare a due event, perform its
+    // OPZ operation, and only then commit queue removal. Failed/stale commits
+    // must leave the pending event available for retry.
+    delay.Reset();
+    assert(delay.Schedule(72, 88, 0, 30, 500, 0xA5u));
+    CTX81ZDelayScheduler::TEvent preparedEvent;
+    assert(!delay.PeekDue(509, &preparedEvent));
+    assert(delay.PeekDue(510, &preparedEvent));
+    assert(preparedEvent.Note == 72 && delay.GetPendingCount() == 1);
+    CTX81ZDelayScheduler::TEvent forgedEvent = preparedEvent;
+    ++forgedEvent.Age;
+    assert(!delay.CommitDue(510, forgedEvent));
+    assert(delay.GetPendingCount() == 1);
+    assert(!delay.CommitDue(509, preparedEvent));
+    assert(delay.GetPendingCount() == 1);
+    assert(delay.PeekDue(510, &event));
+    assert(event.Age == preparedEvent.Age);
+    assert(delay.CommitDue(510, preparedEvent));
+    assert(delay.GetPendingCount() == 0);
+    assert(!delay.CommitDue(510, preparedEvent));
+
     // A 33rd queued delayed note replaces the oldest in the 32-event queue.
     delay.Reset();
     for (unsigned i = 0; i <= CTX81ZDelayScheduler::Capacity; ++i)
