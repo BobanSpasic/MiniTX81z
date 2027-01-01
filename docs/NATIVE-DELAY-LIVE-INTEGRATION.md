@@ -111,9 +111,10 @@ owner for the existing firmware-derived layers:
 - one four-chip `CTX81ZDelayRefreshBank`;
 - one performance-global effective `CTX81ZInstrumentVolumeState`;
 - one four-record `CTX81ZDelayRecordBank` and source-ownership tracker;
-- one performance-global phase-effect/controller overlay (M775B/M775C/M7753,
-  M7893 and controller intermediates), matching the original single firmware
-  RAM region;
+- one performance-global phase-effect overlay (M775B/M775C/M7753) and shared
+  per-part controller inputs;
+- independent per-chip previous-entry controller intermediates
+  (M7893/M7D23/M7D2B), alongside each chip's M006D/M7767/M0091/M7873 state;
 
 Initialization requires explicit `TChipSeed` values for every chip,
 including per-chip M006D/M7767 phase, M0091 half and M7873 contents, plus a
