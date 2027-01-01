@@ -1574,9 +1574,9 @@ bool CTX81ZEngine::NoteOffUnlocked(unsigned partNumber, uint8_t note)
                 && state.MonoNotes[i].Age < oldestAge)
             { oldestAge = state.MonoNotes[i].Age; found = static_cast<int>(i); }
         if (found < 0) return false;
-        TMonoNote &entry = state.MonoNotes[found];
+        const TMonoNote originalEntry = state.MonoNotes[found];
         if (global.SustainEnable && state.Sustain)
-        { entry.KeyDown = false; entry.Sustained = true; }
+        { state.MonoNotes[found].KeyDown = false; state.MonoNotes[found].Sustained = true; }
         else
         {
             for (unsigned i = static_cast<unsigned>(found) + 1; i < state.MonoNoteCount; ++i)
@@ -1587,8 +1587,20 @@ bool CTX81ZEngine::NoteOffUnlocked(unsigned partNumber, uint8_t note)
         for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
             if (m_Slots[i].Active && m_Slots[i].Part == partNumber)
             { activeSlot = static_cast<int>(i); break; }
-        if (activeSlot >= 0 && m_Slots[activeSlot].MonoNoteAge == oldestAge)
-            return RestoreMonoNoteUnlocked(partNumber);
+        if (activeSlot >= 0 && m_Slots[activeSlot].MonoNoteAge == oldestAge
+            && !RestoreMonoNoteUnlocked(partNumber))
+        {
+            // Restore the logical key if the OPZ rejected the release or
+            // replacement. A repeated Note Off can then retry the transition.
+            if (state.MonoNoteCount < MonoNoteStackSize)
+            {
+                for (unsigned i = state.MonoNoteCount; i > static_cast<unsigned>(found); --i)
+                    state.MonoNotes[i] = state.MonoNotes[i - 1];
+                state.MonoNotes[found] = originalEntry;
+                ++state.MonoNoteCount;
+            }
+            return false;
+        }
         return true;
     }
 
@@ -1662,7 +1674,8 @@ bool CTX81ZEngine::NoteOffUnlocked(unsigned partNumber, uint8_t note)
         else
         {
             m_DelayScheduler.CancelGroup(groupAge);
-            ReleaseSlotUnlocked(i, true);
+            if (!ReleaseSlotUnlocked(i, true))
+                return false;
         }
         handled = true;
     }
@@ -1679,17 +1692,22 @@ bool CTX81ZEngine::SetSustainUnlocked(unsigned part, bool enabled)
     m_PartState[part].Sustain = enabled;
     if (!enabled)
     {
+        bool result = true;
         for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
             if (m_Slots[i].Active && m_Slots[i].Part == part && m_Slots[i].Sustained)
             {
+                const uint32_t groupAge = m_Slots[i].ChordGroupAge;
                 if (part == GetDelayInstrumentUnlocked())
+                    m_DelayScheduler.CancelGroup(groupAge);
+                if (ReleaseSlotUnlocked(i, true))
                 {
-                    m_DelayScheduler.CancelGroup(m_Slots[i].ChordGroupAge);
-                    m_DelaySourceTracker.RemoveToken(m_Slots[i].ChordGroupAge);
+                    if (part == GetDelayInstrumentUnlocked())
+                        m_DelaySourceTracker.RemoveToken(groupAge);
                 }
-                ReleaseSlotUnlocked(i, true);
+                else result = false;
             }
-        m_DelaySourceTracker.RemoveSustained(static_cast<uint8_t>(part));
+        if (result)
+            m_DelaySourceTracker.RemoveSustained(static_cast<uint8_t>(part));
         for (unsigned i = 0; i < m_PartState[part].MonoNoteCount; )
         {
             if (m_PartState[part].MonoNotes[i].Sustained)
@@ -1707,7 +1725,8 @@ bool CTX81ZEngine::SetSustainUnlocked(unsigned part, bool enabled)
             && currentVoice.GetGlobalParameters(&currentGlobal)
             && m_CurrentPerformance.GetGlobals(&currentGlobals)
             && (currentGlobal.MonoMode || currentGlobals.AssignMode != 0);
-        if (mono) RestoreMonoNoteUnlocked(part);
+        if (mono) result = RestoreMonoNoteUnlocked(part) && result;
+        if (!result) return false;
     }
     return true;
 }
@@ -1737,10 +1756,12 @@ bool CTX81ZEngine::AllNotesOff(unsigned part)
 bool CTX81ZEngine::AllNotesOffUnlocked(unsigned part)
 {
     if (part == GetDelayInstrumentUnlocked()) m_DelayScheduler.Reset();
-    m_DelaySourceTracker.ClearPart(static_cast<uint8_t>(part));
+    bool result = true;
     for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
         if (m_Slots[i].Active && m_Slots[i].Part == part)
-            ReleaseSlotUnlocked(i, true);
+            result = ReleaseSlotUnlocked(i, true) && result;
+    if (!result) return false;
+    m_DelaySourceTracker.ClearPart(static_cast<uint8_t>(part));
     m_PartState[part].HasLastNote = false;
     m_PartState[part].MonoNoteCount = 0;
     return true;
