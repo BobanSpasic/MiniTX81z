@@ -3271,3 +3271,25 @@ This remains a conditional decode of the generic editor entry point,
 not proof that the front-panel Effect Select action invokes it with
 these exact values. The prior statement that `$1A` selected
 `T_PARAM_RANGE[1]` was incorrect and is superseded by this correction.
+#### Correction: the menu selector is not `$1A`
+
+The low-ROM display router's range table was decoded more carefully.
+`C_9F64` handles incoming `M7774 == $34` (hex; decimal 52) and loads
+`B = 26` before calling `GETSTR_T1`. `T_STRINGS_1` entry 26 is
+`S_EFFECT_SEL`. Therefore the relevant menu-function value for this
+display route is `$34`, not `$1A`. `$1A` would be a different input
+through the 20..30 range handler and does not select entry 26.
+
+This also means the earlier candidate analysis of `F_B1DD` with
+`M7774 == $1A` is not evidence about the Effect Select edit action.
+It is retained only as a conditional generic-editor example, not as a
+trace of this menu item.
+
+For completeness, `F_B1DD` with `M7788 == 0` dispatches identifier
+`$34` to `C_B30A`; that routine selects a `D_B672`-based parameter
+pointer according to `M778C`, not directly to the global PCED field
+at offset 98. This is another reason not to equate the display menu
+function value with the edited parameter identity. The actual caller
+and active pointer used when changing the displayed Effect Select value
+remain to be found; no live transition or note-retirement policy is
+justified by the current trace.
