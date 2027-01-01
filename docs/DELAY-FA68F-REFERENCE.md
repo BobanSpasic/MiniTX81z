@@ -3318,3 +3318,43 @@ The remaining trace must establish the exact front-panel state and
 event route at the moment the value is adjusted, and identify how the
 global PCED byte is addressed. Do not infer active-note behavior from
 the setup path alone.
+
+## Front-panel value-write and post-edit effect dispatch (2027-01-01 follow-up)
+
+Firmware reference: `raybellis/TX81Z` commit
+`0e79f4c32c78cc1a2602a201be62350299cad5ad`, primarily `hi.asm`.
+
+The generic value-write path now has a firmer, but still conditional, trace:
+
+- The value is stored through the active pointer in `M7781` (`STAA ,X`), then
+  `F_B563` applies the parameter-specific range handling.
+- With `M7788 == 0`, the post-write dispatch table at `hi.asm` around
+  lines 8301-8386 selects a handler using `M7774`.
+- Its `$34` entry selects handler 22, `C_C155`.
+- `C_C155` calls `HI_CALL_00`, `HI_CALL_01`, disables the ECMI interrupt
+  around `HI_CALL_15` and `HI_CALL_16`, restores ECMI, then returns through
+  `C_C16F` (which marks `PFM_EDITED` and refreshes the display via
+  `C_C0E4`).
+- This establishes that a value write dispatched under `M7774 == $34` triggers
+  effect re-evaluation and the corresponding old-mode cleanup. It is stronger
+  evidence than the display descriptor alone.
+
+The remaining pointer question is unresolved. `F_B1DD` first selects
+`M7781` using its separate pointer-setup table. For `M7774 == $34`, that
+setup branches through `C_B30A` and its result depends on `M778C`; the
+resulting candidate offsets are not, on the evidence traced so far, a proven
+pointer to the global `PFM_EDIT_EFFECT` byte at `PFM_EDIT_BUF + 98`.
+The display route, pointer-setup route, and post-write dispatch route must not
+be conflated. In particular, `C_C155` being selected after a `$34` write
+does not by itself prove which PCED byte was written.
+
+No direct `NOTE_STOP` call appears in the body of `C_C155`. However, its
+`HI_CALL_00` and `HI_CALL_01` calls have not been fully expanded here, so
+this is not proof that no indirect note-release behavior occurs. Sounding-note
+retention/release semantics remain unproven. Do not implement a live host mode
+transition based on this trace alone.
+
+Host integration constraint: MiniTX81z retains the MiniDexed user interface,
+including its display and physical buttons. TX81Z-specific editing and effect
+selection must be presented through the MiniDexed menu/input framework; do not
+recreate or require the original TX81Z front panel.
