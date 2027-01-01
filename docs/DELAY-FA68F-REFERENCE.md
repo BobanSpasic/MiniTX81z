@@ -3302,21 +3302,21 @@ normalizes `M778C` according to `M7788` and the identifier), then
 selects its pointer-setup table from `M7788`.
 
 If that event reaches `F_B1DD` with identifier `$34` and
-`M7788 == 0`, the pointer table routes `$34` to `C_B30A`. The
-resulting pointer is selected by `M778C`: zero follows `C_B2D7`
-using `D_B672[12]` (word `$6203`, offset `3`); one uses
-`D_B672[14]` (word `$630B`, offset `11`); values two and above use
-`D_B672[13]` (word `$8B01`, offset `1 + 12*(M778C-2)`). These are per-entry positions in the
-performance edit buffer, not its global Effect Select byte at offset
-98. This is a conditional result for that event identifier and mode;
-it does not establish that the Effect Select menu item is edited through
-this exact route or that this event dispatcher is the one used when the
-Effect Select value is changed.
+`M7788 == 0`, the pointer table routes `$34` directly to `C_B2D7`
+(the adjacent `$33` entry, not `$34`, routes to `C_B30A`). In
+`C_B2D7`, subtracting `$28` selects `D_B672[12]`, whose word is
+`$6203`. The routine loads `PFM_EDIT_BUF`, transfers the high byte
+`$62` into B, and adds it to the base: `$62` is decimal 98. Since
+the table word's high byte is non-negative, the per-instrument
+`12*M7786` adjustment is not taken. The resulting pointer is therefore
+`PFM_EDIT_BUF + 98`, i.e. `PFM_EDIT_EFFECT`, independent of
+`M778C` on this branch.
 
-The remaining trace must establish the exact front-panel state and
-event route at the moment the value is adjusted, and identify how the
-global PCED byte is addressed. Do not infer active-note behavior from
-the setup path alone.
+This is a conditional but exact pointer result for the `$34`,
+`M7788 == 0` editor setup. The remaining caller trace must establish
+that the front-panel Effect Select adjustment actually enters
+`F_B1DD` in that state. Do not infer active-note behavior from the
+pointer setup alone.
 
 ## Front-panel value-write and post-edit effect dispatch (2027-01-01 follow-up)
 
@@ -3338,14 +3338,14 @@ The generic value-write path now has a firmer, but still conditional, trace:
   effect re-evaluation and the corresponding old-mode cleanup. It is stronger
   evidence than the display descriptor alone.
 
-The remaining pointer question is unresolved. `F_B1DD` first selects
-`M7781` using its separate pointer-setup table. For `M7774 == $34`, that
-setup branches through `C_B30A` and its result depends on `M778C`; the
-resulting candidate offsets are not, on the evidence traced so far, a proven
-pointer to the global `PFM_EDIT_EFFECT` byte at `PFM_EDIT_BUF + 98`.
-The display route, pointer-setup route, and post-write dispatch route must not
-be conflated. In particular, `C_C155` being selected after a `$34` write
-does not by itself prove which PCED byte was written.
+The pointer question is now resolved for the generic editor setup
+condition: with `M7774 == $34` and `M7788 == 0`, `F_B1DD` routes
+to `C_B2D7`, which sets `M7781 = PFM_EDIT_BUF + 98`
+(`PFM_EDIT_EFFECT`). The display route, pointer-setup route, and
+post-write dispatch route remain distinct mechanisms, but their
+`$34` paths are now consistent with editing the global Effect Select
+byte. The remaining uncertainty is whether the actual front-panel menu
+entry reaches this exact state before the value adjustment.
 
 The two setup calls in `C_C155` have now been expanded:
 
@@ -3392,18 +3392,14 @@ zero-based entries are:
 - `D_B672[13] = $8B01`
 - `D_B672[14] = $630B`
 
-Therefore, when `F_B1DD` receives `$34` with `M7788 == 0`:
-
-- `M778C == 0`: `C_B30A` falls through to `C_B2D7`; `$34-$28 = 12`,
-  so the pointer is `PFM_EDIT_BUF + 3`.
-- `M778C == 1`: `C_B30A` selects index 14, so the pointer is
-  `PFM_EDIT_BUF + 11`.
-- `M778C >= 2`: `C_B30A` selects index 13 and adds
-  `12*(M778C-2)` to the per-entry base offset 1.
-
-These are all per-instrument record positions. None addresses global
-`PFM_EDIT_EFFECT` at `PFM_EDIT_BUF + 98`. The earlier statement assigning
-`D_B672[12]` the word `$8B01` was an indexing error and is superseded.
+The earlier interpretation of the `$34` pointer path was wrong in two
+ways: the `F_B1DD` table maps `$34` to `C_B2D7` (while `$33`
+maps to `C_B30A`), and `D_B672[12] = $6203` encodes offset 98,
+not offset 3. In `C_B2D7`, the high byte `$62` becomes the offset
+added to `PFM_EDIT_BUF`; the low byte `$03` is stored as the
+parameter range. The pointer is consequently
+`PFM_EDIT_BUF + 98 = PFM_EDIT_EFFECT`. The alternate `C_B30A`
+per-instrument mapping does not apply to identifier `$34`.
 
 The separate post-write dispatch table around `hi.asm` lines 8301-8386 does
 contain `$34 -> C_C155`, but only after the value has already been stored
@@ -3443,3 +3439,28 @@ Also note that `HI_CALL_15` is the only direct `PFM_EDIT_EFFECT` read found
 in the high-ROM source search so far; the display code reads indirectly
 through `M7781`. This supports the current cautious conclusion, but is not
 proof that no other bank or indirect address calculation accesses the field.
+
+### Verified Effect Select pointer calculation correction (2027-01-01)
+
+The pinned `hi.asm` pointer table at `F_B1DD` maps identifier
+`$34` to `C_B2D7` when `M7788 == 0`. The adjacent identifier
+`$33` maps to `C_B30A`; earlier notes conflated these two entries.
+
+For the `$34` path, `C_B2D7` subtracts `$28`, selects
+`D_B672[12] = $6203`, stores the low byte `$03` as the range
+value, then uses the high byte `$62` (decimal 98) as the offset
+from `PFM_EDIT_BUF`. The high byte is non-negative, so the
+per-instrument `12*M7786` adjustment is skipped. Thus, whenever
+`F_B1DD` is entered with `B = $34` and `M7788 = 0`,
+`M7781` is set to `PFM_EDIT_BUF + 98`, exactly
+`PFM_EDIT_EFFECT`, irrespective of `M778C`.
+
+This resolves the pointer calculation, not the complete menu-entry
+trace: the remaining check is to prove that the physical front-panel
+Effect Select adjustment invokes `F_B1DD` with those state values.
+The post-write `$34 -> C_C155` path then follows after the byte is
+written. The active-note outcome remains unproven: `C_C155` has no
+direct `NOTE_STOP` call in its body, but its OPZ register rewrite and
+runtime-state rebuild make it unsafe to claim that sounding notes are
+retained or released. No live host mode-transition policy should be
+implemented until the note/key-off semantics are established.
