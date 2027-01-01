@@ -477,6 +477,36 @@ public:
         uint8_t OperatorEnabled[OperatorCount];
     };
 
+    // F_A155 emits values in firmware loop-operator order (M0085), whose
+    // register groups are ordered 0,1,2,3. CTX81ZOPZDriver accepts logical
+    // voice-operator order and writes those groups at offsets 24,16,8,0.
+    // D_OPERATOR_MAP bridges the two orderings.
+    static bool BuildLogicalOperatorLevels(
+        const TNoteResult &noteResult, uint8_t levels[OperatorCount])
+    {
+        static const uint8_t OperatorMap[OperatorCount] = { 3, 1, 2, 0 };
+        if (levels == 0) return false;
+
+        const unsigned firmwareSlot =
+            static_cast<unsigned>(noteResult.OutputAddress[0]) - 0x60u;
+        if (firmwareSlot >= SlotCount) return false;
+
+        uint8_t staged[OperatorCount];
+        for (unsigned loopOperator = 0;
+             loopOperator < OperatorCount; ++loopOperator)
+        {
+            const unsigned expectedAddress = 0x60u
+                + loopOperator * SlotCount + firmwareSlot;
+            if (noteResult.OutputAddress[loopOperator] != expectedAddress
+                || noteResult.OutputValue[loopOperator] > 127u)
+                return false;
+            staged[OperatorMap[loopOperator]] =
+                noteResult.OutputValue[loopOperator];
+        }
+        memcpy(levels, staged, sizeof(staged));
+        return true;
+    }
+
     // Engine snapshots carry the current transient OP_ENABLE state. This
     // overload prevents callers from silently substituting an algorithm- or
     // voice-derived value when calculating the firmware's F_A155 levels.
