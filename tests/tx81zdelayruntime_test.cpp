@@ -12,6 +12,15 @@ static void FillChipSeeds(CTX81ZDelayRuntime::TChipSeed seeds[4], uint8_t base)
         seeds[chip].NextHalf = chip & 1u;
         for (unsigned i = 0; i < 32; ++i)
             seeds[chip].DynamicTable[i] = static_cast<uint8_t>(base + chip + i);
+        for (unsigned i = 0; i < 8; ++i)
+        {
+            seeds[chip].Controller.PreviousController[i] =
+                static_cast<uint16_t>(base * 16u + chip * 8u + i);
+            seeds[chip].Controller.PreviousOperatorBreath[i] =
+                static_cast<uint8_t>(base + chip * 8u + i + 1u);
+            seeds[chip].Controller.PreviousOperatorLevel[i] =
+                static_cast<uint8_t>(base + chip * 8u + i + 2u);
+        }
     }
 }
 
@@ -27,12 +36,6 @@ static void FillGlobalSeed(CTX81ZDelayRuntime::TGlobalSeed *seed, uint8_t base)
         seed->Controller.Foot[i] = static_cast<uint8_t>(i + 1u);
         seed->Controller.Volume[i] = static_cast<uint8_t>(base + i);
         seed->Controller.Effect[i] = static_cast<uint8_t>(i + 2u);
-        seed->Controller.PreviousController[i] =
-            static_cast<uint16_t>(base * 16u + i);
-        seed->Controller.PreviousOperatorBreath[i] =
-            static_cast<uint8_t>(i + 3u);
-        seed->Controller.PreviousOperatorLevel[i] =
-            static_cast<uint8_t>(i + 4u);
     }
     seed->Effect.RefreshCounter = 3;
     seed->Effect.ModulationCounter = 4;
@@ -74,7 +77,12 @@ int main()
     assert(owned->Effect.M775B == 11);
     assert(owned->Effect.M775C == 12);
     assert(owned->Controller.Feedback == 3);
-    assert(owned->Controller.PreviousController[7] == 167);
+    assert(runtime.GetChipControllerRuntime(0) != 0);
+    assert(runtime.GetChipControllerRuntime(0)->PreviousController[7] == 167);
+    assert(runtime.GetChipControllerRuntime(1)->PreviousController[7] == 175);
+    assert(runtime.GetChipControllerRuntime(0)->PreviousOperatorBreath[7] == 18);
+    assert(runtime.GetChipControllerRuntime(1)->PreviousOperatorBreath[7] == 26);
+    assert(runtime.GetChipControllerRuntime(4) == 0);
 
     assert(runtime.GetRecordBank()->Allocate(60, 50, 2, 24, 3));
     assert(runtime.GetRecordBank()->GetActiveCount() == 1);
@@ -131,6 +139,8 @@ int main()
     assert(runtime.GetSourceTracker()->GetCount() == 0);
     assert(runtime.GetGlobalRuntime()->Effect.M775B == 41);
     assert(runtime.GetGlobalRuntime()->Controller.Feedback == 3);
+    assert(runtime.GetChipControllerRuntime(0)->PreviousController[7] == 647);
+    assert(runtime.GetChipControllerRuntime(1)->PreviousController[7] == 655);
 
     assert(runtime.BeginCMI(1, false, &plan));
     assert(plan.Count == 2);
