@@ -25,6 +25,17 @@ int main()
     assert(plan0.Steps[2] == CTX81ZDelayRefreshCoordinator::StepA68F);
     assert(bank.IsBusy(0));
 
+    // Reinitializing a chip during an outstanding plan would replace the
+    // state object contents underneath its coordinator and could let a stale
+    // acknowledgement commit into the new generation. It must be rejected.
+    CTX81ZDelayRefreshCoordinator::TState duringBusy;
+    assert(bank.GetChipState(0, &duringBusy));
+    assert(!bank.InitializeChip(0, true, 0, 1, initialB));
+    assert(bank.GetChipState(0, &duringBusy));
+    assert(duringBusy.Scheduler.M7767 == 3);
+    assert(duringBusy.Refresh.NextHalf == 0);
+    assert(memcmp(duringBusy.Refresh.DynamicTable, initialA, 32) == 0);
+
     // A second chip can independently schedule and execute while chip zero's
     // Note On burst is in progress; no scheduler or pending result is shared.
     assert(bank.BeginCMI(1, false, &plan1));
