@@ -126,7 +126,9 @@ public:
     // incarnation of the record, not a newer record reusing the same index.
     unsigned StopRecord(uint8_t recordIndex, uint32_t recordGeneration)
     {
-        return StopRecordOwned(recordIndex, recordGeneration, 0, 0);
+        TIdentity stopped[VoiceCapacity];
+        return StopRecordOwned(recordIndex, recordGeneration,
+                               stopped, VoiceCapacity);
     }
 
     // Return the exact allocator tokens that the engine must key off. If the
