@@ -1488,7 +1488,8 @@ bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t vel
         portamentoDurationMs = (fullRangeMs * (distance > 4608u ? 4608u : distance) + 2304u) / 4608u;
         if (portamentoDurationMs == 0) portamentoDurationMs = 1;
     }
-    if (m_Slots[slot].Active) ReleaseSlotUnlocked(slot);
+    if (m_Slots[slot].Active && !ReleaseSlotUnlocked(static_cast<unsigned>(slot)))
+        return false;
     if (!m_bGlobalLFOProgrammed)
     { ProgramGlobalLFOUnlocked(); if (!m_bGlobalLFOProgrammed) return false; }
     part.Volume = static_cast<uint8_t>((static_cast<unsigned>(part.Volume)
