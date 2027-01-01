@@ -1465,7 +1465,7 @@ bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t vel
     // A generated Delay echo must not evict a sounding voice before its own
     // OPZ programming and key-on have succeeded. Reserve a genuinely free
     // physical channel; if none exists, leave the scheduler event pending.
-    int slot = delayGenerated ? freeSlot : freeSlot;
+    int slot = freeSlot;
     if (delayGenerated)
     {
         if (slot < 0) return false;
