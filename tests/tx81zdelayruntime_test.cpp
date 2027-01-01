@@ -2,7 +2,7 @@
 #include <assert.h>
 #include <string.h>
 
-static void FillSeeds(CTX81ZDelayRuntime::TChipSeed seeds[4], uint8_t base)
+static void FillChipSeeds(CTX81ZDelayRuntime::TChipSeed seeds[4], uint8_t base)
 {
     memset(seeds, 0, sizeof(CTX81ZDelayRuntime::TChipSeed) * 4);
     for (unsigned chip = 0; chip < 4; ++chip)
@@ -12,46 +12,52 @@ static void FillSeeds(CTX81ZDelayRuntime::TChipSeed seeds[4], uint8_t base)
         seeds[chip].NextHalf = chip & 1u;
         for (unsigned i = 0; i < 32; ++i)
             seeds[chip].DynamicTable[i] = static_cast<uint8_t>(base + chip + i);
-        seeds[chip].Effect.M775B = static_cast<uint8_t>(base + chip + 1u);
-        seeds[chip].Effect.M775C = static_cast<uint8_t>(base + chip + 2u);
-        for (unsigned i = 0; i < 8; ++i)
-            seeds[chip].Effect.M7753[i] = static_cast<uint8_t>(base + chip + i);
-        seeds[chip].Effect.RefreshCounter = static_cast<uint8_t>(chip + 3u);
-        seeds[chip].Effect.ModulationCounter = static_cast<uint8_t>(chip + 4u);
-        for (unsigned i = 0; i < 8; ++i)
-        {
-            seeds[chip].Controller.Breath[i] = static_cast<uint8_t>(i);
-            seeds[chip].Controller.Foot[i] = static_cast<uint8_t>(i + 1u);
-            seeds[chip].Controller.Volume[i] = static_cast<uint8_t>(base + i);
-            seeds[chip].Controller.Effect[i] = static_cast<uint8_t>(i + 2u);
-            seeds[chip].Controller.PreviousController[i] =
-                static_cast<uint16_t>(base * 16u + i);
-            seeds[chip].Controller.PreviousOperatorBreath[i] =
-                static_cast<uint8_t>(i + 3u);
-            seeds[chip].Controller.PreviousOperatorLevel[i] =
-                static_cast<uint8_t>(i + 4u);
-        }
-        seeds[chip].Controller.Feedback = 3;
-        seeds[chip].Controller.EffectFlags = 2;
     }
+}
+
+static void FillGlobalSeed(CTX81ZDelayRuntime::TGlobalSeed *seed, uint8_t base)
+{
+    memset(seed, 0, sizeof(*seed));
+    seed->Effect.M775B = static_cast<uint8_t>(base + 1u);
+    seed->Effect.M775C = static_cast<uint8_t>(base + 2u);
+    for (unsigned i = 0; i < 8; ++i)
+    {
+        seed->Effect.M7753[i] = static_cast<uint8_t>(base + i);
+        seed->Controller.Breath[i] = static_cast<uint8_t>(i);
+        seed->Controller.Foot[i] = static_cast<uint8_t>(i + 1u);
+        seed->Controller.Volume[i] = static_cast<uint8_t>(base + i);
+        seed->Controller.Effect[i] = static_cast<uint8_t>(i + 2u);
+        seed->Controller.PreviousController[i] =
+            static_cast<uint16_t>(base * 16u + i);
+        seed->Controller.PreviousOperatorBreath[i] =
+            static_cast<uint8_t>(i + 3u);
+        seed->Controller.PreviousOperatorLevel[i] =
+            static_cast<uint8_t>(i + 4u);
+    }
+    seed->Effect.RefreshCounter = 3;
+    seed->Effect.ModulationCounter = 4;
+    seed->Controller.Feedback = 3;
+    seed->Controller.EffectFlags = 2;
 }
 
 int main()
 {
     CTX81ZDelayRuntime runtime;
     assert(!runtime.IsInitialized());
-    assert(runtime.GetChipRuntime(0) == 0);
+    assert(runtime.GetGlobalRuntime() == 0);
     assert(runtime.GetRecordBank() == 0);
 
     uint8_t pcedVolumes[8] = { 99, 80, 60, 40, 20, 10, 1, 0 };
     CTX81ZDelayRuntime::TChipSeed seeds[4];
-    FillSeeds(seeds, 10);
+    CTX81ZDelayRuntime::TGlobalSeed global;
+    FillChipSeeds(seeds, 10);
+    FillGlobalSeed(&global, 10);
     seeds[0].M7767 = 0;
-    assert(!runtime.Initialize(4, pcedVolumes, seeds));
-    assert(!runtime.Initialize(1, pcedVolumes, 0));
-    assert(runtime.Initialize(1, pcedVolumes, seeds));
+    assert(!runtime.Initialize(13, pcedVolumes, global, seeds));
+    assert(!runtime.Initialize(1, pcedVolumes, global, 0));
+    assert(runtime.Initialize(12, pcedVolumes, global, seeds));
     assert(runtime.IsInitialized());
-    assert(runtime.GetEffectSelect() == 1);
+    assert(runtime.GetEffectSelect() == 12);
 
     uint8_t volume = 0;
     assert(runtime.GetEffectiveVolume(0, &volume));
@@ -63,12 +69,12 @@ int main()
     assert(volume != 54);
     assert(!runtime.ApplyMidiCC7(8, 100));
 
-    CTX81ZDelayRuntime::TChipRuntime *chip0 = runtime.GetChipRuntime(0);
-    assert(chip0 != 0);
-    assert(chip0->Effect.M775B == 11);
-    assert(chip0->Effect.M775C == 12);
-    assert(chip0->Controller.Feedback == 3);
-    assert(chip0->Controller.PreviousController[7] == 167);
+    CTX81ZDelayRuntime::TGlobalSeed *owned = runtime.GetGlobalRuntime();
+    assert(owned != 0);
+    assert(owned->Effect.M775B == 11);
+    assert(owned->Effect.M775C == 12);
+    assert(owned->Controller.Feedback == 3);
+    assert(owned->Controller.PreviousController[7] == 167);
 
     assert(runtime.GetRecordBank()->Allocate(60, 50, 2, 24, 3));
     assert(runtime.GetRecordBank()->GetActiveCount() == 1);
@@ -78,23 +84,25 @@ int main()
     CTX81ZDelayRefreshCoordinator::TPlan plan;
     assert(runtime.BeginNoteOn(0, true, true, &plan));
     assert(plan.Count == 3);
-    assert(runtime.GetChipRuntime(0)->Effect.M775B == 11);
+    assert(runtime.GetGlobalRuntime()->Effect.M775B == 11);
 
     CTX81ZDelayControllerRefresh::EntryInput inputs[8] = {};
     uint8_t voiceScale[32], branchFlags[8] = {}, outputBase[32] = {};
     memset(voiceScale, 0xFF, sizeof(voiceScale));
     CTX81ZDelayFirmwareRefresh::TResult result;
 
-    // Re-selecting the current mode is a true no-op even while a refresh
-    // plan is outstanding; changing modes must wait for its acknowledgements.
-    FillSeeds(seeds, 30);
-    assert(runtime.ChangeEffectSelect(1, seeds));
+    // Re-selecting the current mode is a true no-op even while refresh is pending.
+    CTX81ZDelayRuntime::TChipSeed nextSeeds[4];
+    CTX81ZDelayRuntime::TGlobalSeed nextGlobal;
+    FillChipSeeds(nextSeeds, 30);
+    FillGlobalSeed(&nextGlobal, 30);
+    assert(runtime.ChangeEffectSelect(12, nextGlobal, nextSeeds));
     assert(runtime.GetRecordBank()->GetActiveCount() == 1);
     assert(runtime.GetSourceTracker()->GetCount() == 1);
 
-    // An effect transition may not discard an outstanding refresh plan.
-    assert(!runtime.ChangeEffectSelect(2, seeds));
-    assert(runtime.GetEffectSelect() == 1);
+    // A real effect transition may not discard an outstanding refresh plan.
+    assert(!runtime.ChangeEffectSelect(11, nextGlobal, nextSeeds));
+    assert(runtime.GetEffectSelect() == 12);
     assert(runtime.GetRecordBank()->GetActiveCount() == 1);
     assert(runtime.GetSourceTracker()->GetCount() == 1);
     assert(runtime.CompleteECFE(0));
@@ -105,26 +113,25 @@ int main()
         outputBase, 0, 0, &result));
     assert(runtime.CompleteNextA68F(0));
 
-    // A bad new-mode seed must leave the current owner and all ledgers intact.
     CTX81ZDelayRuntime::TChipSeed badSeeds[4];
-    FillSeeds(badSeeds, 40);
+    FillChipSeeds(badSeeds, 40);
     badSeeds[2].NextHalf = 2;
-    assert(!runtime.ChangeEffectSelect(2, badSeeds));
-    assert(runtime.GetEffectSelect() == 1);
+    assert(!runtime.ChangeEffectSelect(11, nextGlobal, badSeeds));
+    assert(runtime.GetEffectSelect() == 12);
     assert(runtime.GetRecordBank()->GetActiveCount() == 1);
     assert(runtime.GetSourceTracker()->GetCount() == 1);
 
-    // The valid transition requires explicit state for every chip, replaces
-    // chip refresh/effect/controller state, and clears old-mode ownership.
-    FillSeeds(seeds, 40);
-    assert(runtime.ChangeEffectSelect(2, seeds));
-    assert(runtime.GetEffectSelect() == 2);
+    // All chip-local refresh state and the single global overlay are staged
+    // before a mode transition commits and resets old Delay ownership.
+    FillChipSeeds(nextSeeds, 40);
+    FillGlobalSeed(&nextGlobal, 40);
+    assert(runtime.ChangeEffectSelect(11, nextGlobal, nextSeeds));
+    assert(runtime.GetEffectSelect() == 11);
     assert(runtime.GetRecordBank()->GetActiveCount() == 0);
     assert(runtime.GetSourceTracker()->GetCount() == 0);
-    assert(runtime.GetChipRuntime(0)->Effect.M775B == 41);
-    assert(runtime.GetChipRuntime(0)->Controller.Feedback == 3);
+    assert(runtime.GetGlobalRuntime()->Effect.M775B == 41);
+    assert(runtime.GetGlobalRuntime()->Controller.Feedback == 3);
 
-    assert(runtime.GetChipRuntime(0) != 0);
     assert(runtime.BeginCMI(1, false, &plan));
     assert(plan.Count == 2);
     assert(runtime.CompleteECFE(1));
