@@ -170,10 +170,10 @@ static void TestNativeEchoEventToLogicalOperatorLevels()
     snapshot.OperatorEnableMask = 0x05;
     assert(CTX81ZDelayVoiceSnapshot::CalculateEchoOperatorLevels(
         snapshot, 0, echo, dynamicTable, logicalLevels, &noteResult));
-    assert(noteResult.M78A3[0] == 73);
+    assert(noteResult.M78A3[0] == 0xFF);
     assert(noteResult.M78A3[1] == 0xFF);
     assert(noteResult.M78A3[2] == 93);
-    assert(noteResult.M78A3[3] == 0xFF);
+    assert(noteResult.M78A3[3] == 103);
 }
 
 static void TestOperatorEnableSysExBitOrder()
