@@ -3073,3 +3073,45 @@ state, initialized to all-enabled on voice load and changed via VCED
 parameter-change address 93. Preserve it across a multi-message transfer only
 when the sender explicitly follows the bulk voice dump with that parameter
 change; a plain stored voice dump is expected to restore all operators on.
+
+
+### PCED update-path findings and remaining live-switch uncertainty
+
+The original firmware's PCED SysEx receive handler is
+`RECV_SYSEX_PCED`. It computes the incoming byte offset from
+`MIDI_RX_DATA_COUNT` and stores each received byte into
+`PFM_EDIT_BUF`; its handler body updates the receive checksum/count and
+returns. It does not itself call `HI_CALL_15`, `HI_CALL_16`,
+`F_B805`, or a note-stop routine. This establishes that merely receiving
+the PCED data bytes is not the effect-mode transition point.
+
+The firmware's performance-load/application path is different. The standard
+performance load routine `LO_CALL_04` loads the selected performance into
+`PFM_EDIT_BUF`, then calls `HI_CALL_13` and `HI_CALL_14`.
+`HI_CALL_13` sends/normalizes the PCED data, updates ranges and instrument
+state, and calls `F_B805`; `F_B805` reloads all eight instruments, updates
+ranges, runs `F_91FE`, then calls `HI_CALL_15` followed by
+`HI_CALL_16`. Thus a full performance application does reselect and
+initialize the effect mode after rebuilding the instrument state.
+
+The front-panel editing dispatcher contains a `C_C155` path that invokes
+`HI_CALL_00`, `HI_CALL_01`, then `HI_CALL_15` and `HI_CALL_16`,
+but the current trace has not yet tied that dispatcher entry to the specific
+PCED EffectSelect field edit. It is therefore not safe to conclude that
+every live EffectSelect edit immediately runs this path. Nor does the
+available trace prove that the firmware drains all sounding notes before
+the selector changes.
+
+Current evidence supports these bounded conclusions only:
+- A complete performance load/application rebuilds instrument state before
+  selecting and cleaning up the effect mode.
+- PCED SysEx byte reception alone only writes the edit buffer.
+- An editor update path can explicitly rerun effect selection and cleanup,
+  but the precise EffectSelect-to-dispatch mapping and active-note behavior
+  remain unresolved.
+
+Do not infer a host live-switch policy from the performance-load path alone.
+The next firmware audit should identify the front-panel parameter table or
+edit callback that maps the PCED effect-select byte to `C_C155` (or another
+dispatch path), and inspect whether its caller stops notes or allows them
+to continue.
