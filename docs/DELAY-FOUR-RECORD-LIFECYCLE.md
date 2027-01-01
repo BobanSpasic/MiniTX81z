@@ -325,3 +325,51 @@ structures. Do not disable either feature or silently serialize them in the
 host as a guessed workaround. Add an instruction-order reference test only
 after the firmware lifetime semantics are established. This audit is based
 on static call-site order; it is not a hardware timing or audio validation.
+
+## Correction: effect-mode selection does establish mutual exclusion
+
+The complete `HI_CALL_15` dispatch changes the conclusion above. Its first
+operation is:
+
+```asm
+LDAA M776B
+ANDA #$E9
+STAA M776B
+```
+
+Mask `$E9` clears bits `$10` and `$02` (as well as the unrelated
+`$04` and `$01` bits) before the dispatch selects the active performance
+effect. The Delay branch sets `M776B | $10`; the phase-effect branch
+initializes its state through `F_E963`, which sets `M776B | $02`.
+Consequently, for this dispatch path, Delay and phase-effect enable bits
+are not simultaneously retained: the selection clears both first, then
+enables the chosen mode. The earlier concern that these two modes could
+both remain enabled through ordinary effect selection was too strong and
+is superseded by this finding.
+
+The shared addresses are therefore a mode-dependent RAM overlay, not
+evidence of simultaneous independent state. In Delay mode, `M7751..M7754`
+are the four source-note fields and the associated structure-of-arrays
+fields continue through `M7768`. In phase-effect mode, `F_ED1E` uses
+`M7751/M7752` as scratch and writes its eight output bytes beginning at
+`M7753`; `F_EC17` derives phase-effect refresh values using the
+`M775D..M7764` active-entry flags. The same addresses consequently have
+different meanings under the selected effect mode.
+
+There are still lifecycle details to preserve. `HI_CALL_16` handles
+shutdown/cleanup according to the currently selected enable bit: in Delay
+mode it clears `M7751..M7754` and the active timer flag; in phase-effect
+mode it clears `M7766`. `F_E963` clears the phase-effect flag/count
+arrays before scanning eight instrument entries and setting the phase
+effect enable bit only when qualifying entries are found. These are
+separate cleanup/initialization paths, so a host mode transition must
+complete the old mode's release/cleanup before treating the overlaid
+bytes as initialized state for the new mode.
+
+Revised implementation rule: model the shared address range as a single
+mode-owned resource with an explicit effect-mode transition. Do not compose
+independent Delay and phase-effect RAM images. On transition, quiesce the
+old mode, complete its required note releases, run its corresponding
+cleanup, then initialize the new mode's state. The exact host transition
+must still be checked against the engine's live note ownership and
+hardware key-off acknowledgement guarantees before implementation.
