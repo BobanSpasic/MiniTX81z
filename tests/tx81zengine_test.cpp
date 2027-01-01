@@ -12,8 +12,13 @@ public:
     bool HasLFO = false;
     uint8_t LFOValue = 64;
     unsigned LFOReads = 0;
+    bool FailNextKeyOff = false;
     bool WriteRegister(uint8_t address, uint8_t data) override
-    { TWrite w = { address, data }; Writes.push_back(w); return true; }
+    {
+        if (address == 0x08 && FailNextKeyOff)
+        { FailNextKeyOff = false; return false; }
+        TWrite w = { address, data }; Writes.push_back(w); return true;
+    }
     bool GetLFOValue(uint8_t *value) override
     { ++LFOReads; if (!HasLFO || value == 0) return false; *value = LFOValue; return true; }
 };
@@ -324,6 +329,33 @@ int main()
     uint8_t pced[CTX81ZPerformance::DataSize];
     assert(performance.ExportPCED(pced));
     assert(engine.LoadPerformanceEdit(pced));
+
+    // A failed hardware key-off must not release allocator ownership or let
+    // a new note overwrite the still-sounding channel. Retrying after the
+    // transient bus failure must then succeed.
+    CTestSink failureSink;
+    CTX81ZEngine failureEngine(&failureSink);
+    assert(failureEngine.LoadVoiceBank(0, voiceBank));
+    CTX81ZPerformance failurePerformance;
+    for (unsigned i = 1; i < 8; ++i)
+    {
+        assert(failurePerformance.GetPart(i, &part));
+        part.MaxNotes = 0;
+        assert(failurePerformance.SetPart(i, &part));
+    }
+    assert(failurePerformance.GetPart(0, &part));
+    part.MaxNotes = 1;
+    assert(failurePerformance.SetPart(0, &part));
+    uint8_t failurePced[CTX81ZPerformance::DataSize];
+    assert(failurePerformance.ExportPCED(failurePced));
+    assert(failureEngine.LoadPerformanceEdit(failurePced));
+    assert(failureEngine.NoteOn(0, 60, 100));
+    assert(failureEngine.GetActiveVoiceCount() == 1);
+    failureSink.FailNextKeyOff = true;
+    assert(!failureEngine.NoteOn(0, 61, 100));
+    assert(failureEngine.GetActiveVoiceCount() == 1);
+    assert(failureEngine.NoteOn(0, 61, 100));
+    assert(failureEngine.GetActiveVoiceCount() == 1);
 
     // Dual-LFO performance routing follows the first and second ACTIVE
     // instruments, not fixed part numbers. Leave part 0 inactive, place the
