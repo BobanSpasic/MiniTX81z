@@ -3568,3 +3568,20 @@ remain unimplemented are superseded for the `SetGlobals` Effect Select
 path by this implementation. This does not claim that every possible UI,
 SysEx, or future effect-selection entry point is already wired to this
 setter; those call paths still need auditing.
+#### MiniDexed UI route to the host transition (2027-01-01)
+
+The active MiniDexed menu code is connected to the corrected engine setter:
+
+- `src/uimenu.cpp` handles `MenuEventStepDown` / `MenuEventStepUp` for the
+  TX81Z performance-global editor. Parameter index 2 changes
+  `globals.EffectSelect` and calls `CMiniDexed::SetTX81ZGlobals`.
+- `src/minidexed.cpp` implements `SetTX81ZGlobals` by forwarding to the
+  selected tone generator's `CTX81ZEngine::SetGlobals`.
+- Therefore the existing MiniDexed menu edit path now invokes the
+  all-channel key-off and ownership-reset transition. No replacement
+  TX81Z front-panel UI or alternate button/display model is introduced.
+
+This audit confirms the menu setter route. It does not imply that loading a
+performance SysEx dump uses the same setter: the receive path loads a full
+performance edit through `LoadPerformanceEdit`, which already clears slots
+before replacing the performance.
