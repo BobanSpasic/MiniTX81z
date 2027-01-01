@@ -103,3 +103,29 @@ through SetTX81ZGlobals().
   intermediate checks remain host tests only.
 - Do not expand the deferred VCED/VMEM/AMEM/ACED/ACED2/combined SysEx backlog
   during native-effects integration.
+## Explicit runtime owner (host-tested)
+
+`src/tx81zdelayruntime.h` now provides `CTX81ZDelayRuntime`, a composition
+owner for the existing firmware-derived layers:
+
+- one four-chip `CTX81ZDelayRefreshBank`;
+- one performance-global effective `CTX81ZInstrumentVolumeState`;
+- one four-record `CTX81ZDelayRecordBank` and source-ownership tracker;
+- per-chip phase-effect state and controller-refresh history.
+
+Initialization requires explicit `TChipSeed` values for every chip,
+including M006D/M7767 phase, M0091 half, M7873 contents, phase-effect
+counters, controller values, and previous controller intermediates. No
+power-on phase, dynamic table, or previous controller value is invented.
+
+`ChangeEffectSelect()` stages all four replacement chip states before
+committing. A malformed seed leaves the old selector and ownership ledgers
+unchanged. A successful transition resets the old Delay records/source
+ownership while preserving the performance-global effective volume image.
+PCED volume initialization and live MIDI CC7 updates share the same owned
+volume state, so CC7 overrides are not lost by rebuilding from PCED.
+
+This is a host-tested state owner, not yet wired into `CTX81ZEngine`'s live
+Note On/CMI/OPZ path. The engine still uses its provisional scheduler until
+the firmware event-order inputs and acknowledged OPZ write integration are
+connected. The new regression test is run by the `TX81Z host tests` workflow.
