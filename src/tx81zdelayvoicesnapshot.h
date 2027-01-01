@@ -534,6 +534,28 @@ public:
             echoEvent.Level, dynamicTable, result);
     }
 
+    // Complete the firmware EchoStart -> OPZ logical-operator conversion.
+    // Both outputs are staged so a rejected event or malformed table cannot
+    // leave the caller with a partially updated set of operator levels.
+    static bool CalculateEchoOperatorLevels(
+        const TState &snapshot, unsigned firmwareSlot,
+        const CTX81ZDelayRecordBank::TEvent &echoEvent,
+        const uint8_t *dynamicTable, uint8_t levels[OperatorCount],
+        TNoteResult *noteResult = 0)
+    {
+        if (levels == 0) return false;
+        TNoteResult stagedResult;
+        uint8_t stagedLevels[OperatorCount];
+        if (!CalculateEchoNoteSlot(snapshot, firmwareSlot, echoEvent,
+                dynamicTable, &stagedResult)
+            || !BuildLogicalOperatorLevels(stagedResult, stagedLevels))
+            return false;
+        memcpy(levels, stagedLevels, sizeof(stagedLevels));
+        if (noteResult != 0)
+            memcpy(noteResult, &stagedResult, sizeof(stagedResult));
+        return true;
+    }
+
     // Exact F_A354 selection performed before F_A155. slotControl is
     // M7846[0..7]; lfo1SourceSlot/lfo2SourceSlot are M7850/M7851.
     // A source with its sign bit set is unavailable and falls back to the
