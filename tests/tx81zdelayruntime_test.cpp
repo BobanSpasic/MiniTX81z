@@ -80,6 +80,25 @@ int main()
     assert(plan.Count == 3);
     assert(runtime.GetChipRuntime(0)->Effect.M775B == 11);
 
+    CTX81ZDelayControllerRefresh::EntryInput inputs[8] = {};
+    uint8_t voiceScale[32], branchFlags[8] = {}, outputBase[32] = {};
+    memset(voiceScale, 0xFF, sizeof(voiceScale));
+    CTX81ZDelayFirmwareRefresh::TResult result;
+
+    // An effect transition may not discard an outstanding refresh plan.
+    FillSeeds(seeds, 30);
+    assert(!runtime.ChangeEffectSelect(2, seeds));
+    assert(runtime.GetEffectSelect() == 1);
+    assert(runtime.GetRecordBank()->GetActiveCount() == 1);
+    assert(runtime.GetSourceTracker()->GetCount() == 1);
+    assert(runtime.CompleteECFE(0));
+    assert(runtime.ApplyNextA68F(0, inputs, voiceScale, branchFlags,
+        outputBase, 0, 0, &result));
+    assert(runtime.CompleteNextA68F(0));
+    assert(runtime.ApplyNextA68F(0, inputs, voiceScale, branchFlags,
+        outputBase, 0, 0, &result));
+    assert(runtime.CompleteNextA68F(0));
+
     // A bad new-mode seed must leave the current owner and all ledgers intact.
     CTX81ZDelayRuntime::TChipSeed badSeeds[4];
     FillSeeds(badSeeds, 40);
@@ -103,10 +122,6 @@ int main()
     assert(runtime.BeginCMI(1, false, &plan));
     assert(plan.Count == 2);
     assert(runtime.CompleteECFE(1));
-    CTX81ZDelayControllerRefresh::EntryInput inputs[8] = {};
-    uint8_t voiceScale[32], branchFlags[8] = {}, outputBase[32] = {};
-    memset(voiceScale, 0xFF, sizeof(voiceScale));
-    CTX81ZDelayFirmwareRefresh::TResult result;
     assert(runtime.ApplyNextA68F(1, inputs, voiceScale, branchFlags,
         outputBase, 0, 0, &result));
     assert(runtime.GetPendingA68FResult(1, &result));
