@@ -97,6 +97,26 @@ static void TestEchoStopUsesRecordSelectorAndOccurrence()
     assert(notes.ActiveCount() == 0);
 }
 
+
+static void TestRecordEvictionReturnsExactVoicesAtomically()
+{
+    CTX81ZDelayGeneratedNotes notes;
+    const auto a = Make(3, 50, 1, 0x0C, 60, 500);
+    const auto b = Make(3, 50, 1, 0x14, 62, 501);
+    const auto other = Make(3, 51, 1, 0x0C, 60, 502);
+    assert(notes.Start(a));
+    assert(notes.Start(b));
+    assert(notes.Start(other));
+    CTX81ZDelayGeneratedNotes::TIdentity output[2] = {};
+    assert(notes.StopRecordOwned(3, 50, output, 1) == 0);
+    assert(notes.IsActive(a) && notes.IsActive(b));
+    assert(notes.StopRecordOwned(3, 50, output, 2) == 2);
+    assert(output[0].VoiceGeneration == a.VoiceGeneration);
+    assert(output[1].VoiceGeneration == b.VoiceGeneration);
+    assert(!notes.IsActive(a) && !notes.IsActive(b));
+    assert(notes.IsActive(other));
+}
+
 static void TestValidationCapacityAndReset()
 {
     CTX81ZDelayGeneratedNotes notes;
@@ -127,6 +147,7 @@ int main()
     TestRecordReuseAndStaleStop();
     TestExactVoiceGenerationAndSelectors();
     TestEchoStopUsesRecordSelectorAndOccurrence();
+    TestRecordEvictionReturnsExactVoicesAtomically();
     TestValidationCapacityAndReset();
     return 0;
 }
