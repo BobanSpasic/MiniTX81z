@@ -885,6 +885,36 @@ int main()
         assert(stolenEchoRetryEngine.NoteOff(1, static_cast<uint8_t>(90 + i)));
     assert(stolenEchoRetryEngine.GetActiveVoiceCount() == 0);
 
+    // A stolen source key released under sustain keeps its generated echo
+    // and recurrence alive until pedal-up, then retires both transactionally.
+    CTestSink stolenEchoSustainSink;
+    CTX81ZEngine stolenEchoSustainEngine(&stolenEchoSustainSink);
+    assert(stolenEchoSustainEngine.LoadVoiceBank(0, voiceBank));
+    assert(stolenEchoSustainEngine.LoadEffectGroup(1, effectMessage, effectLength));
+    CTX81ZPerformance stolenEchoSustainPerformance = delayPerformance;
+    assert(stolenEchoSustainPerformance.GetPart(1, &part));
+    part.MaxNotes = 7;
+    assert(stolenEchoSustainPerformance.SetPart(1, &part));
+    uint8_t stolenEchoSustainPCED[CTX81ZPerformance::DataSize];
+    assert(stolenEchoSustainPerformance.ExportPCED(stolenEchoSustainPCED));
+    assert(stolenEchoSustainEngine.LoadPerformanceEdit(stolenEchoSustainPCED));
+    assert(stolenEchoSustainEngine.NoteOn(0, 72, 100));
+    stolenEchoSustainEngine.AdvancePitchEnvelope(6240, 48000);
+    assert(stolenEchoSustainEngine.GetActiveVoiceCount() == 2);
+    for (unsigned i = 0; i < 7; ++i)
+        assert(stolenEchoSustainEngine.NoteOn(1, static_cast<uint8_t>(100 + i), 100));
+    assert(stolenEchoSustainEngine.GetActiveVoiceCount() == 8);
+    assert(stolenEchoSustainEngine.SetSustain(0, true));
+    assert(stolenEchoSustainEngine.NoteOff(0, 72));
+    assert(stolenEchoSustainEngine.GetActiveVoiceCount() == 8);
+    assert(stolenEchoSustainEngine.SetSustain(0, false));
+    assert(stolenEchoSustainEngine.GetActiveVoiceCount() == 7);
+    stolenEchoSustainEngine.AdvancePitchEnvelope(6240, 48000);
+    assert(stolenEchoSustainEngine.GetActiveVoiceCount() == 7);
+    for (unsigned i = 0; i < 7; ++i)
+        assert(stolenEchoSustainEngine.NoteOff(1, static_cast<uint8_t>(100 + i)));
+    assert(stolenEchoSustainEngine.GetActiveVoiceCount() == 0);
+
     // M784E is the first enabled performance instrument, not hard-coded
     // part zero. Delay source notes, generated retriggers, Note Off and
     // All Notes Off must all follow part 1 when part 0 has no allocation.
