@@ -13,10 +13,14 @@ public:
     uint8_t LFOValue = 64;
     unsigned LFOReads = 0;
     bool FailNextKeyOff = false;
+    unsigned KeyOffsBeforeFailure = 0;
     bool WriteRegister(uint8_t address, uint8_t data) override
     {
         if (address == 0x08 && data < 8 && FailNextKeyOff)
-        { FailNextKeyOff = false; return false; }
+        {
+            if (KeyOffsBeforeFailure != 0) --KeyOffsBeforeFailure;
+            else { FailNextKeyOff = false; return false; }
+        }
         TWrite w = { address, data }; Writes.push_back(w); return true;
     }
     bool GetLFOValue(uint8_t *value) override
@@ -792,8 +796,10 @@ int main()
     assert(retryDelayEngine.LoadPerformanceEdit(delayPced));
     for (unsigned i = 0; i < 5; ++i)
         assert(retryDelayEngine.NoteOn(0, static_cast<uint8_t>(60 + i), 100));
-    for (unsigned chip = 0; chip < CTX81ZEngine::ChipCount; ++chip)
-        retryDelaySinks[chip].FailNextKeyOff = true;
+    // Three echo voices are prepared on chip 0 before the fifth echo
+    // triggers retirement of the oldest one on that chip.
+    retryDelaySinks[0].FailNextKeyOff = true;
+    retryDelaySinks[0].KeyOffsBeforeFailure = 3;
     retryDelayEngine.AdvancePitchEnvelope(6240, 48000);
     assert(retryDelayEngine.GetActiveVoiceCount() == 10);
     // Only the sink owning the oldest echo should have consumed its failure.
