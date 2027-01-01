@@ -2011,7 +2011,10 @@ void CTX81ZEngine::ProcessPerformanceDelayUnlocked(uint32_t frames, uint32_t sam
         for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
             if (m_Slots[slot].Active && m_Slots[slot].DelayGenerated)
                 ++activeDelayed;
-        if (activeDelayed > 4 && oldestDelayedSlot >= 0)
+        if (activeDelayed > 4 && oldestDelayedSlot >= 0
+            && m_Slots[oldestDelayedSlot].Active
+            && m_Slots[oldestDelayedSlot].DelayGenerated
+            && m_Slots[oldestDelayedSlot].Age == oldestDelayedAge)
             ReleaseSlotUnlocked(static_cast<unsigned>(oldestDelayedSlot), true);
 
         // NoteOnUnlocked has completed its allocator and OPZ start sequence.
