@@ -125,3 +125,16 @@ remain with the engine integration.
 Host tests cover the independent identity dimensions, repeated pitches,
 record-index reuse, stale stop protection, selector validation, capacity,
 and reset behavior. The runner is included in the host-test workflow.
+
+
+The ownership primitive now also matches an individual firmware stop event
+to its original echo occurrence. Each token includes the echo ordinal, and
+the helper validates the firmware progression:
+`1 -> 0x0C`, `2 -> 0x14`, `3 -> 0x24`, and `4+` to `0x44`.
+`StopEcho` requires the record incarnation, performance instrument,
+selector, echo ordinal, and pitch, then returns the allocator voice-generation
+token that must be keyed off. This is deliberately stricter than stopping by
+pitch or selector alone: multiple generated echoes can share a pitch and
+selector class, and a stale stop must not release a later allocation.
+
+This remains a tested ownership primitive, not yet a live engine event route.
