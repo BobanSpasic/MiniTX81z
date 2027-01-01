@@ -742,6 +742,10 @@ int main()
     assert(runtimeSnapshot.M793B[3] == 1);
     assert(runtimeSnapshot.M793B[4] == 0xFF);
     assert(runtimeSnapshot.M793B[5] == 0);
+    // M784E/M784F are the first two active physical channels in this actual
+    // allocator map, not the first two PCED MaxNotes assignments.
+    assert(runtimeSnapshot.M784E == 0);
+    assert(runtimeSnapshot.M784F == 2);
     // Runtime LFO source resolution follows the first two *active* physical
     // slots, not the static MaxNotes owner list.
     assert(runtimeSnapshot.M7846[0] == 10); // owner 3 selects LFO2 from slot 2
