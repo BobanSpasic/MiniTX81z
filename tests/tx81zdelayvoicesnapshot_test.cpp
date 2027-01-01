@@ -755,6 +755,21 @@ int main()
     assert(runtimeSnapshot.M7913[0] == result.M7913[2]);
     assert(runtimeSnapshot.M7913[2] == result.M7913[0]);
 
+    // Reordering the active runtime channel owners cannot change the
+    // firmware instrument selectors or M7846's instrument-index encoding.
+    const int8_t reorderedRuntimeOwners[8] =
+        { 0, 3, 1, 1, -1, -1, -1, -1 };
+    CTX81ZDelayVoiceSnapshot::TState reorderedRuntimeSnapshot;
+    memset(&reorderedRuntimeSnapshot, 0,
+           sizeof(reorderedRuntimeSnapshot));
+    assert(CTX81ZDelayVoiceSnapshot::BuildPerformance(
+        performance, voicePointers, true, 0, &reorderedRuntimeSnapshot,
+        reorderedRuntimeOwners));
+    assert(reorderedRuntimeSnapshot.M784E == 1);
+    assert(reorderedRuntimeSnapshot.M784F == 3);
+    assert(reorderedRuntimeSnapshot.M7846[1] == 14);
+    assert(reorderedRuntimeSnapshot.M7846[2] == 5);
+
     // A physical slot may retain a voice selected when its note began.
     // Supply per-slot voice images and prove that same-owner slots can use
     // different voice data without changing their performance-part owner.
