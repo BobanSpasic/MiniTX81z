@@ -179,7 +179,15 @@ bool CTX81ZEngine::LoadPerformanceEdit(const uint8_t *pcedData)
     CTX81ZPerformance temp;
     if (pcedData == 0 || !temp.LoadPCED(pcedData)) return false;
     m_Lock.Acquire();
-    if (!ClearSlotsUnlocked()) { m_Lock.Release(); return false; }
+    CTX81ZPerformance::TGlobals previousGlobals, incomingGlobals;
+    const bool havePreviousGlobals = m_CurrentPerformance.GetGlobals(&previousGlobals);
+    const bool haveIncomingGlobals = temp.GetGlobals(&incomingGlobals);
+    const bool effectChanged = havePreviousGlobals && haveIncomingGlobals
+        && previousGlobals.EffectSelect != incomingGlobals.EffectSelect;
+    const bool voicesCleared = effectChanged
+        ? KeyOffAllChannelsForEffectChangeUnlocked()
+        : ClearSlotsUnlocked();
+    if (!voicesCleared) { m_Lock.Release(); return false; }
     m_CurrentPerformance = temp;
     m_CurrentPerformanceNumber = -1; m_bGlobalLFOProgrammed = false;
     ProgramGlobalLFOUnlocked();
