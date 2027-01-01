@@ -51,6 +51,11 @@ public:
         uint8_t M780ESourceValidMask;
         uint8_t M7850;
         uint8_t M7851;
+        // HI_CALL_0F's first and second allocated physical instrument slots.
+        // F_EA0E/F_EA9B accept Delay record allocation and Note Off only
+        // when the caller's slot matches M784E.
+        uint8_t M784E;
+        uint8_t M784F;
         uint8_t ValidMask;
         // Runtime editor state, independent of the stored VCED voice image.
         uint8_t OperatorEnableMask;
@@ -176,6 +181,8 @@ public:
                 firstAllocated[allocatedCount] = static_cast<uint8_t>(slot);
             ++allocatedCount;
         }
+        staged.M784E = firstAllocated[0];
+        staged.M784F = firstAllocated[1];
 
         for (unsigned slot = 0; slot < SlotCount; ++slot)
         {
