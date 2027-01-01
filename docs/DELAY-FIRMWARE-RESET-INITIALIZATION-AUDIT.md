@@ -75,3 +75,32 @@ blocked rather than inventing an initial image.
 
 This is a firmware initialization audit only. It does not change live Delay
 behavior, the 32-note allocator, SysEx formats, or Pi build configuration.
+
+## Follow-up: parameter-derived controller/operator records
+
+The additional trace confirms that the firmware has explicit writers for
+parts of the `M7D1B` state:
+
+- `F_A100` reads the selected live VCED parameter at offset `$43`,
+  applies `MUL_660`, and passes the resulting value to `F_9AD2` with
+  `DPTR=M7D1B`.
+- `F_A110` similarly reads VCED offset `$4C`, applies `MUL_660`,
+  and writes through `F_9AD2` with `DPTR=M7D33`.
+- `F_9AD2` is a bounded byte-copy loop: it writes the value in A to
+  `DPTR + M0076`, increments the destination index, and repeats for
+  `M007B` bytes.
+
+This shows that the state is parameter-derived and that at least some of
+its bytes are refreshed by the voice-parameter update path. It does not yet
+prove that all required records are populated before the first Delay
+refresh after cold reset, nor does it prove that a single current voice
+image is sufficient to reconstruct the historical runtime/controller
+records. The host must not synthesize the complete block from these two
+writers alone.
+
+The startup setup path `HI_CALL_0F` builds the eight-slot owner map
+(`M793B`) and related note allocation tables, but the inspected routine
+does not directly write `M7D1B`, `M7D23`, or `M7D2B`. The remaining
+initialization question is therefore specifically about the complete set
+of voice-parameter and controller-state writers reached before the first
+Delay CMI/Note On refresh.
