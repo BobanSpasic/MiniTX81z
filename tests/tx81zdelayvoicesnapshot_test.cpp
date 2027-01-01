@@ -71,6 +71,44 @@ static void TestDelayInstrumentParametersUseExportedVCEDPerSlot()
     assert(memcmp(depths, beforeDepths, sizeof(depths)) == 0);
 }
 
+static void TestFirmwareLoopOrderMapsToLogicalOperatorLevels()
+{
+    CTX81ZDelayVoiceSnapshot::TNoteResult result = {};
+    // Firmware loop order writes $60+slot, $68+slot, $70+slot, $78+slot.
+    result.OutputAddress[0] = 0x63;
+    result.OutputAddress[1] = 0x6B;
+    result.OutputAddress[2] = 0x73;
+    result.OutputAddress[3] = 0x7B;
+    result.OutputValue[0] = 11;
+    result.OutputValue[1] = 22;
+    result.OutputValue[2] = 33;
+    result.OutputValue[3] = 44;
+
+    uint8_t logical[4] = { 0xA5, 0xA5, 0xA5, 0xA5 };
+    assert(CTX81ZDelayVoiceSnapshot::BuildLogicalOperatorLevels(
+        result, logical));
+    // Logical op0 receives loop3, op1 loop1, op2 loop2, op3 loop0.
+    assert(logical[0] == 44);
+    assert(logical[1] == 22);
+    assert(logical[2] == 33);
+    assert(logical[3] == 11);
+
+    // An address sequence from mixed physical slots is rejected atomically.
+    const uint8_t before[4] = {
+        logical[0], logical[1], logical[2], logical[3]
+    };
+    result.OutputAddress[2] = 0x74;
+    assert(!CTX81ZDelayVoiceSnapshot::BuildLogicalOperatorLevels(
+        result, logical));
+    assert(memcmp(logical, before, sizeof(logical)) == 0);
+
+    result.OutputAddress[2] = 0x73;
+    result.OutputValue[1] = 128;
+    assert(!CTX81ZDelayVoiceSnapshot::BuildLogicalOperatorLevels(
+        result, logical));
+    assert(memcmp(logical, before, sizeof(logical)) == 0);
+}
+
 static void TestOperatorEnableSysExBitOrder()
 {
     // The firmware maps the high-to-low bits of SYSEX_B4 to OP_ENABLE[0..3].
@@ -382,6 +420,7 @@ static void TestFinalF9B02LFORegisterOverrides()
 int main()
 {
     TestDelayInstrumentParametersUseExportedVCEDPerSlot();
+    TestFirmwareLoopOrderMapsToLogicalOperatorLevels();
     TestOperatorEnableSysExBitOrder();
     TestM780ESourceSnapshotIdentityAndRefresh();
     TestF_9B02OPZRegisterSnapshot();
