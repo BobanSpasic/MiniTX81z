@@ -1643,6 +1643,28 @@ bool CTX81ZEngine::NoteOffUnlocked(unsigned partNumber, uint8_t note)
             { ownerStillAllocated = true; break; }
         if (!ownerStillAllocated)
         {
+            // A stolen source still obeys the instrument's sustain setting.
+            // Retain its generated voices and pending recurrence until pedal
+            // up, even though the original allocator slot no longer exists.
+            CTX81ZVoice sourceVoice;
+            CTX81ZVoice::TGlobal sourceGlobal;
+            if (m_PartState[partNumber].Sustain
+                && GetVoiceUnlocked(trackedSource.VoiceNumber, &sourceVoice)
+                && sourceVoice.GetGlobalParameters(&sourceGlobal)
+                && sourceGlobal.SustainEnable)
+            {
+                for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
+                    if (m_Slots[i].Active && m_Slots[i].DelayGenerated
+                        && m_Slots[i].Part == partNumber
+                        && m_Slots[i].ChordGroupAge == groupAge)
+                    {
+                        m_Slots[i].KeyDown = false;
+                        m_Slots[i].Sustained = true;
+                    }
+                m_DelaySourceTracker.MarkSustained(groupAge);
+                return true;
+            }
+
             // The source allocator slot may have been stolen while one or
             // more generated Delay voices are still sounding. Retire only
             // echoes carrying this exact source generation, and keep the
