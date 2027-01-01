@@ -1398,6 +1398,7 @@ public:
     struct TAllocation
     {
         uint8_t SourceNote;
+        uint8_t EffectLevel;
         uint8_t Level;
         uint8_t DelayTime;
         uint8_t Pitch;
@@ -1438,6 +1439,7 @@ public:
 
         TAllocation staged;
         staged.SourceNote = sourceNote;
+        staged.EffectLevel = static_cast<uint8_t>(effectLevel);
         staged.Level = level;
         staged.DelayTime = static_cast<uint8_t>(delayTime);
         staged.Pitch = static_cast<uint8_t>(pitch);
@@ -1460,8 +1462,8 @@ public:
                           TRecordIdentity *createdRecord = 0)
     {
         if (allocation.RecordIndex >= Capacity
-            || allocation.SourceNote > 127 || allocation.Level == 0
-            || allocation.DelayTime > 127 || allocation.Pitch > 48
+            || allocation.SourceNote > 127 || allocation.EffectLevel > 99
+            || allocation.Level == 0 || allocation.DelayTime > 127 || allocation.Pitch > 48
             || allocation.Feedback > 7
             || !IsValidSourceIdentity(allocation.Source)
             || allocation.NewRecordId == 0
@@ -1478,13 +1480,10 @@ public:
             return false;
 
         uint8_t expectedLevel = 0;
-        // Validate the staged level against the recurrence inputs without
-        // needing to retain or trust a caller-modified derived value.
         if (!CTX81ZDelayFeedback::InitializeForNote(
-                99, allocation.SourceNote, &expectedLevel))
+                allocation.EffectLevel, allocation.SourceNote, &expectedLevel)
+            || expectedLevel != allocation.Level)
             return false;
-        // Level depends on the selected effect level, so the prepared value
-        // is authoritative; reject only structurally invalid values here.
         TRecord record;
         memset(&record, 0, sizeof(record));
         record.Active = true;
