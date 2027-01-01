@@ -1724,20 +1724,26 @@ bool CTX81ZEngine::SetSustainUnlocked(unsigned part, bool enabled)
         for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
             if (m_Slots[i].Active && m_Slots[i].Part == part && m_Slots[i].Sustained)
             {
-                const uint32_t groupAge = m_Slots[i].ChordGroupAge;
-                if (ReleaseSlotUnlocked(i, true))
-                {
-                    // Keep delayed events and source ownership intact until
-                    // the OPZ acknowledges the corresponding key-off.
-                    if (part == GetDelayInstrumentUnlocked())
-                    {
-                        m_DelayScheduler.CancelGroup(groupAge);
-                        m_DelaySourceTracker.RemoveToken(groupAge);
-                    }
-                }
-                else result = false;
+                if (!ReleaseSlotUnlocked(i, true))
+                    result = false;
             }
-        if (result)
+        if (result && part == GetDelayInstrumentUnlocked())
+        {
+            // Defer cancellation until every sustained voice has acknowledged
+            // key-off. The tracker retains each generation while the loop
+            // releases slots, so pending echoes can be cancelled as one
+            // successful transaction rather than partially on failure.
+            for (unsigned sourceIndex = 0;
+                 sourceIndex < m_DelaySourceTracker.GetCount(); ++sourceIndex)
+            {
+                CTX81ZDelaySourceTracker::TSource source;
+                if (m_DelaySourceTracker.GetAt(sourceIndex, &source)
+                    && source.Part == part && !source.KeyDown)
+                    m_DelayScheduler.CancelGroup(source.AllocatorToken);
+            }
+            m_DelaySourceTracker.RemoveSustained(static_cast<uint8_t>(part));
+        }
+        else if (result)
             m_DelaySourceTracker.RemoveSustained(static_cast<uint8_t>(part));
         if (result)
         {
