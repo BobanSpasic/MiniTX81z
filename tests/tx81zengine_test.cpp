@@ -831,21 +831,27 @@ int main()
     CTX81ZEngine stolenActiveEchoEngine(&stolenActiveEchoSink);
     assert(stolenActiveEchoEngine.LoadVoiceBank(0, voiceBank));
     assert(stolenActiveEchoEngine.LoadEffectGroup(1, effectMessage, effectLength));
-    assert(stolenActiveEchoEngine.LoadPerformanceEdit(delayPced));
+    CTX81ZPerformance stolenActiveEchoPerformance = delayPerformance;
+    assert(stolenActiveEchoPerformance.GetPart(1, &part));
+    part.MaxNotes = 7; // These notes must not schedule additional Delay events.
+    assert(stolenActiveEchoPerformance.SetPart(1, &part));
+    uint8_t stolenActiveEchoPCED[CTX81ZPerformance::DataSize];
+    assert(stolenActiveEchoPerformance.ExportPCED(stolenActiveEchoPCED));
+    assert(stolenActiveEchoEngine.LoadPerformanceEdit(stolenActiveEchoPCED));
     assert(stolenActiveEchoEngine.NoteOn(0, 70, 100));
     stolenActiveEchoEngine.AdvancePitchEnvelope(6240, 48000);
     assert(stolenActiveEchoEngine.GetActiveVoiceCount() == 2); // Source + first echo.
     for (unsigned i = 0; i < 7; ++i)
-        assert(stolenActiveEchoEngine.NoteOn(0, static_cast<uint8_t>(80 + i), 100));
+        assert(stolenActiveEchoEngine.NoteOn(1, static_cast<uint8_t>(80 + i), 100));
     assert(stolenActiveEchoEngine.GetActiveVoiceCount() == 8);
-    // The seven new notes have displaced the original source; its echo is
-    // still allocated and remains associated with source generation 70.
+    // The seven notes on the non-Delay part displace the original source;
+    // its echo remains allocated under source generation 70.
     assert(stolenActiveEchoEngine.NoteOff(0, 70));
     assert(stolenActiveEchoEngine.GetActiveVoiceCount() == 7);
     stolenActiveEchoEngine.AdvancePitchEnvelope(6240, 48000);
     assert(stolenActiveEchoEngine.GetActiveVoiceCount() == 7);
     for (unsigned i = 0; i < 7; ++i)
-        assert(stolenActiveEchoEngine.NoteOff(0, static_cast<uint8_t>(80 + i)));
+        assert(stolenActiveEchoEngine.NoteOff(1, static_cast<uint8_t>(80 + i)));
     assert(stolenActiveEchoEngine.GetActiveVoiceCount() == 0);
 
     // M784E is the first enabled performance instrument, not hard-coded
