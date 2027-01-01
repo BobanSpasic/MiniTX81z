@@ -3534,3 +3534,37 @@ that every host runtime mode should reproduce this disruptive behavior
 without regard to its own voice allocator; any implementation must make
 the transition atomic with respect to note ownership and must not leave
 stale host voices marked active after issuing the equivalent key-offs.
+
+### Host Effect Select transition and allocator ownership (2027-01-01)
+
+The firmware key-off finding is now reflected in the host engine. In
+`CTX81ZEngine::SetGlobals`, a changed `EffectSelect` invokes
+`KeyOffAllChannelsForEffectChangeUnlocked` before committing the updated
+performance globals.
+
+- The host sends OPZ register `$08` key-off values `0..7` to every channel
+  on every installed chip (one chip for the original TX81Z configuration;
+  all four chips for the expanded 32-channel host pool).
+- Only after every write succeeds does `ResetSlotOwnershipUnlocked` clear
+  allocator slots, mono-note ownership, Delay scheduler events, and Delay
+  source tracking.
+- If any key-off write fails, the selector is not committed and the host
+  ownership state is retained for a retry. Some earlier channels may
+  already have received key-off; the retry safely repeats the complete
+  all-channel sequence.
+- A change to `AssignMode` without an Effect Select change continues to
+  use the existing `ClearSlotsUnlocked` path.
+
+Regression coverage verifies the eight writes and their channel values,
+active-note retirement and Note Off invalidation, retry after an injected
+bus failure (including unchanged selector/ownership), and all 32 writes
+across the four-chip configuration.
+
+Host CI passed both push and pull-request runs for commit
+`acc02e015a6a4eb42c218f142feca436e6168de1`.
+
+Earlier statements in this document that the host live transition must
+remain unimplemented are superseded for the `SetGlobals` Effect Select
+path by this implementation. This does not claim that every possible UI,
+SysEx, or future effect-selection entry point is already wired to this
+setter; those call paths still need auditing.
