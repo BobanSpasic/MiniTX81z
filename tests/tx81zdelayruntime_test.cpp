@@ -46,6 +46,7 @@ int main()
     uint8_t pcedVolumes[8] = { 99, 80, 60, 40, 20, 10, 1, 0 };
     CTX81ZDelayRuntime::TChipSeed seeds[4];
     FillSeeds(seeds, 10);
+    seeds[0].M7767 = 0;
     assert(!runtime.Initialize(4, pcedVolumes, seeds));
     assert(!runtime.Initialize(1, pcedVolumes, 0));
     assert(runtime.Initialize(1, pcedVolumes, seeds));
@@ -98,7 +99,6 @@ int main()
     assert(runtime.GetChipRuntime(0)->Effect.M775B == 41);
     assert(runtime.GetChipRuntime(0)->Controller.Feedback == 3);
 
-    CTX81ZDelayRefreshCoordinator::TState chipState;
     assert(runtime.GetChipRuntime(0) != 0);
     assert(runtime.BeginCMI(1, false, &plan));
     assert(plan.Count == 2);
