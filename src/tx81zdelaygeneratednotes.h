@@ -126,7 +126,26 @@ public:
     // incarnation of the record, not a newer record reusing the same index.
     unsigned StopRecord(uint8_t recordIndex, uint32_t recordGeneration)
     {
+        return StopRecordOwned(recordIndex, recordGeneration, 0, 0);
+    }
+
+    // Return the exact allocator tokens that the engine must key off. If the
+    // caller's buffer is too small, leave all entries active (failure atomic).
+    unsigned StopRecordOwned(uint8_t recordIndex, uint32_t recordGeneration,
+                             TIdentity *stoppedIdentities, unsigned capacity)
+    {
         if (recordIndex >= RecordCount || recordGeneration == 0) return 0;
+        unsigned matches = 0;
+        for (unsigned i = 0; i < VoiceCapacity; ++i)
+        {
+            const TEntry &entry = m_Entries[i];
+            if (entry.Active && entry.Identity.RecordIndex == recordIndex
+                && entry.Identity.RecordGeneration == recordGeneration)
+                ++matches;
+        }
+        if (matches == 0) return 0;
+        if (stoppedIdentities == 0 || capacity < matches) return 0;
+
         unsigned stopped = 0;
         for (unsigned i = 0; i < VoiceCapacity; ++i)
         {
@@ -134,8 +153,8 @@ public:
             if (entry.Active && entry.Identity.RecordIndex == recordIndex
                 && entry.Identity.RecordGeneration == recordGeneration)
             {
+                stoppedIdentities[stopped++] = entry.Identity;
                 entry.Active = false;
-                ++stopped;
             }
         }
         return stopped;
