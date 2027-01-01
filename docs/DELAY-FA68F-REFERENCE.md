@@ -3609,3 +3609,50 @@ stored-performance activation (eight channel key-off writes before the
 new performance is active). The push host-test workflow passed for
 `0a5bb5be3f70e459e599915c1dc86e6a053c75a7`; the corresponding PR run was
 still in progress when this note was prepared.
+## Native record lifecycle and interrupt ordering (2027-01-01)
+
+The HI-bank source was also rechecked at the actual record/timer entry points.
+These routines establish the event contract that the live engine must preserve:
+
+- F_EA0E is called for the selected first performance instrument before
+  NOTE_START. It first checks M776B & $10 and the source note against the
+  part's performance key range through F_8831. It then selects the first
+  free record in M7751..M7754; if all four are occupied it clears record
+  zero and calls F_E821 to stop the instrument's existing notes before
+  reusing that record. The initial record level is derived from EF1L,
+  M00F1 (the note-indexed D_VELOCITY_MAP value), and the firmware's
+  saturating threshold $78. MIDI NOTE_VELOCITY is not the input to this
+  initial calculation.
+- The record stores the source note, initial feedback accumulator, echo count
+  one, stop count zero, and an echo countdown of EF1T + 1. It enables the
+  timer service through M776B bit zero.
+- F_EA9B is called on source Note Off. It checks the same selected
+  performance instrument and note range, finds the first record whose source
+  note matches and whose stop flag is clear, sets the stop flag, and sets an
+  independent stop countdown to EF1T + 1. It does not cancel the record's
+  pending echo recurrence.
+- F_EAE6 is reached from the Timer 1 Output Compare interrupt only when
+  M776B bit zero is set. It clears that bit while servicing all four
+  records, re-enables it when an active record remains, and processes each
+  record's echo countdown before its stop countdown. Echo and stop are
+  separate event streams and can both become due during one service call.
+- F_EB28 advances the source pitch by EF1P - 24 once for each echo index,
+  folding the result by octaves into the firmware's valid note range. It
+  selects the M0058 instrument selector from the echo index, calls NOTE_START
+  using the stored feedback accumulator as M00F1, increments the echo count,
+  and advances feedback by the D_EBA9 step selected by EF1F. The record is
+  retired when that recurrence overflows or reaches $78.
+- F_EBB1 uses the independent stop count to calculate the corresponding
+  generated note, selects the same M0058 echo-index code, and calls NOTE_STOP.
+  It clears the source-note field only when the final stop has completed and
+  feedback recurrence has already ended; otherwise it reloads the stop countdown.
+
+The firmware timer is not equivalent to a wall-clock queue that emits one
+velocity-scaled note. A live adapter must preserve the four record identities,
+both countdowns, record-specific feedback and echo index, and the exact
+generated-note ownership. If an OPZ write fails, it must retry that specific
+event without committing the associated countdown or discarding the record.
+
+This section records source-level semantics only. The current live engine still
+uses the provisional scheduler; it does not yet route these native events
+through the per-chip F_A155 operator-level path.
