@@ -2016,6 +2016,29 @@ void CTX81ZEngine::ProcessPerformanceDelayUnlocked(uint32_t frames, uint32_t sam
     m_PerformanceEffectMilliseconds += static_cast<uint32_t>(numerator / sampleRate);
     m_PerformanceEffectFrameRemainder = static_cast<uint32_t>(numerator % sampleRate);
 
+    // A post-start Delay-cap retirement can fail after the new echo has
+    // already started. Retry any resulting over-cap state on the next audio
+    // block, even when no further echo event becomes due.
+    for (;;)
+    {
+        unsigned activeDelayed = 0;
+        int oldestDelayedSlot = -1;
+        uint32_t oldestDelayedAge = 0xffffffffu;
+        for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
+        {
+            if (!m_Slots[slot].Active || !m_Slots[slot].DelayGenerated) continue;
+            ++activeDelayed;
+            if (m_Slots[slot].Age < oldestDelayedAge)
+            {
+                oldestDelayedAge = m_Slots[slot].Age;
+                oldestDelayedSlot = static_cast<int>(slot);
+            }
+        }
+        if (activeDelayed <= 4 || oldestDelayedSlot < 0) break;
+        if (!ReleaseSlotUnlocked(static_cast<unsigned>(oldestDelayedSlot), true))
+            return;
+    }
+
     CTX81ZDelayScheduler::TEvent event;
     while (m_DelayScheduler.PeekDue(m_PerformanceEffectMilliseconds, &event))
     {
@@ -2080,7 +2103,11 @@ void CTX81ZEngine::ProcessPerformanceDelayUnlocked(uint32_t frames, uint32_t sam
                 && m_Slots[oldestDelayedSlot].Active
                 && m_Slots[oldestDelayedSlot].DelayGenerated
                 && m_Slots[oldestDelayedSlot].Age == oldestDelayedAge)
+            {
+                // If the OPZ rejects this key-off, the next audio block retries
+                // the cap cleanup before processing another due event.
                 ReleaseSlotUnlocked(static_cast<unsigned>(oldestDelayedSlot), true);
+            }
         }
 
         // NoteOnUnlocked has completed its allocator and OPZ start sequence.
