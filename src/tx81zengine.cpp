@@ -1734,7 +1734,7 @@ bool CTX81ZEngine::AllNotesOffUnlocked(unsigned part)
 }
 bool CTX81ZEngine::AllSoundOffUnlocked(unsigned part)
 {
-    if (part == 0) m_DelayScheduler.Reset();
+    if (part == GetDelayInstrumentUnlocked()) m_DelayScheduler.Reset();
     m_DelaySourceTracker.ClearPart(static_cast<uint8_t>(part));
     // MIDI CC120 is an immediate mute: unlike CC123, it also discards
     // software pitch-envelope release state left by already-keyed-off notes.
