@@ -167,7 +167,6 @@ public:
         uint8_t noteShifts[SlotCount] = {};
         uint8_t stagedMask = 0;
         staged.M781EOPZValidMask = 0;
-        const CTX81ZVoice *slotVoiceImages[SlotCount] = {};
 
         // HI_CALL_0F scans M00F6 by performance instrument index. M784E
         // and M784F therefore contain the first two enabled part indices,
@@ -224,7 +223,6 @@ public:
             const CTX81ZVoice *slotVoice = slotVoices != 0
                 ? slotVoices[slot] : voices[owner];
             if (slotVoice == 0) return false;
-            slotVoiceImages[slot] = slotVoice;
             staged.M781EOPZRegister[slot] = CTX81ZDelayOPZRegister::NoRegister;
             staged.M781EOPZValue[slot] = 0;
             staged.M781EOPZSourceVoiceTarget[slot] = 0xFFFFu;
