@@ -1678,6 +1678,7 @@ bool CTX81ZEngine::NoteOffUnlocked(unsigned partNumber, uint8_t note)
     // generation, never a replacement which reused the physical slot.
 
     bool handled = false;
+    bool releaseComplete = true;
     for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
     {
         if (!m_Slots[i].Active || !m_Slots[i].KeyDown
@@ -1694,16 +1695,22 @@ bool CTX81ZEngine::NoteOffUnlocked(unsigned partNumber, uint8_t note)
         }
         else
         {
-            m_DelayScheduler.CancelGroup(groupAge);
             if (!ReleaseSlotUnlocked(i, true))
-                return false;
+                releaseComplete = false;
         }
         handled = true;
     }
-    if (handled && partNumber == GetDelayInstrumentUnlocked()
+    // A chord/group may own more than one physical voice. Do not cancel
+    // delayed events or remove its source token unless every key-off has
+    // been acknowledged; a failed member must remain retryable.
+    if (handled && releaseComplete
+        && partNumber == GetDelayInstrumentUnlocked()
         && !m_PartState[partNumber].Sustain)
+    {
+        m_DelayScheduler.CancelGroup(groupAge);
         m_DelaySourceTracker.RemoveToken(groupAge);
-    return handled;
+    }
+    return handled && releaseComplete;
 }
 
 bool CTX81ZEngine::SetSustain(unsigned part, bool enabled)
