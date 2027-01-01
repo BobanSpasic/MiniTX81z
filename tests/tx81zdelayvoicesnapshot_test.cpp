@@ -783,6 +783,21 @@ int main()
     assert(perSlotVoiceSnapshot.ValidMask == runtimeSnapshot.ValidMask);
     assert(perSlotVoiceSnapshot.M793B[2] == 1
            && perSlotVoiceSnapshot.M793B[3] == 1);
+    assert(perSlotVoiceSnapshot.M784E == 1
+           && perSlotVoiceSnapshot.M784F == 3);
+    assert(perSlotVoiceSnapshot.M7846[2] == 5
+           && perSlotVoiceSnapshot.M7846[3] == 5);
+    assert(perSlotVoiceSnapshot.M781EOPZSourceInstrument[2] == 1);
+    assert(perSlotVoiceSnapshot.M781EOPZSourceInstrument[3] == 1);
+    CTX81ZDelayOPZRegister::TResult expectedInstrumentLFO;
+    const uint8_t *instrumentOneData = voices[1].GetRawData();
+    assert(CTX81ZDelayOPZRegister::Calculate(
+        perSlotVoiceSnapshot.M7846[2], instrumentOneData[0x36],
+        instrumentOneData[0x3B], &expectedInstrumentLFO));
+    assert(perSlotVoiceSnapshot.M781EOPZValue[2] ==
+           expectedInstrumentLFO.Value);
+    assert(perSlotVoiceSnapshot.M781EOPZValue[3] ==
+           expectedInstrumentLFO.Value);
     uint8_t expectedPerSlotM7913 = 0;
     assert(CTX81ZFirmwareOPZKey::BuildM7913Value(
         voices[6], perSlotVoiceSnapshot.M7933[2], &expectedPerSlotM7913));
