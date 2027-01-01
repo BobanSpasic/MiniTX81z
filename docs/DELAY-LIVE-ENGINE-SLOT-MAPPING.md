@@ -145,3 +145,25 @@ This corrects the selector and LFO source identity boundary. Remaining
 allocator-lifetime work concerns the runtime per-channel tables and their
 refresh after key-off/steal; it must not be confused with
 `M784E`/`M784F`.
+
+## Live source instrument follows M784E
+
+The engine no longer assumes that performance part zero is always the Delay
+source. `GetDelayInstrumentUnlocked()` resolves the first part with a
+nonzero PCED `MaxNotes` allocation, matching the performance-mode
+`M00F6` scan that produces `M784E`. Chord expansion, provisional Delay
+source registration, pending echo scheduling, generated echo Note On,
+Note Off, sustain release, and All Notes Off now use that selected
+instrument. This also applies when part zero is disabled and another part
+becomes the first allocated instrument.
+
+When `SetPart` changes the first allocated instrument, the engine resets
+the provisional Delay scheduler and source-generation ledger. Pending
+events from the old `M784E` cannot be redirected to the newly selected
+part. Host engine tests cover a nonzero first instrument, source/echo
+release on that part, and selector changes while an echo is pending.
+
+This corrects the instrument-selection boundary only. The current live
+scheduler still uses its provisional velocity approximation; the native
+four-record feedback and F_A155/M7873 operator-level path is not yet
+integrated.
