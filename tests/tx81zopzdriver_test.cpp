@@ -1,5 +1,6 @@
 #include "../src/tx81zopzdriver.h"
 #include "../src/tx81zlfo.h"
+#include "../src/tx81zdelayvoicesnapshot.h"
 #include <assert.h>
 #include <vector>
 #include <string.h>
@@ -953,6 +954,36 @@ int main()
             && overrideSink.Writes[2].Data == 83);
         assert(overrideSink.Writes[3].Address == 0x62
             && overrideSink.Writes[3].Data == 127);
+
+        // Exercise the complete firmware-loop -> logical-operator ->
+        // OPZ-register path. A physical firmware slot of 2 produces loop
+        // addresses 0x62,0x6A,0x72,0x7A; the driver must write the mapped
+        // logical values at its OP1..OP4 offsets.
+        CTX81ZDelayVoiceSnapshot::TNoteResult noteResult = {};
+        noteResult.OutputAddress[0] = 0x62;
+        noteResult.OutputAddress[1] = 0x6A;
+        noteResult.OutputAddress[2] = 0x72;
+        noteResult.OutputAddress[3] = 0x7A;
+        noteResult.OutputValue[0] = 11;
+        noteResult.OutputValue[1] = 22;
+        noteResult.OutputValue[2] = 33;
+        noteResult.OutputValue[3] = 44;
+        uint8_t mappedLevels[4] = {};
+        assert(CTX81ZDelayVoiceSnapshot::BuildLogicalOperatorLevels(
+            noteResult, mappedLevels));
+        assert(mappedLevels[0] == 44 && mappedLevels[1] == 22
+            && mappedLevels[2] == 33 && mappedLevels[3] == 11);
+        overrideSink.Writes.clear();
+        assert(overrideDriver.SetOperatorLevelOverrides(2, mappedLevels));
+        assert(overrideSink.Writes.size() == 4);
+        assert(overrideSink.Writes[0].Address == 0x7A
+            && overrideSink.Writes[0].Data == 44);
+        assert(overrideSink.Writes[1].Address == 0x72
+            && overrideSink.Writes[1].Data == 22);
+        assert(overrideSink.Writes[2].Address == 0x6A
+            && overrideSink.Writes[2].Data == 33);
+        assert(overrideSink.Writes[3].Address == 0x62
+            && overrideSink.Writes[3].Data == 11);
 
         overrideSink.Writes.clear();
         const uint8_t invalidLevels[4] = { 1, 2, 128, 4 };
