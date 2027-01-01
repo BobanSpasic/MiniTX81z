@@ -176,7 +176,7 @@ private:
     bool PitchBendUnlocked(unsigned partNumber, int16_t value);
     bool AllNotesOffUnlocked(unsigned partNumber);
     bool AllSoundOffUnlocked(unsigned partNumber);
-    void ClearSlotsUnlocked();
+    bool ClearSlotsUnlocked();
     void EndNotesForVoiceUnlocked(unsigned voiceNumber);
     bool ReleaseSlotUnlocked(unsigned slotNumber, bool startPitchRelease = false);
     bool GetVoiceUnlocked(unsigned voiceNumber, CTX81ZVoice *voice) const;
