@@ -1331,7 +1331,8 @@ bool CTX81ZEngine::RestoreMonoNoteUnlocked(unsigned partNumber)
         { slot = static_cast<int>(i); break; }
     if (newest < 0)
     {
-        if (slot >= 0) ReleaseSlotUnlocked(static_cast<unsigned>(slot), true);
+        if (slot >= 0 && !ReleaseSlotUnlocked(static_cast<unsigned>(slot), true))
+            return false;
         m_PartState[partNumber].HasLastNote = false;
         return true;
     }
