@@ -177,23 +177,23 @@ still does not execute the four-record echo lifecycle or route each record's
 current `Level` through the complete F_A155/M7873 calculation to owned echo
 voices. No physical DX11 comparison is claimed.
 
-## Physical instrument selector gate (M784E)
+## Performance instrument selector gate (M784E)
 
 The HI-bank call sites add an important routing precondition to the four-record
 model. Both `F_EA0E` (record allocation) and `F_EA9B` (source Note Off)
-compare the incoming physical instrument slot in B with `M784E`; they do
-nothing unless the values match and the Delay-active flag is set. The
+compare the incoming instrument index in B with `M784E`; they do nothing
+unless the values match and the Delay-active flag is set. The
 `NOTE_START`/`NOTE_STOP` operations emitted by the record timer also use
-`M784E` as their instrument selector. This is a physical OPZ instrument
-slot, not a performance part number or a flat 0..31 software allocator slot.
+`M784E` as their instrument argument. This is a performance instrument/part
+index (0..7), not a physical OPZ channel or a flat 0..31 software slot.
 
-`HI_CALL_0F` retains the first and second allocated physical slots in
-`M784E` and `M784F`. The performance Delay snapshot now exports both
-selectors, with `0xFF` when the corresponding slot does not exist. This
-makes the record-bank's instrument gate an explicit input for a later engine
-adapter rather than requiring it to infer a slot from a part index.
+`HI_CALL_0F` scans the eight `M00F6` instrument-allocation entries in part
+order and stores the first two nonzero instrument indices in `M784E` and
+`M784F`. The performance Delay snapshot derives these selectors from the
+PCED `MaxNotes` allocation table, independently of which allocator channels
+currently have notes sounding. A missing selector is `0xFF`.
 
-The snapshot fields and first/second-slot ordering are covered by
-`tx81zdelayvoicesnapshot_test.cpp`. They are still data-only: the live
-engine has not yet selected `M784E` for record allocation or routed the
-generated instrument codes through the OPZ driver.
+The snapshot fields and first/second-instrument ordering are covered by
+`tx81zdelayvoicesnapshot_test.cpp`. The live engine now supplies the
+part-selected instrument voices separately from active channel voice images;
+the record-bank event routing and OPZ writes are still not integrated.
