@@ -3585,3 +3585,27 @@ This audit confirms the menu setter route. It does not imply that loading a
 performance SysEx dump uses the same setter: the receive path loads a full
 performance edit through `LoadPerformanceEdit`, which already clears slots
 before replacing the performance.
+#### Additional performance-loading routes (2027-01-01)
+
+The Effect Select transition is also applied when a complete active
+performance is replaced through the engine's other two activation paths:
+
+- `LoadPerformanceEdit` parses the incoming PCED and compares its
+  `EffectSelect` with the current performance. If changed, it performs
+  the all-channel key-off before installing the new PCED; otherwise it
+  retains the existing active-slot cleanup path. This covers the
+  MiniDexed SysEx receive route in `CMiniDexed::processSysEx`.
+- `SetPerformance` performs the same comparison when activating an entry
+  from the already-loaded performance bank. A changed selector invokes
+  all-channel key-off before the new performance becomes current.
+- `LoadPerformanceBank` itself only stages the bank and does not activate
+  a performance, so it does not change the active selector or voices.
+- Part/voice edits that do not change the global Effect Select retain
+  their existing targeted slot-release behavior.
+
+Regression tests cover the PCED-load route (including key-off failure and
+retry while preserving the previous selector and voice ownership) and
+stored-performance activation (eight channel key-off writes before the
+new performance is active). The push host-test workflow passed for
+`0a5bb5be3f70e459e599915c1dc86e6a053c75a7`; the corresponding PR run was
+still in progress when this note was prepared.
