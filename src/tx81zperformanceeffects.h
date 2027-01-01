@@ -971,6 +971,46 @@ public:
         return true;
     }
 
+    // Live shared-allocator counterpart to BuildInstrumentParameterArrays.
+    // Each physical slot supplies the exact voice image captured by the engine
+    // allocator; two slots owned by one part may legitimately reference
+    // different voice targets. This mirrors F_A100/F_A110 after F_9AD2 has
+    // expanded the selected voice parameter into that slot.
+    static bool BuildInstrumentParameterArraysFromSlots(
+        const uint8_t *const vcedDataBySlot[LiveInstrumentCount],
+        const int8_t slotParts[LiveInstrumentCount],
+        uint8_t operatorValues[LiveInstrumentCount],
+        uint8_t operatorDepths[LiveInstrumentCount])
+    {
+        if (vcedDataBySlot == 0 || slotParts == 0
+            || operatorValues == 0 || operatorDepths == 0)
+            return false;
+        uint8_t stagedValues[LiveInstrumentCount] = {};
+        uint8_t stagedDepths[LiveInstrumentCount] = {};
+        for (unsigned slot = 0; slot < LiveInstrumentCount; ++slot)
+        {
+            const int part = slotParts[slot];
+            if (part < -1 || part >= static_cast<int>(LiveInstrumentCount))
+                return false;
+            if (part < 0)
+            {
+                if (vcedDataBySlot[slot] != 0) return false;
+                continue;
+            }
+            if (vcedDataBySlot[slot] == 0
+                || !CTX81ZDelayOperatorLevel::ScaleVcedParameter(
+                    vcedDataBySlot[slot][VcedOperatorValueOffset],
+                    &stagedValues[slot])
+                || !CTX81ZDelayOperatorLevel::ScaleVcedParameter(
+                    vcedDataBySlot[slot][VcedOperatorDepthOffset],
+                    &stagedDepths[slot]))
+                return false;
+        }
+        memcpy(operatorValues, stagedValues, sizeof(stagedValues));
+        memcpy(operatorDepths, stagedDepths, sizeof(stagedDepths));
+        return true;
+    }
+
     static bool UpdateHalf(
         const CTX81ZDelayControllerRefresh::EntryInput *controllerInputs,
         const uint8_t *voiceScale, const uint8_t *branchFlags,
