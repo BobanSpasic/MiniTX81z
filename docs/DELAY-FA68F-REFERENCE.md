@@ -3304,10 +3304,9 @@ selects its pointer-setup table from `M7788`.
 If that event reaches `F_B1DD` with identifier `$34` and
 `M7788 == 0`, the pointer table routes `$34` to `C_B30A`. The
 resulting pointer is selected by `M778C`: zero follows `C_B2D7`
-using `D_B672[12]` (word `$8B01`, giving the per-entry offset
-`1 + 12*M7786`); one uses `D_B672[14]` (word `$630B`, offset
-`11`); values two and above use `D_B672[13]` (word `$8B01`,
-offset `1 + 12*(M778C-2)`). These are per-entry positions in the
+using `D_B672[12]` (word `$6203`, offset `3`); one uses
+`D_B672[14]` (word `$630B`, offset `11`); values two and above use
+`D_B672[13]` (word `$8B01`, offset `1 + 12*(M778C-2)`). These are per-entry positions in the
 performance edit buffer, not its global Effect Select byte at offset
 98. This is a conditional result for that event identifier and mode;
 it does not establish that the Effect Select menu item is edited through
@@ -3383,3 +3382,44 @@ Host integration constraint: MiniTX81z retains the MiniDexed user interface,
 including its display and physical buttons. TX81Z-specific editing and effect
 selection must be presented through the MiniDexed menu/input framework; do not
 recreate or require the original TX81Z front panel.
+
+#### Exact correction: `$34` pointer-table entries and effect-byte mismatch
+
+The `D_B672` table was re-read directly from the pinned firmware source. Its
+zero-based entries are:
+
+- `D_B672[12] = $6203`
+- `D_B672[13] = $8B01`
+- `D_B672[14] = $630B`
+
+Therefore, when `F_B1DD` receives `$34` with `M7788 == 0`:
+
+- `M778C == 0`: `C_B30A` falls through to `C_B2D7`; `$34-$28 = 12`,
+  so the pointer is `PFM_EDIT_BUF + 3`.
+- `M778C == 1`: `C_B30A` selects index 14, so the pointer is
+  `PFM_EDIT_BUF + 11`.
+- `M778C >= 2`: `C_B30A` selects index 13 and adds
+  `12*(M778C-2)` to the per-entry base offset 1.
+
+These are all per-instrument record positions. None addresses global
+`PFM_EDIT_EFFECT` at `PFM_EDIT_BUF + 98`. The earlier statement assigning
+`D_B672[12]` the word `$8B01` was an indexing error and is superseded.
+
+The separate post-write dispatch table around `hi.asm` lines 8301-8386 does
+contain `$34 -> C_C155`, but only after the value has already been stored
+through `M7781`. This does not prove that the global Effect Select byte was
+the value written. In particular, the display router's `$34` label,
+`F_B1DD`'s pointer setup, and the post-write handler table are separate
+mechanisms. The current trace therefore does **not** establish the real
+front-panel write route for global Effect Select.
+
+The `F_B931` navigation/post-edit table is a fourth, separate table: its
+entries include `$3C -> C_BA10` and `$3D -> C_BA19`, but it has no `$34`
+entry. Do not cite that table as the `$34 -> C_C155` post-write dispatch;
+that mapping belongs to the table at `F_B563`'s caller around lines
+8301-8386.
+
+The next useful trace is the path that sets `M7781` while the display is on
+`S_EFFECT_SEL`, including the caller that establishes `M7774`, `M7788`,
+`M7789`, and `M778C` before value adjustment. Until that path is found,
+live mode transition and note-retirement semantics remain unproven.
