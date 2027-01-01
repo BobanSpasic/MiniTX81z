@@ -44,7 +44,7 @@ public:
     struct TGlobalRuntime
     {
         CTX81ZDelayEffectState::TState Effect;
-        CTX81ZDelayControllerAdapter::TRuntimeState Controller;
+        CTX81ZDelayControllerAdapter::TGlobalRuntimeState Controller;
     };
 
     CTX81ZDelayRuntime() : m_EffectSelect(0), m_Initialized(false)
