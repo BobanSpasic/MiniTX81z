@@ -2440,11 +2440,18 @@ bool CTX81ZEngine::ControllerChannel(uint8_t channel, uint8_t controller, uint8_
 bool CTX81ZEngine::ProgramChangeChannel(uint8_t channel, uint8_t program, unsigned bankOffset)
 {
     if (channel > 15 || program > 31 || bankOffset >= VoiceBankCount) return false;
-    m_Lock.Acquire(); bool handled = false, result = true;
+    m_Lock.Acquire();
+    CTX81ZPerformance updated = m_CurrentPerformance;
+    bool changed[PartCount] = {};
+    bool handled = false;
+    bool result = true;
+
+    // Prepare every matching part first. The performance is committed only
+    // after all old voices have acknowledged key-off.
     for (unsigned p = 0; p < PartCount; ++p)
     {
         CTX81ZPerformance::TPart part;
-        if (m_CurrentPerformance.GetPart(p, &part) && part.MaxNotes != 0
+        if (updated.GetPart(p, &part) && part.MaxNotes != 0
             && (part.ReceiveChannel == channel || part.ReceiveChannel == 16))
         {
             handled = true;
@@ -2452,19 +2459,35 @@ bool CTX81ZEngine::ProgramChangeChannel(uint8_t channel, uint8_t program, unsign
             const unsigned voice = selectedBank * VoicesPerBank + program;
             part.VoiceNumberMSB = static_cast<uint8_t>(voice / 128);
             part.VoiceNumber = static_cast<uint8_t>(voice % 128);
-            bool released = true;
-            for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
-                if ((m_Slots[slot].Active || m_Slots[slot].PitchEGRelease)
-                    && m_Slots[slot].Part == p)
-                    released = ReleaseSlotUnlocked(slot) && released;
-            if (!released) { result = false; continue; }
-            result = m_CurrentPerformance.SetPart(p, &part) && result;
-            m_PartState[p].HasLastNote = false;
-            m_PartState[p].MonoNoteCount = 0;
+            result = updated.SetPart(p, &part) && result;
+            changed[p] = result;
         }
     }
-    m_bGlobalLFOProgrammed = false;
-    m_Lock.Release(); return handled && result;
+
+    result = result && handled && updated.HasValidVoiceBudget();
+    for (unsigned p = 0; result && p < PartCount; ++p)
+    {
+        if (!changed[p]) continue;
+        for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
+            if ((m_Slots[slot].Active || m_Slots[slot].PitchEGRelease)
+                && m_Slots[slot].Part == p
+                && !ReleaseSlotUnlocked(slot))
+            { result = false; break; }
+    }
+
+    if (result)
+    {
+        m_CurrentPerformance = updated;
+        for (unsigned p = 0; p < PartCount; ++p)
+            if (changed[p])
+            {
+                m_PartState[p].HasLastNote = false;
+                m_PartState[p].MonoNoteCount = 0;
+            }
+        m_bGlobalLFOProgrammed = false;
+    }
+    m_Lock.Release();
+    return result;
 }
 
 bool CTX81ZEngine::ProgramChangeVoiceTarget(unsigned partNumber, unsigned voiceTarget)
