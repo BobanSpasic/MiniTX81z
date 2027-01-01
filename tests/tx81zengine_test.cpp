@@ -404,6 +404,18 @@ int main()
     assert(failureEngine.ProgramChangeChannel(0, 1, 0));
     assert(failureEngine.GetActiveVoiceCount() == 0);
 
+    // Releasing sustain must retain a sustained voice when OPZ key-off fails.
+    // A second sustain-off command must be able to complete the release.
+    assert(failureEngine.NoteOn(0, 67, 100));
+    assert(failureEngine.SetSustain(0, true));
+    assert(failureEngine.NoteOff(0, 67));
+    assert(failureEngine.GetActiveVoiceCount() == 1);
+    failureSink.FailNextKeyOff = true;
+    assert(!failureEngine.SetSustain(0, false));
+    assert(failureEngine.GetActiveVoiceCount() == 1);
+    assert(failureEngine.SetSustain(0, false));
+    assert(failureEngine.GetActiveVoiceCount() == 0);
+
     // Dual-LFO performance routing follows the first and second ACTIVE
     // instruments, not fixed part numbers. Leave part 0 inactive, place the
     // first source on part 1, leave part 2 inactive, and use part 3 as source 2.
