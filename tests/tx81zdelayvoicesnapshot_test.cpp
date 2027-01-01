@@ -4,6 +4,73 @@
 #include <string.h>
 
 
+static void TestDelayInstrumentParametersUseExportedVCEDPerSlot()
+{
+    uint8_t raw[8][CTX81ZVoice::DataSize] = {};
+    CTX81ZVoice voices[8];
+    const CTX81ZVoice *voicePointers[8] = {};
+    int8_t slotParts[8] = { 2, 2, -1, 1, -1, 7, -1, -1 };
+    for (unsigned slot = 0; slot < 8; ++slot)
+    {
+        if (slotParts[slot] < 0) continue;
+        // VMEM bytes $32/$38 are exported as VCED bytes $43/$4C.
+        // Distinct values ensure each allocator slot uses its own voice image.
+        raw[slot][50] = static_cast<uint8_t>(20u + slot * 3u);
+        raw[slot][56] = static_cast<uint8_t>(10u + slot * 4u);
+        voices[slot] = CTX81ZVoice(raw[slot]);
+        voicePointers[slot] = &voices[slot];
+    }
+
+    uint8_t values[8];
+    uint8_t depths[8];
+    memset(values, 0xA5, sizeof(values));
+    memset(depths, 0x5A, sizeof(depths));
+    assert(CTX81ZDelayVoiceSnapshot::BuildInstrumentParameterArraysFromVoices(
+        voicePointers, slotParts, values, depths));
+
+    for (unsigned slot = 0; slot < 8; ++slot)
+    {
+        if (slotParts[slot] < 0)
+        {
+            assert(values[slot] == 0 && depths[slot] == 0);
+            continue;
+        }
+        uint8_t expectedValue = 0;
+        uint8_t expectedDepth = 0;
+        assert(CTX81ZDelayOperatorLevel::ScaleVcedParameter(
+            static_cast<uint8_t>(20u + slot * 3u), &expectedValue));
+        assert(CTX81ZDelayOperatorLevel::ScaleVcedParameter(
+            static_cast<uint8_t>(10u + slot * 4u), &expectedDepth));
+        assert(values[slot] == expectedValue);
+        assert(depths[slot] == expectedDepth);
+    }
+    assert(values[0] != values[1]);
+    assert(depths[0] != depths[1]);
+
+    // A missing active voice or stale voice pointer on an inactive slot is
+    // rejected without publishing any partially built arrays.
+    const uint8_t beforeValues[8] = {
+        values[0], values[1], values[2], values[3],
+        values[4], values[5], values[6], values[7]
+    };
+    const uint8_t beforeDepths[8] = {
+        depths[0], depths[1], depths[2], depths[3],
+        depths[4], depths[5], depths[6], depths[7]
+    };
+    const CTX81ZVoice *saved = voicePointers[3];
+    voicePointers[3] = 0;
+    assert(!CTX81ZDelayVoiceSnapshot::BuildInstrumentParameterArraysFromVoices(
+        voicePointers, slotParts, values, depths));
+    assert(memcmp(values, beforeValues, sizeof(values)) == 0);
+    assert(memcmp(depths, beforeDepths, sizeof(depths)) == 0);
+    voicePointers[3] = saved;
+    voicePointers[2] = &voices[2];
+    assert(!CTX81ZDelayVoiceSnapshot::BuildInstrumentParameterArraysFromVoices(
+        voicePointers, slotParts, values, depths));
+    assert(memcmp(values, beforeValues, sizeof(values)) == 0);
+    assert(memcmp(depths, beforeDepths, sizeof(depths)) == 0);
+}
+
 static void TestOperatorEnableSysExBitOrder()
 {
     // The firmware maps the high-to-low bits of SYSEX_B4 to OP_ENABLE[0..3].
@@ -310,6 +377,7 @@ static void TestFinalF9B02LFORegisterOverrides()
 
 int main()
 {
+    TestDelayInstrumentParametersUseExportedVCEDPerSlot();
     TestOperatorEnableSysExBitOrder();
     TestM780ESourceSnapshotIdentityAndRefresh();
     TestF_9B02OPZRegisterSnapshot();
