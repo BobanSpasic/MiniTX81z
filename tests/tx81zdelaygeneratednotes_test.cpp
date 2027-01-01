@@ -87,13 +87,18 @@ static void TestEchoStopUsesRecordSelectorAndOccurrence()
     assert(notes.Start(secondEcho));
     CTX81ZDelayGeneratedNotes::TIdentity stopped = {};
     assert(!notes.FindEchoToStop(0, 44, 2, 0x0C, first.EchoIndex, 61, &stopped));
-    assert(notes.StopEcho(0, 44, 2, 0x0C, first.EchoIndex, 60, &stopped));
+    assert(notes.FindEchoToStop(0, 44, 2, 0x0C, first.EchoIndex, 60, &stopped));
     assert(stopped.VoiceGeneration == first.VoiceGeneration);
+    assert(notes.IsActive(first)); // lookup does not release the voice
+    assert(notes.CompleteStop(stopped));
     assert(!notes.IsActive(first));
     assert(notes.IsActive(secondEcho));
-    assert(!notes.StopEcho(0, 43, 2, 0x0C, secondEcho.EchoIndex, 60, &stopped));
-    assert(notes.StopEcho(0, 44, 2, 0x14, secondEcho.EchoIndex, 60, &stopped));
+    assert(!notes.FindEchoToStop(0, 43, 2, 0x14, secondEcho.EchoIndex, 60, &stopped));
+    assert(!notes.FindEchoToStop(0, 44, 2, 0x0C, secondEcho.EchoIndex, 60, &stopped));
+    assert(notes.FindEchoToStop(0, 44, 2, 0x14, secondEcho.EchoIndex, 60, &stopped));
     assert(stopped.VoiceGeneration == secondEcho.VoiceGeneration);
+    assert(notes.IsActive(secondEcho));
+    assert(notes.CompleteStop(stopped));
     assert(notes.ActiveCount() == 0);
 }
 
