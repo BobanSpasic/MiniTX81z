@@ -992,6 +992,43 @@ int main()
             && events[1].RecordId == created.RecordId);
     }
 
+    // A single firmware timer pass can emit both START and STOP for
+    // all four records. The transactional preview must retain the complete
+    // eight-event batch and commit the record bank as one state transition.
+    {
+        CTX81ZDelayRecordBank fullBatchBank;
+        CTX81ZDelayRecordBank::TTickPlan fullBatch = {};
+        CTX81ZDelayRecordBank::TSourceIdentity owners[4] = {
+            { 0, 0, 10, 0x8101u }, { 1, 1, 11, 0x8102u },
+            { 2, 2, 12, 0x8103u }, { 3, 3, 13, 0x8104u }
+        };
+        for (unsigned i = 0; i < 4; ++i)
+        {
+            assert(fullBatchBank.AllocateOwned(
+                static_cast<uint8_t>(60 + i), 99, 0, 24, 0, owners[i]));
+            assert(fullBatchBank.NoteOffOwned(
+                static_cast<uint8_t>(60 + i), owners[i]));
+        }
+        assert(fullBatchBank.GetActiveCount() == 4);
+        assert(fullBatchBank.PrepareTick(&fullBatch));
+        assert(fullBatch.EventCount == CTX81ZDelayRecordBank::MaxEventsPerTick);
+        for (unsigned i = 0; i < fullBatch.EventCount; i += 2)
+        {
+            assert(fullBatch.Events[i].Type == CTX81ZDelayRecordBank::EchoStart);
+            assert(fullBatch.Events[i + 1].Type == CTX81ZDelayRecordBank::EchoStop);
+            assert(fullBatch.Events[i].RecordId == fullBatch.Events[i + 1].RecordId);
+            assert(fullBatch.Events[i].Source.AllocatorToken
+                == fullBatch.Events[i + 1].Source.AllocatorToken);
+        }
+        CTX81ZDelayRecordBank::TTickPlan forgedBatch = fullBatch;
+        forgedBatch.Events[7].Source.AllocatorToken ^= 1u;
+        assert(!fullBatchBank.CommitTick(forgedBatch));
+        assert(fullBatchBank.GetActiveCount() == 4);
+        assert(fullBatchBank.CommitTick(fullBatch));
+        assert(fullBatchBank.GetActiveCount() == 0);
+        assert(!fullBatchBank.CommitTick(fullBatch));
+    }
+
     // When the source key is released before the first timer service,
     // echo and stop countdowns expire together. Firmware processes echo first,
     // then stop, for each record in that timer pass.
