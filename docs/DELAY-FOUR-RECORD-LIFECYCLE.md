@@ -81,6 +81,35 @@ not additional Yamaha RAM fields.
 6. If echo and stop deadlines coincide, the echo is processed first, matching
    the instruction order in `F_EAE6`.
 
+## State ownership boundary: record bank versus per-chip refresh
+
+The firmware evidence does **not** justify creating one four-record bank per
+physical OPZ chip. The four-record arrays are a single firmware RAM region
+selected by the performance instrument gate (M784E); their record index is
+not a physical chip or local OPZ channel. By contrast, the dynamic M7873
+table and the M006D/M7767 refresh scheduler are explicitly per physical
+chip in the refresh audit.
+
+The host architecture must therefore keep these ownership domains separate:
+
+- One performance-level CTX81ZDelayRecordBank for the four firmware records,
+  pending confirmation from a further trace of the exact selected-instrument
+  and multi-chip routing behavior.
+- Per-chip refresh state/coordinator for M7873, M006D, M7767, and the
+  transactional OPZ write acknowledgement.
+- An explicit mapping from each generated record event to the physical chip
+  and local OPZ slot that will render that echo. The record index must never
+  be used as a chip/slot selector.
+- A single coherent owner for the aliased M7751..M7768 RAM overlay. The
+  Delay record and phase-effect models cannot be instantiated as independent
+  simultaneously live backing stores. Effect-mode selection and transition
+  lifetime must be resolved before either model is wired into the live engine.
+
+This is an architectural constraint, not a claim that multi-chip echo routing
+has been implemented. Until the routing and shared-RAM lifetime are proven,
+keep the four-record bank and per-chip refresh bank as separate host models
+and do not connect either to live note allocation.
+
 ## Host implementation and validation
 
 The pure state model is `CTX81ZDelayRecordBank` in
