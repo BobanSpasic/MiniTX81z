@@ -1416,7 +1416,8 @@ public:
                        bool *stopInstrumentVoices = 0)
     {
         if (stopInstrumentVoices) *stopInstrumentVoices = false;
-        if (sourceNote > 127 || delayTime > 127 || pitch > 48 || feedback > 7)
+        if (sourceNote > 127 || delayTime > 127 || pitch > 48 || feedback > 7
+            || !IsValidSourceIdentity(source))
             return false;
 
         // Validate the initial recurrence before modifying a full record bank.
@@ -1556,6 +1557,19 @@ public:
     }
 
 private:
+    static bool IsValidSourceIdentity(const TSourceIdentity &source)
+    {
+        // Legacy Allocate() uses an entirely absent identity. A tracked
+        // source must provide every ownership field and a nonzero generation
+        // token; partially populated identities cannot safely match Note Off.
+        if (source.AllocatorToken == 0)
+            return source.Part == 0xFFu
+                && source.Instrument == 0xFFu
+                && source.VoiceNumber == 0xFFu;
+        return source.Part < 8 && source.Instrument < 8
+            && source.VoiceNumber < 160;
+    }
+
     bool NoteOffMatching(uint8_t sourceNote,
                          const TSourceIdentity *source, bool matchSource)
     {
