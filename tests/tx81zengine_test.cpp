@@ -792,9 +792,14 @@ int main()
     assert(retryDelayEngine.LoadPerformanceEdit(delayPced));
     for (unsigned i = 0; i < 5; ++i)
         assert(retryDelayEngine.NoteOn(0, static_cast<uint8_t>(80 + i), 100));
-    retryDelaySinks[0].FailNextKeyOff = true;
+    for (unsigned chip = 0; chip < CTX81ZEngine::ChipCount; ++chip)
+        retryDelaySinks[chip].FailNextKeyOff = true;
     retryDelayEngine.AdvancePitchEnvelope(6240, 48000);
     assert(retryDelayEngine.GetActiveVoiceCount() == 10);
+    // Only the sink owning the oldest echo should have consumed its failure.
+    // Clear unused injections so later Note Off cleanup is not affected.
+    for (unsigned chip = 0; chip < CTX81ZEngine::ChipCount; ++chip)
+        retryDelaySinks[chip].FailNextKeyOff = false;
     retryDelayEngine.AdvancePitchEnvelope(1, 48000);
     assert(retryDelayEngine.GetActiveVoiceCount() == 9);
     for (unsigned i = 0; i < 5; ++i)
