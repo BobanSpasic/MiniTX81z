@@ -15,7 +15,7 @@ public:
     bool FailNextKeyOff = false;
     bool WriteRegister(uint8_t address, uint8_t data) override
     {
-        if (address == 0x08 && FailNextKeyOff)
+        if (address == 0x08 && data < 8 && FailNextKeyOff)
         { FailNextKeyOff = false; return false; }
         TWrite w = { address, data }; Writes.push_back(w); return true;
     }
