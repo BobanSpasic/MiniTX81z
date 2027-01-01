@@ -269,12 +269,15 @@ the eight physical-slot assignment flags.
 
 **Memory alias warning:** the same firmware addresses are used by the Delay
 four-record lifecycle. Its six four-byte field arrays begin at `M7751`,
-`M7755`, `M7759`, `M775D`, `M7761`, and `M7765`; consequently the
-eight-byte `M7753[slot]` phase-effect table overlaps those Delay fields.
-The two host classes are currently independent arithmetic/state models, not
-evidence that firmware keeps both data sets concurrently. Any live state
-owner must first establish the effect-mode selection and lifetime that make
-this overlay safe. See `DELAY-FOUR-RECORD-LIFECYCLE.md` for the field map.
+`M7755`, `M7759`, `M775D`, `M7761`, and `M7765`. The phase-effect
+`M7753[8]` modulation table overlaps the Delay source-note, level and
+echo-count arrays; its `M775D[8]` active-slot flags overlap the Delay
+stop-count and echo-countdown arrays. `F_ED1E` also uses `M7751`/`M7752`
+as intermediate values, overlapping Delay source-note bytes. The two host
+classes are currently independent arithmetic/state models, not evidence that
+firmware keeps both data sets concurrently. Any live state owner must first
+establish the effect-mode selection and lifetime that make this overlay safe.
+See `DELAY-FOUR-RECORD-LIFECYCLE.md` for the field map.
 
 - `F_EC17` runs only when `M776B & 0x02` is set. It advances a
   60-tick counter, then finds the greatest `INST_VOLUME` among entries
