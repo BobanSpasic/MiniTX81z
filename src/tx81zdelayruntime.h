@@ -84,10 +84,10 @@ public:
     // matched seed for every chip before the transition can commit.
     bool ChangeEffectSelect(uint8_t effectSelect, const TChipSeed seeds[ChipCount])
     {
-        if (!m_Initialized || effectSelect > 3 || seeds == 0
-            || HasOutstandingRefresh())
+        if (!m_Initialized || effectSelect > 3 || seeds == 0)
             return false;
         if (effectSelect == m_EffectSelect) return true;
+        if (HasOutstandingRefresh()) return false;
         CTX81ZDelayRefreshBank refresh;
         TChipRuntime chips[ChipCount];
         for (unsigned chip = 0; chip < ChipCount; ++chip)
