@@ -123,3 +123,30 @@ established. The shared 32-note allocator remains unchanged.
 Host implementation and tests: src/tx81zengine.h, src/tx81zengine.cpp,
 src/tx81zdelayvoicesnapshot.h, tests/tx81zdelayvoicesnapshot_test.cpp,
 and tests/tx81zengine_test.cpp.
+
+## M784E/M784F are allocation selectors, not sounding-voice selectors
+
+The four-record firmware entry points add a stricter requirement to the live
+snapshot boundary. `F_EA0E` and `F_EA9B` compare the calling physical slot
+with `M784E`; `HI_CALL_0F` derives `M784E`/`M784F` from the first two
+allocated physical slots. They do not derive these selectors from whichever
+notes happen to be sounding at the instant of the call.
+
+The snapshot builder now exports `M784E` and `M784F` from the supplied
+eight-entry slot-owner map. This is correct only when that map represents
+the chip's stable firmware instrument allocation. The current
+`BuildChipDelayVoiceSnapshot` helper instead builds its map from active
+`TSlot` voices. That active-note map is useful for voice-derived parameter
+snapshots, but it is not yet proven to be the stable allocation map required
+by `M784E`/`M784F`:
+
+- it can become empty while firmware instrument slots remain allocated;
+- it can change when a source note is released or stolen;
+- software `TSlot.Active` becomes false while the physical OPZ amplitude
+  envelope may still be releasing.
+
+Therefore do not route `F_EA0E`/`F_EA9B` using the `M784E` value from
+`BuildChipDelayVoiceSnapshot` until the engine exposes a stable per-chip
+instrument allocation map and the post-key-off physical-slot lifetime is
+defined. The new selector fields and tests establish the firmware data shape;
+they do not close this allocator-lifetime question.
