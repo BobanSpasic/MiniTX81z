@@ -68,3 +68,5 @@ jobs:
         run: sh -x tests/run_tx81zdelayrefreshbank_tests.sh
       - name: Firmware Delay controller adapter tests
         run: sh -x tests/run_tx81zdelaycontrolleradapter_tests.sh
+      - name: Firmware Delay generated-note ownership tests
+        run: sh -x tests/run_tx81zdelaygeneratednotes_tests.sh
