@@ -48,7 +48,7 @@ public:
                     const TGlobalSeed &globalSeed,
                     const TChipSeed seeds[ChipCount])
     {
-        if (effectSelect > 3 || performanceVolumes == 0 || seeds == 0
+        if (effectSelect > 12 || performanceVolumes == 0 || seeds == 0
             || HasOutstandingRefresh())
             return false;
         CTX81ZDelayRefreshBank refresh;
