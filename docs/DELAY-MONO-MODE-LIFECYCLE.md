@@ -70,3 +70,35 @@ This is a source audit and integration requirement, not an implementation.
 No live mono-mode Delay behavior is claimed. Host tests and software
 correctness work remain the validation target; physical hardware testing is
 separate.
+
+
+## Generated-note instrument code is an OPZ slot selector
+
+The four constants selected by `F_EB28` / `F_EBB1` are written to
+`M0058` before calling `NOTE_START` / `NOTE_STOP`:
+
+| Echo index | M0058 value |
+|---:|---:|
+| 1 | `0x0C` |
+| 2 | `0x14` |
+| 3 | `0x24` |
+| 4 and later | `0x44` |
+
+These are not performance-part numbers and are not MIDI velocity or voice
+numbers. `NOTE_START` combines `M0058` with its note-on flag (`0x02`)
+when writing the per-channel bookkeeping word at `M7CE3`. `NOTE_STOP`
+uses the same selector bits to find the corresponding active note entry;
+its matching test XORs `M0058` with the stored flags and masks with
+`0x7C`. `F_E821`, called when the oldest record is evicted, also uses
+`M0058 & 0x78` to select exactly the generated-note class whose voices
+must be stopped.
+
+The host representation should therefore retain the firmware selector as
+an explicit generated-voice attribute. Converting it to an ordinary
+performance part or using only `RecordIndex` is insufficient: record index
+identifies the feedback record, while `M0058` selects the OPZ note class
+that the firmware start/stop routines operate on.
+
+The source call path supplies `M784E` as the performance instrument to
+`NOTE_START` / `NOTE_STOP`, while `M0058` independently identifies the
+generated echo class. A faithful host event must carry both dimensions.
