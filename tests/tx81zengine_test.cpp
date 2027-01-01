@@ -2142,8 +2142,8 @@ int main()
 
     // The stable instrument selectors survive when every sounding channel
     // is released; they come from PCED/M00F6 allocation, not TSlot activity.
-    assert(allocatorEngine.AllSoundOff(0));
-    assert(allocatorEngine.AllSoundOff(1));
+    assert(allocatorEngine.AllNotesOff(0));
+    assert(allocatorEngine.AllNotesOff(1));
     CTX81ZDelayVoiceSnapshot::TState idleAllocatorSnapshot;
     memset(&idleAllocatorSnapshot, 0xA5, sizeof(idleAllocatorSnapshot));
     assert(allocatorEngine.BuildChipDelayVoiceSnapshot(
