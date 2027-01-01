@@ -20,9 +20,10 @@ public:
     enum { ChipCount = CTX81ZDelayRefreshBank::ChipCount,
            PartCount = CTX81ZInstrumentVolumeState::PartCount };
 
-    // The original firmware owns one shared eight-slot controller/effect
-    // overlay. Only M006D/M7767/M0091/M7873 refresh state is chip-local in
-    // this host's four-OPZ extension.
+    // Part-indexed controller inputs and the phase-effect overlay are shared
+    // across the performance. Per-entry controller history and the
+    // M006D/M7767/M0091/M7873 refresh state are chip-local in this host's
+    // four-OPZ extension.
     struct TGlobalSeed
     {
         CTX81ZDelayEffectState::TState Effect;
