@@ -2161,7 +2161,17 @@ void CTX81ZEngine::ProcessPerformanceDelayUnlocked(uint32_t frames, uint32_t sam
             {
                 // If the OPZ rejects this key-off, the next audio block retries
                 // the cap cleanup before processing another due event.
-                ReleaseSlotUnlocked(static_cast<unsigned>(oldestDelayedSlot), true);
+                if (!ReleaseSlotUnlocked(static_cast<unsigned>(oldestDelayedSlot), true))
+                {
+                    // The new echo is already sounding, so its due event must
+                    // still be committed. Do not start further echoes in this
+                    // block while the four-voice cap is unresolved; the retry
+                    // pass at the next block will retire the oldest voice.
+                    if (!m_DelayScheduler.CommitDue(
+                            m_PerformanceEffectMilliseconds, event))
+                        break;
+                    break;
+                }
             }
         }
 
