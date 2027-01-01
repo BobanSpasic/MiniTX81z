@@ -40,6 +40,12 @@ public:
         uint8_t DynamicTable[CTX81ZDelayRefreshState::DynamicEntryCount];
     };
 
+    struct TGlobalRuntime
+    {
+        CTX81ZDelayEffectState::TState Effect;
+        CTX81ZDelayControllerAdapter::TRuntimeState Controller;
+    };
+
     CTX81ZDelayRuntime() : m_EffectSelect(0), m_Initialized(false)
     { memset(&m_Global, 0, sizeof(m_Global)); }
 
@@ -135,9 +141,9 @@ public:
 
     // The caller holds the engine lock while mutating the shared firmware
     // overlay or record/source ledgers.
-    TGlobalSeed *GetGlobalRuntime()
+    TGlobalRuntime *GetGlobalRuntime()
     { return m_Initialized ? &m_Global : 0; }
-    const TGlobalSeed *GetGlobalRuntime() const
+    const TGlobalRuntime *GetGlobalRuntime() const
     { return m_Initialized ? &m_Global : 0; }
     CTX81ZDelayRecordBank *GetRecordBank()
     { return m_Initialized ? &m_Records : 0; }
@@ -157,7 +163,7 @@ private:
     CTX81ZInstrumentVolumeState m_Volumes;
     CTX81ZDelayRecordBank m_Records;
     CTX81ZDelaySourceTracker m_Sources;
-    TGlobalSeed m_Global;
+    TGlobalRuntime m_Global;
     uint8_t m_EffectSelect;
     bool m_Initialized;
 };
