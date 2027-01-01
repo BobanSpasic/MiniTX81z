@@ -394,6 +394,34 @@ int main()
     assert(!effectChangeEngine.NoteOff(0, 60));
     assert(effectChangeSink.Writes.size() == 8);
 
+    // Selecting a stored performance whose Effect Select differs must
+    // also perform the firmware-matched all-channel key-off.
+    CTestSink selectedEffectSink;
+    CTX81ZEngine selectedEffectEngine(&selectedEffectSink);
+    assert(selectedEffectEngine.LoadVoiceBank(0, voiceBank));
+    assert(selectedEffectEngine.LoadPerformanceEdit(failurePced));
+    assert(selectedEffectEngine.NoteOn(0, 59, 100));
+    CTX81ZPerformance selectedEffectPerformance;
+    CTX81ZPerformance::TGlobals selectedEffectGlobals;
+    assert(selectedEffectPerformance.GetGlobals(&selectedEffectGlobals));
+    selectedEffectGlobals.EffectSelect = 1;
+    assert(selectedEffectPerformance.SetGlobals(&selectedEffectGlobals));
+    CTX81ZSysEx::TPerformanceBank selectedEffectBank = {};
+    uint8_t selectedEffectPMEM[CTX81ZPerformance::PerformanceMemorySize];
+    assert(selectedEffectPerformance.ExportPMEM(selectedEffectPMEM));
+    for (unsigned i = 0; i < 32; ++i)
+        memcpy(selectedEffectBank.Performance[i], selectedEffectPMEM, sizeof(selectedEffectPMEM));
+    assert(selectedEffectEngine.LoadPerformanceBank(selectedEffectBank));
+    selectedEffectSink.Writes.clear();
+    assert(selectedEffectEngine.SetPerformance(0));
+    assert(selectedEffectEngine.GetActiveVoiceCount() == 0);
+    assert(selectedEffectSink.Writes.size() == 8);
+    for (unsigned channel = 0; channel < 8; ++channel)
+    {
+        assert(selectedEffectSink.Writes[channel].Address == 0x08);
+        assert(selectedEffectSink.Writes[channel].Data == channel);
+    }
+
     // A PCED SysEx load that changes Effect Select must use the same
     // firmware-matched all-channel key-off path as the live UI setter.
     CTestSink effectPcedSink;
