@@ -1108,31 +1108,34 @@ static void ApplyNativePanToPart(
         (static_cast<unsigned>(part->Volume) * gain + 63u) / 127u);
 }
 
-void CTX81ZEngine::ReleaseSlotUnlocked(unsigned slot, bool startPitchRelease)
+bool CTX81ZEngine::ReleaseSlotUnlocked(unsigned slot, bool startPitchRelease)
 {
-    if (slot >= m_nChipCount * ChannelsPerChip) return;
+    if (slot >= m_nChipCount * ChannelsPerChip) return false;
     TSlot &state = m_Slots[slot];
     if (!state.Active)
     {
         if (!startPitchRelease) memset(&state, 0, sizeof(state));
-        return;
+        return true;
     }
-    m_Driver[slot / ChannelsPerChip].KeyOff(slot % ChannelsPerChip);
+    // Keep allocator ownership and pitch state intact if the hardware did not
+    // acknowledge key-off. A caller may retry; never pretend a sounding voice
+    // was retired when the register write failed.
+    if (!m_Driver[slot / ChannelsPerChip].KeyOff(slot % ChannelsPerChip))
+        return false;
     state.PortamentoActive = false;
     state.PortamentoOffset = 0;
     if (startPitchRelease && state.PitchEGStage < 3)
     {
-        // Keep the slot's pitch state after key-off so PR3 can continue
-        // while the YM2414 amplitude envelope is in its release phase.
         state.Active = false;
         state.KeyDown = false;
         state.Sustained = false;
         state.PitchEGRelease = true;
         state.PitchEGStage = 2;
         state.PitchEGElapsedFrames = 0;
-        return;
+        return true;
     }
     memset(&state, 0, sizeof(state));
+    return true;
 }
 void CTX81ZEngine::EndNotesForVoiceUnlocked(unsigned voiceNumber)
 {
@@ -1236,7 +1239,7 @@ bool CTX81ZEngine::StartMonoNoteUnlocked(unsigned partNumber, uint8_t note, uint
         if (portamentoDurationMs == 0) portamentoDurationMs = 1;
     }
 
-    if (m_Slots[slot].Active) ReleaseSlotUnlocked(static_cast<unsigned>(slot));
+    if (m_Slots[slot].Active && !ReleaseSlotUnlocked(static_cast<unsigned>(slot))) return false;
     if (!m_bGlobalLFOProgrammed)
     { ProgramGlobalLFOUnlocked(); if (!m_bGlobalLFOProgrammed) return false; }
     part.Volume = static_cast<uint8_t>((static_cast<unsigned>(part.Volume)
@@ -1462,15 +1465,8 @@ bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t vel
             if (m_Slots[i].Age < oldestPartAge) { oldestPartAge = m_Slots[i].Age; oldestPart = static_cast<int>(i); }
         }
     }
-    // A generated Delay echo must not evict a sounding voice before its own
-    // OPZ programming and key-on have succeeded. Reserve a genuinely free
-    // physical channel; if none exists, leave the scheduler event pending.
     int slot = freeSlot;
-    if (delayGenerated)
-    {
-        if (slot < 0) return false;
-    }
-    else if (activeForPart >= part.MaxNotes && oldestPart >= 0) slot = oldestPart;
+    if (activeForPart >= part.MaxNotes && oldestPart >= 0) slot = oldestPart;
     else if (slot < 0) slot = oldestGlobal;
     if (slot < 0) return false;
 
