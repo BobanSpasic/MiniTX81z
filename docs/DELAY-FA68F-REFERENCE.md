@@ -3656,3 +3656,28 @@ event without committing the associated countdown or discarding the record.
 This section records source-level semantics only. The current live engine still
 uses the provisional scheduler; it does not yet route these native events
 through the per-chip F_A155 operator-level path.
+## Reset-time seed values verified from RESET (2027-01-01)
+
+The previously open question about the initial CMI/refresh seed can be
+narrowed from the firmware reset path. RESET explicitly clears CPU RAM
+$0040..$00FF with a 0xC0-byte zeroing loop before SYS_INIT and the
+performance/effect initialization calls. Therefore the CPU-RAM phase byte
+M006D starts at zero. The system-RAM Delay fields are also initialized by
+the effect-mode setup path; however, the source's RESET loop does not cover
+system RAM, so system-RAM state must be traced through those setup calls
+rather than assumed cleared by this loop.
+
+For the specific refresh scheduler bytes in system RAM, the HI-bank source
+shows no explicit write to M0091 before F_A68F first toggles it, and no
+explicit write to M7767 before the first Delay Note On tests it. The reset
+and setup call graph therefore still needs to establish their initial values
+before those are used as live seeds. Do not infer their initial values from
+the CPU-RAM clearing loop.
+
+The CMI phase implication is exact once M006D=0 is established: the first
+CMI executes COM M006D and enters the negative branch; the next CMI enters
+the nonnegative branch that contains the Delay M7767 gate. This matches
+the scheduler's distinction between the next eligible and ineligible CMI
+branch, but the initial per-chip extension policy still needs to define
+how the single-chip firmware phase is replicated across four independent
+OPZs.
