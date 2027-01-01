@@ -56,6 +56,43 @@ public:
         uint8_t OperatorEnableMask;
     };
 
+    // Export each allocator-selected voice to the native 93-byte VCED
+    // representation before reading F_A100/F_A110 offsets $43/$4C.
+    // GetRawData() is the 128-byte VMEM image and must not be passed directly
+    // to the VCED-offset helper: those layouts are not byte-for-byte aligned.
+    // Inactive slots require null voice pointers; output is published atomically.
+    static bool BuildInstrumentParameterArraysFromVoices(
+        const CTX81ZVoice *const voicesBySlot[SlotCount],
+        const int8_t slotParts[SlotCount],
+        uint8_t operatorValues[SlotCount],
+        uint8_t operatorDepths[SlotCount])
+    {
+        if (voicesBySlot == 0 || slotParts == 0
+            || operatorValues == 0 || operatorDepths == 0)
+            return false;
+
+        uint8_t vcedImages[SlotCount][CTX81ZVoice::VCEDSize];
+        const uint8_t *vcedPointers[SlotCount] = {};
+        for (unsigned slot = 0; slot < SlotCount; ++slot)
+        {
+            if (slotParts[slot] < -1
+                || slotParts[slot] >= static_cast<int8_t>(
+                    CTX81ZPerformance::PartCount))
+                return false;
+            if (slotParts[slot] < 0)
+            {
+                if (voicesBySlot[slot] != 0) return false;
+                continue;
+            }
+            if (voicesBySlot[slot] == 0
+                || !voicesBySlot[slot]->ExportVCED(vcedImages[slot]))
+                return false;
+            vcedPointers[slot] = vcedImages[slot];
+        }
+        return CTX81ZDelayFirmwareRefresh::BuildInstrumentParameterArraysFromSlots(
+            vcedPointers, slotParts, operatorValues, operatorDepths);
+    }
+
     // Build the voice-derived arrays for the eight physical firmware slots.
     // Voices are indexed by PCED performance part, not by physical slot.
     // The expanded M00F6 map selects the owner of each slot. Unallocated
