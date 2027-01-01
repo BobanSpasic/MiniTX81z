@@ -791,13 +791,11 @@ int main()
     assert(retryDelayEngine.LoadEffectGroup(1, effectMessage, effectLength));
     assert(retryDelayEngine.LoadPerformanceEdit(delayPced));
     for (unsigned i = 0; i < 5; ++i)
-        assert(retryDelayEngine.NoteOn(0, static_cast<uint8_t>(80 + i), 100));
+        assert(retryDelayEngine.NoteOn(0, static_cast<uint8_t>(60 + i), 100));
     for (unsigned chip = 0; chip < CTX81ZEngine::ChipCount; ++chip)
         retryDelaySinks[chip].FailNextKeyOff = true;
     retryDelayEngine.AdvancePitchEnvelope(6240, 48000);
-    const unsigned voicesAfterFailedRetirement = retryDelayEngine.GetActiveVoiceCount();
-    fprintf(stderr, "Delay retry setup active voices: %u\\n", voicesAfterFailedRetirement);
-    assert(voicesAfterFailedRetirement == 10);
+    assert(retryDelayEngine.GetActiveVoiceCount() == 10);
     // Only the sink owning the oldest echo should have consumed its failure.
     // Clear unused injections so later Note Off cleanup is not affected.
     for (unsigned chip = 0; chip < CTX81ZEngine::ChipCount; ++chip)
@@ -805,7 +803,7 @@ int main()
     retryDelayEngine.AdvancePitchEnvelope(1, 48000);
     assert(retryDelayEngine.GetActiveVoiceCount() == 9);
     for (unsigned i = 0; i < 5; ++i)
-        retryDelayEngine.NoteOff(0, static_cast<uint8_t>(80 + i));
+        retryDelayEngine.NoteOff(0, static_cast<uint8_t>(60 + i));
     assert(retryDelayEngine.GetActiveVoiceCount() == 0);
 
     // The allocator can steal the original source voice before its delayed
