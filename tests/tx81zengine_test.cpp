@@ -834,6 +834,10 @@ int main()
     // the first rejected retirement instead of starting another over-cap echo.
     assert(boundedDelayEngine.GetActiveVoiceCount() == 11);
     boundedDelayEngine.AdvancePitchEnvelope(1, 48000);
+    // The deferred sixth echo starts only after the next block's first retry;
+    // its own retirement is rejected once more and remains retryable.
+    assert(boundedDelayEngine.GetActiveVoiceCount() == 11);
+    boundedDelayEngine.AdvancePitchEnvelope(1, 48000);
     assert(boundedDelayEngine.GetActiveVoiceCount() == 10);
     for (unsigned i = 0; i < 6; ++i)
         assert(boundedDelayEngine.NoteOff(0, static_cast<uint8_t>(60 + i)));
