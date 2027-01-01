@@ -2100,7 +2100,7 @@ int main()
     assert(allocatorSnapshot.M7846[1] == 1);
     assert((allocatorSnapshot.M781EOPZValidMask & 0x02u) != 0);
     assert(allocatorSnapshot.M781EOPZRegister[1] == 0x18);
-    assert(allocatorSnapshot.M781EOPZSourceSlot[1] == 0);
+    assert(allocatorSnapshot.M781EOPZSourceInstrument[1] == 0);
     assert(allocatorSnapshot.M781EOPZSourceVoiceTarget[1] == 1);
     assert(allocatorSnapshot.M781EOPZValue[1] ==
         static_cast<uint8_t>(~static_cast<uint8_t>(0x46)));
