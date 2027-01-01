@@ -1,0 +1,72 @@
+#include "../src/tx81zdelayrefreshbank.h"
+#include <assert.h>
+#include <string.h>
+
+int main()
+{
+    CTX81ZDelayRefreshBank bank;
+    uint8_t initialA[32], initialB[32];
+    for (unsigned i = 0; i < 32; ++i)
+    {
+        initialA[i] = static_cast<uint8_t>(i * 3u);
+        initialB[i] = static_cast<uint8_t>(255u - i * 5u);
+    }
+
+    assert(!bank.BeginCMI(0, true, 0));
+    assert(bank.InitializeChip(0, false, 0, 0, initialA));
+    assert(bank.InitializeChip(1, true, 0, 1, initialB));
+    assert(!bank.InitializeChip(4, true, 0, 0, initialA));
+
+    CTX81ZDelayRefreshCoordinator::TPlan plan0, plan1;
+    assert(bank.BeginNoteOn(0, true, true, &plan0));
+    assert(plan0.Count == 3);
+    assert(plan0.Steps[0] == CTX81ZDelayRefreshCoordinator::StepECFE);
+    assert(plan0.Steps[1] == CTX81ZDelayRefreshCoordinator::StepA68F);
+    assert(plan0.Steps[2] == CTX81ZDelayRefreshCoordinator::StepA68F);
+    assert(bank.IsBusy(0));
+
+    // A second chip can independently schedule and execute while chip zero's
+    // Note On burst is in progress; no scheduler or pending result is shared.
+    assert(bank.BeginCMI(1, false, &plan1));
+    assert(plan1.Count == 0);
+    assert(!bank.IsBusy(1));
+    assert(bank.CompleteECFE(0));
+
+    CTX81ZDelayControllerRefresh::EntryInput controller[8] = {};
+    uint8_t voiceScale[32], branchFlags[8], outputBase[32];
+    for (unsigned i = 0; i < 32; ++i)
+    {
+        voiceScale[i] = 0xFF;
+        outputBase[i] = static_cast<uint8_t>(i * 7u);
+    }
+    for (unsigned i = 0; i < 8; ++i)
+        branchFlags[i] = static_cast<uint8_t>(i & 7u);
+
+    CTX81ZDelayFirmwareRefresh::TResult result;
+    assert(bank.ApplyNextA68F(0, controller, voiceScale, branchFlags,
+        outputBase, 0, 0, &result));
+    assert(bank.HasPendingA68F(0));
+    assert(!bank.HasPendingA68F(1));
+
+    CTX81ZDelayRefreshCoordinator::TState state0, state1;
+    assert(bank.GetChipState(0, &state0));
+    assert(bank.GetChipState(1, &state1));
+    assert(state0.Refresh.NextHalf == 0); // not committed before writes
+    assert(state1.Refresh.NextHalf == 1);
+    assert(memcmp(state1.Refresh.DynamicTable, initialB, 32) == 0);
+
+    assert(bank.CompleteNextA68F(0));
+    assert(bank.GetChipState(0, &state0));
+    assert(state0.Refresh.NextHalf == 1);
+    assert(bank.ApplyNextA68F(0, controller, voiceScale, branchFlags,
+        outputBase, 0, 0, &result));
+    assert(bank.CompleteNextA68F(0));
+    assert(!bank.IsBusy(0));
+
+    // State and scheduler phase remain chip-local after the transaction.
+    assert(bank.GetChipState(1, &state1));
+    assert(state1.Refresh.NextHalf == 1);
+    assert(memcmp(state1.Refresh.DynamicTable, initialB, 32) == 0);
+    assert(!bank.GetChipState(4, &state1));
+    return 0;
+}
