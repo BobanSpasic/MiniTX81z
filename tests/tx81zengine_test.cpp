@@ -782,10 +782,10 @@ int main()
     // With two chips, five delayed voices fit without allocator pressure.
     // If the fifth echo starts but the cap-retirement key-off fails, a later
     // audio block must retry cleanup even when no more echo becomes due.
-    CTestSink retryDelaySinks[2];
-    CTX81ZRegisterSink *retryDelaySinkPointers[2] = {
-        &retryDelaySinks[0], &retryDelaySinks[1]
-    };
+    CTestSink retryDelaySinks[CTX81ZEngine::ChipCount];
+    CTX81ZRegisterSink *retryDelaySinkPointers[CTX81ZEngine::ChipCount];
+    for (unsigned chip = 0; chip < CTX81ZEngine::ChipCount; ++chip)
+        retryDelaySinkPointers[chip] = &retryDelaySinks[chip];
     CTX81ZEngine retryDelayEngine(retryDelaySinkPointers);
     assert(retryDelayEngine.LoadVoiceBank(0, voiceBank));
     assert(retryDelayEngine.LoadEffectGroup(1, effectMessage, effectLength));
