@@ -800,7 +800,9 @@ bool CTX81ZEngine::SetGlobals(const CTX81ZPerformance::TGlobals *globals)
     CTX81ZPerformance::TGlobals previous;
     const bool result = updated.GetGlobals(&previous) && updated.SetGlobals(globals);
     bool applied = result;
-    if (applied && previous.AssignMode != globals->AssignMode)
+    if (applied && previous.EffectSelect != globals->EffectSelect)
+        applied = KeyOffAllChannelsForEffectChangeUnlocked();
+    else if (applied && previous.AssignMode != globals->AssignMode)
         applied = ClearSlotsUnlocked();
     if (applied)
     {
@@ -1168,15 +1170,9 @@ void CTX81ZEngine::EndNotesForVoiceUnlocked(unsigned voiceNumber)
     }
 }
 
-bool CTX81ZEngine::ClearSlotsUnlocked()
+void CTX81ZEngine::ResetSlotOwnershipUnlocked()
 {
-    // Do not discard scheduler, source-key, or mono ownership until every
-    // active hardware channel has acknowledged its key-off. A failed bus
-    // operation leaves the remaining channels owned and permits a retry.
-    bool result = true;
-    for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
-        result = ReleaseSlotUnlocked(i) && result;
-    if (!result) return false;
+    memset(m_Slots, 0, sizeof(m_Slots));
     m_DelayScheduler.Reset();
     m_DelaySourceTracker.Reset();
     m_PerformanceEffectMilliseconds = 0;
@@ -1186,6 +1182,32 @@ bool CTX81ZEngine::ClearSlotsUnlocked()
         m_PartState[part].HasLastNote = false;
         m_PartState[part].MonoNoteCount = 0;
     }
+}
+
+bool CTX81ZEngine::ClearSlotsUnlocked()
+{
+    // Do not discard scheduler, source-key, or mono ownership until every
+    // active hardware channel has acknowledged its key-off. A failed bus
+    // operation leaves the remaining channels owned and permits a retry.
+    bool result = true;
+    for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
+        result = ReleaseSlotUnlocked(i) && result;
+    if (!result) return false;
+    ResetSlotOwnershipUnlocked();
+    return true;
+}
+
+bool CTX81ZEngine::KeyOffAllChannelsForEffectChangeUnlocked()
+{
+    // The original TX81Z's HI_CALL_00 sends key-off to all eight OPZ channels
+    // before reinitializing the selected performance effect. Do this on every
+    // chip in the expanded host pool, and retain all host ownership until every
+    // hardware key-off has been acknowledged.
+    for (unsigned chip = 0; chip < m_nChipCount; ++chip)
+        for (unsigned channel = 0; channel < ChannelsPerChip; ++channel)
+            if (!m_Driver[chip].KeyOff(channel))
+                return false;
+    ResetSlotOwnershipUnlocked();
     return true;
 }
 
