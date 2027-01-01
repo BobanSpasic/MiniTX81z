@@ -24,6 +24,7 @@ public:
         uint32_t RecordGeneration;
         uint8_t PerformanceInstrument;
         uint8_t M0058Selector;
+        uint8_t EchoIndex;
         uint8_t Note;
         uint32_t VoiceGeneration;
     };
@@ -55,6 +56,7 @@ public:
             || identity.PerformanceInstrument >= 8
             || !IsValidSelector(identity.M0058Selector)
             || identity.Note > 127
+            || identity.EchoIndex == 0
             || identity.RecordGeneration == 0
             || identity.VoiceGeneration == 0
             || Find(identity) >= 0)
@@ -80,6 +82,34 @@ public:
         if (index < 0) return false;
         m_Entries[index].Active = false;
         return true;
+    }
+
+    // Match a firmware EchoStop to the exact echo occurrence started earlier.
+    // The allocator generation is returned to the caller for a safe key-off.
+    bool StopEcho(uint8_t recordIndex, uint32_t recordGeneration,
+                  uint8_t performanceInstrument, uint8_t selector,
+                  uint8_t echoIndex, uint8_t note, TIdentity *stoppedIdentity)
+    {
+        if (recordIndex >= RecordCount || recordGeneration == 0
+            || performanceInstrument >= 8 || !IsValidSelector(selector)
+            || echoIndex == 0 || note > 127 || stoppedIdentity == 0)
+            return false;
+        for (unsigned i = 0; i < VoiceCapacity; ++i)
+        {
+            TEntry &entry = m_Entries[i];
+            const TIdentity &id = entry.Identity;
+            if (entry.Active && id.RecordIndex == recordIndex
+                && id.RecordGeneration == recordGeneration
+                && id.PerformanceInstrument == performanceInstrument
+                && id.M0058Selector == selector && id.EchoIndex == echoIndex
+                && id.Note == note)
+            {
+                *stoppedIdentity = id;
+                entry.Active = false;
+                return true;
+            }
+        }
+        return false;
     }
 
     // Firmware record eviction invalidates only voices owned by that exact
@@ -125,6 +155,7 @@ private:
                 && entry.Identity.RecordGeneration == identity.RecordGeneration
                 && entry.Identity.PerformanceInstrument == identity.PerformanceInstrument
                 && entry.Identity.M0058Selector == identity.M0058Selector
+                && entry.Identity.EchoIndex == identity.EchoIndex
                 && entry.Identity.Note == identity.Note
                 && entry.Identity.VoiceGeneration == identity.VoiceGeneration)
                 return static_cast<int>(i);
