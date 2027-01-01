@@ -705,14 +705,15 @@ contribution using `M7D73` and `M77A6`, storing the result in
 Slots excluded by the routing condition have their `M77B6` result
 cleared; their `M7836` word is not advanced by this routine.
 
-The audited writer for `M781E` is `F_9B02`. It resolves the active
-slot's selected voice through `M7846`, reads the voice byte at offset
-`$36`, applies `MUL_660`, and, except for the voice special case
-identified by byte `$3B == 3`, applies the `D_A82B` lookup and
-complement. It stores the resulting 16-bit table value from
-`D_9B6D` into `M781E[slot]`. The routine's loop index `M0076` is the
-physical slot index. Thus `M781E` is a voice-derived per-slot increment,
-not a raw MIDI note number.
+The audited writer for `M781E` is `F_9B02`. It resolves the physical
+slot's routing byte through `M7846`. The low two bits select whether the
+voice-specific OPZ write is needed; bits 2..4 identify the performance
+instrument index passed to `GET_VOICE_PTR_A`. It reads that instrument
+voice's byte at offset `$36`, applies `MUL_660`, and, except for the voice
+special case identified by byte `$3B == 3`, applies the `D_A82B` lookup
+and complement. It stores the resulting 16-bit table value from `D_9B6D`
+into `M781E[slot]`. `M0076` remains the physical destination slot index.
+Thus `M781E` is a voice-derived per-slot increment, not a raw MIDI note.
 
 The Delay source path `F_ECFE` subsequently consumes the first byte
 of `M7836` (slot zero's word), subtracts `$3F`, and performs its
@@ -759,13 +760,13 @@ Finally, `F_9B02` is one of the per-slot voice-preparation routines run by
 the firmware's voice setup dispatcher. Its `M0076` index walks the physical
 slot list, while `M007B` controls the number of slot entries processed.
 For a routed slot (low routing bits neither 0 nor 3), the high selector bits
-of `M7846` resolve the actual voice-bank entry. The routine derives
-`M781E` from that voice's byte `$36`, the special-case byte `$3B`, and
-the fixed `D_A82B`/ `D_9B6D` tables. Unrouted or shared-routing slots
-skip the voice-specific OPZ write but still receive the table-derived
-`M781E` value from the routine's common tail. This reinforces that a live
-adapter must snapshot the physical slot's selected voice mapping, not merely
-the performance part's currently selected program.
+of `M7846` resolve the performance instrument index, not a physical slot.
+The routine derives `M781E` from that instrument voice's byte `$36`, the
+special-case byte `$3B`, and the fixed `D_A82B`/`D_9B6D` tables. Unrouted
+or shared-routing slots skip the voice-specific OPZ write but still receive
+the table-derived `M781E` value from the routine's common tail. The host
+adapter must therefore keep the instrument-indexed voice image separate
+from the physical destination-slot tables.
 
 
 ### Host model for the M7836 accumulator
@@ -859,9 +860,9 @@ parameter in the current performance part's VCED image. The enclosing
 advances the VCED offset in `M0074` by 110 bytes per part, and maintains
 `M0076` as the physical-slot index across the eight-slot pass. For each
 physical slot, `F_9C35` applies the routing selector in `M7846`: when the
-slot is routed to a distinct voice, the high selector bits resolve that
-voice through `GET_VOICE_PTR_A`; otherwise the current part's voice pointer
-is retained. It then calls `F_9CF5` and stores the returned 16-bit value
+slot is routed to a distinct performance instrument, the high selector bits
+resolve that instrument voice through `GET_VOICE_PTR_A`; otherwise the
+current part's voice pointer is retained. It then calls `F_9CF5` and stores the returned 16-bit value
 into `M780E[slot]`.
 
 `F_9CF5` converts the selected voice's byte at offset `$37` into a
@@ -1377,8 +1378,8 @@ separate integration item.
 ## F_9B02 OPZ register side effect (2026-12-31)
 
 The LFO-selected branch of F_9B02 does more than derive M781E. It resolves
-the source physical slot from M7846 bits 2..4, reads that selected voice's
-VCED byte `$36` and special byte `$3B`, and calculates an OPZ register value.
+the source performance instrument index from M7846 bits 2..4, reads that
+instrument voice's byte `$36` and special byte `$3B`, and calculates an OPZ register value.
 `MUL_660` yields the high byte of `byte36 * 660`. When byte `$3B` equals 3,
 that byte is written directly; otherwise the firmware indexes the exact
 256-byte `D_A82B` curve and complements the selected value. Selector 1 writes
@@ -1389,10 +1390,10 @@ selectors and the special-mode bypass. Actual OPZ I/O and firmware timing are
 still deliberately outside this helper.
 
 The pure voice snapshot now carries the calculated F_9B02 write per routed
-physical slot: destination register, byte value, selected source slot, and
-source voice target, plus a validity mask. It resolves the source through the
-actual chip-local allocator map when building a chip snapshot, rather than
-assuming the static PCED slot partition. Host tests cover selector 1 and 2,
+physical destination slot: destination register, byte value, selected source
+instrument index, and source voice target, plus a validity mask. It resolves
+the source through the PCED instrument table, independently of the active
+chip-local allocator channel map. Host tests cover selector 1 and 2,
 the `$3B == 3` bypass, stale-write invalidation after routing changes, and a
 reversed allocator order where the source voice differs from the static slot
 owner. This remains a prepared register-write snapshot. The performance-mode
