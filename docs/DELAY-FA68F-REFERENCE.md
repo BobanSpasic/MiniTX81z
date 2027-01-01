@@ -3293,3 +3293,28 @@ function value with the edited parameter identity. The actual caller
 and active pointer used when changing the displayed Effect Select value
 remain to be found; no live transition or note-retirement policy is
 justified by the current trace.
+#### Edit-event route cross-check for menu function `$34`
+
+The key/edit event dispatcher in `hi.asm` provides a useful cross-check:
+one path clamps `M7774` through `F_8CA9`, then passes the resulting
+identifier in B to `F_B1DD`. `F_B1DD` first runs `F_B6BB` (which
+normalizes `M778C` according to `M7788` and the identifier), then
+selects its pointer-setup table from `M7788`.
+
+If that event reaches `F_B1DD` with identifier `$34` and
+`M7788 == 0`, the pointer table routes `$34` to `C_B30A`. The
+resulting pointer is selected by `M778C`: zero follows `C_B2D7`
+using `D_B672[12]` (word `$8B01`, giving the per-entry offset
+`1 + 12*M7786`); one uses `D_B672[14]` (word `$630B`, offset
+`11`); values two and above use `D_B672[13]` (word `$8B01`,
+offset `1 + 12*(M778C-2)`). These are per-entry positions in the
+performance edit buffer, not its global Effect Select byte at offset
+98. This is a conditional result for that event identifier and mode;
+it does not establish that the Effect Select menu item is edited through
+this exact route or that this event dispatcher is the one used when the
+Effect Select value is changed.
+
+The remaining trace must establish the exact front-panel state and
+event route at the moment the value is adjusted, and identify how the
+global PCED byte is addressed. Do not infer active-note behavior from
+the setup path alone.
