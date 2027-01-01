@@ -14,12 +14,16 @@ public:
     unsigned LFOReads = 0;
     bool FailNextKeyOff = false;
     unsigned KeyOffsBeforeFailure = 0;
+    unsigned ConsecutiveKeyOffFailures = 0;
     bool WriteRegister(uint8_t address, uint8_t data) override
     {
-        if (address == 0x08 && data < 8 && FailNextKeyOff)
+        if (address == 0x08 && data < 8)
         {
             if (KeyOffsBeforeFailure != 0) --KeyOffsBeforeFailure;
-            else { FailNextKeyOff = false; return false; }
+            else if (ConsecutiveKeyOffFailures != 0)
+            { --ConsecutiveKeyOffFailures; return false; }
+            else if (FailNextKeyOff)
+            { FailNextKeyOff = false; return false; }
         }
         TWrite w = { address, data }; Writes.push_back(w); return true;
     }
@@ -811,6 +815,29 @@ int main()
     for (unsigned i = 0; i < 5; ++i)
         retryDelayEngine.NoteOff(0, static_cast<uint8_t>(60 + i));
     assert(retryDelayEngine.GetActiveVoiceCount() == 0);
+
+    // If more than one echo is due in a block, a failed post-start cap
+    // retirement must stop that block before the next echo is started.
+    CTestSink boundedDelaySinks[CTX81ZEngine::ChipCount];
+    CTX81ZRegisterSink *boundedDelaySinkPointers[CTX81ZEngine::ChipCount];
+    for (unsigned chip = 0; chip < CTX81ZEngine::ChipCount; ++chip)
+        boundedDelaySinkPointers[chip] = &boundedDelaySinks[chip];
+    CTX81ZEngine boundedDelayEngine(boundedDelaySinkPointers);
+    assert(boundedDelayEngine.LoadVoiceBank(0, voiceBank));
+    assert(boundedDelayEngine.LoadEffectGroup(1, effectMessage, effectLength));
+    assert(boundedDelayEngine.LoadPerformanceEdit(delayPced));
+    for (unsigned i = 0; i < 6; ++i)
+        assert(boundedDelayEngine.NoteOn(0, static_cast<uint8_t>(60 + i), 100));
+    boundedDelaySinks[0].ConsecutiveKeyOffFailures = 2;
+    boundedDelayEngine.AdvancePitchEnvelope(6240, 48000);
+    // Six sources plus five echoes: the sixth due event remains queued after
+    // the first rejected retirement instead of starting another over-cap echo.
+    assert(boundedDelayEngine.GetActiveVoiceCount() == 11);
+    boundedDelayEngine.AdvancePitchEnvelope(1, 48000);
+    assert(boundedDelayEngine.GetActiveVoiceCount() == 10);
+    for (unsigned i = 0; i < 6; ++i)
+        assert(boundedDelayEngine.NoteOff(0, static_cast<uint8_t>(60 + i)));
+    assert(boundedDelayEngine.GetActiveVoiceCount() == 0);
 
     // The allocator can steal the original source voice before its delayed
     // retrigger is due. A later MIDI Note Off must still cancel that pending
