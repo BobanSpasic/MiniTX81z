@@ -1137,7 +1137,7 @@ void CTX81ZEngine::EndNotesForVoiceUnlocked(unsigned voiceNumber)
         m_PartState[partNumber].HasLastNote = false;
         m_PartState[partNumber].MonoNoteCount = 0;
         m_DelaySourceTracker.ClearPart(static_cast<uint8_t>(partNumber));
-        if (partNumber == 0) m_DelayScheduler.Reset();
+        if (partNumber == GetDelayInstrumentUnlocked()) m_DelayScheduler.Reset();
         for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
             if ((m_Slots[slot].Active || m_Slots[slot].PitchEGRelease)
                 && m_Slots[slot].Part == partNumber)
@@ -1367,7 +1367,7 @@ bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t vel
     // DX11 Chord is a performance effect for the first instrument only.
     // Expand one incoming key into four allocator notes, retaining a shared
     // source-note/group identity so note-off can release the complete chord.
-    if (!chordGenerated && partNumber == 0 && !monoMode
+    if (!chordGenerated && partNumber == GetDelayInstrumentUnlocked() && !monoMode
         && performanceGlobals.EffectSelect >= 1
         && performanceGlobals.EffectSelect <= 12
         && ((performanceGlobals.EffectSelect - 1u) % 3u) == 2u)
@@ -1501,7 +1501,8 @@ bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t vel
     // Keep the physical source-key lifetime separate from its allocator slot.
     // A later voice steal may reuse TSlot before MIDI Note Off arrives.
     bool delaySourceTracked = false;
-    if (!chordGenerated && !delayGenerated && partNumber == 0
+    if (!chordGenerated && !delayGenerated
+        && partNumber == GetDelayInstrumentUnlocked()
         && performanceGlobals.EffectSelect >= 1
         && performanceGlobals.EffectSelect <= 12
         && ((performanceGlobals.EffectSelect - 1u) % 3u) == 0u
@@ -1515,7 +1516,8 @@ bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t vel
     // exact firmware four-record/feedback/operator-level model is tested in
     // CTX81ZDelayRecordBank and CTX81ZDelayOperatorLevel but is not yet routed
     // through the allocated OPZ voices. Keep the two paths visibly separate.
-    if (!chordGenerated && partNumber == 0 && delaySourceTracked
+    if (!chordGenerated && partNumber == GetDelayInstrumentUnlocked()
+        && delaySourceTracked
         && performanceGlobals.EffectSelect >= 1
         && performanceGlobals.EffectSelect <= 12
         && ((performanceGlobals.EffectSelect - 1u) % 3u) == 0u)
@@ -1581,7 +1583,7 @@ bool CTX81ZEngine::NoteOffUnlocked(unsigned partNumber, uint8_t note)
     // older key must be consumed before a newer same-pitch key still sounding
     // in the allocator. Sustain keeps the ledger entry until pedal release.
     CTX81ZDelaySourceTracker::TSource trackedSource;
-    const bool tracked = partNumber == 0
+    const bool tracked = partNumber == GetDelayInstrumentUnlocked()
         && m_DelaySourceTracker.FindOldest(
             static_cast<uint8_t>(partNumber), note, &trackedSource);
     uint32_t groupAge = tracked ? trackedSource.AllocatorToken : 0;
@@ -1641,7 +1643,8 @@ bool CTX81ZEngine::NoteOffUnlocked(unsigned partNumber, uint8_t note)
         {
             m_Slots[i].KeyDown = false;
             m_Slots[i].Sustained = true;
-            if (partNumber == 0) m_DelaySourceTracker.MarkSustained(groupAge);
+            if (partNumber == GetDelayInstrumentUnlocked())
+                m_DelaySourceTracker.MarkSustained(groupAge);
         }
         else
         {
@@ -1650,7 +1653,8 @@ bool CTX81ZEngine::NoteOffUnlocked(unsigned partNumber, uint8_t note)
         }
         handled = true;
     }
-    if (handled && partNumber == 0 && !m_PartState[partNumber].Sustain)
+    if (handled && partNumber == GetDelayInstrumentUnlocked()
+        && !m_PartState[partNumber].Sustain)
         m_DelaySourceTracker.RemoveToken(groupAge);
     return handled;
 }
@@ -1665,7 +1669,7 @@ bool CTX81ZEngine::SetSustainUnlocked(unsigned part, bool enabled)
         for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
             if (m_Slots[i].Active && m_Slots[i].Part == part && m_Slots[i].Sustained)
             {
-                if (part == 0)
+                if (part == GetDelayInstrumentUnlocked())
                 {
                     m_DelayScheduler.CancelGroup(m_Slots[i].ChordGroupAge);
                     m_DelaySourceTracker.RemoveToken(m_Slots[i].ChordGroupAge);
@@ -1719,7 +1723,7 @@ bool CTX81ZEngine::AllNotesOff(unsigned part)
 { if (part >= PartCount) return false; m_Lock.Acquire(); bool r = AllNotesOffUnlocked(part); m_Lock.Release(); return r; }
 bool CTX81ZEngine::AllNotesOffUnlocked(unsigned part)
 {
-    if (part == 0) m_DelayScheduler.Reset();
+    if (part == GetDelayInstrumentUnlocked()) m_DelayScheduler.Reset();
     m_DelaySourceTracker.ClearPart(static_cast<uint8_t>(part));
     for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
         if (m_Slots[i].Active && m_Slots[i].Part == part)
@@ -1930,6 +1934,21 @@ static int16_t PitchLevelToOffset(uint8_t level,
         (static_cast<int>(level) - 50) * unitsPer50Levels / 50);
 }
 
+unsigned CTX81ZEngine::GetDelayInstrumentUnlocked() const
+{
+    // HI_CALL_0F stores the first nonzero M00F6 instrument index in M784E.
+    // The host's shared allocator may assign that instrument to any chip
+    // channel, but the performance instrument identity remains the PCED part.
+    for (unsigned instrument = 0; instrument < PartCount; ++instrument)
+    {
+        CTX81ZPerformance::TPart part;
+        if (m_CurrentPerformance.GetPart(instrument, &part)
+            && part.MaxNotes != 0)
+            return instrument;
+    }
+    return PartCount;
+}
+
 void CTX81ZEngine::ProcessPerformanceDelayUnlocked(uint32_t frames, uint32_t sampleRate)
 {
     // Carry the fractional millisecond remainder so small audio blocks do not
@@ -1971,7 +1990,7 @@ void CTX81ZEngine::ProcessPerformanceDelayUnlocked(uint32_t frames, uint32_t sam
         if (activeDelayed >= 4 && oldestDelayedSlot >= 0)
             ReleaseSlotUnlocked(static_cast<unsigned>(oldestDelayedSlot), true);
 
-        NoteOnUnlocked(0, shifted, event.Velocity,
+        NoteOnUnlocked(GetDelayInstrumentUnlocked(), shifted, event.Velocity,
                        true, event.Note, event.Group, true);
     }
 }
