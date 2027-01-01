@@ -139,5 +139,12 @@ int main()
         outputBase, 0, 0, &result));
     assert(runtime.GetPendingA68FResult(1, &result));
     assert(runtime.CompleteNextA68F(1));
+    CTX81ZDelayRefreshCoordinator::TState chip0State, chip1State;
+    assert(runtime.GetChipRefreshState(0, &chip0State));
+    assert(runtime.GetChipRefreshState(1, &chip1State));
+    assert(chip0State.Refresh.NextHalf == 0);
+    assert(chip1State.Refresh.NextHalf == 0);
+    assert(chip0State.Scheduler.M7767 == 40);
+    assert(chip1State.Scheduler.M7767 == 41);
     return 0;
 }
