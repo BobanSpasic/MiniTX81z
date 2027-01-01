@@ -267,17 +267,32 @@ The physical-slot byte read by phase one as `M7753[slot]` is not a raw
 EFG parameter. It is built from a shared pair of intermediate values and
 the eight physical-slot assignment flags.
 
-**Memory alias warning:** the same firmware addresses are used by the Delay
-four-record lifecycle. Its six four-byte field arrays begin at `M7751`,
-`M7755`, `M7759`, `M775D`, `M7761`, and `M7765`. The phase-effect
-`M7753[8]` modulation table overlaps the Delay source-note, level and
-echo-count arrays; its `M775D[8]` active-slot flags overlap the Delay
-stop-count and echo-countdown arrays. `F_ED1E` also uses `M7751`/`M7752`
-as intermediate values, overlapping Delay source-note bytes. The two host
-classes are currently independent arithmetic/state models, not evidence that
-firmware keeps both data sets concurrently. Any live state owner must first
-establish the effect-mode selection and lifetime that make this overlay safe.
-See `DELAY-FOUR-RECORD-LIFECYCLE.md` for the field map.
+**Memory alias and mode warning:** the same firmware addresses are used by
+the Delay four-record lifecycle. Its six four-byte field arrays begin at
+`M7751`, `M7755`, `M7759`, `M775D`, `M7761`, and `M7765`. The
+phase-effect `M7753[8]` modulation table overlaps the Delay source-note,
+level and echo-count arrays; its `M775D[8]` active-slot flags overlap the
+Delay stop-count and echo-countdown arrays. `F_ED1E` also uses
+`M7751`/`M7752` as intermediate values, overlapping Delay source-note
+bytes.
+
+The firmware selection path has now been traced: `HI_CALL_15` first applies
+`ANDA #$E9` to `M776B`, clearing both Delay enable (`$10`) and phase-effect
+enable (`$02`) before selecting the requested path. The Delay branch sets
+`$10`; the phase-effect initialization (`F_E963`) sets `$02`. Therefore
+the normal firmware selector makes these interpretations mutually exclusive;
+the shared addresses are a mode-dependent RAM overlay, not simultaneous
+independent state. This corrects the earlier uncertainty about whether the
+two enable bits could remain set together.
+
+The two host classes remain independent arithmetic/state models, however,
+and the host engine does not yet implement an equivalent live mode owner or
+mode-specific cleanup/initialization transition. In particular,
+`SetGlobals()` can change `EffectSelect` without quiescing existing notes.
+Do not compose both host models as independent per-chip state until that
+transition is implemented and its failure/retry semantics are tested. See
+`DELAY-FOUR-RECORD-LIFECYCLE.md` for the field map and
+`DELAY-LIVE-ENGINE-SLOT-MAPPING.md` for the host transition audit.
 
 - `F_EC17` runs only when `M776B & 0x02` is set. It advances a
   60-tick counter, then finds the greatest `INST_VOLUME` among entries
