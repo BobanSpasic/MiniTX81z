@@ -1548,6 +1548,11 @@ int main()
         assert(tracker.Register(65, 1, 1, 8, 0x6104u));
         assert(tracker.MarkSustained(0x6103u));
         assert(tracker.MarkSustained(0x6104u));
+        assert(tracker.GetAt(0, &source) && source.AllocatorToken == 0x6103u
+            && !source.KeyDown);
+        assert(tracker.GetAt(1, &source) && source.AllocatorToken == 0x6104u
+            && !source.KeyDown);
+        assert(!tracker.GetAt(2, &source));
         assert(tracker.RemoveSustained(0) == 1);
         assert(tracker.GetCount() == 1);
         // Sustained entries are intentionally invisible to key-down lookup,
