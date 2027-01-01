@@ -832,6 +832,7 @@ int main()
     boundedDelayEngine.AdvancePitchEnvelope(6240, 48000);
     // Six sources plus five echoes: the sixth due event remains queued after
     // the first rejected retirement instead of starting another over-cap echo.
+    fprintf(stderr, "bounded count after failed retirement: %u\\n", boundedDelayEngine.GetActiveVoiceCount());
     assert(boundedDelayEngine.GetActiveVoiceCount() == 11);
     boundedDelayEngine.AdvancePitchEnvelope(1, 48000);
     // The deferred sixth echo starts only after the next block's first retry;
