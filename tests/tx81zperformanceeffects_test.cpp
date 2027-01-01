@@ -529,6 +529,57 @@ int main()
     assert(memcmp(savedSourceDepths, sourceDepths, sizeof(sourceDepths)) == 0);
     sourceVcedPointers[3] = sourceVced[3];
 
+    // The live 32-channel allocator can assign different voice targets
+    // to slots owned by the same performance part. F_A100/F_A110 must use
+    // each slot's captured voice image, not one part-level voice pointer.
+    {
+        uint8_t slotVced[8][93] = {};
+        const uint8_t *slotVcedPointers[8] = {};
+        int8_t owners[8] = {0, 0, 1, -1, 2, 2, 3, -1};
+        uint8_t values[8] = {};
+        uint8_t depths[8] = {};
+        for (unsigned slot = 0; slot < 8; ++slot)
+        {
+            if (owners[slot] >= 0)
+            {
+                slotVced[slot][0x43] = static_cast<uint8_t>(10u + slot * 7u);
+                slotVced[slot][0x4C] = static_cast<uint8_t>(5u + slot * 9u);
+                slotVcedPointers[slot] = slotVced[slot];
+            }
+        }
+        assert(CTX81ZDelayFirmwareRefresh::BuildInstrumentParameterArraysFromSlots(
+            slotVcedPointers, owners, values, depths));
+        for (unsigned slot = 0; slot < 8; ++slot)
+        {
+            if (owners[slot] < 0)
+            {
+                assert(values[slot] == 0 && depths[slot] == 0);
+                continue;
+            }
+            const unsigned rawValue = 10u + slot * 7u;
+            const unsigned rawDepth = 5u + slot * 9u;
+            assert(values[slot] == static_cast<uint8_t>(
+                (static_cast<uint16_t>(rawValue * 0xA5u) << 2) >> 8));
+            assert(depths[slot] == static_cast<uint8_t>(
+                (static_cast<uint16_t>(rawDepth * 0xA5u) << 2) >> 8));
+        }
+        // A slot with no owner must not carry a stale voice pointer.
+        uint8_t savedValues[8], savedDepths[8];
+        memcpy(savedValues, values, sizeof(values));
+        memcpy(savedDepths, depths, sizeof(depths));
+        slotVcedPointers[3] = slotVced[3];
+        assert(!CTX81ZDelayFirmwareRefresh::BuildInstrumentParameterArraysFromSlots(
+            slotVcedPointers, owners, values, depths));
+        assert(memcmp(savedValues, values, sizeof(values)) == 0);
+        assert(memcmp(savedDepths, depths, sizeof(depths)) == 0);
+        slotVcedPointers[3] = 0;
+        owners[7] = 8;
+        assert(!CTX81ZDelayFirmwareRefresh::BuildInstrumentParameterArraysFromSlots(
+            slotVcedPointers, owners, values, depths));
+        assert(memcmp(savedValues, values, sizeof(values)) == 0);
+        assert(memcmp(savedDepths, depths, sizeof(depths)) == 0);
+    }
+
     // Complete ordered half-cycle: phase-one controller writes precede
     // the sixteen phase-two OPZ writes, and phase two consumes updated bytes.
     CTX81ZDelayControllerRefresh::EntryInput cycleInputs[8] = {};
