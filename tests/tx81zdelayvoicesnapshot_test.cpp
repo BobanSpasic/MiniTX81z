@@ -235,7 +235,7 @@ static void TestF_9B02OPZRegisterSnapshot()
     assert(CTX81ZDelayVoiceSnapshot::BuildPerformance(
         performance, voices, false, 0, &snapshot));
     // Firmware Delay records are accepted only for M784E, the first
-    // allocated physical instrument slot; M784F retains the second.
+    // allocated performance instrument index; M784F retains the second.
     assert(snapshot.M784E == 0);
     assert(snapshot.M784F == 1);
     assert(snapshot.M7846[0] == 0);
@@ -244,11 +244,11 @@ static void TestF_9B02OPZRegisterSnapshot()
     assert((snapshot.M781EOPZValidMask & 0x06u) == 0x06u);
     assert(snapshot.M781EOPZRegister[1] == 0x18);
     assert(snapshot.M781EOPZValue[1] == static_cast<uint8_t>(~static_cast<uint8_t>(0x46)));
-    assert(snapshot.M781EOPZSourceSlot[1] == 0);
+    assert(snapshot.M781EOPZSourceInstrument[1] == 0);
     assert(snapshot.M781EOPZSourceVoiceTarget[1] == 0);
     assert(snapshot.M781EOPZRegister[2] == 0x16);
     assert(snapshot.M781EOPZValue[2] == static_cast<uint8_t>((7u * 660u) >> 8));
-    assert(snapshot.M781EOPZSourceSlot[2] == 1);
+    assert(snapshot.M781EOPZSourceInstrument[2] == 1);
     assert(snapshot.M781EOPZSourceVoiceTarget[2] == 1);
 
     // The special byte $3B == 3 bypasses D_A82B and writes MUL_660 directly.
@@ -742,15 +742,15 @@ int main()
     assert(runtimeSnapshot.M793B[3] == 1);
     assert(runtimeSnapshot.M793B[4] == 0xFF);
     assert(runtimeSnapshot.M793B[5] == 0);
-    // M784E/M784F are the first two active physical channels in this actual
-    // allocator map, not the first two PCED MaxNotes assignments.
-    assert(runtimeSnapshot.M784E == 0);
-    assert(runtimeSnapshot.M784F == 2);
-    // Runtime LFO source resolution follows the first two *active* physical
-    // slots, not the static MaxNotes owner list.
-    assert(runtimeSnapshot.M7846[0] == 10); // owner 3 selects LFO2 from slot 2
-    assert(runtimeSnapshot.M7846[2] == 1);  // owner 1 selects LFO1 from slot 0
-    assert(runtimeSnapshot.M7846[3] == 1);
+    // M784E/M784F are instrument indices from the PCED MaxNotes table,
+    // independent of the currently sounding runtime channel-owner map.
+    assert(runtimeSnapshot.M784E == 1);
+    assert(runtimeSnapshot.M784F == 3);
+    // M7846 encodes the selected instrument index in bits 2..4 and the
+    // LFO selector in bits 0..1.
+    assert(runtimeSnapshot.M7846[0] == 14); // owner 3 selects LFO2 from instrument 3
+    assert(runtimeSnapshot.M7846[2] == 5);  // owner 1 selects LFO1 from instrument 1
+    assert(runtimeSnapshot.M7846[3] == 5);
     assert(runtimeSnapshot.M7850 == 2 && runtimeSnapshot.M7851 == 0);
     assert(runtimeSnapshot.M7913[0] == result.M7913[2]);
     assert(runtimeSnapshot.M7913[2] == result.M7913[0]);
