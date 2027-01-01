@@ -873,6 +873,71 @@ int main()
         assert(replacementEvents[0].RecordId != oldRecordZeroId);
     }
 
+    // Live-engine allocation must be transactional: preparation exposes
+    // the exact record incarnation to silence, but leaves its countdown and
+    // ownership intact until the caller acknowledges all generated-note stops.
+    {
+        CTX81ZDelayRecordBank transactionalBank;
+        CTX81ZDelayRecordBank::TEvent events[
+            CTX81ZDelayRecordBank::MaxEventsPerTick];
+        for (unsigned i = 0; i < CTX81ZDelayRecordBank::Capacity; ++i)
+            assert(transactionalBank.Allocate(
+                static_cast<uint8_t>(70 + i), 99, 0, 24, 0));
+        assert(transactionalBank.Tick(events,
+            CTX81ZDelayRecordBank::MaxEventsPerTick) == 4);
+        uint32_t originalRecordZeroId = 0;
+        for (unsigned i = 0; i < 4; ++i)
+            if (events[i].SourceNote == 70)
+                originalRecordZeroId = events[i].RecordId;
+        assert(originalRecordZeroId != 0);
+
+        CTX81ZDelayRecordBank::TSourceIdentity newSource =
+            { 0, 0, 40, 0xC001u };
+        CTX81ZDelayRecordBank::TAllocation prepared;
+        CTX81ZDelayRecordBank::TAllocation stalePrepared;
+        assert(transactionalBank.PrepareAllocation(
+            90, 99, 0, 24, 0, newSource, &prepared));
+        assert(transactionalBank.PrepareAllocation(
+            91, 99, 0, 24, 0, newSource, &stalePrepared));
+        assert(prepared.ReplacesActiveRecord);
+        assert(prepared.RecordIndex == 0);
+        assert(prepared.EvictedRecordId == originalRecordZeroId);
+        assert(transactionalBank.GetActiveCount() == 4);
+
+        // The old record remains live while OPZ key-off acknowledgements are
+        // pending; preparation itself must not erase its timer state.
+        assert(transactionalBank.Tick(events,
+            CTX81ZDelayRecordBank::MaxEventsPerTick) == 4);
+        bool oldRecordStillTicks = false;
+        for (unsigned i = 0; i < 4; ++i)
+            if (events[i].SourceNote == 70
+                && events[i].RecordId == originalRecordZeroId)
+                oldRecordStillTicks = true;
+        assert(oldRecordStillTicks);
+
+        CTX81ZDelayRecordBank::TRecordIdentity created;
+        assert(transactionalBank.CommitAllocation(prepared, &created));
+        assert(created.RecordIndex == 0);
+        assert(created.RecordId != originalRecordZeroId);
+        assert(transactionalBank.GetActiveCount() == 4);
+        assert(!transactionalBank.CommitAllocation(stalePrepared));
+
+        assert(transactionalBank.Tick(events,
+            CTX81ZDelayRecordBank::MaxEventsPerTick) == 4);
+        bool newRecordTicks = false;
+        bool evictedRecordDoesNotTick = false;
+        for (unsigned i = 0; i < 4; ++i)
+        {
+            if (events[i].SourceNote == 90
+                && events[i].RecordId == created.RecordId)
+                newRecordTicks = true;
+            if (events[i].SourceNote == 70
+                && events[i].RecordId == originalRecordZeroId)
+                evictedRecordDoesNotTick = true;
+        }
+        assert(newRecordTicks && !evictedRecordDoesNotTick);
+    }
+
     // When the source key is released before the first timer service,
     // echo and stop countdowns expire together. Firmware processes echo first,
     // then stop, for each record in that timer pass.
