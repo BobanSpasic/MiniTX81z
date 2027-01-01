@@ -194,3 +194,15 @@ must either obtain these values from a fully modeled firmware-equivalent
 transition sequence or defer native Delay activation until the relevant
 state has been established. No provisional velocity-derived value is a
 substitute for these firmware-owned bytes.
+
+## Controller volume ownership: PCED and MIDI CC7
+
+The firmware-facing Delay refresh input `INST_VOLUME[part]` is an effective runtime byte, not the raw PCED volume and not a multiplicative CC7 factor. The host-side `CTX81ZInstrumentVolumeState` models the firmware operations:
+
+- `ApplyF_C7FF(true, performanceVolumes)` and `ApplyPerformanceVolume(part, value)` convert the PCED 0..99 volume into the firmware byte using the firmware scaling routine.
+- `ApplyMidiCC7(part, value)` converts MIDI CC7 (0..127) and overwrites only that part's effective byte, matching `RX_CC_VOLUME`.
+- A later PCED recalculation replaces the effective value from the performance data; a later CC7 replaces it from the MIDI controller. The state therefore represents last-writer ownership, not a persistent PCED value multiplied by a CC7 value.
+
+This must remain distinct from the current ordinary OPZ note-level path in `CTX81ZEngine`, which combines the PCED `TPart::Volume`, the host CC7 state, and Expression when programming active voices. That existing path is not a valid source for native Delay's `INST_VOLUME` input: feeding it into `CTX81ZDelayControllerAdapter::TGlobalRuntimeState::Volume` would apply the wrong representation and potentially double-scale the controller.
+
+The native live integration must therefore initialize the effective-volume state from all eight current PCED part volumes at the same firmware lifecycle point as the Delay runtime seed, apply each received CC7 to its addressed part, and pass the resulting firmware byte unchanged to the per-chip controller adapter. It must also refresh from PCED when a performance is loaded or a part's volume is edited. Until those transitions are wired and tested, the live engine must not claim that its native Delay controller-volume input is complete.
