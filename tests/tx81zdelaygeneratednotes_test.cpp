@@ -10,7 +10,7 @@ static CTX81ZDelayGeneratedNotes::TIdentity Make(
     id.RecordGeneration = recordGeneration;
     id.PerformanceInstrument = instrument;
     id.M0058Selector = selector;
-    id.EchoIndex = static_cast<uint8_t>(voiceGeneration % 127u + 1u);
+    id.EchoIndex = 1;
     id.Note = note;
     id.VoiceGeneration = voiceGeneration;
     return id;
@@ -65,6 +65,11 @@ static void TestExactVoiceGenerationAndSelectors()
         assert(CTX81ZDelayGeneratedNotes::IsValidSelector(valid[i]));
     assert(!CTX81ZDelayGeneratedNotes::IsValidSelector(0x04));
     assert(!CTX81ZDelayGeneratedNotes::IsValidSelector(0x34));
+    assert(CTX81ZDelayGeneratedNotes::SelectorForEchoIndex(1) == 0x0C);
+    assert(CTX81ZDelayGeneratedNotes::SelectorForEchoIndex(2) == 0x14);
+    assert(CTX81ZDelayGeneratedNotes::SelectorForEchoIndex(3) == 0x24);
+    assert(CTX81ZDelayGeneratedNotes::SelectorForEchoIndex(4) == 0x44);
+    assert(CTX81ZDelayGeneratedNotes::SelectorForEchoIndex(127) == 0x44);
 }
 
 
@@ -75,6 +80,7 @@ static void TestEchoStopUsesRecordSelectorAndOccurrence()
     const auto second = Make(0, 44, 2, 0x0C, 60, 401);
     auto secondEcho = second;
     secondEcho.EchoIndex = static_cast<uint8_t>(first.EchoIndex + 1u);
+    secondEcho.M0058Selector = 0x14;
     assert(notes.Start(first));
     assert(notes.Start(secondEcho));
     CTX81ZDelayGeneratedNotes::TIdentity stopped = {};
