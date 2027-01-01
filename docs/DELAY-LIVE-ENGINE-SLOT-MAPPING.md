@@ -124,29 +124,24 @@ Host implementation and tests: src/tx81zengine.h, src/tx81zengine.cpp,
 src/tx81zdelayvoicesnapshot.h, tests/tx81zdelayvoicesnapshot_test.cpp,
 and tests/tx81zengine_test.cpp.
 
-## M784E/M784F are allocation selectors, not sounding-voice selectors
+## M784E/M784F identify performance instruments
 
-The four-record firmware entry points add a stricter requirement to the live
-snapshot boundary. `F_EA0E` and `F_EA9B` compare the calling physical slot
-with `M784E`; `HI_CALL_0F` derives `M784E`/`M784F` from the first two
-allocated physical slots. They do not derive these selectors from whichever
-notes happen to be sounding at the instant of the call.
+The four-record firmware entry points compare the calling instrument index
+with `M784E`. `HI_CALL_0F` scans `M00F6` by performance-part index and
+stores the first two entries with nonzero instrument allocation in
+`M784E` and `M784F`. These selectors are not physical channel numbers and
+do not depend on whichever notes happen to be sounding.
 
-The snapshot builder now exports `M784E` and `M784F` from the supplied
-eight-entry slot-owner map. This is correct only when that map represents
-the chip's stable firmware instrument allocation. The current
-`BuildChipDelayVoiceSnapshot` helper instead builds its map from active
-`TSlot` voices. That active-note map is useful for voice-derived parameter
-snapshots, but it is not yet proven to be the stable allocation map required
-by `M784E`/`M784F`:
+The snapshot builder derives `M784E` and `M784F` from the PCED instrument
+`MaxNotes` values, while it continues to use the eight-entry runtime
+slot-owner map for per-channel voice-derived parameter tables. These are
+separate mappings. The LFO selector `M7846` also encodes the source
+instrument index; its source voice is resolved from the corresponding
+performance instrument, not from a sounding allocator channel.
 
-- it can become empty while firmware instrument slots remain allocated;
-- it can change when a source note is released or stolen;
-- software `TSlot.Active` becomes false while the physical OPZ amplitude
-  envelope may still be releasing.
-
-Therefore do not route `F_EA0E`/`F_EA9B` using the `M784E` value from
-`BuildChipDelayVoiceSnapshot` until the engine exposes a stable per-chip
-instrument allocation map and the post-key-off physical-slot lifetime is
-defined. The new selector fields and tests establish the firmware data shape;
-they do not close this allocator-lifetime question.
+The engine snapshot now supplies the selected voice image for each allocated
+performance instrument separately from its active-channel voice images.
+This corrects the selector and LFO source identity boundary. Remaining
+allocator-lifetime work concerns the runtime per-channel tables and their
+refresh after key-off/steal; it must not be confused with
+`M784E`/`M784F`.
