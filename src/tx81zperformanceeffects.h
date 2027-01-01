@@ -1417,6 +1417,9 @@ public:
         uint32_t EvictedRecordId;
         TSourceIdentity Source;
         bool ReplacesActiveRecord;
+        // Detect accidental edits to this caller-visible preparation value.
+        // This is an integrity check, not a security boundary.
+        uint32_t ValidationTag;
     };
 
     struct TRecordIdentity
@@ -1497,6 +1500,7 @@ public:
         staged.EvictedRecordId = replacing ? m_Records[slot].Age : 0;
         staged.Source = source;
         staged.ReplacesActiveRecord = replacing;
+        staged.ValidationTag = AllocationTag(staged);
         *allocation = staged;
         return true;
     }
@@ -1515,7 +1519,8 @@ public:
             || !IsValidSourceIdentity(allocation.Source)
             || allocation.NewRecordId != expectedRecordId
             || allocation.ExpectedBankAge != m_Age
-            || allocation.ExpectedAllocationGeneration != m_AllocationGeneration)
+            || allocation.ExpectedAllocationGeneration != m_AllocationGeneration
+            || allocation.ValidationTag != AllocationTag(allocation))
             return false;
 
         // Recompute the firmware allocation policy as well as validating the
@@ -1744,6 +1749,33 @@ public:
     }
 
 private:
+    static uint32_t AllocationTag(const TAllocation &allocation)
+    {
+        // Hash fields individually; never include structure padding.
+        uint32_t hash = 2166136261u;
+        const uint32_t values[] = {
+            allocation.SourceNote, allocation.EffectLevel, allocation.Level,
+            allocation.DelayTime, allocation.Pitch, allocation.Feedback,
+            allocation.RecordIndex, allocation.ExpectedBankAge,
+            allocation.ExpectedAllocationGeneration, allocation.NewRecordId,
+            allocation.EvictedRecordId, allocation.Source.Part,
+            allocation.Source.Instrument, allocation.Source.VoiceNumber,
+            allocation.Source.AllocatorToken,
+            allocation.ReplacesActiveRecord ? 1u : 0u
+        };
+        for (unsigned i = 0; i < sizeof(values) / sizeof(values[0]); ++i)
+        {
+            uint32_t value = values[i];
+            for (unsigned byte = 0; byte < 4; ++byte)
+            {
+                hash ^= static_cast<uint8_t>(value);
+                hash *= 16777619u;
+                value >>= 8;
+            }
+        }
+        return hash == 0 ? 1u : hash;
+    }
+
     static bool SameEvent(const TEvent &a, const TEvent &b)
     {
         return a.Type == b.Type && a.SourceNote == b.SourceNote
