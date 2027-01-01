@@ -675,6 +675,27 @@ int main()
     assert(records.GetActiveCount() == 0);
     assert(!records.Allocate(128, 99, 0, 24, 7));
     assert(!records.Allocate(127, 99, 0, 24, 8));
+    // A record must carry either the explicit all-absent legacy identity or
+    // a complete allocator generation. Partial identities are ambiguous and
+    // must be rejected before consuming one of the four firmware records.
+    CTX81ZDelayRecordBank::TSourceIdentity invalidIdentity =
+        { 0xFF, 0xFF, 0xFF, 1 };
+    assert(!records.AllocateOwned(60, 99, 0, 24, 7, invalidIdentity));
+    invalidIdentity.Part = 8;
+    invalidIdentity.Instrument = 0;
+    invalidIdentity.VoiceNumber = 1;
+    assert(!records.AllocateOwned(60, 99, 0, 24, 7, invalidIdentity));
+    invalidIdentity.Part = 0;
+    invalidIdentity.Instrument = 0;
+    invalidIdentity.VoiceNumber = 160;
+    assert(!records.AllocateOwned(60, 99, 0, 24, 7, invalidIdentity));
+    invalidIdentity.Part = 0;
+    invalidIdentity.Instrument = 0;
+    invalidIdentity.VoiceNumber = 1;
+    invalidIdentity.AllocatorToken = 0;
+    assert(!records.AllocateOwned(60, 99, 0, 24, 7, invalidIdentity));
+    assert(records.GetActiveCount() == 0);
+
     CTX81ZDelayRecordBank::TSourceIdentity sourceIdentity =
         { 2, 1, 37, 0x12345678u };
     assert(records.AllocateOwned(127, 99, 0, 24, 7, sourceIdentity));
