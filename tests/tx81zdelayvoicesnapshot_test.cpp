@@ -153,6 +153,18 @@ static void TestNativeEchoEventToLogicalOperatorLevels()
     assert(logicalLevels[2] == 46);
     assert(logicalLevels[3] == 36);
 
+    // M7873 is added after the note/voice calculation and saturates at
+    // 0xFF before the OPZ's seven-bit shift. Exercise the dynamic-table path
+    // independently from the static M78D3/M7943 contribution.
+    dynamicTable[0] = 250;
+    assert(CTX81ZDelayVoiceSnapshot::CalculateEchoOperatorLevels(
+        snapshot, 0, echo, dynamicTable, logicalLevels, &noteResult));
+    assert(noteResult.M78A3[0] == 0xFF);
+    assert(logicalLevels[3] == 0x7F);
+    dynamicTable[0] = 0;
+    assert(CTX81ZDelayVoiceSnapshot::CalculateEchoOperatorLevels(
+        snapshot, 0, echo, dynamicTable, logicalLevels, &noteResult));
+
     // A stop event must not be accepted as a new note and must not publish
     // partial operator levels.
     echo.Type = CTX81ZDelayRecordBank::EchoStop;
