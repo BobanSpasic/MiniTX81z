@@ -109,6 +109,73 @@ static void TestFirmwareLoopOrderMapsToLogicalOperatorLevels()
     assert(memcmp(logical, before, sizeof(logical)) == 0);
 }
 
+static void TestNativeEchoEventToLogicalOperatorLevels()
+{
+    CTX81ZDelayVoiceSnapshot::TState snapshot = {};
+    snapshot.ValidMask = 0x01;
+    snapshot.OperatorEnableMask = 0x0F;
+    snapshot.M791B[0] = 0;
+    uint8_t dynamicTable[64] = {};
+
+    // Give each firmware-loop operator a distinct note-curve value. The
+    // source level is the record's feedback accumulator, not MIDI velocity.
+    uint8_t noteIndex = 0;
+    assert(CTX81ZDelayOperatorLevel::CalculateNoteAdjustmentIndexFromBytes(
+        snapshot.M791B[0], static_cast<uint8_t>(60u - 0x0Du), &noteIndex));
+    static const uint8_t operatorMap[4] = {3, 1, 2, 0};
+    static const uint8_t curveValues[4] = {10, 20, 30, 40};
+    for (unsigned loopOperator = 0; loopOperator < 4; ++loopOperator)
+    {
+        const unsigned voiceIndex = loopOperator * 8u;
+        snapshot.M78D3[voiceIndex] = 0;
+        snapshot.M78D3[voiceIndex + 32u] = 0xFF;
+        const unsigned curveOffset = operatorMap[loopOperator] * 29u;
+        snapshot.M7943[curveOffset + noteIndex] = curveValues[loopOperator];
+    }
+
+    CTX81ZDelayRecordBank::TEvent echo = {};
+    echo.Type = CTX81ZDelayRecordBank::EchoStart;
+    echo.Note = 60;
+    echo.Level = 64; // firmware feedback accumulator M00F1/M00F0
+    uint8_t logicalLevels[4] = {0xA5, 0xA5, 0xA5, 0xA5};
+    CTX81ZDelayVoiceSnapshot::TNoteResult noteResult = {};
+    assert(CTX81ZDelayVoiceSnapshot::CalculateEchoOperatorLevels(
+        snapshot, 0, echo, dynamicTable, logicalLevels, &noteResult));
+
+    // F_A155 emits loop order 0,1,2,3; the driver consumes logical
+    // operator order 3,1,2,0. Each base is (64*255)>>8 + curve.
+    assert(noteResult.M78A3[0] == 73);
+    assert(noteResult.M78A3[1] == 83);
+    assert(noteResult.M78A3[2] == 93);
+    assert(noteResult.M78A3[3] == 103);
+    assert(logicalLevels[0] == 51);
+    assert(logicalLevels[1] == 41);
+    assert(logicalLevels[2] == 46);
+    assert(logicalLevels[3] == 36);
+
+    // A stop event must not be accepted as a new note and must not publish
+    // partial operator levels.
+    echo.Type = CTX81ZDelayRecordBank::EchoStop;
+    const uint8_t before[4] = {
+        logicalLevels[0], logicalLevels[1],
+        logicalLevels[2], logicalLevels[3]
+    };
+    assert(!CTX81ZDelayVoiceSnapshot::CalculateEchoOperatorLevels(
+        snapshot, 0, echo, dynamicTable, logicalLevels));
+    assert(memcmp(logicalLevels, before, sizeof(before)) == 0);
+
+    // Disabled operators are handled by the same transient OP_ENABLE mask
+    // used by the live engine, and become the firmware's $FF sentinel.
+    echo.Type = CTX81ZDelayRecordBank::EchoStart;
+    snapshot.OperatorEnableMask = 0x05;
+    assert(CTX81ZDelayVoiceSnapshot::CalculateEchoOperatorLevels(
+        snapshot, 0, echo, dynamicTable, logicalLevels, &noteResult));
+    assert(noteResult.M78A3[0] == 73);
+    assert(noteResult.M78A3[1] == 0xFF);
+    assert(noteResult.M78A3[2] == 93);
+    assert(noteResult.M78A3[3] == 0xFF);
+}
+
 static void TestOperatorEnableSysExBitOrder()
 {
     // The firmware maps the high-to-low bits of SYSEX_B4 to OP_ENABLE[0..3].
@@ -927,6 +994,7 @@ int main()
            && fA354Accumulators.M77A6[2] == 0x6789);
 
     TestOperatorEnableSysExBitOrder();
+    TestNativeEchoEventToLogicalOperatorLevels();
 
     return 0;
 }
