@@ -1,0 +1,138 @@
+//
+// tx81zdelaygeneratednotes.h
+//
+// Host-side ownership model for firmware-generated Delay voices.
+// Record identity, performance instrument, and M0058 note-class selector
+// are deliberately independent.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+#ifndef _tx81zdelaygeneratednotes_h
+#define _tx81zdelaygeneratednotes_h
+
+#include <stdint.h>
+#include <string.h>
+
+class CTX81ZDelayGeneratedNotes
+{
+public:
+    enum { VoiceCapacity = 32, RecordCount = 4 };
+
+    struct TIdentity
+    {
+        uint8_t RecordIndex;
+        uint32_t RecordGeneration;
+        uint8_t PerformanceInstrument;
+        uint8_t M0058Selector;
+        uint8_t Note;
+        uint32_t VoiceGeneration;
+    };
+
+    struct TEntry
+    {
+        TIdentity Identity;
+        bool Active;
+    };
+
+    CTX81ZDelayGeneratedNotes() { Reset(); }
+
+    void Reset()
+    {
+        memset(m_Entries, 0, sizeof(m_Entries));
+    }
+
+    static bool IsValidSelector(uint8_t selector)
+    {
+        return selector == 0x0Cu || selector == 0x14u
+            || selector == 0x24u || selector == 0x44u;
+    }
+
+    // Register a generated voice only after the allocator has assigned its
+    // concrete voice generation. A duplicate identity is rejected.
+    bool Start(const TIdentity &identity)
+    {
+        if (identity.RecordIndex >= RecordCount
+            || identity.PerformanceInstrument >= 8
+            || !IsValidSelector(identity.M0058Selector)
+            || identity.Note > 127
+            || identity.RecordGeneration == 0
+            || identity.VoiceGeneration == 0
+            || Find(identity) >= 0)
+            return false;
+
+        for (unsigned i = 0; i < VoiceCapacity; ++i)
+        {
+            if (!m_Entries[i].Active)
+            {
+                m_Entries[i].Identity = identity;
+                m_Entries[i].Active = true;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Exact token match prevents a delayed stop from releasing a voice
+    // that has since been stolen and reallocated.
+    bool Stop(const TIdentity &identity)
+    {
+        const int index = Find(identity);
+        if (index < 0) return false;
+        m_Entries[index].Active = false;
+        return true;
+    }
+
+    // Firmware record eviction invalidates only voices owned by that exact
+    // incarnation of the record, not a newer record reusing the same index.
+    unsigned StopRecord(uint8_t recordIndex, uint32_t recordGeneration)
+    {
+        if (recordIndex >= RecordCount || recordGeneration == 0) return 0;
+        unsigned stopped = 0;
+        for (unsigned i = 0; i < VoiceCapacity; ++i)
+        {
+            TEntry &entry = m_Entries[i];
+            if (entry.Active && entry.Identity.RecordIndex == recordIndex
+                && entry.Identity.RecordGeneration == recordGeneration)
+            {
+                entry.Active = false;
+                ++stopped;
+            }
+        }
+        return stopped;
+    }
+
+    bool IsActive(const TIdentity &identity) const
+    {
+        return Find(identity) >= 0;
+    }
+
+    unsigned ActiveCount() const
+    {
+        unsigned count = 0;
+        for (unsigned i = 0; i < VoiceCapacity; ++i)
+            if (m_Entries[i].Active) ++count;
+        return count;
+    }
+
+private:
+    int Find(const TIdentity &identity) const
+    {
+        for (unsigned i = 0; i < VoiceCapacity; ++i)
+        {
+            const TEntry &entry = m_Entries[i];
+            if (entry.Active
+                && entry.Identity.RecordIndex == identity.RecordIndex
+                && entry.Identity.RecordGeneration == identity.RecordGeneration
+                && entry.Identity.PerformanceInstrument == identity.PerformanceInstrument
+                && entry.Identity.M0058Selector == identity.M0058Selector
+                && entry.Identity.Note == identity.Note
+                && entry.Identity.VoiceGeneration == identity.VoiceGeneration)
+                return static_cast<int>(i);
+        }
+        return -1;
+    }
+
+    TEntry m_Entries[VoiceCapacity];
+};
+
+#endif
