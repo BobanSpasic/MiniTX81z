@@ -1462,8 +1462,15 @@ bool CTX81ZEngine::NoteOnUnlocked(unsigned partNumber, uint8_t note, uint8_t vel
             if (m_Slots[i].Age < oldestPartAge) { oldestPartAge = m_Slots[i].Age; oldestPart = static_cast<int>(i); }
         }
     }
-    int slot = freeSlot;
-    if (activeForPart >= part.MaxNotes && oldestPart >= 0) slot = oldestPart;
+    // A generated Delay echo must not evict a sounding voice before its own
+    // OPZ programming and key-on have succeeded. Reserve a genuinely free
+    // physical channel; if none exists, leave the scheduler event pending.
+    int slot = delayGenerated ? freeSlot : freeSlot;
+    if (delayGenerated)
+    {
+        if (slot < 0) return false;
+    }
+    else if (activeForPart >= part.MaxNotes && oldestPart >= 0) slot = oldestPart;
     else if (slot < 0) slot = oldestGlobal;
     if (slot < 0) return false;
 
@@ -1982,27 +1989,34 @@ void CTX81ZEngine::ProcessPerformanceDelayUnlocked(uint32_t frames, uint32_t sam
         // Generated echoes retain their source-note/group identity. This lets
         // Note Off and sustain release the original and its delayed retrigger
         // together, while preventing the echo from recursively scheduling.
-        // DX11 allows four delayed voices to sound at once. When a fifth
-        // retrigger arrives, key off the oldest still-sounding delayed voice.
-        unsigned activeDelayed = 0;
+        // Preserve the oldest generated voice until the replacement has
+        // completed its OPZ start sequence. NoteOnUnlocked reserves only a
+        // free physical channel for generated echoes.
         int oldestDelayedSlot = -1;
         uint32_t oldestDelayedAge = 0xffffffffu;
         for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
         {
             if (!m_Slots[slot].Active || !m_Slots[slot].DelayGenerated) continue;
-            ++activeDelayed;
             if (m_Slots[slot].Age < oldestDelayedAge)
             {
                 oldestDelayedAge = m_Slots[slot].Age;
                 oldestDelayedSlot = static_cast<int>(slot);
             }
         }
-        if (activeDelayed >= 4 && oldestDelayedSlot >= 0)
-            ReleaseSlotUnlocked(static_cast<unsigned>(oldestDelayedSlot), true);
 
         if (!NoteOnUnlocked(GetDelayInstrumentUnlocked(), shifted, event.Velocity,
                             true, event.Note, event.Group, true))
             break;
+
+        // Only after the new voice is sounding may the four-voice Delay cap
+        // retire its oldest predecessor. A failed start leaves all old echoes
+        // untouched and the due event queued for retry.
+        unsigned activeDelayed = 0;
+        for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
+            if (m_Slots[slot].Active && m_Slots[slot].DelayGenerated)
+                ++activeDelayed;
+        if (activeDelayed > 4 && oldestDelayedSlot >= 0)
+            ReleaseSlotUnlocked(static_cast<unsigned>(oldestDelayedSlot), true);
 
         // NoteOnUnlocked has completed its allocator and OPZ start sequence.
         // The engine lock prevents another path from replacing this queue
