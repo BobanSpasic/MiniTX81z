@@ -10,6 +10,7 @@ static CTX81ZDelayGeneratedNotes::TIdentity Make(
     id.RecordGeneration = recordGeneration;
     id.PerformanceInstrument = instrument;
     id.M0058Selector = selector;
+    id.EchoIndex = static_cast<uint8_t>(voiceGeneration % 127u + 1u);
     id.Note = note;
     id.VoiceGeneration = voiceGeneration;
     return id;
@@ -66,6 +67,28 @@ static void TestExactVoiceGenerationAndSelectors()
     assert(!CTX81ZDelayGeneratedNotes::IsValidSelector(0x34));
 }
 
+
+static void TestEchoStopUsesRecordSelectorAndOccurrence()
+{
+    CTX81ZDelayGeneratedNotes notes;
+    const auto first = Make(0, 44, 2, 0x0C, 60, 400);
+    const auto second = Make(0, 44, 2, 0x0C, 60, 401);
+    auto secondEcho = second;
+    secondEcho.EchoIndex = static_cast<uint8_t>(first.EchoIndex + 1u);
+    assert(notes.Start(first));
+    assert(notes.Start(secondEcho));
+    CTX81ZDelayGeneratedNotes::TIdentity stopped = {};
+    assert(!notes.StopEcho(0, 44, 2, 0x0C, first.EchoIndex, 61, &stopped));
+    assert(notes.StopEcho(0, 44, 2, 0x0C, first.EchoIndex, 60, &stopped));
+    assert(stopped.VoiceGeneration == first.VoiceGeneration);
+    assert(!notes.IsActive(first));
+    assert(notes.IsActive(secondEcho));
+    assert(!notes.StopEcho(0, 43, 2, 0x0C, secondEcho.EchoIndex, 60, &stopped));
+    assert(notes.StopEcho(0, 44, 2, 0x0C, secondEcho.EchoIndex, 60, &stopped));
+    assert(stopped.VoiceGeneration == secondEcho.VoiceGeneration);
+    assert(notes.ActiveCount() == 0);
+}
+
 static void TestValidationCapacityAndReset()
 {
     CTX81ZDelayGeneratedNotes notes;
@@ -95,6 +118,7 @@ int main()
     TestThreeIndependentIdentities();
     TestRecordReuseAndStaleStop();
     TestExactVoiceGenerationAndSelectors();
+    TestEchoStopUsesRecordSelectorAndOccurrence();
     TestValidationCapacityAndReset();
     return 0;
 }
