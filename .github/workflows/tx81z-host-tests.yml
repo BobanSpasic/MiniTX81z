@@ -64,3 +64,7 @@ jobs:
         run: sh -x tests/run_tx81zdelaynotehistory_tests.sh
       - name: Firmware Delay accumulator tests
         run: sh -x tests/run_tx81zdelayaccumulator_tests.sh
+      - name: Firmware Delay per-chip refresh bank tests
+        run: sh -x tests/run_tx81zdelayrefreshbank_tests.sh
+      - name: Firmware Delay controller adapter tests
+        run: sh -x tests/run_tx81zdelaycontrolleradapter_tests.sh
