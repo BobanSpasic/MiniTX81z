@@ -1968,16 +1968,17 @@ void CTX81ZEngine::ProcessPerformanceDelayUnlocked(uint32_t frames, uint32_t sam
     m_PerformanceEffectFrameRemainder = static_cast<uint32_t>(numerator % sampleRate);
 
     CTX81ZDelayScheduler::TEvent event;
-    while (m_DelayScheduler.PopDue(m_PerformanceEffectMilliseconds, &event))
+    while (m_DelayScheduler.PeekDue(m_PerformanceEffectMilliseconds, &event))
     {
-        // F_EB28 applies the pitch interval once per echo and folds notes
-        // outside MIDI's range by octaves. Use the firmware-derived helper.
+        // Keep the event queued until its generated voice has been accepted.
+        // This prevents a transient allocation/OPZ failure from silently
+        // consuming a due echo and losing it permanently.
         uint8_t shifted = 0;
         const unsigned pitchParameter =
             static_cast<unsigned>(event.PitchSemitones + 24);
         if (!CTX81ZDelayPitch::Calculate(event.Note, pitchParameter,
                                          event.EchoCount, &shifted))
-            continue;
+            break;
         // Generated echoes retain their source-note/group identity. This lets
         // Note Off and sustain release the original and its delayed retrigger
         // together, while preventing the echo from recursively scheduling.
@@ -1999,8 +2000,15 @@ void CTX81ZEngine::ProcessPerformanceDelayUnlocked(uint32_t frames, uint32_t sam
         if (activeDelayed >= 4 && oldestDelayedSlot >= 0)
             ReleaseSlotUnlocked(static_cast<unsigned>(oldestDelayedSlot), true);
 
-        NoteOnUnlocked(GetDelayInstrumentUnlocked(), shifted, event.Velocity,
-                       true, event.Note, event.Group, true);
+        if (!NoteOnUnlocked(GetDelayInstrumentUnlocked(), shifted, event.Velocity,
+                            true, event.Note, event.Group, true))
+            break;
+
+        // NoteOnUnlocked has completed its allocator and OPZ start sequence.
+        // The engine lock prevents another path from replacing this queue
+        // entry between PeekDue and CommitDue.
+        if (!m_DelayScheduler.CommitDue(m_PerformanceEffectMilliseconds, event))
+            break;
     }
 }
 
