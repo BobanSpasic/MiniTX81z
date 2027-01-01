@@ -57,7 +57,7 @@ bool CTX81ZEngine::LoadVoiceBank(unsigned bankNumber, const CTX81ZSysEx::TVoiceB
 {
     if (bankNumber >= VoiceBankCount) return false;
     m_Lock.Acquire();
-    ClearSlotsUnlocked();
+    if (!ClearSlotsUnlocked()) { m_Lock.Release(); return false; }
     for (unsigned i = 0; i < VoicesPerBank; ++i)
     {
         CTX81ZVoice voice(bank.Voice[i]);
@@ -164,7 +164,7 @@ bool CTX81ZEngine::SetPerformance(unsigned performanceNumber)
     if (performanceNumber >= PerformanceCount) return false;
     m_Lock.Acquire();
     if (!m_PerformanceValid[performanceNumber]) { m_Lock.Release(); return false; }
-    ClearSlotsUnlocked();
+    if (!ClearSlotsUnlocked()) { m_Lock.Release(); return false; }
     m_CurrentPerformance = m_PerformanceBank[performanceNumber];
     m_CurrentPerformanceNumber = static_cast<int>(performanceNumber);
     m_bGlobalLFOProgrammed = false;
@@ -178,7 +178,9 @@ bool CTX81ZEngine::LoadPerformanceEdit(const uint8_t *pcedData)
 {
     CTX81ZPerformance temp;
     if (pcedData == 0 || !temp.LoadPCED(pcedData)) return false;
-    m_Lock.Acquire(); ClearSlotsUnlocked(); m_CurrentPerformance = temp;
+    m_Lock.Acquire();
+    if (!ClearSlotsUnlocked()) { m_Lock.Release(); return false; }
+    m_CurrentPerformance = temp;
     m_CurrentPerformanceNumber = -1; m_bGlobalLFOProgrammed = false;
     ProgramGlobalLFOUnlocked();
     UpdateGlobalLFOControllerDepthsUnlocked();
@@ -791,10 +793,11 @@ bool CTX81ZEngine::SetGlobals(const CTX81ZPerformance::TGlobals *globals)
     CTX81ZPerformance updated = m_CurrentPerformance;
     CTX81ZPerformance::TGlobals previous;
     const bool result = updated.GetGlobals(&previous) && updated.SetGlobals(globals);
-    if (result)
+    bool applied = result;
+    if (applied && previous.AssignMode != globals->AssignMode)
+        applied = ClearSlotsUnlocked();
+    if (applied)
     {
-        if (previous.AssignMode != globals->AssignMode)
-            ClearSlotsUnlocked();
         m_CurrentPerformance = updated;
         m_CurrentPerformanceNumber = -1;
     }
@@ -1157,19 +1160,25 @@ void CTX81ZEngine::EndNotesForVoiceUnlocked(unsigned voiceNumber)
     }
 }
 
-void CTX81ZEngine::ClearSlotsUnlocked()
+bool CTX81ZEngine::ClearSlotsUnlocked()
 {
+    // Do not discard scheduler, source-key, or mono ownership until every
+    // active hardware channel has acknowledged its key-off. A failed bus
+    // operation leaves the remaining channels owned and permits a retry.
+    bool result = true;
+    for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
+        result = ReleaseSlotUnlocked(i) && result;
+    if (!result) return false;
     m_DelayScheduler.Reset();
     m_DelaySourceTracker.Reset();
     m_PerformanceEffectMilliseconds = 0;
     m_PerformanceEffectFrameRemainder = 0;
-    for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
-        ReleaseSlotUnlocked(i);
     for (unsigned part = 0; part < PartCount; ++part)
     {
         m_PartState[part].HasLastNote = false;
         m_PartState[part].MonoNoteCount = 0;
     }
+    return true;
 }
 
 bool CTX81ZEngine::StartMonoNoteUnlocked(unsigned partNumber, uint8_t note, uint8_t velocity, int slot, uint32_t noteAge)
