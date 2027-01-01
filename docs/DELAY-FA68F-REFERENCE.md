@@ -3203,3 +3203,28 @@ mapping unresolved. The front-panel item-to-editor-identifier mapping and
 the behavior of active notes during that edit still need direct evidence.
 No live mode-transition policy should be implemented from the dispatch
 table alone.
+
+
+### Menu display routing for Effect Select (2027-01-01)
+
+The low-ROM display router establishes how the label is selected:
+
+- When `M7788 == 0`, `C_9F1A` dispatches on `M7774` through
+  `GETSTR_T1`; table index 26 resolves to `S_EFFECT_SEL`.
+- `T_STRINGS_1` entry 26 is explicitly `S_EFFECT_SEL`. Its trailing
+  `$17` remains a display-string token.
+- When `M7788 == 1`, display routing instead enters `C_9F75` and
+  uses `T_STRINGS_2` (including per-subfield offsets derived from
+  `M7789`). When `M7788 >= 2`, it uses the separate `C_9FAC`
+  routing path.
+- Thus the display path confirms the menu item index, but still does not
+  establish the editor parameter identifier passed to `F_B1DD`, nor the
+  pointer in `M7781` at the moment of value change. Display selection and
+  edit dispatch are separate stages.
+
+The next trace must follow the key/edit-entry path that sets up the active
+parameter after `C_9F1A` displays index 26. In particular, record the
+values of `M7774`, `M7775`, `M7788`, `M7789`, and `M778C`
+at entry to `F_B1DD`, and determine whether `M7781` resolves to
+`PFM_EDIT_EFFECT` (PCED offset 98). Until that is known, do not change
+live mode transition behavior.
