@@ -2434,12 +2434,15 @@ bool CTX81ZEngine::ProgramChangeChannel(uint8_t channel, uint8_t program, unsign
             const unsigned voice = selectedBank * VoicesPerBank + program;
             part.VoiceNumberMSB = static_cast<uint8_t>(voice / 128);
             part.VoiceNumber = static_cast<uint8_t>(voice % 128);
+            bool released = true;
+            for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
+                if ((m_Slots[slot].Active || m_Slots[slot].PitchEGRelease)
+                    && m_Slots[slot].Part == p)
+                    released = ReleaseSlotUnlocked(slot) && released;
+            if (!released) { result = false; continue; }
             result = m_CurrentPerformance.SetPart(p, &part) && result;
             m_PartState[p].HasLastNote = false;
             m_PartState[p].MonoNoteCount = 0;
-            for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
-                if ((m_Slots[slot].Active || m_Slots[slot].PitchEGRelease)
-                    && m_Slots[slot].Part == p) ReleaseSlotUnlocked(slot);
         }
     }
     m_bGlobalLFOProgrammed = false;
@@ -2461,6 +2464,14 @@ bool CTX81ZEngine::ProgramChangeVoiceTarget(unsigned partNumber, unsigned voiceT
         part.VoiceNumber = static_cast<uint8_t>(voiceTarget % 128u);
         result = updated.SetPart(partNumber, &part) && updated.HasValidVoiceBudget();
     }
+    if (result && previousVoice != voiceTarget)
+    {
+        for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
+            if ((m_Slots[slot].Active || m_Slots[slot].PitchEGRelease)
+                && m_Slots[slot].Part == partNumber
+                && !ReleaseSlotUnlocked(slot))
+            { result = false; break; }
+    }
     if (result)
     {
         m_CurrentPerformance = updated;
@@ -2468,10 +2479,6 @@ bool CTX81ZEngine::ProgramChangeVoiceTarget(unsigned partNumber, unsigned voiceT
         {
             m_PartState[partNumber].HasLastNote = false;
             m_PartState[partNumber].MonoNoteCount = 0;
-            for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
-                if ((m_Slots[slot].Active || m_Slots[slot].PitchEGRelease)
-                    && m_Slots[slot].Part == partNumber)
-                    ReleaseSlotUnlocked(slot);
         }
         m_CurrentPerformanceNumber = -1;
         m_bGlobalLFOProgrammed = false;
@@ -2536,16 +2543,24 @@ bool CTX81ZEngine::ProgramChangeIndividualChannel(uint8_t channel, unsigned voic
     result = result && handled && updated.HasValidVoiceBudget();
     if (result)
     {
+        for (unsigned partNumber = 0; partNumber < PartCount && result; ++partNumber)
+        {
+            if (!changed[partNumber]) continue;
+            for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
+                if ((m_Slots[slot].Active || m_Slots[slot].PitchEGRelease)
+                    && m_Slots[slot].Part == partNumber
+                    && !ReleaseSlotUnlocked(slot))
+                { result = false; break; }
+        }
+    }
+    if (result)
+    {
         m_CurrentPerformance = updated;
         for (unsigned partNumber = 0; partNumber < PartCount; ++partNumber)
         {
             if (!changed[partNumber]) continue;
             m_PartState[partNumber].HasLastNote = false;
             m_PartState[partNumber].MonoNoteCount = 0;
-            for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
-                if ((m_Slots[slot].Active || m_Slots[slot].PitchEGRelease)
-                    && m_Slots[slot].Part == partNumber)
-                    ReleaseSlotUnlocked(slot);
         }
         m_CurrentPerformanceNumber = -1;
         m_bGlobalLFOProgrammed = false;
