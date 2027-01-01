@@ -1837,6 +1837,13 @@ public:
         return RemoveToken(source->AllocatorToken);
     }
 
+    bool GetAt(unsigned index, TSource *source) const
+    {
+        if (source == 0 || index >= m_Count) return false;
+        *source = m_Sources[index];
+        return true;
+    }
+
     bool MarkSustained(uint32_t allocatorToken)
     {
         for (unsigned i = 0; i < m_Count; ++i)
