@@ -138,6 +138,9 @@ public:
     { return m_Initialized && m_Refresh.GetPendingA68FResult(chip, result); }
     bool CompleteNextA68F(unsigned chip)
     { return m_Initialized && m_Refresh.CompleteNextA68F(chip); }
+    bool GetChipRefreshState(unsigned chip,
+        CTX81ZDelayRefreshCoordinator::TState *state) const
+    { return m_Initialized && m_Refresh.GetChipState(chip, state); }
 
     // The caller holds the engine lock while mutating the shared firmware
     // overlay or record/source ledgers.
