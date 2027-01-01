@@ -1643,8 +1643,23 @@ bool CTX81ZEngine::NoteOffUnlocked(unsigned partNumber, uint8_t note)
             { ownerStillAllocated = true; break; }
         if (!ownerStillAllocated)
         {
-            m_DelaySourceTracker.RemoveToken(groupAge);
+            // The source allocator slot may have been stolen while one or
+            // more generated Delay voices are still sounding. Retire only
+            // echoes carrying this exact source generation, and keep the
+            // ledger/queued recurrence intact if any OPZ key-off is rejected.
+            bool releaseComplete = true;
+            for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
+            {
+                if (!m_Slots[i].Active || !m_Slots[i].DelayGenerated
+                    || m_Slots[i].Part != partNumber
+                    || m_Slots[i].ChordGroupAge != groupAge)
+                    continue;
+                if (!ReleaseSlotUnlocked(i, true))
+                    releaseComplete = false;
+            }
+            if (!releaseComplete) return false;
             m_DelayScheduler.CancelGroup(groupAge);
+            m_DelaySourceTracker.RemoveToken(groupAge);
             return true;
         }
     }
