@@ -1575,7 +1575,8 @@ bool CTX81ZEngine::NoteOffUnlocked(unsigned partNumber, uint8_t note)
             { oldestAge = state.MonoNotes[i].Age; found = static_cast<int>(i); }
         if (found < 0) return false;
         const TMonoNote originalEntry = state.MonoNotes[found];
-        if (global.SustainEnable && state.Sustain)
+        const bool retainedBySustain = global.SustainEnable && state.Sustain;
+        if (retainedBySustain)
         { state.MonoNotes[found].KeyDown = false; state.MonoNotes[found].Sustained = true; }
         else
         {
@@ -1592,7 +1593,9 @@ bool CTX81ZEngine::NoteOffUnlocked(unsigned partNumber, uint8_t note)
         {
             // Restore the logical key if the OPZ rejected the release or
             // replacement. A repeated Note Off can then retry the transition.
-            if (state.MonoNoteCount < MonoNoteStackSize)
+            if (retainedBySustain)
+                state.MonoNotes[found] = originalEntry;
+            else if (state.MonoNoteCount < MonoNoteStackSize)
             {
                 for (unsigned i = state.MonoNoteCount; i > static_cast<unsigned>(found); --i)
                     state.MonoNotes[i] = state.MonoNotes[i - 1];
@@ -1708,24 +1711,27 @@ bool CTX81ZEngine::SetSustainUnlocked(unsigned part, bool enabled)
             }
         if (result)
             m_DelaySourceTracker.RemoveSustained(static_cast<uint8_t>(part));
-        for (unsigned i = 0; i < m_PartState[part].MonoNoteCount; )
+        if (result)
         {
-            if (m_PartState[part].MonoNotes[i].Sustained)
+            for (unsigned i = 0; i < m_PartState[part].MonoNoteCount; )
             {
-                for (unsigned j = i + 1; j < m_PartState[part].MonoNoteCount; ++j)
-                    m_PartState[part].MonoNotes[j - 1] = m_PartState[part].MonoNotes[j];
-                --m_PartState[part].MonoNoteCount;
+                if (m_PartState[part].MonoNotes[i].Sustained)
+                {
+                    for (unsigned j = i + 1; j < m_PartState[part].MonoNoteCount; ++j)
+                        m_PartState[part].MonoNotes[j - 1] = m_PartState[part].MonoNotes[j];
+                    --m_PartState[part].MonoNoteCount;
+                }
+                else ++i;
             }
-            else ++i;
+            CTX81ZPerformance::TPart currentPart; CTX81ZVoice currentVoice;
+            CTX81ZVoice::TGlobal currentGlobal; CTX81ZPerformance::TGlobals currentGlobals;
+            const bool mono = m_CurrentPerformance.GetPart(part, &currentPart)
+                && GetVoiceUnlocked(currentPart.VoiceNumberMSB * 128u + currentPart.VoiceNumber, &currentVoice)
+                && currentVoice.GetGlobalParameters(&currentGlobal)
+                && m_CurrentPerformance.GetGlobals(&currentGlobals)
+                && (currentGlobal.MonoMode || currentGlobals.AssignMode != 0);
+            if (mono) result = RestoreMonoNoteUnlocked(part) && result;
         }
-        CTX81ZPerformance::TPart currentPart; CTX81ZVoice currentVoice;
-        CTX81ZVoice::TGlobal currentGlobal; CTX81ZPerformance::TGlobals currentGlobals;
-        const bool mono = m_CurrentPerformance.GetPart(part, &currentPart)
-            && GetVoiceUnlocked(currentPart.VoiceNumberMSB * 128u + currentPart.VoiceNumber, &currentVoice)
-            && currentVoice.GetGlobalParameters(&currentGlobal)
-            && m_CurrentPerformance.GetGlobals(&currentGlobals)
-            && (currentGlobal.MonoMode || currentGlobals.AssignMode != 0);
-        if (mono) result = RestoreMonoNoteUnlocked(part) && result;
         if (!result) return false;
     }
     return true;
