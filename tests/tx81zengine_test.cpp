@@ -376,6 +376,49 @@ int main()
     assert(failureEngine.AllNotesOff(0));
     assert(failureEngine.GetActiveVoiceCount() == 0);
 
+    // Firmware HI_CALL_00 keys off all eight OPZ channels when Effect Select
+    // changes. Retire host note/source ownership only after every channel
+    // key-off has been acknowledged.
+    CTestSink effectChangeSink;
+    CTX81ZEngine effectChangeEngine(&effectChangeSink);
+    assert(effectChangeEngine.LoadVoiceBank(0, voiceBank));
+    assert(effectChangeEngine.LoadPerformanceEdit(failurePced));
+    assert(effectChangeEngine.NoteOn(0, 60, 100));
+    assert(effectChangeEngine.GetActiveVoiceCount() == 1);
+    effectChangeSink.Writes.clear();
+    CTX81ZPerformance::TGlobals effectChangeGlobals;
+    assert(effectChangeEngine.GetGlobals(&effectChangeGlobals));
+    effectChangeGlobals.EffectSelect = 1;
+    assert(effectChangeEngine.SetGlobals(&effectChangeGlobals));
+    assert(effectChangeEngine.GetActiveVoiceCount() == 0);
+    assert(!effectChangeEngine.NoteOff(0, 60));
+    assert(effectChangeSink.Writes.size() == 8);
+    for (unsigned channel = 0; channel < 8; ++channel)
+    {
+        assert(effectChangeSink.Writes[channel].Address == 0x08);
+        assert(effectChangeSink.Writes[channel].Data == channel);
+    }
+
+    // A failed key-off leaves the selector and host ownership unchanged;
+    // retrying the same update completes the all-channel transition.
+    CTestSink effectChangeRetrySink;
+    CTX81ZEngine effectChangeRetryEngine(&effectChangeRetrySink);
+    assert(effectChangeRetryEngine.LoadVoiceBank(0, voiceBank));
+    assert(effectChangeRetryEngine.LoadPerformanceEdit(failurePced));
+    assert(effectChangeRetryEngine.NoteOn(0, 61, 100));
+    CTX81ZPerformance::TGlobals retryGlobals;
+    assert(effectChangeRetryEngine.GetGlobals(&retryGlobals));
+    retryGlobals.EffectSelect = 1;
+    effectChangeRetrySink.FailNextKeyOff = true;
+    effectChangeRetrySink.KeyOffsBeforeFailure = 2;
+    assert(!effectChangeRetryEngine.SetGlobals(&retryGlobals));
+    assert(effectChangeRetryEngine.GetActiveVoiceCount() == 1);
+    CTX81ZPerformance::TGlobals unchangedGlobals;
+    assert(effectChangeRetryEngine.GetGlobals(&unchangedGlobals));
+    assert(unchangedGlobals.EffectSelect == 0);
+    assert(effectChangeRetryEngine.SetGlobals(&retryGlobals));
+    assert(effectChangeRetryEngine.GetActiveVoiceCount() == 0);
+
     assert(failureEngine.NoteOn(0, 63, 100));
     failureSink.FailNextKeyOff = true;
     assert(!failureEngine.ProgramChangeVoiceTarget(0, 1));
