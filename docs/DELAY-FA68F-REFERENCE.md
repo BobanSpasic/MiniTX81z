@@ -3228,3 +3228,32 @@ values of `M7774`, `M7775`, `M7788`, `M7789`, and `M778C`
 at entry to `F_B1DD`, and determine whether `M7781` resolves to
 `PFM_EDIT_EFFECT` (PCED offset 98). Until that is known, do not change
 live mode transition behavior.
+
+### Candidate function-index `$1A` editor setup (2027-01-01)
+
+The editor setup path was traced one step further, but it still does not
+identify a safe Effect Select callback:
+
+- In the low-ROM display path, `M7788 == 0` and `M7774 == $1A`
+  select `T_STRINGS_1[26]`, i.e. `S_EFFECT_SEL`.
+- If that same `M7774 == $1A` is passed to `F_B1DD` with
+  `M7788 == 0`, its pointer-setup table falls into the
+  `$18..$1E` range handled by `C_B2B4`. That routine selects
+  `T_PARAM_RANGE[1]` as the pointer source. The table entry is
+  `M7570`, not `PFM_EDIT_EFFECT`.
+- With `M7788 != 0`, `F_B1DD` instead enters `C_B339`, where
+  identifier `$1A` dispatches to `C_B4F7`. That path's pointer
+  selection depends on `M7789` and may use a different
+  `T_PARAM_RANGE` entry; it is not enough to infer the PCED global
+  field without the actual runtime subfield index.
+- This reinforces that the visible menu index alone is not the complete
+  edit identifier. The same numeric value can enter different pointer
+  setup paths according to `M7788`, and the selected address is not
+  necessarily the Effect Select byte.
+
+Do not interpret the above as proof that the firmware writes `M7570`
+when the user edits Effect Select; it is a conditional path observation.
+The missing link is the key handler/caller that establishes the active
+`M7788`, `M7789`, and `M7774` before `F_B1DD` is invoked from
+that specific front-panel menu item. The PCED offset-98 pointer and the
+sounding-note behavior remain unproven.
