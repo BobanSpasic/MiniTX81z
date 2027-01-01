@@ -115,10 +115,13 @@ the firmware M7873 refresh coordinator. Keep those paths separate.
 ## Current integration status
 
 No live Note On/CMI wiring has been added. Runtime-owner and per-slot voice
-inputs are pure snapshot-builder options and do no I/O. The engine does not
-yet expose a coherent per-chip snapshot method, because the physical-channel
-release lifetime and controller/effect snapshot boundary still need to be
-established. The shared 32-note allocator remains unchanged.
+inputs are pure snapshot-builder options and do no I/O. The engine now exposes
+`BuildChipDelayVoiceSnapshot(chipNumber, ...)`, which captures the current
+runtime owner map and actual per-slot voice images for one physical chip under
+the engine lock. This resolves snapshot construction for currently allocated
+slots; it does not resolve the physical-channel release lifetime after
+allocator key-off or the controller/effect snapshot boundary. The shared
+32-note allocator remains unchanged.
 
 Host implementation and tests: src/tx81zengine.h, src/tx81zengine.cpp,
 src/tx81zdelayvoicesnapshot.h, tests/tx81zdelayvoicesnapshot_test.cpp,
