@@ -85,8 +85,14 @@ int main()
     memset(voiceScale, 0xFF, sizeof(voiceScale));
     CTX81ZDelayFirmwareRefresh::TResult result;
 
-    // An effect transition may not discard an outstanding refresh plan.
+    // Re-selecting the current mode is a true no-op even while a refresh
+    // plan is outstanding; changing modes must wait for its acknowledgements.
     FillSeeds(seeds, 30);
+    assert(runtime.ChangeEffectSelect(1, seeds));
+    assert(runtime.GetRecordBank()->GetActiveCount() == 1);
+    assert(runtime.GetSourceTracker()->GetCount() == 1);
+
+    // An effect transition may not discard an outstanding refresh plan.
     assert(!runtime.ChangeEffectSelect(2, seeds));
     assert(runtime.GetEffectSelect() == 1);
     assert(runtime.GetRecordBank()->GetActiveCount() == 1);
