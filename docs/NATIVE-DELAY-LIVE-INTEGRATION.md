@@ -151,3 +151,9 @@ existing refresh scheduler/coordinator tests. They do not establish the
 initial RAM contents for every boot or effect-mode transition; those seed
 values remain explicit until the complete firmware initialization path is
 transcribed and tested.
+Effect-mode transitions also refuse to replace the per-chip refresh bank
+while any chip has an outstanding CMI/Note-On refresh plan. The caller must
+finish the ordered F_ECFE/F_A68F acknowledgements first; this prevents an
+old prepared OPZ batch from being silently discarded during a mode change.
+The runtime-owner regression test covers both this busy-plan guard and the
+all-or-nothing seed validation.
