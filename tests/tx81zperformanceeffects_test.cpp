@@ -965,6 +965,20 @@ int main()
         forged = prepared;
         ++forged.NewRecordId;
         assert(!transactionalBank.CommitAllocation(forged));
+        // In-range changes to recurrence parameters and ownership must also
+        // invalidate the prepared value; range checks alone are insufficient.
+        forged = prepared;
+        forged.DelayTime = 1;
+        assert(!transactionalBank.CommitAllocation(forged));
+        forged = prepared;
+        forged.Pitch = 25;
+        assert(!transactionalBank.CommitAllocation(forged));
+        forged = prepared;
+        forged.Feedback = 1;
+        assert(!transactionalBank.CommitAllocation(forged));
+        forged = prepared;
+        forged.Source.AllocatorToken ^= 1u;
+        assert(!transactionalBank.CommitAllocation(forged));
         assert(transactionalBank.GetActiveCount() == 4);
 
         // The old record remains addressable while OPZ key-off
