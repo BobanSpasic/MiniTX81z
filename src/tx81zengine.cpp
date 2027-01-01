@@ -1718,12 +1718,15 @@ bool CTX81ZEngine::SetSustainUnlocked(unsigned part, bool enabled)
             if (m_Slots[i].Active && m_Slots[i].Part == part && m_Slots[i].Sustained)
             {
                 const uint32_t groupAge = m_Slots[i].ChordGroupAge;
-                if (part == GetDelayInstrumentUnlocked())
-                    m_DelayScheduler.CancelGroup(groupAge);
                 if (ReleaseSlotUnlocked(i, true))
                 {
+                    // Keep delayed events and source ownership intact until
+                    // the OPZ acknowledges the corresponding key-off.
                     if (part == GetDelayInstrumentUnlocked())
+                    {
+                        m_DelayScheduler.CancelGroup(groupAge);
                         m_DelaySourceTracker.RemoveToken(groupAge);
+                    }
                 }
                 else result = false;
             }
@@ -1779,12 +1782,14 @@ bool CTX81ZEngine::AllNotesOff(unsigned part)
 { if (part >= PartCount) return false; m_Lock.Acquire(); bool r = AllNotesOffUnlocked(part); m_Lock.Release(); return r; }
 bool CTX81ZEngine::AllNotesOffUnlocked(unsigned part)
 {
-    if (part == GetDelayInstrumentUnlocked()) m_DelayScheduler.Reset();
     bool result = true;
     for (unsigned i = 0; i < m_nChipCount * ChannelsPerChip; ++i)
         if (m_Slots[i].Active && m_Slots[i].Part == part)
             result = ReleaseSlotUnlocked(i, true) && result;
     if (!result) return false;
+    // Do not discard pending Delay ownership until every active voice has
+    // acknowledged key-off; a failed OPZ write must remain retryable.
+    if (part == GetDelayInstrumentUnlocked()) m_DelayScheduler.Reset();
     m_DelaySourceTracker.ClearPart(static_cast<uint8_t>(part));
     m_PartState[part].HasLastNote = false;
     m_PartState[part].MonoNoteCount = 0;
