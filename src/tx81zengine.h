@@ -188,6 +188,7 @@ private:
                                                        uint8_t *validMask);
     void ProgramGlobalLFOUnlocked();
     bool UpdateGlobalLFOControllerDepthsUnlocked();
+    unsigned GetDelayInstrumentUnlocked() const;
     void ProcessPerformanceDelayUnlocked(uint32_t frames, uint32_t sampleRate);
     CTX81ZOPZDriver m_Driver[ChipCount];
     unsigned m_nChipCount;
