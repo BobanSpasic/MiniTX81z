@@ -693,6 +693,39 @@ int main()
     delayEngine.AdvancePitchEnvelope(6240, 48000);
     assert(delayEngine.GetActiveVoiceCount() == 0);
 
+    // M784E is the first enabled performance instrument, not hard-coded
+    // part zero. Delay source notes, generated retriggers, Note Off and
+    // All Notes Off must all follow part 1 when part 0 has no allocation.
+    CTestSink selectedDelaySink;
+    CTX81ZEngine selectedDelayEngine(&selectedDelaySink);
+    assert(selectedDelayEngine.LoadVoiceBank(0, voiceBank));
+    assert(selectedDelayEngine.LoadEffectGroup(1, effectMessage, effectLength));
+    CTX81ZPerformance selectedDelayPerformance;
+    for (unsigned instrument = 0; instrument < CTX81ZEngine::PartCount; ++instrument)
+    {
+        CTX81ZPerformance::TPart selectedPart;
+        assert(selectedDelayPerformance.GetPart(instrument, &selectedPart));
+        selectedPart.MaxNotes = instrument == 1 ? 8 : 0;
+        selectedPart.VoiceNumber = 0;
+        assert(selectedDelayPerformance.SetPart(instrument, &selectedPart));
+    }
+    CTX81ZPerformance::TGlobals selectedDelayGlobals;
+    assert(selectedDelayPerformance.GetGlobals(&selectedDelayGlobals));
+    selectedDelayGlobals.EffectSelect = 4; // Delay, EFG2.
+    assert(selectedDelayPerformance.SetGlobals(&selectedDelayGlobals));
+    uint8_t selectedDelayPCED[CTX81ZPerformance::DataSize];
+    assert(selectedDelayPerformance.ExportPCED(selectedDelayPCED));
+    assert(selectedDelayEngine.LoadPerformanceEdit(selectedDelayPCED));
+    assert(selectedDelayEngine.NoteOn(1, 60, 100));
+    selectedDelayEngine.AdvancePitchEnvelope(6240, 48000);
+    assert(selectedDelayEngine.GetActiveVoiceCount() == 2);
+    assert(selectedDelayEngine.NoteOff(1, 60));
+    assert(selectedDelayEngine.GetActiveVoiceCount() == 0);
+    assert(selectedDelayEngine.NoteOn(1, 62, 100));
+    assert(selectedDelayEngine.AllNotesOff(1));
+    selectedDelayEngine.AdvancePitchEnvelope(6240, 48000);
+    assert(selectedDelayEngine.GetActiveVoiceCount() == 0);
+
     // Drain the four PR3 release trajectories before the following PEG
     // register-order assertions, which intentionally inspect the last writes.
     engine.AdvancePitchEnvelope(2400, 48000);
