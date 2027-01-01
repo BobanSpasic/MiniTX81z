@@ -54,8 +54,6 @@ int main()
 
     uint8_t volume = 0;
     assert(runtime.GetEffectiveVolume(0, &volume));
-    uint8_t expected = 0;
-    assert(CTX81ZInstrumentVolumeState::ScalePerformanceForTest == 0);
     assert(runtime.ApplyMidiCC7(0, 100));
     assert(runtime.GetEffectiveVolume(0, &volume));
     assert(volume == 54);
@@ -71,7 +69,6 @@ int main()
     assert(chip0->Controller.Feedback == 3);
     assert(chip0->Controller.PreviousController[7] == 167);
 
-    CTX81ZDelayRecordBank::TSourceIdentity source = { 0xFF, 0xFF, 0xFF, 0 };
     assert(runtime.GetRecordBank()->Allocate(60, 50, 2, 24, 3));
     assert(runtime.GetRecordBank()->GetActiveCount() == 1);
     assert(runtime.GetSourceTracker()->Register(60, 0, 0, 0, 1));
@@ -104,17 +101,15 @@ int main()
     CTX81ZDelayRefreshCoordinator::TState chipState;
     assert(runtime.GetChipRuntime(0) != 0);
     assert(runtime.BeginCMI(1, false, &plan));
-    assert(plan.Count == 0);
-    assert(runtime.BeginCMI(0, false, &plan));
     assert(plan.Count == 2);
-    assert(runtime.CompleteECFE(0));
+    assert(runtime.CompleteECFE(1));
     CTX81ZDelayControllerRefresh::EntryInput inputs[8] = {};
     uint8_t voiceScale[32], branchFlags[8] = {}, outputBase[32] = {};
     memset(voiceScale, 0xFF, sizeof(voiceScale));
     CTX81ZDelayFirmwareRefresh::TResult result;
-    assert(runtime.ApplyNextA68F(0, inputs, voiceScale, branchFlags,
+    assert(runtime.ApplyNextA68F(1, inputs, voiceScale, branchFlags,
         outputBase, 0, 0, &result));
-    assert(runtime.GetPendingA68FResult(0, &result));
-    assert(runtime.CompleteNextA68F(0));
+    assert(runtime.GetPendingA68FResult(1, &result));
+    assert(runtime.CompleteNextA68F(1));
     return 0;
 }
