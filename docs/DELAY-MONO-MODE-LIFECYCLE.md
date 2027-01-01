@@ -116,11 +116,15 @@ ownership token needed by the direct generated-note path. A token carries:
 - the pitch and a unique allocator voice-generation value.
 
 The helper has bounded capacity matching the shared 32-voice allocator.
-It supports exact-token stop and record-incarnation eviction. A stale stop
-or eviction for an older record generation cannot release a replacement
-voice. The helper deliberately does not allocate voices, send OPZ writes,
-calculate feedback, or alter the mono key stack; those responsibilities
-remain with the engine integration.
+It supports exact-token stop and record-incarnation eviction. Live stop
+handling uses a prepare/commit sequence: look up the exact token, perform
+the OPZ key-off, then retire ownership only after the driver acknowledges
+the write. Record eviction similarly snapshots all owned tokens and commits
+only after the complete stop set has been validated. A stale stop or
+eviction for an older record generation cannot release a replacement voice.
+The helper deliberately does not allocate voices, send OPZ writes, calculate
+feedback, or alter the mono key stack; those responsibilities remain with
+the engine integration.
 
 Host tests cover the independent identity dimensions, repeated pitches,
 record-index reuse, stale stop protection, selector validation, capacity,
