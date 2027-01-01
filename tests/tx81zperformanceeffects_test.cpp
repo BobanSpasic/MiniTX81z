@@ -780,6 +780,11 @@ int main()
         assert(nextPlan.EventCount == 1);
         assert(nextPlan.Events[0].EchoIndex == 2);
         assert(transactionalTickBank.CommitTick(nextPlan));
+        CTX81ZDelayRecordBank::TTickPlan invalidatedByReset = {};
+        assert(transactionalTickBank.PrepareTick(&invalidatedByReset));
+        transactionalTickBank.Reset();
+        assert(!transactionalTickBank.CommitTick(invalidatedByReset));
+        assert(transactionalTickBank.GetActiveCount() == 0);
     }
 
     // Same-pitch notes with identical part/instrument/voice but different
