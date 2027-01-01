@@ -802,7 +802,7 @@ bool CTX81ZEngine::SetGlobals(const CTX81ZPerformance::TGlobals *globals)
         m_CurrentPerformanceNumber = -1;
     }
     m_Lock.Release();
-    return result;
+    return applied;
 }
 
 bool CTX81ZEngine::SetVoiceNameForPart(unsigned partNumber, const char *name)
@@ -1149,14 +1149,16 @@ void CTX81ZEngine::EndNotesForVoiceUnlocked(unsigned voiceNumber)
             || part.VoiceNumberMSB * 128u + part.VoiceNumber != voiceNumber)
             continue;
 
+        bool released = true;
+        for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
+            if ((m_Slots[slot].Active || m_Slots[slot].PitchEGRelease)
+                && m_Slots[slot].Part == partNumber)
+                released = ReleaseSlotUnlocked(slot) && released;
+        if (!released) continue;
         m_PartState[partNumber].HasLastNote = false;
         m_PartState[partNumber].MonoNoteCount = 0;
         m_DelaySourceTracker.ClearPart(static_cast<uint8_t>(partNumber));
         if (partNumber == GetDelayInstrumentUnlocked()) m_DelayScheduler.Reset();
-        for (unsigned slot = 0; slot < m_nChipCount * ChannelsPerChip; ++slot)
-            if ((m_Slots[slot].Active || m_Slots[slot].PitchEGRelease)
-                && m_Slots[slot].Part == partNumber)
-                ReleaseSlotUnlocked(slot);
     }
 }
 
