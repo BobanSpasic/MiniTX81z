@@ -15,34 +15,34 @@ the three arrays from the same firmware inputs.
 
 ## How HI_CALL_0F builds the state
 
-In performance-edit mode (`M7772 & 0x04`), `HI_CALL_0F` first obtains
-the eight-slot ownership map in `M793B` and then scans the eight physical
-slots in ascending order.
+In performance-edit mode (`M7772 & 0x04`), `HI_CALL_0F` first expands
+the eight `M00F6` allocation counts into the physical-slot owner map
+`M793B`. It then performs two distinct scans:
 
-For each slot:
+1. It scans the eight `M00F6` entries by **performance instrument index**
+   (0..7). The first two nonzero entries are stored as instrument indices in
+   `M784E` and `M784F`. These are not physical OPZ channel numbers.
+2. It scans the eight physical slots in ascending order. For each slot it
+   reads `M793B[slot]`; a negative owner produces `M7846[slot] = 0`.
+   Otherwise it reads the owning part's LFO Select value from
+   `PFM_EDIT_BUF[part * 12 + $0A]`.
 
-1. Read `M793B[slot]`. A negative value means the slot is unused and its
-   `M7846` entry is set to zero.
-2. For an allocated slot, use the owning part number to address
-   `PFM_EDIT_BUF[part * 12]`. Byte offset `$0A` is that part's LFO
-   Select value (0..3).
-3. While scanning, `M784E` and `M784F` retain the first and second
-   allocated physical-slot indices. These are physical OPZ slots, not
-   performance-part numbers.
-4. LFO Select 0 produces `M7846[slot] = 0`. Select 1 or 2 is encoded
-   with the corresponding first/second allocated slot as
-   `(sourceSlot * 4) + select`, provided that source slot exists.
-   If the corresponding source slot does not exist, the entry becomes 0.
-   Select 3 is stored as 3.
-5. After all eight entries have been prepared, `M7850` and `M7851`
-   are initialized to `0xFF`. A second ascending scan finds the first
-   slot whose `M7846[slot] & 3` is 1 and stores that slot in `M7850`;
-   it similarly finds the first slot whose selector is 2 and stores it in
-   `M7851`. If no slot uses a selector, its source remains `0xFF`.
+LFO Select 0 produces `M7846[slot] = 0`. Select 1 or 2 is encoded with
+the corresponding **instrument index** from `M784E` or `M784F`:
+`(instrumentIndex * 4) + select`, provided that instrument exists.
+Select 3 is stored as 3.
 
-The source scan therefore derives the shared LFO source slots from the
-performance part's LFO Select settings and the physical-slot allocation
-map. It does not derive them from voice operator parameters.
+After these entries are prepared, `M7850` and `M7851` are initialized
+to `0xFF`. A second ascending physical-slot scan finds the first slot whose
+`M7846[slot] & 3` is 1 and stores that physical slot in `M7850`; it
+similarly stores the first selector-2 slot in `M7851`. Thus the high bits
+of `M7846` identify a performance instrument voice, while `M7850` and
+`M7851` identify physical channels that consume the shared LFO routes.
+
+The source voice identity comes from the performance instrument allocation;
+the shared physical-channel source used by `F_A354` comes from the
+per-slot routing scan. These are separate mappings and must not be
+substituted for one another.
 
 ### Special two-instrument editor override
 
@@ -56,11 +56,11 @@ fills `M793B` with the editor's special ownership value, fills all eight
 `M7851 = 0xFF`. Other non-performance UI paths continue through
 `F_C7FF`; they must not be assumed to use this two-instrument override.
 
-The host snapshot builder now models the ordinary performance-derived
-routing from PCED LFO Select values and the allocated physical-slot map.
-The special two-instrument editor override remains outside that builder
-until its UI-state predicates and ownership semantics are represented by
-an explicit API input.
+The host snapshot builder models the ordinary performance-derived routing
+from PCED LFO Select values and MaxNotes allocation counts. The special
+two-instrument editor override remains outside that builder until its
+UI-state predicates and ownership semantics are represented by an explicit
+API input.
 
 ## How F_A354 consumes it
 
@@ -100,11 +100,10 @@ firmware-equivalent refresh scheduler or shared live table.
 ## Host integration decision
 
 The final redirection rule is implemented by
-`CTX81ZDelayVoiceSnapshot::ResolveF_A354Slot`. The snapshot builder now
-also constructs `M7846`, `M7850`, and `M7851` from each allocated
-part's PCED LFO Select value and the same eight-slot ownership map used by
-`HI_CALL_0F`. The first and second allocated physical slots are encoded
-into `M7846` for selectors 1 and 2; the first slot using each selector
+`CTX81ZDelayVoiceSnapshot::ResolveF_A354Slot`. The snapshot builder now constructs `M784E`/`M784F` from the first two
+nonzero PCED MaxNotes instrument indices. It constructs each `M7846`
+entry from the owning part's LFO Select value and encodes the selected
+instrument index in bits 2..4. The first physical slot using each selector
 becomes the corresponding shared source in `M7850`/`M7851`. Tests
 exercise a two-slot LFO1 source and a separate LFO2 source, as well as
 unallocated-slot defaults.
