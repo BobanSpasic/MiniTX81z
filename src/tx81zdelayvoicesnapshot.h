@@ -173,7 +173,7 @@ public:
         // not the first two physical OPZ channels currently sounding.
         uint8_t firstInstrument[2] = { 0xFF, 0xFF };
         unsigned allocatedCount = 0;
-        for (unsigned instrument = 0; instrument < PartCount; ++instrument)
+        for (unsigned instrument = 0; instrument < CTX81ZPerformance::PartCount; ++instrument)
         {
             if (maxNotes[instrument] == 0) continue;
             if (allocatedCount < 2)
@@ -201,7 +201,7 @@ public:
                 else if (lfoSelect != 0)
                 {
                     const uint8_t source = firstInstrument[lfoSelect - 1u];
-                    if (source < PartCount)
+                    if (source < CTX81ZPerformance::PartCount)
                         routing = static_cast<uint8_t>((source << 2) | lfoSelect);
                 }
             }
@@ -285,7 +285,7 @@ public:
             const uint8_t selector = routing & 0x03u;
             if (selector != 1u && selector != 2u) continue;
             const unsigned sourceInstrument = routing >> 2;
-            if (sourceInstrument >= PartCount || voices == 0
+            if (sourceInstrument >= CTX81ZPerformance::PartCount || voices == 0
                 || voices[sourceInstrument] == 0)
                 return false;
             const uint8_t *sourceData =
