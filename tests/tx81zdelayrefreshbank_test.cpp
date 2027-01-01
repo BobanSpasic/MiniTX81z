@@ -54,6 +54,20 @@ int main()
         branchFlags[i] = static_cast<uint8_t>(i & 7u);
 
     CTX81ZDelayFirmwareRefresh::TResult result;
+    CTX81ZDelayRefreshCoordinator::TState beforeInvalidRefresh;
+    assert(bank.GetChipState(0, &beforeInvalidRefresh));
+    // A failed firmware calculation must not publish a pending OPZ batch,
+    // advance the half selector, or partially alter the persistent table.
+    assert(!bank.ApplyNextA68F(0, 0, voiceScale, branchFlags,
+        outputBase, 0, 0, &result));
+    assert(bank.IsBusy(0));
+    assert(!bank.HasPendingA68F(0));
+    CTX81ZDelayRefreshCoordinator::TState afterInvalidRefresh;
+    assert(bank.GetChipState(0, &afterInvalidRefresh));
+    assert(afterInvalidRefresh.Refresh.NextHalf
+           == beforeInvalidRefresh.Refresh.NextHalf);
+    assert(memcmp(afterInvalidRefresh.Refresh.DynamicTable,
+                  beforeInvalidRefresh.Refresh.DynamicTable, 32) == 0);
     assert(bank.ApplyNextA68F(0, controller, voiceScale, branchFlags,
         outputBase, 0, 0, &result));
     assert(bank.HasPendingA68F(0));
