@@ -3257,3 +3257,17 @@ The missing link is the key handler/caller that establishes the active
 `M7788`, `M7789`, and `M7774` before `F_B1DD` is invoked from
 that specific front-panel menu item. The PCED offset-98 pointer and the
 sounding-note behavior remain unproven.
+#### Correction to the `$1A` pointer calculation
+
+A closer decode of the range-dispatch table corrects the conditional
+pointer calculation above. For `M7788 == 0`, `M7774 == $1A` falls
+through the `$18` entry to `C_B29D`, not `C_B2B4`. `C_B29D`
+subtracts `$14`, so `C_B2BD` selects `T_PARAM_RANGE[6]`.
+That entry is `SYS_PCINF`; it is not `M7570` and not
+`PFM_EDIT_EFFECT`. `M7788 != 0` takes the separate `C_B339`
+dispatch and remains dependent on the runtime `M7789` subfield.
+
+This remains a conditional decode of the generic editor entry point,
+not proof that the front-panel Effect Select action invokes it with
+these exact values. The prior statement that `$1A` selected
+`T_PARAM_RANGE[1]` was incorrect and is superseded by this correction.
