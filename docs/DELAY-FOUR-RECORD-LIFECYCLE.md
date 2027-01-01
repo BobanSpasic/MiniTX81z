@@ -244,3 +244,42 @@ The snapshot fields and first/second-instrument ordering are covered by
 `tx81zdelayvoicesnapshot_test.cpp`. The live engine now supplies the
 part-selected instrument voices separately from active channel voice images;
 the record-bank event routing and OPZ writes are still not integrated.
+
+## Firmware routing boundary: single-chip reference versus host expansion
+
+The upstream `raybellis/TX81Z` firmware was traced directly at
+`HI_CALL_0F`, `F_EA0E`, `F_EA9B`, `F_EAE6`, `F_EB28`,
+`F_EBB1`, `NOTE_START`, and `NOTE_STOP`.
+
+The reference firmware has one OPZ device and an eight-entry physical-slot
+allocator. `F_EB28` places the generated note in `NOTE_NUMBER`, places
+the record's current feedback level in `M00F1`, and calls
+`NOTE_START` with instrument `M784E`. `F_EBB1` similarly calls
+`NOTE_STOP` with `M784E`. The common note routines then select a free
+local OPZ slot from the firmware's eight-slot allocation state and perform
+the OPZ writes. The record index is only used to select the four-record
+state; it is not passed as the OPZ slot.
+
+This confirms the firmware-level instrument routing, but it does **not**
+define a four-chip routing policy. There is no physical chip identifier in
+these Delay calls: the original firmware targets its single OPZ. Mapping
+the selected performance instrument to one of four host OPZ chips, and
+choosing a local channel on that chip, is therefore a MiniTX81z host
+extension. It cannot be inferred by treating `M784E` as a chip number,
+the record index as a slot, or the four-record bank as four per-chip banks.
+
+The safe integration boundary remains:
+- preserve one performance-level four-record lifecycle and its
+  `M784E` instrument identity;
+- resolve each generated event through an explicit host routing/allocation
+  policy that returns both physical chip and local slot;
+- attach that routing result and an allocator generation to the generated
+  voice before issuing operator writes;
+- deliver delayed stop only to that exact generated-voice generation, and
+  retain the event/ownership state when hardware key-off is not acknowledged.
+
+Until a deterministic host routing policy is designed and covered by
+multi-chip allocator tests, native record events must not be connected to
+live voice allocation. This audit establishes the firmware boundary; it
+does not claim that the host routing policy or multi-chip echo rendering is
+implemented, and it does not constitute physical hardware validation.
