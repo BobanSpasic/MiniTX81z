@@ -419,6 +419,27 @@ int main()
     assert(effectChangeRetryEngine.SetGlobals(&retryGlobals));
     assert(effectChangeRetryEngine.GetActiveVoiceCount() == 0);
 
+    // The eight-channel key-off sequence applies independently to every
+    // installed OPZ chip in the 32-voice host configuration.
+    CTestSink effectChipSinks[CTX81ZEngine::ChipCount];
+    CTX81ZRegisterSink *effectChipSinkPointers[CTX81ZEngine::ChipCount];
+    for (unsigned chip = 0; chip < CTX81ZEngine::ChipCount; ++chip)
+        effectChipSinkPointers[chip] = &effectChipSinks[chip];
+    CTX81ZEngine effectMultiChipEngine(effectChipSinkPointers);
+    CTX81ZPerformance::TGlobals multiChipEffectGlobals;
+    assert(effectMultiChipEngine.GetGlobals(&multiChipEffectGlobals));
+    multiChipEffectGlobals.EffectSelect = 1;
+    assert(effectMultiChipEngine.SetGlobals(&multiChipEffectGlobals));
+    for (unsigned chip = 0; chip < CTX81ZEngine::ChipCount; ++chip)
+    {
+        assert(effectChipSinks[chip].Writes.size() == 8);
+        for (unsigned channel = 0; channel < 8; ++channel)
+        {
+            assert(effectChipSinks[chip].Writes[channel].Address == 0x08);
+            assert(effectChipSinks[chip].Writes[channel].Data == channel);
+        }
+    }
+
     assert(failureEngine.NoteOn(0, 63, 100));
     failureSink.FailNextKeyOff = true;
     assert(!failureEngine.ProgramChangeVoiceTarget(0, 1));
