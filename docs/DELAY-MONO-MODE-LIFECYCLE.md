@@ -1,0 +1,72 @@
+# Native DX11 Delay: mono-mode lifecycle audit
+
+## Firmware evidence
+
+Source: `raybellis/TX81Z/hi.asm`, commit
+`0e79f4c32c78cc1a2602a201be62350299cad5ad`.
+
+The ordinary MIDI receive paths invoke the Delay record handlers as part
+of the instrument note lifecycle:
+
+- `RX_NOTE_ON` iterates the instrument bits in `M00DA`. For each selected
+  instrument it calls `F_EC77`, then `F_EA0E`, then proceeds to the
+  ordinary `NOTE_START` path.
+- `_DO_NOTE_OFF` iterates the same selected instrument bits and calls
+  `F_EA9B` before `F_ECDD` and the ordinary `NOTE_STOP` path.
+- `F_EA0E` and `F_EA9B` gate on the selected instrument matching
+  `M784E` and the Delay enable flag. Neither handler checks a mono-mode
+  flag.
+- Generated echoes use a distinct route: `F_EB28` calculates the echo,
+  sets the record's feedback level in `M00F1`, selects the firmware
+  instrument code (`0x0C`, `0x14`, `0x24`, or `0x44`), and calls
+  `NOTE_START` directly. `F_EBB1` similarly calls `NOTE_STOP` directly.
+  These generated notes do not re-enter the MIDI receive / mono key-stack
+  path.
+
+This establishes that the firmware's four-record Delay lifecycle is not
+simply a polyphonic MIDI retrigger queue. Source-key bookkeeping and
+generated-note allocation are distinct paths.
+
+## Host implementation gap
+
+In `CTX81ZEngine::NoteOnUnlocked`, the `monoMode` branch appends a
+`TMonoNote`, calls `StartMonoNoteUnlocked`, and returns before the
+Delay source tracker is registered and before the provisional Delay event
+is scheduled. In `NoteOffUnlocked`, the mono-mode branch likewise handles
+the mono note stack and returns before Delay source ownership is consumed.
+
+Consequently, a performance using the native Delay effect with mono voice
+assignment currently receives no host-side Delay record/source lifecycle.
+This differs from the firmware call graph above.
+
+There is a second constraint on the eventual fix: `ProcessPerformanceDelayUnlocked`
+currently calls `NoteOnUnlocked` for generated echoes. If that call follows
+the ordinary mono branch, an echo would be inserted into `MonoNotes` as
+though it were a new physical key. Firmware `F_EB28` does not do that.
+
+## Required implementation boundary
+
+A correct implementation needs three separate identities/lifetimes:
+
+1. **Physical source key** — one entry in the mono key stack, with its own
+   generation token; Note Off and sustain must find the matching physical
+   key even if the currently sounding mono voice has moved to another key.
+2. **Firmware Delay record** — one of four records, retaining the source
+   identity, independent echo/stop counters, feedback level and deadlines.
+3. **Generated echo voice** — allocated and stopped through a direct
+   generated-note path that does not append/remove entries in the physical
+   mono key stack. It must retain record index/identity and firmware
+   instrument code so stop events cannot release a replacement voice.
+
+Do not solve this by merely bypassing mono mode for all notes, by adding
+generated echoes to `MonoNotes`, or by treating the record's feedback
+level as MIDI velocity. The generated-note path must still respect the
+shared 32-voice/four-chip allocator and the correct per-operator Delay
+attenuation calculation.
+
+## Status
+
+This is a source audit and integration requirement, not an implementation.
+No live mono-mode Delay behavior is claimed. Host tests and software
+correctness work remain the validation target; physical hardware testing is
+separate.
