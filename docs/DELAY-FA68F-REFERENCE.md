@@ -3138,3 +3138,40 @@ Consequently the live-switch question remains open. The existence of a
 front-panel Effect Select item and a generic effect-refresh dispatch path
 does not prove they are connected in the way required to model active-note
 retirement. Do not implement a live mode transition on this evidence alone.
+
+
+### Front-panel Effect Select pointer and dispatch cross-check (2027-01-01)
+
+A deeper read of the parameter-editor setup narrows the remaining question but
+does not close it:
+
+- The editor stores the active parameter address in `M7781`. In the
+  ordinary voice-parameter path, `C_B242` selects an entry from
+  `D_B61E`, adds its offset to `GET_VOICE_PTR`, and stores that pointer
+  in `M7781`. This is distinct from the performance/global path.
+- The performance parameter dispatcher at `C_B339` routes selected
+  identifiers through `C_B2D7` or `C_B30A`. `C_B2D7` reads
+  `D_B672`, bases the pointer at `PFM_EDIT_BUF`, and for a negative
+  high-byte selector adds `12 * M7786` to the low-byte offset.
+- In particular, identifier `$35` selects `D_B672[13] = $8B01`;
+  that path therefore points to `PFM_EDIT_BUF + 1 + 12*M7786`, not
+  to the global Effect Select byte at `PFM_EDIT_BUF + 98`. This is
+  direct evidence that the numeric editor identifier cannot simply be
+  equated with the PCED global field.
+- The generic performance update table does contain a `$35` case that
+  reaches `C_C155`, while the separate `C_BF4F` table has no `$17`
+  entry. But the editor has multiple dispatch tables selected by
+  `M7788`; seeing `$35 -> C_C155` in one table does not prove that
+  the Effect Select UI item uses that identifier or that pointer.
+- The `S_EFFECT_SEL` descriptor's terminal `$17` is consumed by the
+  display-string machinery. It is not, by itself, an edit callback or
+  PCED offset.
+
+Therefore the precise UI-item -> editor identifier -> `M7781` pointer ->
+update-dispatch chain is still not established. Nor has the caller's
+handling of sounding notes been proven. Keep the live mode transition
+unimplemented until that chain and the note-stop/key-off behavior are
+identified from the firmware caller. The existing host-side concern remains:
+`SetGlobals()` can change the selector while voices remain allocated, so
+the host must eventually model a safe transition, but its retirement policy
+must not be guessed from the setup/load path.
