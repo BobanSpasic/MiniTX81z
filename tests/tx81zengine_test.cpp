@@ -2042,11 +2042,9 @@ int main()
     assert(m780eSnapshot.M780ESourceBreathPitchBias[2] == 99);
 
 
-    // A chip-local Delay snapshot must follow the shared allocator's actual
-    // channel assignment. Start part 1 first so it receives channel 0, then
-    // part 0 receives channel 1; this is intentionally the reverse of the
-    // static MaxNotes partition. The voice source must be the captured slot
-    // voice, not the PCED voice of the static slot owner.
+    // A chip-local Delay snapshot keeps the runtime channel-owner map for
+    // per-channel tables, but M784E/M784F and M7846 source voices follow the
+    // stable PCED instrument allocation, independent of note start order.
     CTestSink allocatorSinks[CTX81ZEngine::ChipCount];
     CTX81ZRegisterSink *allocatorSinkPointers[CTX81ZEngine::ChipCount] = {
         &allocatorSinks[0], &allocatorSinks[1],
@@ -2095,15 +2093,18 @@ int main()
     assert(allocatorSnapshot.M780ESourceBreathPitchBias[1] == 12);
     assert(allocatorSnapshot.M781ESourceBreathControllerAmplitude[1] == 11);
     assert(allocatorSnapshot.M781EIncrement[1] == 0x01C9);
-    // The second local channel belongs to part 0, whose LFO1 source is the
-    // first allocated channel (part 1, voice 1), not static slot owner 0.
+    // Part 0 selects LFO1 through M784E (instrument 0), so the source voice
+    // is the PCED-selected voice 0 even though part 1 owns physical channel 0.
     assert(allocatorSnapshot.M7846[1] == 1);
     assert((allocatorSnapshot.M781EOPZValidMask & 0x02u) != 0);
     assert(allocatorSnapshot.M781EOPZRegister[1] == 0x18);
     assert(allocatorSnapshot.M781EOPZSourceInstrument[1] == 0);
-    assert(allocatorSnapshot.M781EOPZSourceVoiceTarget[1] == 1);
-    assert(allocatorSnapshot.M781EOPZValue[1] ==
-        static_cast<uint8_t>(~static_cast<uint8_t>(0x46)));
+    assert(allocatorSnapshot.M781EOPZSourceVoiceTarget[1] == 0);
+    CTX81ZDelayOPZRegister::TResult allocatorLFOExpected;
+    assert(CTX81ZDelayOPZRegister::Calculate(
+        allocatorSnapshot.M7846[1], allocatorBank.Voice[0][0x36],
+        allocatorBank.Voice[0][0x3B], &allocatorLFOExpected));
+    assert(allocatorSnapshot.M781EOPZValue[1] == allocatorLFOExpected.Value);
     assert(allocatorSnapshot.M780ESourceValidMask == 0x03);
     // Other chips have independent eight-channel state and remain empty.
     CTX81ZDelayVoiceSnapshot::TState emptyChipSnapshot;
