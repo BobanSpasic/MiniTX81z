@@ -379,6 +379,15 @@ int main()
     assert(failureEngine.ProgramChangeVoiceTarget(0, 1));
     assert(failureEngine.GetActiveVoiceCount() == 0);
 
+    // Loading a new performance must not discard slot ownership if a
+    // destructive reset cannot key off the currently sounding channel.
+    assert(failureEngine.NoteOn(0, 64, 100));
+    failureSink.FailNextKeyOff = true;
+    assert(!failureEngine.LoadPerformanceEdit(failurePced));
+    assert(failureEngine.GetActiveVoiceCount() == 1);
+    assert(failureEngine.LoadPerformanceEdit(failurePced));
+    assert(failureEngine.GetActiveVoiceCount() == 0);
+
     // Dual-LFO performance routing follows the first and second ACTIVE
     // instruments, not fixed part numbers. Leave part 0 inactive, place the
     // first source on part 1, leave part 2 inactive, and use part 3 as source 2.
