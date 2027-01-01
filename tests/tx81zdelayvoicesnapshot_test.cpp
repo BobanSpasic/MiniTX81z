@@ -581,6 +581,18 @@ int main()
     assert(CTX81ZDelayVoiceSnapshot::CalculateEchoNoteSlot(
         result, 0, echoEvent, dynamicTable, &echoNoteResult));
     assert(memcmp(&echoNoteResult, &noteResult, sizeof(noteResult)) == 0);
+    uint8_t echoOperatorLevels[4] = { 0xA5, 0xA5, 0xA5, 0xA5 };
+    CTX81ZDelayVoiceSnapshot::TNoteResult convertedEchoResult;
+    assert(CTX81ZDelayVoiceSnapshot::CalculateEchoOperatorLevels(
+        result, 0, echoEvent, dynamicTable, echoOperatorLevels,
+        &convertedEchoResult));
+    assert(memcmp(&convertedEchoResult, &echoNoteResult,
+                  sizeof(echoNoteResult)) == 0);
+    uint8_t expectedEchoOperatorLevels[4] = {};
+    assert(CTX81ZDelayVoiceSnapshot::BuildLogicalOperatorLevels(
+        echoNoteResult, expectedEchoOperatorLevels));
+    assert(memcmp(echoOperatorLevels, expectedEchoOperatorLevels,
+                  sizeof(echoOperatorLevels)) == 0);
     echoEvent.Type = CTX81ZDelayRecordBank::EchoStop;
     CTX81ZDelayVoiceSnapshot::TNoteResult rejectedEchoResult;
     memset(&rejectedEchoResult, 0x6B, sizeof(rejectedEchoResult));
@@ -590,6 +602,12 @@ int main()
         result, 0, echoEvent, dynamicTable, &rejectedEchoResult));
     assert(memcmp(&rejectedEchoResult, &rejectedEchoBefore,
                   sizeof(rejectedEchoResult)) == 0);
+    uint8_t rejectedLevels[4] = { 1, 2, 3, 4 };
+    const uint8_t rejectedLevelsBefore[4] = { 1, 2, 3, 4 };
+    assert(!CTX81ZDelayVoiceSnapshot::CalculateEchoOperatorLevels(
+        result, 0, echoEvent, dynamicTable, rejectedLevels));
+    assert(memcmp(rejectedLevels, rejectedLevelsBefore,
+                  sizeof(rejectedLevels)) == 0);
     uint8_t noteIndex = 0;
     assert(CTX81ZDelayOperatorLevel::CalculateNoteAdjustmentIndexFromBytes(
         result.M791B[0], static_cast<uint8_t>(pitchNote - 0x0Du), &noteIndex));
