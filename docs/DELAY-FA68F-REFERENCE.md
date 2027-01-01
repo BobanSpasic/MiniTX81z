@@ -3348,6 +3348,26 @@ The display route, pointer-setup route, and post-write dispatch route must not
 be conflated. In particular, `C_C155` being selected after a `$34` write
 does not by itself prove which PCED byte was written.
 
+The two setup calls in `C_C155` have now been expanded:
+
+- `HI_CALL_00` disables the OPZ IRQ while it reinitializes per-voice OPZ
+  register state. Its `F_915E/F_9169` loop writes `$FE` to the four
+  per-operator D1L/RR register groups for each of the eight OPZ voices, then
+  restores selected DT2/D2R bits from the voice-register shadow. This is
+  meaningful live voice reconfiguration, but is not itself a `NOTE_STOP`
+  call.
+- `HI_CALL_01` first calls `HI_CALL_16`, then clears several firmware
+  working/state arrays, initializes their sentinel values, and calls
+  `F_993C` and `F_995A`. The latter routines have not yet been fully
+  expanded in this trace.
+
+Thus the selector post-edit path does more than just change a dispatch flag:
+it reinitializes OPZ voice register state and clears/rebuilds related runtime
+state. Still, no explicit MIDI note-off or `NOTE_STOP` is visible in the
+`C_C155` call sequence itself. Because the OPZ register rewrite and the
+remaining initialization helpers may affect notes indirectly, sounding-note
+behavior cannot yet be classified as retained, released, or cut off.
+
 No direct `NOTE_STOP` call appears in the body of `C_C155`. However, its
 `HI_CALL_00` and `HI_CALL_01` calls have not been fully expanded here, so
 this is not proof that no indirect note-release behavior occurs. Sounding-note
