@@ -1965,8 +1965,10 @@ public:
         return true;
     }
 
-    // Remove and return the oldest event whose deadline has arrived.
-    bool PopDue(uint32_t nowMilliseconds, TEvent *event)
+    // Inspect the oldest due event without consuming it. The live engine
+    // can prepare its OPZ operation first and commit the queue removal only
+    // after the hardware write has succeeded.
+    bool PeekDue(uint32_t nowMilliseconds, TEvent *event) const
     {
         if (event == 0) return false;
         int selected = -1;
@@ -1979,10 +1981,41 @@ public:
         }
         if (selected < 0) return false;
         *event = m_Events[selected];
-        for (unsigned i = static_cast<unsigned>(selected) + 1; i < m_Count; ++i)
-            m_Events[i - 1] = m_Events[i];
-        --m_Count;
         return true;
+    }
+
+    // Commit only the exact event returned by PeekDue. A stale, forged, or
+    // no-longer-due token leaves the queue unchanged.
+    bool CommitDue(uint32_t nowMilliseconds, const TEvent &event)
+    {
+        if (static_cast<int32_t>(nowMilliseconds - event.DueMilliseconds) < 0)
+            return false;
+        for (unsigned i = 0; i < m_Count; ++i)
+        {
+            const TEvent &candidate = m_Events[i];
+            if (candidate.Age != event.Age
+                || candidate.Note != event.Note
+                || candidate.Velocity != event.Velocity
+                || candidate.PitchSemitones != event.PitchSemitones
+                || candidate.DueMilliseconds != event.DueMilliseconds
+                || candidate.EchoCount != event.EchoCount
+                || candidate.Group != event.Group)
+                continue;
+            for (unsigned j = i + 1; j < m_Count; ++j)
+                m_Events[j - 1] = m_Events[j];
+            --m_Count;
+            return true;
+        }
+        return false;
+    }
+
+    // Compatibility helper for callers that intentionally consume before
+    // performing their work. New live-engine paths should use PeekDue and
+    // CommitDue around the acknowledged operation.
+    bool PopDue(uint32_t nowMilliseconds, TEvent *event)
+    {
+        if (!PeekDue(nowMilliseconds, event)) return false;
+        return CommitDue(nowMilliseconds, *event);
     }
 
     unsigned CancelGroup(uint32_t group)
