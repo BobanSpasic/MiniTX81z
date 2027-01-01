@@ -155,3 +155,53 @@ current evidence because the writers for `M7D23` and `M7D2B` have not
 been found, and the precise ordering of all parameter refreshes relative
 to first CMI/Delay activation still needs to be proven. Do not initialize
 these two fields by guesswork.
+
+
+## Follow-up: indirect writers for M7D23 and M7D2B resolved
+
+The apparent missing writers for `M7D23` and `M7D2B` are explained by the
+shared indexed copy routine `F_9AD2`; a direct-symbol scan alone was
+insufficient.
+
+The full call chain is:
+
+1. `F_9306` initializes `M0076` to zero and iterates the eight entries
+   in `M00F6`. For each part it loads that entry into `M007B`, then
+   dispatches the configured parameter-refresh routine through `M0079`.
+   The loop advances `M0076` by one part and stops after eight parts.
+2. The parameter-refresh sequence includes `F_A100`. That routine reads
+   VCED offset `$43` through `F_A121`, applies `MUL_660`, sets
+   `DPTR=M7D1B`, and tail-calls `F_9AD2`.
+3. `F_9AD2` writes the converted byte to `DPTR + M0076`, then increments
+   `M0076` and repeats `M007B` times.
+
+Therefore `F_A100` does not merely write the byte at `M7D1B`: across
+the part loop it expands each part's value according to its `M00F6`
+allocation count into the complete 24-byte region `M7D1B..M7D32`.
+The bytes at `M7D23` and `M7D2B` are populated by this indexed,
+indirect write path when the corresponding expanded physical-slot indices
+are reached. Their values are not unexplained external RAM inputs.
+
+The same mechanism applies to `F_A110`: it reads VCED offset `$4C`,
+converts it, and writes through `F_9AD2` from `M7D33`, with the same
+part-index and allocation-count loop state. The previous audit correctly
+identified the base pointer but understated the extent of the indirect
+write.
+
+### Updated host-side implication
+
+The host must reproduce the firmware expansion order, not simply broadcast
+a part value to arbitrary live slots. In the original one-chip firmware,
+the expansion is driven by `M00F6` (the per-part slot count) and the
+ascending `M0076` destination index. For the host's shared 32-channel
+allocator, any adaptation must use the coherent per-chip local-slot owner
+map and per-slot voice identity already captured by the live snapshot
+builder. It must not reuse the original static `MaxNotes` partition when
+the runtime allocator has assigned different owners.
+
+This resolves the missing-writer question for `M7D23` and `M7D2B`, but
+does not by itself complete live integration: the controller history,
+effective `INST_VOLUME`, `M7753` ownership asymmetry, physical-slot
+release lifetime, initial persistent `M7873` table, and transactional
+per-chip OPZ write/acknowledgement lifecycle remain separate requirements.
+No runtime code or SysEx format was changed by this audit.
