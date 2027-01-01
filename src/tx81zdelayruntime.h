@@ -84,7 +84,7 @@ public:
                             const TGlobalSeed &globalSeed,
                             const TChipSeed seeds[ChipCount])
     {
-        if (!m_Initialized || effectSelect > 3 || seeds == 0)
+        if (!m_Initialized || effectSelect > 12 || seeds == 0)
             return false;
         if (effectSelect == m_EffectSelect) return true;
         if (HasOutstandingRefresh()) return false;
