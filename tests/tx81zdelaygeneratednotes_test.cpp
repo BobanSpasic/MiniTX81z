@@ -10,7 +10,9 @@ static CTX81ZDelayGeneratedNotes::TIdentity Make(
     id.RecordGeneration = recordGeneration;
     id.PerformanceInstrument = instrument;
     id.M0058Selector = selector;
-    id.EchoIndex = 1;
+    id.EchoIndex = selector == 0x0Cu ? 1u
+        : selector == 0x14u ? 2u
+        : selector == 0x24u ? 3u : 4u;
     id.Note = note;
     id.VoiceGeneration = voiceGeneration;
     return id;
