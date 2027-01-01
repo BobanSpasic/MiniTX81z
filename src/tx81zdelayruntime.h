@@ -39,7 +39,7 @@ public:
         CTX81ZDelayControllerAdapter::TRuntimeState Controller;
     };
 
-    CTX81ZDelayRuntime() : m_Initialized(false), m_EffectSelect(0)
+    CTX81ZDelayRuntime() : m_EffectSelect(0), m_Initialized(false)
     { memset(m_Chips, 0, sizeof(m_Chips)); }
 
     // Initial performance activation: all eight effective instrument-volume
