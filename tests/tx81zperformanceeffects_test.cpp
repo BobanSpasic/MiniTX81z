@@ -746,6 +746,42 @@ int main()
     }
     assert(stoppedEchoes == generatedEchoes);
 
+    // Delay timer advancement is previewable and commits only after the
+    // caller has successfully applied every generated OPZ event.
+    {
+        CTX81ZDelayRecordBank transactionalTickBank;
+        CTX81ZDelayRecordBank::TSourceIdentity tickOwner =
+            { 0, 0, 37, 0x71A1u };
+        CTX81ZDelayRecordBank::TTickPlan firstPlan = {};
+        CTX81ZDelayRecordBank::TTickPlan repeatedPlan = {};
+        assert(transactionalTickBank.AllocateOwned(
+            127, 99, 0, 24, 7, tickOwner));
+        assert(transactionalTickBank.PrepareTick(&firstPlan));
+        assert(firstPlan.EventCount == 1);
+        assert(firstPlan.Events[0].Type == CTX81ZDelayRecordBank::EchoStart);
+        assert(firstPlan.Events[0].Source.AllocatorToken == tickOwner.AllocatorToken);
+        assert(transactionalTickBank.GetActiveCount() == 1);
+        assert(transactionalTickBank.PrepareTick(&repeatedPlan));
+        assert(repeatedPlan.EventCount == firstPlan.EventCount);
+        assert(repeatedPlan.Events[0].RecordId == firstPlan.Events[0].RecordId);
+
+        CTX81ZDelayRecordBank::TTickPlan forgedPlan = firstPlan;
+        forgedPlan.Events[0].Note = static_cast<uint8_t>(
+            forgedPlan.Events[0].Note == 127 ? 126 : forgedPlan.Events[0].Note + 1u);
+        assert(!transactionalTickBank.CommitTick(forgedPlan));
+        assert(transactionalTickBank.GetActiveCount() == 1);
+        assert(transactionalTickBank.CommitTick(firstPlan));
+        // The same preview cannot advance the firmware record twice.
+        assert(!transactionalTickBank.CommitTick(repeatedPlan));
+        assert(transactionalTickBank.GetActiveCount() == 1);
+
+        CTX81ZDelayRecordBank::TTickPlan nextPlan = {};
+        assert(transactionalTickBank.PrepareTick(&nextPlan));
+        assert(nextPlan.EventCount == 1);
+        assert(nextPlan.Events[0].EchoIndex == 2);
+        assert(transactionalTickBank.CommitTick(nextPlan));
+    }
+
     // Same-pitch notes with identical part/instrument/voice but different
     // allocator generations must receive independent delayed Note Off countdowns.
     records.Reset();
