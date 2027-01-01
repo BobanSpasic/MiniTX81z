@@ -163,6 +163,13 @@ static void TestNativeEchoEventToLogicalOperatorLevels()
     assert(noteResult.OutputValue[0] == 0x7F); // saturated (base + M7873) >> 1
     assert(logicalLevels[3] == 0x7F);
     dynamicTable[0] = 0;
+    dynamicTable[8] = 250; // loop operator 1, not remapped logical operator 3
+    assert(CTX81ZDelayVoiceSnapshot::CalculateEchoOperatorLevels(
+        snapshot, 0, echo, dynamicTable, logicalLevels, &noteResult));
+    assert(noteResult.M78A3[1] == 83);
+    assert(noteResult.OutputValue[1] == 0x7F);
+    assert(logicalLevels[1] == 0x7F);
+    dynamicTable[8] = 0;
     assert(CTX81ZDelayVoiceSnapshot::CalculateEchoOperatorLevels(
         snapshot, 0, echo, dynamicTable, logicalLevels, &noteResult));
 
