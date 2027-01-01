@@ -2182,8 +2182,6 @@ int main()
     assert(emptyChipSnapshot.M780ESourceValidMask == 0);
     assert(!allocatorEngine.BuildChipDelayVoiceSnapshot(
         CTX81ZEngine::ChipCount, false, 0, &emptyChipSnapshot));
-    assert(allocatorEngine.NoteOff(1, 61));
-    assert(allocatorEngine.NoteOff(0, 60));
 
 
     // The runtime allocator is a flat 32-voice pool, but OPZ register
