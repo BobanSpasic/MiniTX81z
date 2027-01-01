@@ -439,12 +439,12 @@ int main()
     assert(result.ValidMask == 0x07);
     assert(result.M793B[0] == 1 && result.M793B[1] == 1
            && result.M793B[2] == 3);
-    // HI_CALL_0F: first two allocated physical slots are 0 and 1.
-    // Part 1 selects LFO1; part 3 selects LFO2. M7850/M7851 are the
-    // first physical slots selecting those resources (0 and 2).
-    assert(result.M7846[0] == 1);
-    assert(result.M7846[1] == 1);
-    assert(result.M7846[2] == 6); // (first-second source slot 1 * 4) + 2
+    // HI_CALL_0F: M784E/M784F are instrument indices 1 and 3.
+    // Part 1 selects LFO1; part 3 selects LFO2. M7850/M7851 remain the
+    // first physical channels selecting those resources (0 and 2).
+    assert(result.M7846[0] == 5);  // (instrument 1 * 4) + LFO1
+    assert(result.M7846[1] == 5);
+    assert(result.M7846[2] == 14); // (instrument 3 * 4) + LFO2
     assert(result.M7850 == 0 && result.M7851 == 2);
     for (unsigned slot = 3; slot < 8; ++slot) {
         assert(result.M793B[slot] == 0xFF);
