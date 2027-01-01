@@ -14,7 +14,7 @@ int main()
 
     assert(!bank.BeginCMI(0, true, 0));
     assert(bank.InitializeChip(0, false, 0, 0, initialA));
-    assert(bank.InitializeChip(1, true, 0, 1, initialB));
+    assert(bank.InitializeChip(1, false, 0, 1, initialB));
     assert(!bank.InitializeChip(4, true, 0, 0, initialA));
 
     CTX81ZDelayRefreshCoordinator::TPlan plan0, plan1;
