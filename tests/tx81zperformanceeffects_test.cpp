@@ -785,6 +785,15 @@ int main()
         transactionalTickBank.Reset();
         assert(!transactionalTickBank.CommitTick(invalidatedByReset));
         assert(transactionalTickBank.GetActiveCount() == 0);
+
+        CTX81ZDelayRecordBank mutationBank;
+        CTX81ZDelayRecordBank::TSourceIdentity mutationOwner =
+            { 1, 1, 21, 0x71A2u };
+        CTX81ZDelayRecordBank::TTickPlan invalidatedByNoteOff = {};
+        assert(mutationBank.AllocateOwned(127, 99, 0, 24, 7, mutationOwner));
+        assert(mutationBank.PrepareTick(&invalidatedByNoteOff));
+        assert(mutationBank.NoteOffOwned(127, mutationOwner));
+        assert(!mutationBank.CommitTick(invalidatedByNoteOff));
     }
 
     // Same-pitch notes with identical part/instrument/voice but different
