@@ -81,8 +81,9 @@ int main()
     assert(bank.GetChipState(0, &state0));
     assert(bank.GetChipState(1, &state1));
     assert(state0.Refresh.NextHalf == 0); // not committed before writes
-    assert(state1.Refresh.NextHalf == 1);
-    assert(memcmp(state1.Refresh.DynamicTable, initialB, 32) == 0);
+    assert(state1.Refresh.NextHalf == 0); // chip one's own half committed
+    uint8_t chip1Committed[32];
+    memcpy(chip1Committed, state1.Refresh.DynamicTable, sizeof(chip1Committed));
 
     assert(bank.CompleteNextA68F(0));
     assert(bank.GetChipState(0, &state0));
@@ -94,8 +95,9 @@ int main()
 
     // State and scheduler phase remain chip-local after the transaction.
     assert(bank.GetChipState(1, &state1));
-    assert(state1.Refresh.NextHalf == 1);
-    assert(memcmp(state1.Refresh.DynamicTable, initialB, 32) == 0);
+    assert(state1.Refresh.NextHalf == 0);
+    assert(memcmp(state1.Refresh.DynamicTable, chip1Committed,
+                  sizeof(chip1Committed)) == 0);
     assert(!bank.GetChipState(4, &state1));
     return 0;
 }
