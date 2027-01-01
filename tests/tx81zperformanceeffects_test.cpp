@@ -992,6 +992,30 @@ int main()
             && events[1].RecordId == created.RecordId);
     }
 
+    // A prepared allocation must not become valid again after Reset()
+    // repopulates the bank to the same age and record-zero identity (ABA).
+    {
+        CTX81ZDelayRecordBank resetPlanBank;
+        CTX81ZDelayRecordBank::TSourceIdentity originalOwner =
+            { 0, 0, 10, 0xA101u };
+        CTX81ZDelayRecordBank::TSourceIdentity pendingOwner =
+            { 0, 0, 11, 0xA102u };
+        assert(resetPlanBank.AllocateOwned(60, 99, 1, 24, 0, originalOwner));
+        CTX81ZDelayRecordBank::TAllocation preparedBeforeReset;
+        assert(resetPlanBank.PrepareAllocation(
+            90, 99, 1, 24, 0, pendingOwner, &preparedBeforeReset));
+        assert(preparedBeforeReset.ExpectedBankAge == 1);
+        assert(preparedBeforeReset.RecordIndex == 1);
+        resetPlanBank.Reset();
+        assert(resetPlanBank.AllocateOwned(60, 99, 1, 24, 0, originalOwner));
+        // The visible age and target free slot are deliberately identical to
+        // the pre-reset state; only the allocation epoch distinguishes them.
+        assert(!resetPlanBank.CommitAllocation(preparedBeforeReset));
+        assert(resetPlanBank.GetActiveCount() == 1);
+        assert(resetPlanBank.NoteOffOwned(60, originalOwner));
+        assert(!resetPlanBank.NoteOffOwned(90, pendingOwner));
+    }
+
     // A single firmware timer pass can emit both START and STOP for
     // all four records. The transactional preview must retain the complete
     // eight-event batch and commit the record bank as one state transition.
