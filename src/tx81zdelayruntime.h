@@ -21,8 +21,11 @@ public:
     enum { ChipCount = CTX81ZDelayRefreshBank::ChipCount,
            PartCount = CTX81ZInstrumentVolumeState::PartCount };
 
-    // These values are firmware/runtime state, not defaults. The caller must
-    // seed every field from a verified initialization or performance load.
+    // These values are firmware/runtime state, not defaults. NextCMIRefreshEligible
+    // describes the branch reached after the CMI handler toggles M006D;
+    // NextHalf is the F_A68F half selected by M0091 (0=first, 1=second).
+    // The caller must seed every field from a verified initialization or
+    // performance load.
     struct TChipSeed
     {
         bool NextCMIRefreshEligible;
