@@ -69,7 +69,7 @@ int main()
     assert(volume != 54);
     assert(!runtime.ApplyMidiCC7(8, 100));
 
-    CTX81ZDelayRuntime::TGlobalSeed *owned = runtime.GetGlobalRuntime();
+    CTX81ZDelayRuntime::TGlobalRuntime *owned = runtime.GetGlobalRuntime();
     assert(owned != 0);
     assert(owned->Effect.M775B == 11);
     assert(owned->Effect.M775C == 12);
