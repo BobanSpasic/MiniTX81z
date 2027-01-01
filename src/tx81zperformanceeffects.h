@@ -1461,8 +1461,7 @@ public:
     bool CommitAllocation(const TAllocation &allocation,
                           TRecordIdentity *createdRecord = 0)
     {
-        uint32_t expectedRecordId = m_Age + 1u;
-        if (expectedRecordId == 0) expectedRecordId = 1;
+        const uint32_t expectedRecordId = NextRecordId(m_Age);
         if (allocation.RecordIndex >= Capacity
             || allocation.SourceNote > 127 || allocation.EffectLevel > 99
             || allocation.Level == 0 || allocation.DelayTime > 127 || allocation.Pitch > 48
@@ -1471,6 +1470,19 @@ public:
             || allocation.NewRecordId != expectedRecordId
             || allocation.ExpectedBankAge != m_Age)
             return false;
+
+        // Recompute the firmware allocation policy as well as validating the
+        // record incarnation. TAllocation is a caller-visible value object;
+        // changing its slot/replacement flags must not redirect an eviction.
+        unsigned expectedSlot = Capacity;
+        for (unsigned i = 0; i < Capacity; ++i)
+            if (!m_Records[i].Active) { expectedSlot = i; break; }
+        const bool expectedReplacement = expectedSlot == Capacity;
+        if (expectedReplacement) expectedSlot = 0;
+        if (allocation.RecordIndex != expectedSlot
+            || allocation.ReplacesActiveRecord != expectedReplacement)
+            return false;
+
         const TRecord &current = m_Records[allocation.RecordIndex];
         if (allocation.ReplacesActiveRecord)
         {
@@ -1673,6 +1685,12 @@ public:
     }
 
 private:
+    static uint32_t NextRecordId(uint32_t current)
+    {
+        const uint32_t next = current + 1u;
+        return next == 0 ? 1u : next;
+    }
+
     static bool IsValidSourceIdentity(const TSourceIdentity &source)
     {
         // Legacy Allocate() uses an entirely absent identity. A tracked
