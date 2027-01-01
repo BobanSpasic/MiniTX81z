@@ -51,7 +51,8 @@ public:
     bool Initialize(uint8_t effectSelect, const uint8_t performanceVolumes[PartCount],
                     const TChipSeed seeds[ChipCount])
     {
-        if (effectSelect > 3 || performanceVolumes == 0 || seeds == 0)
+        if (effectSelect > 3 || performanceVolumes == 0 || seeds == 0
+            || HasOutstandingRefresh())
             return false;
         CTX81ZDelayRefreshBank refresh;
         CTX81ZInstrumentVolumeState volumes;
@@ -83,7 +84,8 @@ public:
     // matched seed for every chip before the transition can commit.
     bool ChangeEffectSelect(uint8_t effectSelect, const TChipSeed seeds[ChipCount])
     {
-        if (!m_Initialized || effectSelect > 3 || seeds == 0)
+        if (!m_Initialized || effectSelect > 3 || seeds == 0
+            || HasOutstandingRefresh())
             return false;
         if (effectSelect == m_EffectSelect) return true;
         CTX81ZDelayRefreshBank refresh;
@@ -152,6 +154,14 @@ public:
     { return m_Initialized ? &m_Sources : 0; }
 
 private:
+    bool HasOutstandingRefresh() const
+    {
+        if (!m_Initialized) return false;
+        for (unsigned chip = 0; chip < ChipCount; ++chip)
+            if (m_Refresh.IsBusy(chip)) return true;
+        return false;
+    }
+
     CTX81ZDelayRefreshBank m_Refresh;
     CTX81ZInstrumentVolumeState m_Volumes;
     CTX81ZDelayRecordBank m_Records;
