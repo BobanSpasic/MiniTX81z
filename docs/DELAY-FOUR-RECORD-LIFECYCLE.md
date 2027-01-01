@@ -39,13 +39,17 @@ This follows the firmware's indexed accesses: it selects a record with
 `+$04`, `+$08`, `+$0C`, `+$10`, and `+$14`. The equates `M7751` through
 `M7754` therefore name the four source-note bytes, not four structure bases.
 
-There is also a significant RAM alias: the phase-effect routine `F_ED1E`
-indexes an eight-byte per-slot modulation array from `M7753`. That address
-range overlaps the Delay record field area above. The host's independent
-`M7753[8]` effect-state model and the four-record model are logical models of
-different firmware paths; they must not be combined as simultaneously
-independent RAM storage without first resolving the firmware's effect-mode
-lifetime and aliasing rules.
+There is also a significant RAM overlay with the phase-effect path.
+`F_ED1E` indexes an eight-byte per-slot modulation array from `M7753`, and
+uses an eight-byte active-slot flag array from `M775D`. These ranges overlap
+the Delay field arrays: `M7753..M775A` overlaps source-note, level and
+echo-count bytes, while `M775D..M7764` overlaps stop-count and echo-countdown
+bytes. The phase-effect routine also uses `M7751` and `M7752` as shared
+intermediate values, which are Delay source-note bytes. Thus the overlap is
+not limited to one table. The host's phase-effect and four-record classes are
+logical models of different firmware paths; they must not be combined as
+simultaneously independent backing storage without first resolving the
+firmware's effect-mode selection, lifetime and aliasing rules.
 
 The host model stores effect parameters, a monotonically assigned record
 identity, and source ownership metadata. Those are host-side routing fields,
