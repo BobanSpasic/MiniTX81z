@@ -26,7 +26,7 @@ public:
     struct TGlobalSeed
     {
         CTX81ZDelayEffectState::TState Effect;
-        CTX81ZDelayControllerAdapter::TRuntimeState Controller;
+        CTX81ZDelayControllerAdapter::TGlobalRuntimeState Controller;
     };
 
     // These are runtime bytes, not defaults. NextCMIRefreshEligible describes
@@ -38,6 +38,7 @@ public:
         uint8_t M7767;
         uint8_t NextHalf;
         uint8_t DynamicTable[CTX81ZDelayRefreshState::DynamicEntryCount];
+        CTX81ZDelayControllerAdapter::TChipRuntimeState Controller;
     };
 
     struct TGlobalRuntime
@@ -71,6 +72,8 @@ public:
         m_Volumes = volumes;
         m_Global.Effect = globalSeed.Effect;
         m_Global.Controller = globalSeed.Controller;
+        for (unsigned chip = 0; chip < ChipCount; ++chip)
+            m_ChipController[chip] = seeds[chip].Controller;
         m_Records.Reset();
         m_Sources.Reset();
         m_EffectSelect = effectSelect;
@@ -100,6 +103,8 @@ public:
         m_Refresh = refresh;
         m_Global.Effect = globalSeed.Effect;
         m_Global.Controller = globalSeed.Controller;
+        for (unsigned chip = 0; chip < ChipCount; ++chip)
+            m_ChipController[chip] = seeds[chip].Controller;
         m_Records.Reset();
         m_Sources.Reset();
         m_EffectSelect = effectSelect;
@@ -142,6 +147,11 @@ public:
         CTX81ZDelayRefreshCoordinator::TState *state) const
     { return m_Initialized && m_Refresh.GetChipState(chip, state); }
 
+    CTX81ZDelayControllerAdapter::TChipRuntimeState *GetChipControllerRuntime(unsigned chip)
+    { return m_Initialized && chip < ChipCount ? &m_ChipController[chip] : 0; }
+    const CTX81ZDelayControllerAdapter::TChipRuntimeState *GetChipControllerRuntime(unsigned chip) const
+    { return m_Initialized && chip < ChipCount ? &m_ChipController[chip] : 0; }
+
     // The caller holds the engine lock while mutating the shared firmware
     // overlay or record/source ledgers.
     TGlobalRuntime *GetGlobalRuntime()
@@ -163,6 +173,7 @@ private:
     }
 
     CTX81ZDelayRefreshBank m_Refresh;
+    CTX81ZDelayControllerAdapter::TChipRuntimeState m_ChipController[ChipCount];
     CTX81ZInstrumentVolumeState m_Volumes;
     CTX81ZDelayRecordBank m_Records;
     CTX81ZDelaySourceTracker m_Sources;
