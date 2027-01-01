@@ -1561,7 +1561,7 @@ public:
     { memset(m_Records, 0, sizeof(m_Records)); }
 
     void Reset()
-    { m_Age = 0; m_TickGeneration = 0; memset(m_Records, 0, sizeof(m_Records)); }
+    { m_Age = 0; ++m_TickGeneration; memset(m_Records, 0, sizeof(m_Records)); }
 
     bool Allocate(uint8_t sourceNote, unsigned effectLevel,
                   unsigned delayTime, unsigned pitch, unsigned feedback,
