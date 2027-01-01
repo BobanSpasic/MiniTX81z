@@ -48,6 +48,14 @@ public:
             || selector == 0x24u || selector == 0x44u;
     }
 
+    static uint8_t SelectorForEchoIndex(uint8_t echoIndex)
+    {
+        if (echoIndex == 1u) return 0x0Cu;
+        if (echoIndex == 2u) return 0x14u;
+        if (echoIndex == 3u) return 0x24u;
+        return echoIndex >= 4u ? 0x44u : 0u;
+    }
+
     // Register a generated voice only after the allocator has assigned its
     // concrete voice generation. A duplicate identity is rejected.
     bool Start(const TIdentity &identity)
@@ -55,6 +63,7 @@ public:
         if (identity.RecordIndex >= RecordCount
             || identity.PerformanceInstrument >= 8
             || !IsValidSelector(identity.M0058Selector)
+            || identity.M0058Selector != SelectorForEchoIndex(identity.EchoIndex)
             || identity.Note > 127
             || identity.EchoIndex == 0
             || identity.RecordGeneration == 0
@@ -92,6 +101,7 @@ public:
     {
         if (recordIndex >= RecordCount || recordGeneration == 0
             || performanceInstrument >= 8 || !IsValidSelector(selector)
+            || selector != SelectorForEchoIndex(echoIndex)
             || echoIndex == 0 || note > 127 || stoppedIdentity == 0)
             return false;
         for (unsigned i = 0; i < VoiceCapacity; ++i)
