@@ -48,6 +48,24 @@ int main()
     assert(bank.HasPendingA68F(0));
     assert(!bank.HasPendingA68F(1));
 
+    // Model a failed OPZ write batch: do not acknowledge the prepared half.
+    // The coordinator must retain exactly the same writes for a retry, and
+    // the other chip must remain independently usable while chip zero waits.
+    CTX81ZDelayFirmwareRefresh::TResult retryResult;
+    assert(bank.GetPendingA68FResult(0, &retryResult));
+    assert(memcmp(&retryResult, &result, sizeof(result)) == 0);
+    assert(bank.BeginCMI(1, false, &plan1));
+    assert(plan1.Count == 2);
+    assert(plan1.Steps[0] == CTX81ZDelayRefreshCoordinator::StepECFE);
+    assert(plan1.Steps[1] == CTX81ZDelayRefreshCoordinator::StepA68F);
+    assert(bank.CompleteECFE(1));
+    CTX81ZDelayFirmwareRefresh::TResult chip1Result;
+    assert(bank.ApplyNextA68F(1, controller, voiceScale, branchFlags,
+        outputBase, 0, 0, &chip1Result));
+    assert(bank.CompleteNextA68F(1));
+    assert(bank.GetPendingA68FResult(0, &retryResult));
+    assert(memcmp(&retryResult, &result, sizeof(result)) == 0);
+
     CTX81ZDelayRefreshCoordinator::TState state0, state1;
     assert(bank.GetChipState(0, &state0));
     assert(bank.GetChipState(1, &state1));
