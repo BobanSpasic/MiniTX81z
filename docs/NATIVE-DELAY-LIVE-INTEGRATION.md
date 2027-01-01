@@ -1,0 +1,105 @@
+# Native DX11 Delay: live integration boundary
+
+This document records the verified boundary between the firmware-derived Delay
+primitives and the current live voice engine. It is intentionally conservative:
+no firmware runtime byte is synthesized from a convenient MIDI approximation.
+
+## Current live path
+
+The engine's live NoteOnUnlocked() path still schedules the provisional
+velocity-derived event through CTX81ZDelayScheduler. That path is not the
+native firmware recurrence and must not be described as a completed native
+Delay implementation.
+
+The firmware-derived work is currently split into independently testable
+components:
+
+- CTX81ZDelayVoiceSnapshot builds voice/part-derived arrays from the actual
+  allocator and exact voice image held by each physical slot.
+- CTX81ZDelayControllerAdapter maps those arrays and explicitly supplied
+  runtime state into the eight F_A68F controller-refresh inputs.
+- CTX81ZDelayRefreshBank owns independent M7767/M006D scheduler state, M7873
+  dynamic tables, and M0091 half selection for each OPZ chip.
+- CTX81ZDelayEffectState models the mutually exclusive phase-effect RAM
+  overlay and its M775B/M775C/M7753 modulation state.
+- CTX81ZDelayRecordBank models the four firmware Delay records, feedback
+  recurrence, echo/stop countdowns, record identities, and source ownership.
+- CTX81ZDelayGeneratedNotes and CalculateEchoOperatorLevels() provide the
+  firmware-generated note and operator-level calculation adapters.
+- CTX81ZOPZDriver::SetOperatorLevelOverrides() writes already-calculated
+  logical operator output levels without reapplying MIDI velocity scaling.
+
+These are not yet composed into one live runtime owner. Keeping the layers
+separate is deliberate until their state ownership and event ordering match
+the original firmware.
+
+## Required live runtime inputs
+
+The live path cannot safely call F_A68F using only a voice snapshot. A coherent
+refresh needs all of the following at the same logical instant:
+
+1. The exact eight local allocator slots for one physical chip, including
+   active part, actual voice image/target, and transient OP_ENABLE mask.
+2. The voice-derived M7853/M78D3/M7943 arrays and exact slot-to-part
+   relationship. Do not rebuild slot ownership from static PCED MaxNotes
+   when the shared allocator has stolen or redistributed voices.
+3. The effective firmware INST_VOLUME values. PCED volume establishes a
+   baseline, while live MIDI CC7 overwrites the addressed part; raw PCED
+   volume is not a substitute for the effective runtime byte.
+4. Per-part breath, foot, and controller state plus previous per-entry
+   M7893/M7D23/M7D2B intermediates required by the controller adapter.
+5. Current M7753/M775B/M775C and M776B/EF2D/EF2R/EF2S state, including
+   note-event modulation counters and firmware event ordering.
+6. Per-chip M7873 and M0091 state, plus an acknowledged OPZ-write transaction
+   before committing the calculated half-table.
+7. Firmware M006D/M7767 CMI scheduler phase and exact CMI/Note-On trigger order.
+8. Four-record Delay bank state and source-note ownership, including correct
+   EchoStart/EchoStop ordering and hardware key-off acknowledgement.
+
+Inputs marked as previous/runtime state must be owned by the runtime and
+updated at the firmware-equivalent transition. They must not be reconstructed
+from the current voice image or guessed from MIDI velocity.
+
+## RAM overlay and mode ownership
+
+The original firmware reuses RAM addresses between native Delay and the
+phase effect. HI_CALL_15 enables one effect path and clears mutually exclusive
+flags for the other. The host models are separate logical state machines,
+not simultaneous independent effects. The eventual runtime owner must
+transition/clear the correct overlay state when Effect Select changes.
+
+Effect Select transitions already perform all-channel key-off before
+ownership reset in SetGlobals(), LoadPerformanceEdit(), and SetPerformance().
+This prevents voices or pending Delay events from crossing into a different
+global effect mode. The MiniDexed menu/button path reaches SetGlobals()
+through SetTX81ZGlobals().
+
+## Integration order
+
+1. Introduce one explicit runtime owner for the four-record bank, phase-effect
+   overlay, effective instrument-volume image, and per-chip refresh banks.
+2. Define and test firmware-equivalent initialization/reset transitions for
+   performance activation, Effect Select changes, CC7, controller changes,
+   note-on/off, sustain, and CMI ticks.
+3. Connect each chip's refresh plan to actual OPZ writes. Commit M7873/M0091
+   only after every write in that plan is acknowledged; preserve retry and
+   chip-isolation guarantees.
+4. On source Note On, prepare the four-record allocation and generated-note
+   event transaction. Do not commit the record until any required replacement
+   voice has been successfully keyed off.
+5. On EchoStart, resolve the actual allocated voice and chip-local dynamic
+   table, calculate all four operator levels, program the voice, and key it
+   on. On EchoStop, key off the exact owned generated voice before committing
+   the record countdown/ownership change.
+6. Remove the provisional velocity-based scheduler only after the complete
+   live path and its failure/retry tests replace it.
+
+## Explicit non-goals for this phase
+
+- Do not infer missing CMI state from static voice parameters.
+- Do not convert firmware attenuation/feedback accumulators into MIDI velocity.
+- Do not run the phase-effect and Delay RAM overlays simultaneously.
+- Do not validate Raspberry Pi builds until immediately before PR merge;
+  intermediate checks remain host tests only.
+- Do not expand the deferred VCED/VMEM/AMEM/ACED/ACED2/combined SysEx backlog
+  during native-effects integration.
