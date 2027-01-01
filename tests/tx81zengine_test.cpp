@@ -824,6 +824,30 @@ int main()
     delayEngine.AdvancePitchEnvelope(6240, 48000);
     assert(delayEngine.GetActiveVoiceCount() == 0);
 
+    // If the source slot is stolen after an echo has started, its ledger
+    // generation still owns that active echo. Note Off must release the echo
+    // and cancel the remaining recurrence without touching newer notes.
+    CTestSink stolenActiveEchoSink;
+    CTX81ZEngine stolenActiveEchoEngine(&stolenActiveEchoSink);
+    assert(stolenActiveEchoEngine.LoadVoiceBank(0, voiceBank));
+    assert(stolenActiveEchoEngine.LoadEffectGroup(1, effectMessage, effectLength));
+    assert(stolenActiveEchoEngine.LoadPerformanceEdit(delayPced));
+    assert(stolenActiveEchoEngine.NoteOn(0, 70, 100));
+    stolenActiveEchoEngine.AdvancePitchEnvelope(6240, 48000);
+    assert(stolenActiveEchoEngine.GetActiveVoiceCount() == 2); // Source + first echo.
+    for (unsigned i = 0; i < 7; ++i)
+        assert(stolenActiveEchoEngine.NoteOn(0, static_cast<uint8_t>(80 + i), 100));
+    assert(stolenActiveEchoEngine.GetActiveVoiceCount() == 8);
+    // The seven new notes have displaced the original source; its echo is
+    // still allocated and remains associated with source generation 70.
+    assert(stolenActiveEchoEngine.NoteOff(0, 70));
+    assert(stolenActiveEchoEngine.GetActiveVoiceCount() == 7);
+    stolenActiveEchoEngine.AdvancePitchEnvelope(6240, 48000);
+    assert(stolenActiveEchoEngine.GetActiveVoiceCount() == 7);
+    for (unsigned i = 0; i < 7; ++i)
+        assert(stolenActiveEchoEngine.NoteOff(0, static_cast<uint8_t>(80 + i)));
+    assert(stolenActiveEchoEngine.GetActiveVoiceCount() == 0);
+
     // M784E is the first enabled performance instrument, not hard-coded
     // part zero. Delay source notes, generated retriggers, Note Off and
     // All Notes Off must all follow part 1 when part 0 has no allocation.
