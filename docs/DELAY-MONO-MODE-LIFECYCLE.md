@@ -138,3 +138,26 @@ pitch or selector alone: multiple generated echoes can share a pitch and
 selector class, and a stale stop must not release a later allocation.
 
 This remains a tested ownership primitive, not yet a live engine event route.
+
+
+## Stop-event ownership is now prepare/commit
+
+A further correctness issue was identified at the hardware boundary: removing an
+ownership token before the OPZ driver has acknowledged the corresponding key-off
+would lose the only record of a still-sounding generated voice if the write
+fails. The helper now separates lookup from commit:
+
+- `FindEchoToStop` resolves the exact record/instrument/selector/echo/pitch
+  occurrence but leaves it active.
+- The engine can issue the key-off using the returned allocator generation.
+- `CompleteStop` retires that token only after the write is acknowledged.
+- `FindRecordVoices` snapshots all tokens for record eviction without
+  mutating ownership.
+- `CompleteRecordStop` validates the entire token set before retiring any
+  entry, preventing partial commit if a token became stale.
+
+The old convenience `StopRecordOwned` remains for isolated state tests;
+live engine code must use the prepare/commit methods around acknowledged
+hardware writes. Host regression tests now cover non-mutating lookup,
+wrong-selector rejection, stale tokens, undersized buffers, and atomic
+record-stop commit.
