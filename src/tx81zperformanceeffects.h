@@ -1417,6 +1417,43 @@ public:
         uint32_t RecordId;
     };
 
+    // Preview a timer tick so the live engine can acknowledge OPZ events
+    // before committing the associated firmware countdown changes.
+    struct TTickPlan
+    {
+        uint32_t ExpectedTickGeneration;
+        unsigned EventCount;
+        TEvent Events[MaxEventsPerTick];
+    };
+
+    bool PrepareTick(TTickPlan *plan) const
+    {
+        if (plan == 0) return false;
+        CTX81ZDelayRecordBank staged = *this;
+        TTickPlan result = {};
+        result.ExpectedTickGeneration = m_TickGeneration;
+        result.EventCount = staged.Tick(result.Events, MaxEventsPerTick);
+        *plan = result;
+        return true;
+    }
+
+    bool CommitTick(const TTickPlan &plan)
+    {
+        if (plan.ExpectedTickGeneration != m_TickGeneration
+            || plan.EventCount > MaxEventsPerTick)
+            return false;
+        CTX81ZDelayRecordBank staged = *this;
+        TEvent events[MaxEventsPerTick];
+        const unsigned count = staged.Tick(events, MaxEventsPerTick);
+        if (count != plan.EventCount) return false;
+        for (unsigned i = 0; i < count; ++i)
+            if (!SameEvent(events[i], plan.Events[i])) return false;
+        memcpy(m_Records, staged.m_Records, sizeof(m_Records));
+        m_Age = staged.m_Age;
+        m_TickGeneration = staged.m_TickGeneration;
+        return true;
+    }
+
     bool PrepareAllocation(uint8_t sourceNote, unsigned effectLevel,
                            unsigned delayTime, unsigned pitch,
                            unsigned feedback, const TSourceIdentity &source,
@@ -1520,11 +1557,11 @@ public:
         return true;
     }
 
-    CTX81ZDelayRecordBank() : m_Age(0)
+    CTX81ZDelayRecordBank() : m_Age(0), m_TickGeneration(0)
     { memset(m_Records, 0, sizeof(m_Records)); }
 
     void Reset()
-    { m_Age = 0; memset(m_Records, 0, sizeof(m_Records)); }
+    { m_Age = 0; m_TickGeneration = 0; memset(m_Records, 0, sizeof(m_Records)); }
 
     bool Allocate(uint8_t sourceNote, unsigned effectLevel,
                   unsigned delayTime, unsigned pitch, unsigned feedback,
@@ -1674,6 +1711,7 @@ public:
                 }
             }
         }
+        ++m_TickGeneration;
         return count;
     }
 
@@ -1686,6 +1724,19 @@ public:
     }
 
 private:
+    static bool SameEvent(const TEvent &a, const TEvent &b)
+    {
+        return a.Type == b.Type && a.SourceNote == b.SourceNote
+            && a.Note == b.Note && a.Level == b.Level
+            && a.EchoIndex == b.EchoIndex
+            && a.InstrumentCode == b.InstrumentCode
+            && a.RecordIndex == b.RecordIndex && a.RecordId == b.RecordId
+            && a.Source.Part == b.Source.Part
+            && a.Source.Instrument == b.Source.Instrument
+            && a.Source.VoiceNumber == b.Source.VoiceNumber
+            && a.Source.AllocatorToken == b.Source.AllocatorToken;
+    }
+
     static uint32_t NextRecordId(uint32_t current)
     {
         const uint32_t next = current + 1u;
@@ -1757,6 +1808,7 @@ private:
 
     TRecord m_Records[Capacity];
     uint32_t m_Age;
+    uint32_t m_TickGeneration;
 };
 
 // Source-key ownership survives allocator slot reuse. A physical OPZ slot
