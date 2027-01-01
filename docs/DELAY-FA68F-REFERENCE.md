@@ -3467,3 +3467,58 @@ direct `NOTE_STOP` call in its body, but its OPZ register rewrite and
 runtime-state rebuild make it unsafe to claim that sounding notes are
 retained or released. No live host mode-transition policy should be
 implemented until the note/key-off semantics are established.
+
+
+### Physical key-handler route to the Effect Select editor (2027-01-01)
+
+The pinned firmware's front-panel switch handler in `hi.asm` provides
+a concrete route into the generic performance editor:
+
+- `F_89F9` calls `READ_SWITCHES`; `F_8A08` dispatches the returned
+  switch code according to the current operating mode (`M7772`).
+- In the `C_8ACA` key-dispatch table, the event branch labelled 26
+  enters the range-adjustment path at `hi.asm` lines 1653-1661.
+- That path sets the permitted identifier range to `$28..$35`,
+  passes the current `M7774` through `F_8CA9`, then calls
+  `F_8D1D` and `F_B1DD`. The resulting identifier is therefore
+  supplied to the editor pointer setup, not merely to the display router.
+- For the Effect Select identifier `$34`, `F_B1DD` with
+  `M7788 == 0` selects `C_B2D7`. As established above,
+  `C_B2D7` sets `M7781 = PFM_EDIT_BUF + 98 =
+  PFM_EDIT_EFFECT`.
+- The separate value-write path stores the edited byte through the
+  active `M7781` pointer, calls `F_B563`, then dispatches on
+  `M7774`. In the `M7788 == 0` table, `$34` selects
+  `C_C155`, which runs `HI_CALL_00`, `HI_CALL_01`,
+  `HI_CALL_15`, and `HI_CALL_16`.
+
+This closes the main UI/editor identity gap: the front-panel key
+handler has a path that selects the `$28..$35` editor range, and the
+`$34` member resolves to the global PCED Effect Select byte. The
+firmware's display route independently renders `S_EFFECT_SEL` for
+the corresponding menu item. The path is still conditional on the
+performance/global editor state (`M7788 == 0)); the route does not
+justify treating unrelated editor modes as equivalent.
+
+#### Remaining live-note question
+
+The write/update path confirms that the effect reconfiguration callbacks
+run after the selector byte is stored. It still does not prove what
+happens to notes already sounding:
+
+- `C_C155` itself contains no explicit `NOTE_STOP` call.
+- `HI_CALL_00` rewrites per-operator OPZ D1L/RR register groups while
+  OPZ IRQ processing is disabled, then restores selected DT2/D2R bits.
+- `HI_CALL_01` resets/rebuilds runtime controller and instrument/channel
+  assignment state, then the callback re-evaluates the selected effect
+  and performs old-mode cleanup.
+- No direct key-off or note-off operation has yet been established in
+  this call chain. Conversely, the OPZ register rewrite and runtime
+  state rebuild mean that continued sounding-note ownership cannot be
+  assumed.
+
+Therefore the firmware evidence now identifies the edited field and
+the effect reconfiguration callback, but still does not classify
+sounding notes as retained, released, or cut off. Keep host live-mode
+transition unimplemented until the note/key-off behavior is established
+or an explicit safe host policy is independently validated.
