@@ -21,19 +21,33 @@ The state layout and transitions are transcribed from the HI-bank firmware at
 
 ## Record layout
 
-The firmware uses four records at `M7751`, each 0x18 bytes apart. The fields
-used by the Delay lifecycle are:
+The firmware stores four records in a **structure-of-arrays** layout,
+not as four contiguous 0x18-byte structures. The record index is the byte
+offset 0..3 within each field array. The six arrays begin at:
 
-| Offset | Meaning | Host field |
+| Firmware address | Meaning | Host field |
 |---|---|---|
-| 0x00 | Source MIDI note; zero means free | `SourceNote` / `Active` |
-| 0x04 | Current feedback attenuation level | `Level` |
-| 0x08 | Number of echoes already started; begins at one | `EchoCount` |
-| 0x0C | Number of delayed notes already stopped; zero means no stop pending | `StopCount` |
-| 0x10 | Echo countdown | `EchoCountdown` |
-| 0x14 | Stop countdown | `StopCountdown` |
+| `M7751` (`$7751..$7754`) | Source MIDI note; zero means free | `SourceNote` / `Active` |
+| `M7755` (`$7755..$7758`) | Current feedback attenuation level | `Level` |
+| `M7759` (`$7759..$775C`) | Number of echoes already started; begins at one | `EchoCount` |
+| `M775D` (`$775D..$7760`) | Number of delayed notes already stopped; zero means no stop pending | `StopCount` |
+| `M7761` (`$7761..$7764`) | Echo countdown | `EchoCountdown` |
+| `M7765` (`$7765..$7768`) | Stop countdown | `StopCountdown` |
 
-The host model also stores effect parameters, a monotonically assigned record
+This follows the firmware's indexed accesses: it selects a record with
+`X = M7751 + recordIndex`, then accesses the other fields at offsets
+`+$04`, `+$08`, `+$0C`, `+$10`, and `+$14`. The equates `M7751` through
+`M7754` therefore name the four source-note bytes, not four structure bases.
+
+There is also a significant RAM alias: the phase-effect routine `F_ED1E`
+indexes an eight-byte per-slot modulation array from `M7753`. That address
+range overlaps the Delay record field area above. The host's independent
+`M7753[8]` effect-state model and the four-record model are logical models of
+different firmware paths; they must not be combined as simultaneously
+independent RAM storage without first resolving the firmware's effect-mode
+lifetime and aliasing rules.
+
+The host model stores effect parameters, a monotonically assigned record
 identity, and source ownership metadata. Those are host-side routing fields,
 not additional Yamaha RAM fields.
 
