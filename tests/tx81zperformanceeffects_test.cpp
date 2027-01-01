@@ -995,13 +995,16 @@ int main()
     assert(delay.GetPendingCount() == 0);
     assert(!delay.CommitDue(510, preparedEvent));
 
-    // A 33rd queued delayed note replaces the oldest in the 32-event queue.
+    // A full queue rejects a new delayed note without silently evicting
+    // an already accepted event or changing its due-time ordering.
     delay.Reset();
-    for (unsigned i = 0; i <= CTX81ZDelayScheduler::Capacity; ++i)
+    for (unsigned i = 0; i < CTX81ZDelayScheduler::Capacity; ++i)
         assert(delay.Schedule(static_cast<uint8_t>(60 + i), 100, 10, 24, 0, i));
     assert(delay.GetPendingCount() == CTX81ZDelayScheduler::Capacity);
+    assert(!delay.Schedule(100, 100, 10, 24, 0, 100));
+    assert(delay.GetPendingCount() == CTX81ZDelayScheduler::Capacity);
     assert(delay.PopDue(110, &event));
-    assert(event.Note == 61);
+    assert(event.Note == 60 && event.Group == 0);
     assert(!delay.Schedule(128, 100, 10, 24, 0, 0));
     assert(!delay.Schedule(60, 100, 128, 24, 0, 0));
     assert(!delay.Schedule(60, 100, 10, 49, 0, 0));
