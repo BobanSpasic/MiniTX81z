@@ -1096,10 +1096,11 @@ public:
 // Pure model of the upstream F_EC17/F_EC77/F_ECFE/F_ED1E state
 // construction feeding the phase-effect M7753[8] table. Caller supplies
 // firmware slot flags and INST_VOLUME snapshots; this class performs no
-// scheduling or hardware I/O. Important: those firmware addresses overlap
-// the four-record Delay structure-of-arrays region (see
-// docs/DELAY-FOUR-RECORD-LIFECYCLE.md). This logical model is not independent
-// backing RAM that can safely coexist with CTX81ZDelayRecordBank.
+// scheduling or hardware I/O. Important: its M7753[8] and M775D[8]
+// arrays, plus M7751/M7752 intermediates, overlap the four-record Delay
+// structure-of-arrays region (see docs/DELAY-FOUR-RECORD-LIFECYCLE.md).
+// This logical model is not independent backing RAM that can safely coexist
+// with CTX81ZDelayRecordBank.
 class CTX81ZDelayEffectState
 {
 public:
