@@ -372,6 +372,13 @@ int main()
     assert(failureEngine.AllNotesOff(0));
     assert(failureEngine.GetActiveVoiceCount() == 0);
 
+    assert(failureEngine.NoteOn(0, 63, 100));
+    failureSink.FailNextKeyOff = true;
+    assert(!failureEngine.ProgramChangeVoiceTarget(0, 1));
+    assert(failureEngine.GetActiveVoiceCount() == 1);
+    assert(failureEngine.ProgramChangeVoiceTarget(0, 1));
+    assert(failureEngine.GetActiveVoiceCount() == 0);
+
     // Dual-LFO performance routing follows the first and second ACTIVE
     // instruments, not fixed part numbers. Leave part 0 inactive, place the
     // first source on part 1, leave part 2 inactive, and use part 3 as source 2.
