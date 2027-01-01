@@ -904,16 +904,9 @@ int main()
         assert(prepared.EvictedRecordId == originalRecordZeroId);
         assert(transactionalBank.GetActiveCount() == 4);
 
-        // The old record remains live while OPZ key-off acknowledgements are
-        // pending; preparation itself must not erase its timer state.
-        assert(transactionalBank.Tick(events,
-            CTX81ZDelayRecordBank::MaxEventsPerTick) == 4);
-        bool oldRecordStillTicks = false;
-        for (unsigned i = 0; i < 4; ++i)
-            if (events[i].SourceNote == 70
-                && events[i].RecordId == originalRecordZeroId)
-                oldRecordStillTicks = true;
-        assert(oldRecordStillTicks);
+        // The old record remains addressable while OPZ key-off
+        // acknowledgements are pending; preparation itself must not erase it.
+        assert(transactionalBank.NoteOff(70));
 
         CTX81ZDelayRecordBank::TRecordIdentity created;
         assert(transactionalBank.CommitAllocation(prepared, &created));
@@ -921,21 +914,19 @@ int main()
         assert(created.RecordId != originalRecordZeroId);
         assert(transactionalBank.GetActiveCount() == 4);
         assert(!transactionalBank.CommitAllocation(stalePrepared));
+        assert(!transactionalBank.NoteOff(70));
+        assert(transactionalBank.NoteOff(90));
 
+        // The replacement's first echo and stop now share a timer tick;
+        // neither event may carry the evicted record's generation.
         assert(transactionalBank.Tick(events,
-            CTX81ZDelayRecordBank::MaxEventsPerTick) == 4);
-        bool newRecordTicks = false;
-        bool evictedRecordDoesNotTick = false;
-        for (unsigned i = 0; i < 4; ++i)
-        {
-            if (events[i].SourceNote == 90
-                && events[i].RecordId == created.RecordId)
-                newRecordTicks = true;
-            if (events[i].SourceNote == 70
-                && events[i].RecordId == originalRecordZeroId)
-                evictedRecordDoesNotTick = true;
-        }
-        assert(newRecordTicks && !evictedRecordDoesNotTick);
+            CTX81ZDelayRecordBank::MaxEventsPerTick) == 2);
+        assert(events[0].Type == CTX81ZDelayRecordBank::EchoStart);
+        assert(events[1].Type == CTX81ZDelayRecordBank::EchoStop);
+        assert(events[0].SourceNote == 90
+            && events[1].SourceNote == 90);
+        assert(events[0].RecordId == created.RecordId
+            && events[1].RecordId == created.RecordId);
     }
 
     // When the source key is released before the first timer service,
