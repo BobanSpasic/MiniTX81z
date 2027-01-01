@@ -1405,6 +1405,7 @@ public:
         uint8_t Feedback;
         uint8_t RecordIndex;
         uint32_t ExpectedBankAge;
+        uint32_t ExpectedAllocationGeneration;
         uint32_t NewRecordId;
         uint32_t EvictedRecordId;
         TSourceIdentity Source;
@@ -1483,6 +1484,7 @@ public:
         staged.Feedback = static_cast<uint8_t>(feedback);
         staged.RecordIndex = static_cast<uint8_t>(slot);
         staged.ExpectedBankAge = m_Age;
+        staged.ExpectedAllocationGeneration = m_AllocationGeneration;
         staged.NewRecordId = m_Age + 1u;
         if (staged.NewRecordId == 0) staged.NewRecordId = 1;
         staged.EvictedRecordId = replacing ? m_Records[slot].Age : 0;
@@ -1505,7 +1507,8 @@ public:
             || allocation.Feedback > 7
             || !IsValidSourceIdentity(allocation.Source)
             || allocation.NewRecordId != expectedRecordId
-            || allocation.ExpectedBankAge != m_Age)
+            || allocation.ExpectedBankAge != m_Age
+            || allocation.ExpectedAllocationGeneration != m_AllocationGeneration)
             return false;
 
         // Recompute the firmware allocation policy as well as validating the
@@ -1549,6 +1552,7 @@ public:
         record.Source = allocation.Source;
         m_Records[allocation.RecordIndex] = record;
         m_Age = allocation.NewRecordId;
+        m_AllocationGeneration = NextRecordId(m_AllocationGeneration);
         ++m_StateGeneration;
         if (createdRecord)
         {
@@ -1558,11 +1562,17 @@ public:
         return true;
     }
 
-    CTX81ZDelayRecordBank() : m_Age(0), m_StateGeneration(0)
+    CTX81ZDelayRecordBank() : m_Age(0), m_StateGeneration(0),
+        m_AllocationGeneration(0)
     { memset(m_Records, 0, sizeof(m_Records)); }
 
     void Reset()
-    { m_Age = 0; ++m_StateGeneration; memset(m_Records, 0, sizeof(m_Records)); }
+    {
+        m_Age = 0;
+        m_AllocationGeneration = NextRecordId(m_AllocationGeneration);
+        ++m_StateGeneration;
+        memset(m_Records, 0, sizeof(m_Records));
+    }
 
     bool Allocate(uint8_t sourceNote, unsigned effectLevel,
                   unsigned delayTime, unsigned pitch, unsigned feedback,
@@ -1617,6 +1627,7 @@ public:
         record.Age = m_Age;
         record.Source = source;
         m_Records[slot] = record;
+        m_AllocationGeneration = NextRecordId(m_AllocationGeneration);
         ++m_StateGeneration;
         return true;
     }
@@ -1812,6 +1823,9 @@ private:
     TRecord m_Records[Capacity];
     uint32_t m_Age;
     uint32_t m_StateGeneration;
+    // Changes only when records are reset or allocated, so timer ticks and
+    // Note Off do not invalidate a prepared replacement after key-off work.
+    uint32_t m_AllocationGeneration;
 };
 
 // Source-key ownership survives allocator slot reuse. A physical OPZ slot
