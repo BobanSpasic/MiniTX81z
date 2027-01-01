@@ -205,3 +205,35 @@ effective `INST_VOLUME`, `M7753` ownership asymmetry, physical-slot
 release lifetime, initial persistent `M7873` table, and transactional
 per-chip OPZ write/acknowledgement lifecycle remain separate requirements.
 No runtime code or SysEx format was changed by this audit.
+
+## Follow-up: live allocator voice image to VCED parameter expansion
+
+The live allocator stores each selected voice as a `CTX81ZVoice` VMEM
+image. The firmware routines `F_A100` and `F_A110` read VCED parameter
+offsets `$43` and `$4C`, respectively, before applying `MUL_660` and
+expanding the values through `F_9AD2`. A VMEM byte pointer is therefore
+not a valid direct input to a helper that expects VCED offsets.
+
+The new `CTX81ZDelayVoiceSnapshot::BuildInstrumentParameterArraysFromVoices`
+adapter closes this representation boundary explicitly:
+
+1. It receives the exact voice pointer captured for each active allocator
+   slot, together with that slot's runtime part owner.
+2. It calls `CTX81ZVoice::ExportVCED` for each active slot, producing the
+   native 93-byte VCED image from the VMEM object.
+3. It passes the exported images and exact slot-owner map to
+   `BuildInstrumentParameterArraysFromSlots`, which applies the firmware
+   `MUL_660` conversion for offsets `$43` and `$4C`.
+4. It rejects active slots without a voice and inactive slots with stale
+   voice pointers. Output arrays are only published after the complete
+   mapping succeeds.
+
+A regression test uses distinct VMEM values in two slots owned by the same
+performance part, checks the values after VCED export and scaling, checks
+unused-slot zeroing, and verifies atomic rejection of inconsistent maps.
+
+This makes the per-slot parameter-array preparation safe to call from a
+future live adapter. It does **not** yet connect the result to
+`CTX81ZEngine`, establish the remaining controller-history/effect inputs,
+initialize the persistent `M7873` table, or perform OPZ writes. Live Delay
+integration remains incomplete.
