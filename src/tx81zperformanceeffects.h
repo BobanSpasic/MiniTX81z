@@ -1575,7 +1575,8 @@ public:
         record.DelayTime = static_cast<uint8_t>(delayTime);
         record.Pitch = static_cast<uint8_t>(pitch);
         record.Feedback = static_cast<uint8_t>(feedback);
-        record.Age = ++m_Age;
+        m_Age = NextRecordId(m_Age);
+        record.Age = m_Age;
         record.Source = source;
         m_Records[slot] = record;
         return true;
