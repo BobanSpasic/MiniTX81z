@@ -283,3 +283,45 @@ multi-chip allocator tests, native record events must not be connected to
 live voice allocation. This audit establishes the firmware boundary; it
 does not claim that the host routing policy or multi-chip echo rendering is
 implemented, and it does not constitute physical hardware validation.
+
+## Shared-RAM transition audit: note-on and interrupt call order
+
+A follow-up trace of the actual call sites in `hi.asm` at
+`0e79f4c32c78cc1a2602a201be62350299cad5ad` does not establish a
+mutually-exclusive Delay/phase-effect mode. The enable bits are distinct:
+`M776B & $10` gates the Delay record allocation and timer path, while
+`M776B & $02` gates the phase-effect refresh and modulation path. The
+firmware does not clear one bit when setting the other in the inspected
+paths.
+
+The ordinary MIDI Note On path calls `F_EC77` before `F_EA0E` for each
+allocated performance instrument. `F_EC77` can call `F_ED1E`, which writes
+the phase-effect outputs into `M7753..M775A` and uses `M7751/M7752` as
+intermediates. When the same Note On reaches the selected Delay instrument,
+`F_EA0E` then writes the Delay record fields through the `M7751` record
+base. The two routines therefore touch overlapping addresses in one
+execution path; they are not separated by an obvious top-level mode switch
+at this call site.
+
+The interrupt paths are also independent. The CMI handler calls `F_EC17`
+on every CMI interrupt; on one phase it can call `F_ECFE` and `F_A68F`
+when `M776B & $02` is set. The timer-1 output-compare path separately
+calls `F_EAE6` when `M776B & $01` is set, and `F_EAE6` then checks the
+Delay enable bit `M776B & $10`. These gates do not, by themselves, prove
+that the shared address ranges have disjoint lifetimes.
+
+This is a stronger constraint than merely saying that two host classes must
+not be backed by independent copies of the same firmware RAM. It is not yet
+safe to assert that Delay and phase effects are mutually exclusive, nor to
+assert that the overlapping bytes are simultaneously live and semantically
+independent. The exact lifetime/alias behavior needs a complete trace of
+the relevant interrupt interleavings, flag-setting/clearing paths, and
+whether the phase-effect bytes are consumed before a Delay write can
+overwrite them (and vice versa).
+
+Implementation rule pending that trace: keep the models separate and do
+not create a shared runtime owner by simply composing their current state
+structures. Do not disable either feature or silently serialize them in the
+host as a guessed workaround. Add an instruction-order reference test only
+after the firmware lifetime semantics are established. This audit is based
+on static call-site order; it is not a hardware timing or audio validation.
