@@ -1359,9 +1359,11 @@ private:
 };
 
 
-// Four native DX11 Delay records (M7751..M7754). This models the firmware's
-// coupled echo and stop countdowns; it deliberately keeps the internal level
-// accumulator separate from MIDI velocity/operator output level.
+// Four native DX11 Delay records. Firmware stores their fields as six
+// four-byte arrays beginning at M7751, M7755, M7759, M775D, M7761 and M7765;
+// M7751..M7754 are the four source-note bytes, not structure base addresses.
+// This host model uses records for convenient ownership while keeping the
+// feedback accumulator separate from MIDI velocity/operator output level.
 class CTX81ZDelayRecordBank
 {
 public:
@@ -1982,9 +1984,9 @@ private:
 class CTX81ZDelayScheduler
 {
 public:
-    // Temporary host-side pending queue. Yamaha firmware uses four 0x18-byte
-    // records with coupled echo/stop counters; this queue is not yet a full
-    // replacement for that record lifecycle.
+    // Temporary host-side pending queue. Yamaha firmware uses four logical
+    // records in a structure-of-arrays RAM layout, with coupled echo/stop
+    // counters; this queue is not yet a full replacement for that lifecycle.
     static const unsigned Capacity = 32;
 
     // Sequence numbers are compared modulo 2^32. With at most 32 live
