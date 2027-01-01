@@ -1461,12 +1461,14 @@ public:
     bool CommitAllocation(const TAllocation &allocation,
                           TRecordIdentity *createdRecord = 0)
     {
+        uint32_t expectedRecordId = m_Age + 1u;
+        if (expectedRecordId == 0) expectedRecordId = 1;
         if (allocation.RecordIndex >= Capacity
             || allocation.SourceNote > 127 || allocation.EffectLevel > 99
             || allocation.Level == 0 || allocation.DelayTime > 127 || allocation.Pitch > 48
             || allocation.Feedback > 7
             || !IsValidSourceIdentity(allocation.Source)
-            || allocation.NewRecordId == 0
+            || allocation.NewRecordId != expectedRecordId
             || allocation.ExpectedBankAge != m_Age)
             return false;
         const TRecord &current = m_Records[allocation.RecordIndex];
