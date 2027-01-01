@@ -104,3 +104,54 @@ does not directly write `M7D1B`, `M7D23`, or `M7D2B`. The remaining
 initialization question is therefore specifically about the complete set
 of voice-parameter and controller-state writers reached before the first
 Delay CMI/Note On refresh.
+
+## Follow-up: complete writer set and program-change path
+
+A full symbol-reference scan of `hi.asm` finds the following code references
+to the relevant operator/controller blocks (excluding their EQU declarations):
+
+- `M7D1B`: writer `F_A100`; reader in `F_A68F`.
+- `M7D33`: writer `F_A110`; reader through the `M7D33` operator-depth
+  field in `F_A68F`'s dynamic-table phase.
+- `M7D13`, `M7D15`, `M7D17`, `M7D19`, and `M7D3B` are populated
+  by `F_9C76`; their values are subsequently consumed by the refresh
+  calculation and `F_A94B`/related output paths.
+- `M7D23` and `M7D2B` are read by `F_A68F`; this source file has no
+  direct code write to either address. They are part of the per-operator
+  record layout, but their writer is not identified in this module.
+- `M7873` is written only by `F_A68F` in this source. `M78A3` is
+  written by `F_A155` and read by `F_A68F`.
+
+The important new call-graph evidence is that the voice/performance
+initialization/update sequences invoke these writers:
+
+- The full parameter refresh sequence around lines 2620-2675 calls
+  `F_9C76`, then `F_A100` and `F_A110` (alongside other per-voice
+  parameter converters).
+- The related shorter refresh sequence around lines 2965-3023 also calls
+  `F_9C76`, `F_A100`, and `F_A110`.
+- The performance edit path `C_C18F` calls `F_9C76` after refreshing
+  other voice/operator parameters.
+- The dedicated edit path `C_C237` invokes `F_A100` and `F_A110`.
+- The periodic CMI path calls `F_A68F` after `F_ECFE`; the Delay Note
+  On path calls `F_ECFE` conditionally and then invokes `F_A68F` twice.
+
+This demonstrates that the firmware does not rely solely on an unspecified
+cold-start RAM image: normal voice/performance parameter refresh paths
+explicitly derive and populate several of the records before/when voices
+are loaded or edited. It also establishes that some fields (`M7D23`,
+`M7D2B`) are not written anywhere in this source module, so their
+initialization or ownership must be traced outside these routines (or
+through the firmware's external memory/voice data mapping) before a host
+snapshot can safely reconstruct them.
+
+### Revised implementation conclusion
+
+The earlier conclusion that the first-refresh input state is wholly
+unestablished was too broad. We now have direct evidence for the writers
+and call sites of `M7D13` through `M7D1B`, `M7D33`, and `M7D3B`.
+However, the required complete state is still not reconstructible from the
+current evidence because the writers for `M7D23` and `M7D2B` have not
+been found, and the precise ordering of all parameter refreshes relative
+to first CMI/Delay activation still needs to be proven. Do not initialize
+these two fields by guesswork.
