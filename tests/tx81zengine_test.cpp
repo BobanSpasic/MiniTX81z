@@ -357,6 +357,21 @@ int main()
     assert(failureEngine.NoteOn(0, 61, 100));
     assert(failureEngine.GetActiveVoiceCount() == 1);
 
+    // Note Off and All Notes Off must also retain the slot when the OPZ
+    // rejects key-off, allowing the same operation to be retried.
+    failureSink.FailNextKeyOff = true;
+    assert(!failureEngine.NoteOff(0, 61));
+    assert(failureEngine.GetActiveVoiceCount() == 1);
+    assert(failureEngine.NoteOff(0, 61));
+    assert(failureEngine.GetActiveVoiceCount() == 0);
+
+    assert(failureEngine.NoteOn(0, 62, 100));
+    failureSink.FailNextKeyOff = true;
+    assert(!failureEngine.AllNotesOff(0));
+    assert(failureEngine.GetActiveVoiceCount() == 1);
+    assert(failureEngine.AllNotesOff(0));
+    assert(failureEngine.GetActiveVoiceCount() == 0);
+
     // Dual-LFO performance routing follows the first and second ACTIVE
     // instruments, not fixed part numbers. Leave part 0 inactive, place the
     // first source on part 1, leave part 2 inactive, and use part 3 as source 2.
