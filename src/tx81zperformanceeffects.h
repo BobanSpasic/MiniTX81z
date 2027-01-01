@@ -1944,14 +1944,11 @@ public:
             || echoCount == 0 || echoCount > 255)
             return false;
 
-        unsigned slot = m_Count;
-        if (m_Count == Capacity)
-        {
-            slot = 0;
-            for (unsigned i = 1; i < Capacity; ++i)
-                if (IsOlderAge(m_Events[i].Age, m_Events[slot].Age)) slot = i;
-        }
-        else ++m_Count;
+        // Never discard an already accepted delayed note to make room
+        // for a newer one. A full queue rejects the new event; callers can
+        // retain their source-key bookkeeping and report the scheduling miss.
+        if (m_Count == Capacity) return false;
+        const unsigned slot = m_Count++;
 
         TEvent event;
         event.Note = note;
