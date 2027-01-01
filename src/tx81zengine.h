@@ -177,6 +177,8 @@ private:
     bool AllNotesOffUnlocked(unsigned partNumber);
     bool AllSoundOffUnlocked(unsigned partNumber);
     bool ClearSlotsUnlocked();
+    void ResetSlotOwnershipUnlocked();
+    bool KeyOffAllChannelsForEffectChangeUnlocked();
     void EndNotesForVoiceUnlocked(unsigned voiceNumber);
     bool ReleaseSlotUnlocked(unsigned slotNumber, bool startPitchRelease = false);
     bool GetVoiceUnlocked(unsigned voiceNumber, CTX81ZVoice *voice) const;
