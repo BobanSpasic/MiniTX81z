@@ -795,7 +795,9 @@ int main()
     for (unsigned chip = 0; chip < CTX81ZEngine::ChipCount; ++chip)
         retryDelaySinks[chip].FailNextKeyOff = true;
     retryDelayEngine.AdvancePitchEnvelope(6240, 48000);
-    assert(retryDelayEngine.GetActiveVoiceCount() == 10);
+    const unsigned voicesAfterFailedRetirement = retryDelayEngine.GetActiveVoiceCount();
+    fprintf(stderr, "Delay retry setup active voices: %u\\n", voicesAfterFailedRetirement);
+    assert(voicesAfterFailedRetirement == 10);
     // Only the sink owning the oldest echo should have consumed its failure.
     // Clear unused injections so later Note Off cleanup is not affected.
     for (unsigned chip = 0; chip < CTX81ZEngine::ChipCount; ++chip)
