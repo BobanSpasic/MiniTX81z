@@ -740,10 +740,19 @@ bool CTX81ZEngine::SetPart(unsigned partNumber, const CTX81ZPerformance::TPart *
     CTX81ZPerformance updated = m_CurrentPerformance;
     CTX81ZPerformance::TPart previousPart;
     const bool hadPreviousPart = m_CurrentPerformance.GetPart(partNumber, &previousPart);
+    const unsigned previousDelayInstrument = GetDelayInstrumentUnlocked();
     const bool result = updated.SetPart(partNumber, part) && updated.HasValidVoiceBudget();
     if (result)
     {
         m_CurrentPerformance = updated;
+        if (GetDelayInstrumentUnlocked() != previousDelayInstrument)
+        {
+            // M784E is derived from the first nonzero M00F6 entry. A change
+            // to that instrument invalidates pending echoes and their source
+            // ownership rather than rerouting old events to the new part.
+            m_DelayScheduler.Reset();
+            m_DelaySourceTracker.Reset();
+        }
         if (!hadPreviousPart || previousPart.VoiceNumberMSB != part->VoiceNumberMSB
             || previousPart.VoiceNumber != part->VoiceNumber)
         {
