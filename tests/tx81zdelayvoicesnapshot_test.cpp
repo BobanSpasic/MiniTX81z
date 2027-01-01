@@ -159,7 +159,8 @@ static void TestNativeEchoEventToLogicalOperatorLevels()
     dynamicTable[0] = 250;
     assert(CTX81ZDelayVoiceSnapshot::CalculateEchoOperatorLevels(
         snapshot, 0, echo, dynamicTable, logicalLevels, &noteResult));
-    assert(noteResult.M78A3[0] == 0xFF);
+    assert(noteResult.M78A3[0] == 73); // base excludes M7873
+    assert(noteResult.OutputValue[0] == 0x7F); // saturated (base + M7873) >> 1
     assert(logicalLevels[3] == 0x7F);
     dynamicTable[0] = 0;
     assert(CTX81ZDelayVoiceSnapshot::CalculateEchoOperatorLevels(
