@@ -3175,3 +3175,31 @@ identified from the firmware caller. The existing host-side concern remains:
 `SetGlobals()` can change the selector while voices remain allocated, so
 the host must eventually model a safe transition, but its retirement policy
 must not be guessed from the setup/load path.
+
+
+### Dispatch-table index correction (2027-01-01)
+
+The adjacent parameter setup and post-edit dispatch tables were re-read together.
+This corrects an ambiguity in the preceding cross-check:
+
+- In the `F_B1DD` performance pointer-setup table, identifier `$35`
+  selects `C_B326`; it does not select `C_C155`. Its special
+  `C_B326` path forms a PCED pointer from `PFM_EDIT_BUF`, the
+  selected part index, and the fixed field offset used by that editor.
+- In the separate post-edit table reached when `M7788 == 0`, identifier
+  `$34` dispatches to `C_C155`. That routine calls `HI_CALL_00`,
+  `HI_CALL_01`, then `HI_CALL_15` and `HI_CALL_16`.
+- When `M7788 != 0`, the post-edit dispatch instead goes through
+  `C_BF4F`; that table does not contain a `$34` or `$35` entry
+  leading to `C_C155`.
+- The pointer-setup table and post-edit table therefore cannot be treated
+  as one mapping. In particular, seeing `$34 -> C_C155` in the
+  `M7788 == 0` post-edit table does not prove that the front-panel
+  `S_EFFECT_SEL` item selects identifier `$34`, nor that its
+  active pointer is `PFM_EDIT_EFFECT` at `PFM_EDIT_BUF + 98`.
+
+This correction narrows the candidate callback but leaves the decisive
+mapping unresolved. The front-panel item-to-editor-identifier mapping and
+the behavior of active notes during that edit still need direct evidence.
+No live mode-transition policy should be implemented from the dispatch
+table alone.
