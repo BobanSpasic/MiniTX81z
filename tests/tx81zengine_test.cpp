@@ -726,6 +726,27 @@ int main()
     selectedDelayEngine.AdvancePitchEnvelope(6240, 48000);
     assert(selectedDelayEngine.GetActiveVoiceCount() == 0);
 
+    // Changing the first allocated instrument while an echo is pending
+    // invalidates that event instead of sending it to the newly selected part.
+    assert(selectedDelayEngine.NoteOn(1, 64, 100));
+    CTX81ZPerformance::TPart newlyAllocatedPart;
+    assert(selectedDelayEngine.GetPart(2, &newlyAllocatedPart));
+    newlyAllocatedPart.MaxNotes = 8;
+    assert(selectedDelayEngine.SetPart(2, &newlyAllocatedPart));
+    CTX81ZPerformance::TPart oldDelayPart;
+    assert(selectedDelayEngine.GetPart(1, &oldDelayPart));
+    oldDelayPart.MaxNotes = 0;
+    assert(selectedDelayEngine.SetPart(1, &oldDelayPart));
+    selectedDelayEngine.AdvancePitchEnvelope(6240, 48000);
+    assert(selectedDelayEngine.GetActiveVoiceCount() == 1);
+    assert(selectedDelayEngine.NoteOff(1, 64));
+    assert(selectedDelayEngine.GetActiveVoiceCount() == 0);
+    assert(selectedDelayEngine.NoteOn(2, 65, 100));
+    selectedDelayEngine.AdvancePitchEnvelope(6240, 48000);
+    assert(selectedDelayEngine.GetActiveVoiceCount() == 2);
+    assert(selectedDelayEngine.NoteOff(2, 65));
+    assert(selectedDelayEngine.GetActiveVoiceCount() == 0);
+
     // Drain the four PR3 release trajectories before the following PEG
     // register-order assertions, which intentionally inspect the last writes.
     engine.AdvancePitchEnvelope(2400, 48000);
