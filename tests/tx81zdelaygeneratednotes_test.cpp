@@ -1,0 +1,100 @@
+#include <assert.h>
+#include "tx81zdelaygeneratednotes.h"
+
+static CTX81ZDelayGeneratedNotes::TIdentity Make(
+    uint8_t record, uint32_t recordGeneration, uint8_t instrument,
+    uint8_t selector, uint8_t note, uint32_t voiceGeneration)
+{
+    CTX81ZDelayGeneratedNotes::TIdentity id = {};
+    id.RecordIndex = record;
+    id.RecordGeneration = recordGeneration;
+    id.PerformanceInstrument = instrument;
+    id.M0058Selector = selector;
+    id.Note = note;
+    id.VoiceGeneration = voiceGeneration;
+    return id;
+}
+
+static void TestThreeIndependentIdentities()
+{
+    CTX81ZDelayGeneratedNotes notes;
+    const auto a = Make(0, 1, 2, 0x0C, 60, 100);
+    const auto b = Make(0, 1, 3, 0x0C, 60, 101);
+    const auto c = Make(0, 1, 2, 0x14, 60, 102);
+    assert(notes.Start(a));
+    assert(notes.Start(b));
+    assert(notes.Start(c));
+    assert(notes.ActiveCount() == 3);
+    assert(notes.Stop(b));
+    assert(notes.IsActive(a) && notes.IsActive(c));
+    assert(!notes.IsActive(b));
+}
+
+static void TestRecordReuseAndStaleStop()
+{
+    CTX81ZDelayGeneratedNotes notes;
+    const auto oldVoice = Make(1, 7, 4, 0x24, 64, 200);
+    const auto newVoice = Make(1, 8, 4, 0x24, 64, 201);
+    assert(notes.Start(oldVoice));
+    assert(notes.StopRecord(1, 7) == 1);
+    assert(!notes.IsActive(oldVoice));
+    assert(notes.Start(newVoice));
+    assert(!notes.Stop(oldVoice)); // stale stop cannot touch new incarnation
+    assert(notes.IsActive(newVoice));
+    assert(notes.StopRecord(1, 7) == 0);
+    assert(notes.IsActive(newVoice));
+    assert(notes.StopRecord(1, 8) == 1);
+    assert(notes.ActiveCount() == 0);
+}
+
+static void TestExactVoiceGenerationAndSelectors()
+{
+    CTX81ZDelayGeneratedNotes notes;
+    const auto first = Make(2, 3, 0, 0x44, 67, 300);
+    auto second = first;
+    second.VoiceGeneration = 301;
+    assert(notes.Start(first));
+    assert(notes.Start(second));
+    assert(!notes.Stop(Make(2, 3, 0, 0x44, 67, 302)));
+    assert(notes.Stop(first));
+    assert(notes.IsActive(second));
+
+    const uint8_t valid[] = {0x0C, 0x14, 0x24, 0x44};
+    for (unsigned i = 0; i < sizeof(valid); ++i)
+        assert(CTX81ZDelayGeneratedNotes::IsValidSelector(valid[i]));
+    assert(!CTX81ZDelayGeneratedNotes::IsValidSelector(0x04));
+    assert(!CTX81ZDelayGeneratedNotes::IsValidSelector(0x34));
+}
+
+static void TestValidationCapacityAndReset()
+{
+    CTX81ZDelayGeneratedNotes notes;
+    auto invalid = Make(0, 1, 8, 0x0C, 60, 1);
+    assert(!notes.Start(invalid));
+    invalid = Make(0, 0, 0, 0x0C, 60, 1);
+    assert(!notes.Start(invalid));
+    invalid = Make(0, 1, 0, 0x08, 60, 1);
+    assert(!notes.Start(invalid));
+
+    for (unsigned i = 0; i < CTX81ZDelayGeneratedNotes::VoiceCapacity; ++i)
+    {
+        const auto id = Make(static_cast<uint8_t>(i % 4),
+            static_cast<uint32_t>(1 + i / 4), 0, 0x0C,
+            static_cast<uint8_t>(i), static_cast<uint32_t>(1 + i));
+        assert(notes.Start(id));
+    }
+    assert(notes.ActiveCount() == CTX81ZDelayGeneratedNotes::VoiceCapacity);
+    const auto extra = Make(0, 99, 0, 0x0C, 90, 999);
+    assert(!notes.Start(extra));
+    notes.Reset();
+    assert(notes.ActiveCount() == 0);
+}
+
+int main()
+{
+    TestThreeIndependentIdentities();
+    TestRecordReuseAndStaleStop();
+    TestExactVoiceGenerationAndSelectors();
+    TestValidationCapacityAndReset();
+    return 0;
+}
