@@ -21,6 +21,28 @@ class CTX81ZDelayControllerAdapter
 public:
     enum { EntryCount = 8, PartCount = 8 };
 
+    // Part controller values and effect flags are performance-wide. The
+    // previous per-entry accumulators belong to one physical eight-channel
+    // OPZ chip and must not be shared between chips.
+    struct TGlobalRuntimeState
+    {
+        uint8_t Breath[PartCount];
+        uint8_t Foot[PartCount];
+        uint8_t Volume[PartCount];
+        uint8_t Effect[PartCount];
+        uint8_t Feedback;
+        uint8_t EffectFlags;
+    };
+
+    struct TChipRuntimeState
+    {
+        uint16_t PreviousController[EntryCount];
+        uint8_t PreviousOperatorBreath[EntryCount];
+        uint8_t PreviousOperatorLevel[EntryCount];
+    };
+
+    // Compatibility aggregate for callers which model a single eight-channel
+    // firmware instance. Multi-chip owners must use the split overload.
     struct TRuntimeState
     {
         uint8_t Breath[PartCount];
@@ -42,7 +64,8 @@ public:
         const CTX81ZDelayVoiceSnapshot::TState &snapshot,
         const uint8_t operatorValues[EntryCount],
         const uint8_t operatorDepths[EntryCount],
-        const TRuntimeState &runtime,
+        const TGlobalRuntimeState &global,
+        const TChipRuntimeState &chip,
         CTX81ZDelayControllerRefresh::EntryInput result[EntryCount])
     {
         if (operatorValues == 0 || operatorDepths == 0 || result == 0)
@@ -65,22 +88,50 @@ public:
             entry.partEffect = 0;
             if ((selector & 0x80u) == 0)
             {
-                entry.partBreath0 = runtime.Breath[selector];
-                entry.partFoot = runtime.Foot[selector];
-                entry.partVolume = runtime.Volume[selector];
-                entry.partEffect = runtime.Effect[selector];
+                entry.partBreath0 = global.Breath[selector];
+                entry.partFoot = global.Foot[selector];
+                entry.partVolume = global.Volume[selector];
+                entry.partEffect = global.Effect[selector];
             }
-            entry.feedback = runtime.Feedback;
-            entry.effectFlags = runtime.EffectFlags;
-            entry.previousController = runtime.PreviousController[slot];
+            entry.feedback = global.Feedback;
+            entry.effectFlags = global.EffectFlags;
+            entry.previousController = chip.PreviousController[slot];
             entry.previousOperatorBreath =
-                runtime.PreviousOperatorBreath[slot];
-            entry.previousOperatorLevel = runtime.PreviousOperatorLevel[slot];
+                chip.PreviousOperatorBreath[slot];
+            entry.previousOperatorLevel = chip.PreviousOperatorLevel[slot];
             entry.outputIndex = static_cast<uint8_t>(slot);
         }
         for (unsigned slot = 0; slot < EntryCount; ++slot)
             result[slot] = staged[slot];
         return true;
+    }
+
+    static bool Build(
+        const CTX81ZDelayVoiceSnapshot::TState &snapshot,
+        const uint8_t operatorValues[EntryCount],
+        const uint8_t operatorDepths[EntryCount],
+        const TRuntimeState &runtime,
+        CTX81ZDelayControllerRefresh::EntryInput result[EntryCount])
+    {
+        TGlobalRuntimeState global;
+        TChipRuntimeState chip;
+        for (unsigned i = 0; i < PartCount; ++i)
+        {
+            global.Breath[i] = runtime.Breath[i];
+            global.Foot[i] = runtime.Foot[i];
+            global.Volume[i] = runtime.Volume[i];
+            global.Effect[i] = runtime.Effect[i];
+        }
+        global.Feedback = runtime.Feedback;
+        global.EffectFlags = runtime.EffectFlags;
+        for (unsigned i = 0; i < EntryCount; ++i)
+        {
+            chip.PreviousController[i] = runtime.PreviousController[i];
+            chip.PreviousOperatorBreath[i] = runtime.PreviousOperatorBreath[i];
+            chip.PreviousOperatorLevel[i] = runtime.PreviousOperatorLevel[i];
+        }
+        return Build(snapshot, operatorValues, operatorDepths,
+                     global, chip, result);
     }
 };
 
