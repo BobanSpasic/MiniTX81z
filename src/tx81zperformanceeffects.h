@@ -1421,7 +1421,7 @@ public:
     // before committing the associated firmware countdown changes.
     struct TTickPlan
     {
-        uint32_t ExpectedTickGeneration;
+        uint32_t ExpectedStateGeneration;
         unsigned EventCount;
         TEvent Events[MaxEventsPerTick];
     };
@@ -1431,7 +1431,7 @@ public:
         if (plan == 0) return false;
         CTX81ZDelayRecordBank staged = *this;
         TTickPlan result = {};
-        result.ExpectedTickGeneration = m_TickGeneration;
+        result.ExpectedStateGeneration = m_StateGeneration;
         result.EventCount = staged.Tick(result.Events, MaxEventsPerTick);
         *plan = result;
         return true;
@@ -1439,7 +1439,7 @@ public:
 
     bool CommitTick(const TTickPlan &plan)
     {
-        if (plan.ExpectedTickGeneration != m_TickGeneration
+        if (plan.ExpectedStateGeneration != m_StateGeneration
             || plan.EventCount > MaxEventsPerTick)
             return false;
         CTX81ZDelayRecordBank staged = *this;
@@ -1450,7 +1450,7 @@ public:
             if (!SameEvent(events[i], plan.Events[i])) return false;
         memcpy(m_Records, staged.m_Records, sizeof(m_Records));
         m_Age = staged.m_Age;
-        m_TickGeneration = staged.m_TickGeneration;
+        m_StateGeneration = staged.m_StateGeneration;
         return true;
     }
 
@@ -1549,7 +1549,7 @@ public:
         record.Source = allocation.Source;
         m_Records[allocation.RecordIndex] = record;
         m_Age = allocation.NewRecordId;
-        ++m_TickGeneration;
+        ++m_StateGeneration;
         if (createdRecord)
         {
             createdRecord->RecordIndex = allocation.RecordIndex;
@@ -1558,11 +1558,11 @@ public:
         return true;
     }
 
-    CTX81ZDelayRecordBank() : m_Age(0), m_TickGeneration(0)
+    CTX81ZDelayRecordBank() : m_Age(0), m_StateGeneration(0)
     { memset(m_Records, 0, sizeof(m_Records)); }
 
     void Reset()
-    { m_Age = 0; ++m_TickGeneration; memset(m_Records, 0, sizeof(m_Records)); }
+    { m_Age = 0; ++m_StateGeneration; memset(m_Records, 0, sizeof(m_Records)); }
 
     bool Allocate(uint8_t sourceNote, unsigned effectLevel,
                   unsigned delayTime, unsigned pitch, unsigned feedback,
@@ -1617,7 +1617,7 @@ public:
         record.Age = m_Age;
         record.Source = source;
         m_Records[slot] = record;
-        ++m_TickGeneration;
+        ++m_StateGeneration;
         return true;
     }
 
@@ -1713,7 +1713,7 @@ public:
                 }
             }
         }
-        ++m_TickGeneration;
+        ++m_StateGeneration;
         return count;
     }
 
@@ -1780,7 +1780,7 @@ private:
         TRecord &record = m_Records[selected];
         record.StopCount = 1;
         record.StopCountdown = static_cast<uint8_t>(record.DelayTime + 1u);
-        ++m_TickGeneration;
+        ++m_StateGeneration;
         return true;
     }
 
@@ -1811,7 +1811,7 @@ private:
 
     TRecord m_Records[Capacity];
     uint32_t m_Age;
-    uint32_t m_TickGeneration;
+    uint32_t m_StateGeneration;
 };
 
 // Source-key ownership survives allocator slot reuse. A physical OPZ slot
