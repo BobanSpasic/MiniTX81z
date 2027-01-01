@@ -904,6 +904,19 @@ int main()
         assert(prepared.EvictedRecordId == originalRecordZeroId);
         assert(transactionalBank.GetActiveCount() == 4);
 
+        // Allocation plans are caller-visible values. Mutating their slot,
+        // eviction flag, or generation must not redirect a record replacement.
+        CTX81ZDelayRecordBank::TAllocation forged = prepared;
+        forged.RecordIndex = 1;
+        assert(!transactionalBank.CommitAllocation(forged));
+        forged = prepared;
+        forged.ReplacesActiveRecord = false;
+        assert(!transactionalBank.CommitAllocation(forged));
+        forged = prepared;
+        ++forged.NewRecordId;
+        assert(!transactionalBank.CommitAllocation(forged));
+        assert(transactionalBank.GetActiveCount() == 4);
+
         // The old record remains addressable while OPZ key-off
         // acknowledgements are pending; preparation itself must not erase it.
         assert(transactionalBank.NoteOff(70));
