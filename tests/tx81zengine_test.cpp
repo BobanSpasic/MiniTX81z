@@ -404,6 +404,13 @@ int main()
     assert(failureEngine.ProgramChangeChannel(0, 1, 0));
     assert(failureEngine.GetActiveVoiceCount() == 0);
 
+    // Restore the known sustain-enabled test voice after the program-change
+    // transaction above, so this case does not depend on program selection.
+    assert(failureEngine.GetPart(0, &part));
+    part.VoiceNumberMSB = 0;
+    part.VoiceNumber = 0;
+    assert(failureEngine.SetPart(0, &part));
+
     // Releasing sustain must retain a sustained voice when OPZ key-off fails.
     // A second sustain-off command must be able to complete the release.
     assert(failureEngine.NoteOn(0, 67, 100));
