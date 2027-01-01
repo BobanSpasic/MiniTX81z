@@ -234,6 +234,10 @@ static void TestF_9B02OPZRegisterSnapshot()
     CTX81ZDelayVoiceSnapshot::TState snapshot = {};
     assert(CTX81ZDelayVoiceSnapshot::BuildPerformance(
         performance, voices, false, 0, &snapshot));
+    // Firmware Delay records are accepted only for M784E, the first
+    // allocated physical instrument slot; M784F retains the second.
+    assert(snapshot.M784E == 0);
+    assert(snapshot.M784F == 1);
     assert(snapshot.M7846[0] == 0);
     assert(snapshot.M7846[1] == 1);
     assert(snapshot.M7846[2] == 6);
