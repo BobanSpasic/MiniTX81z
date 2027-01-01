@@ -25,7 +25,9 @@ public:
                         uint8_t initialM7767, unsigned nextHalf,
                         const uint8_t *initialDynamicTable)
     {
-        if (chip >= ChipCount || initialDynamicTable == 0) return false;
+        if (chip >= ChipCount || initialDynamicTable == 0
+            || (m_Initialized[chip] && m_Coordinator[chip].IsBusy()))
+            return false;
         CTX81ZDelayRefreshCoordinator::TState staged;
         if (!CTX81ZDelayRefreshCoordinator::Initialize(
                 &staged, nextCMIRefreshEligible, initialM7767,
