@@ -160,3 +160,37 @@ finish the ordered F_ECFE/F_A68F acknowledgements first; this prevents an
 old prepared OPZ batch from being silently discarded during a mode change.
 The runtime-owner regression test covers both this busy-plan guard and the
 all-or-nothing seed validation.
+
+
+## Firmware write-site audit: runtime seeds remain explicit
+
+A write-site audit of the original TX81Z HI-bank firmware at
+`raybellis/TX81Z` commit
+`0e79f4c32c78cc1a2602a201be62350299cad5ad` narrows the initialization
+question:
+
+- `F_A68F` is the only HI-bank routine found writing the eight-byte
+  `M7873` dynamic table. It writes the currently selected four-slot half
+  (selected by `M0091`) and toggles `M0091` only after the pass completes.
+  The voice-table setup sequence (`F_9D68`, including `F_9FEC`) prepares
+  the static voice-derived tables; it does not initialize `M7873`.
+- The CMI handler toggles `M006D`. On its eligible branch it either
+  decrements `M7767`, or runs `F_ECFE` and `F_A68F`. The note-start path
+  primes `M7767` to three when Delay is active and the counter is zero;
+  when `EF2D` is zero it runs `F_ECFE` and two `F_A68F` passes. This
+  is a runtime event sequence, not a power-on seed.
+- `HI_CALL_16` leaving Delay clears the four source-note bytes
+  `M7751..M7754` and clears bit 0 of `M776B`; the phase-effect branch
+  instead clears `M7766`. It does not initialize `M7873`, `M0091`,
+  `M7767`, or `M006D`.
+- `F_E963` clears the stop/countdown words at `M775D..M7764` before
+  rebuilding stop flags from the current instrument/part configuration.
+  It is not a general reset of the Delay dynamic table or CMI phase.
+
+Consequently, an engine-side runtime constructor must not assume zero for
+these bytes merely because a performance or voice has just been loaded.
+The current explicit seed contract remains necessary. A safe live integration
+must either obtain these values from a fully modeled firmware-equivalent
+transition sequence or defer native Delay activation until the relevant
+state has been established. No provisional velocity-derived value is a
+substitute for these firmware-owned bytes.
