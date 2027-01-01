@@ -65,6 +65,35 @@ int main()
         }
     }
 
+    // The multi-chip API takes shared part/controller inputs separately
+    // from chip-local previous-entry accumulators.
+    CTX81ZDelayControllerAdapter::TGlobalRuntimeState shared;
+    CTX81ZDelayControllerAdapter::TChipRuntimeState chip0, chip1;
+    memset(&shared, 0, sizeof(shared));
+    memset(&chip0, 0, sizeof(chip0));
+    memset(&chip1, 0, sizeof(chip1));
+    shared.Feedback = 9;
+    shared.EffectFlags = 3;
+    shared.Breath[0] = 44;
+    chip0.PreviousController[0] = 123;
+    chip1.PreviousController[0] = 456;
+    chip0.PreviousOperatorBreath[0] = 12;
+    chip1.PreviousOperatorBreath[0] = 34;
+    chip0.PreviousOperatorLevel[0] = 56;
+    chip1.PreviousOperatorLevel[0] = 78;
+    assert(CTX81ZDelayControllerAdapter::Build(
+        snapshot, values, depths, shared, chip0, inputs));
+    assert(inputs[0].previousController == 123);
+    assert(inputs[0].previousOperatorBreath == 12);
+    assert(inputs[0].previousOperatorLevel == 56);
+    assert(inputs[0].partBreath0 == 44);
+    assert(CTX81ZDelayControllerAdapter::Build(
+        snapshot, values, depths, shared, chip1, inputs));
+    assert(inputs[0].previousController == 456);
+    assert(inputs[0].previousOperatorBreath == 34);
+    assert(inputs[0].previousOperatorLevel == 78);
+    assert(inputs[0].partBreath0 == 44);
+
     // Invalid active owner must reject the complete batch without modifying
     // the caller's destination array.
     snapshot.M793B[3] = 8;
