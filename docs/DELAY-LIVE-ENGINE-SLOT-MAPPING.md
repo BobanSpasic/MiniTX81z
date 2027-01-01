@@ -170,3 +170,57 @@ This corrects the instrument-selection boundary only. The current live
 scheduler still uses its provisional velocity approximation; the native
 four-record feedback and F_A155/M7873 operator-level path is not yet
 integrated.
+
+
+## Effect-selection transition boundary in the current engine
+
+The live engine lock gives a coherent serialization boundary, but the current
+performance mutation APIs do not all provide the firmware-equivalent effect
+mode transition. The distinction matters because firmware's HI_CALL_15 clears
+both Delay-enable ($10) and phase-effect-enable ($02) before selecting one
+mode, and HI_CALL_16 performs mode-specific cleanup.
+
+The current host paths behave as follows:
+
+- `SetGlobals()` commits a replacement PCED globals structure while holding
+  `m_Lock`. It calls `ClearSlotsUnlocked()` only when `AssignMode` changes.
+  A change to `EffectSelect` therefore leaves currently allocated notes and
+  their hardware key-down state intact. This is not yet a safe place to switch
+  the shared Delay/phase RAM owner.
+- `SetPerformance()` and `LoadPerformanceEdit()` call
+  `ClearSlotsUnlocked()` before replacing the current performance. That
+  routine requires every active hardware key-off to succeed before resetting
+  scheduler/source ownership and transient performance-effect timing. These
+  are safe note-quiescence boundaries for whole-performance replacement, but
+  they do not currently perform an explicit Delay-versus-phase RAM cleanup
+  and initialization sequence.
+- `LoadEffectGroup()` and `SetEffectParameter()` update effect-memory data
+  under the engine lock. They do not change `EffectSelect`, release voices,
+  or establish a mode transition.
+- `SetPart()` can change the first active performance part (the host's
+  Delay-source instrument resolution) and resets provisional Delay source and
+  scheduler state when that resolved instrument changes. It does not change
+  the global effect selector or implement the firmware's mode-specific
+  cleanup.
+
+Consequently, there is a concrete missing transition path: changing
+`EffectSelect` through `SetGlobals()` can switch the selected effect while
+old notes are still allocated. The current provisional Delay scheduler and
+source tracker are not a firmware shared-RAM mode owner, and the independent
+phase-effect model must not be assumed to coexist safely with them.
+
+Do not wire native Delay/phase state into `SetGlobals()` by simply resetting
+both models. A correct implementation must first determine the required
+firmware semantics for a live effect-selector change, then serialize the
+transition under `m_Lock`: prevent new notes from entering the old mode,
+complete all required hardware key-offs with retry-safe ownership, run the
+old mode's cleanup, initialize the new mode, and only then publish the new
+selector/mode state. If a hardware key-off fails, the old mode and its
+ownership must remain recoverable and the selector change must not be
+partially committed.
+
+This audit establishes the host-side gap; it does not claim that firmware
+itself waits for all hardware key-offs on every UI selector change. That
+behavior still needs to be traced from the actual UI/editor call path before
+choosing whether the host transition should release all voices or preserve
+some active-note behavior.
