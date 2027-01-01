@@ -102,3 +102,26 @@ that the firmware start/stop routines operate on.
 The source call path supplies `M784E` as the performance instrument to
 `NOTE_START` / `NOTE_STOP`, while `M0058` independently identifies the
 generated echo class. A faithful host event must carry both dimensions.
+
+
+## Host ownership primitive added
+
+The host-side helper `src/tx81zdelaygeneratednotes.h` now models the
+ownership token needed by the direct generated-note path. A token carries:
+
+- the four-record index and a monotonically changing record-generation
+  value, so reusing a record cannot inherit old generated voices;
+- the performance-instrument selector supplied to the firmware note path;
+- the exact `M0058` selector (`0x0C`, `0x14`, `0x24`, or `0x44`);
+- the pitch and a unique allocator voice-generation value.
+
+The helper has bounded capacity matching the shared 32-voice allocator.
+It supports exact-token stop and record-incarnation eviction. A stale stop
+or eviction for an older record generation cannot release a replacement
+voice. The helper deliberately does not allocate voices, send OPZ writes,
+calculate feedback, or alter the mono key stack; those responsibilities
+remain with the engine integration.
+
+Host tests cover the independent identity dimensions, repeated pitches,
+record-index reuse, stale stop protection, selector validation, capacity,
+and reset behavior. The runner is included in the host-test workflow.
