@@ -1549,6 +1549,7 @@ public:
         record.Source = allocation.Source;
         m_Records[allocation.RecordIndex] = record;
         m_Age = allocation.NewRecordId;
+        ++m_TickGeneration;
         if (createdRecord)
         {
             createdRecord->RecordIndex = allocation.RecordIndex;
@@ -1616,6 +1617,7 @@ public:
         record.Age = m_Age;
         record.Source = source;
         m_Records[slot] = record;
+        ++m_TickGeneration;
         return true;
     }
 
@@ -1778,6 +1780,7 @@ private:
         TRecord &record = m_Records[selected];
         record.StopCount = 1;
         record.StopCountdown = static_cast<uint8_t>(record.DelayTime + 1u);
+        ++m_TickGeneration;
         return true;
     }
 
