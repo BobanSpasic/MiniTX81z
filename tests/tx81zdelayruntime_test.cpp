@@ -79,6 +79,25 @@ int main()
         assert(runtime.GetEffectiveVolume(part, &effective));
         assert(runtime.GetGlobalRuntime()->Controller.Volume[part] == effective);
     }
+
+    // Prove the synchronized runtime value reaches the exact controller
+    // input consumed by F_A68F, selected by the snapshot's firmware part map.
+    CTX81ZDelayVoiceSnapshot::TState volumeSnapshot;
+    memset(&volumeSnapshot, 0, sizeof(volumeSnapshot));
+    for (unsigned slot = 0; slot < 8; ++slot)
+        volumeSnapshot.M793B[slot] = static_cast<uint8_t>(slot);
+    uint8_t operatorValues[8] = {}, operatorDepths[8] = {};
+    CTX81ZDelayControllerRefresh::EntryInput volumeInputs[8];
+    assert(CTX81ZDelayControllerAdapter::Build(
+        volumeSnapshot, operatorValues, operatorDepths,
+        runtime.GetGlobalRuntime()->Controller,
+        *runtime.GetChipControllerRuntime(0), volumeInputs));
+    for (unsigned slot = 0; slot < 8; ++slot)
+    {
+        uint8_t effective = 0;
+        assert(runtime.GetEffectiveVolume(slot, &effective));
+        assert(volumeInputs[slot].partVolume == effective);
+    }
     assert(!runtime.ApplyMidiCC7(8, 100));
 
     CTX81ZDelayRuntime::TGlobalRuntime *owned = runtime.GetGlobalRuntime();
