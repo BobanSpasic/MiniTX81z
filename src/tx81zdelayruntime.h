@@ -20,23 +20,20 @@ public:
     enum { ChipCount = CTX81ZDelayRefreshBank::ChipCount,
            PartCount = CTX81ZInstrumentVolumeState::PartCount };
 
-    // Part-indexed controller inputs and the phase-effect overlay are shared
-    // across the performance. Per-entry controller history and the
-    // M006D/M7767/M0091/M7873 refresh state are chip-local in this host's
-    // four-OPZ extension.
+    // The CPU's M006D/M7767 scheduler and effect/controller overlay are
+    // performance-wide. Only M0091/M7873 and controller history are per OPZ.
     struct TGlobalSeed
     {
         CTX81ZDelayEffectState::TState Effect;
         CTX81ZDelayControllerAdapter::TGlobalRuntimeState Controller;
-    };
-
-    // These are runtime bytes, not defaults. NextCMIRefreshEligible describes
-    // the branch reached after CMI toggles M006D; NextHalf is M0091's next
-    // F_A68F half (0=first, 1=second).
-    struct TChipSeed
-    {
+        // Single CPU-wide runtime state, not replicated for each OPZ chip.
         bool NextCMIRefreshEligible;
         uint8_t M7767;
+    };
+
+    // Runtime chip-local state only. NextHalf is M0091's next F_A68F half.
+    struct TChipSeed
+    {
         uint8_t NextHalf;
         uint8_t DynamicTable[CTX81ZDelayRefreshState::DynamicEntryCount];
         CTX81ZDelayControllerAdapter::TChipRuntimeState Controller;
@@ -62,11 +59,13 @@ public:
         CTX81ZDelayRefreshBank refresh;
         CTX81ZInstrumentVolumeState volumes;
         if (!volumes.ApplyF_C7FF(true, performanceVolumes)) return false;
+        if (!refresh.InitializeScheduler(globalSeed.NextCMIRefreshEligible,
+                                         globalSeed.M7767))
+            return false;
         for (unsigned chip = 0; chip < ChipCount; ++chip)
             if (seeds[chip].NextHalf > 1
-                || !refresh.InitializeChip(chip,
-                    seeds[chip].NextCMIRefreshEligible, seeds[chip].M7767,
-                    seeds[chip].NextHalf, seeds[chip].DynamicTable))
+                || !refresh.InitializeChip(chip, seeds[chip].NextHalf,
+                                           seeds[chip].DynamicTable))
                 return false;
 
         m_Refresh = refresh;
@@ -100,11 +99,13 @@ public:
         if (HasOutstandingRefresh()) return false;
 
         CTX81ZDelayRefreshBank refresh;
+        if (!refresh.InitializeScheduler(globalSeed.NextCMIRefreshEligible,
+                                         globalSeed.M7767))
+            return false;
         for (unsigned chip = 0; chip < ChipCount; ++chip)
             if (seeds[chip].NextHalf > 1
-                || !refresh.InitializeChip(chip,
-                    seeds[chip].NextCMIRefreshEligible, seeds[chip].M7767,
-                    seeds[chip].NextHalf, seeds[chip].DynamicTable))
+                || !refresh.InitializeChip(chip, seeds[chip].NextHalf,
+                                           seeds[chip].DynamicTable))
                 return false;
 
         m_Refresh = refresh;
@@ -141,15 +142,15 @@ public:
     bool GetEffectiveVolume(unsigned part, uint8_t *value) const
     { return m_Initialized && m_Volumes.Get(part, value); }
 
-    bool BeginCMI(unsigned chip, bool delayEnabled,
+    bool BeginCMI(bool delayEnabled,
                   CTX81ZDelayRefreshCoordinator::TPlan *plan)
-    { return m_Initialized && m_Refresh.BeginCMI(chip, delayEnabled, plan); }
-    bool BeginNoteOn(unsigned chip, bool delayEnabled, bool ef2dIsZero,
+    { return m_Initialized && m_Refresh.BeginCMI(delayEnabled, plan); }
+    bool BeginNoteOn(bool delayEnabled, bool ef2dIsZero,
                      CTX81ZDelayRefreshCoordinator::TPlan *plan)
     { return m_Initialized && m_Refresh.BeginNoteOn(
-        chip, delayEnabled, ef2dIsZero, plan); }
-    bool CompleteECFE(unsigned chip)
-    { return m_Initialized && m_Refresh.CompleteECFE(chip); }
+        delayEnabled, ef2dIsZero, plan); }
+    bool CompleteECFE()
+    { return m_Initialized && m_Refresh.CompleteECFE(); }
     bool ApplyNextA68F(unsigned chip,
         const CTX81ZDelayControllerRefresh::EntryInput *inputs,
         const uint8_t *voiceScale, const uint8_t *branchFlags,
@@ -186,10 +187,7 @@ public:
 private:
     bool HasOutstandingRefresh() const
     {
-        if (!m_Initialized) return false;
-        for (unsigned chip = 0; chip < ChipCount; ++chip)
-            if (m_Refresh.IsBusy(chip)) return true;
-        return false;
+        return m_Initialized && m_Refresh.IsBusy();
     }
 
     CTX81ZDelayRefreshBank m_Refresh;
