@@ -21,6 +21,7 @@ public:
     bool ProgramGlobalLFO(const CTX81ZVoice &firstVoice,
                           const CTX81ZVoice *secondVoice = 0);
     bool GetLFOValue(uint8_t *value);
+    bool ConsumeTimerInterrupts(uint32_t *count);
     // Apply the final F_9B02 per-slot values after ProgramGlobalLFO().
     // validMask bit 0 targets $18 (LFO1), bit 1 targets $16 (LFO2).
     bool ProgramFirmwareLFOOverrides(uint8_t validMask,
