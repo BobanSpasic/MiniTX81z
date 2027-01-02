@@ -73,6 +73,12 @@ public:
         m_Volumes = volumes;
         m_Global.Effect = globalSeed.Effect;
         m_Global.Controller = globalSeed.Controller;
+        // F_C7FF initializes the firmware INST_VOLUME bytes from PCED.
+        // These derived bytes are authoritative for native Delay refreshes;
+        // never retain caller-supplied raw PCED values in Controller.Volume.
+        for (unsigned part = 0; part < PartCount; ++part)
+            if (!m_Volumes.Get(part, &m_Global.Controller.Volume[part]))
+                return false;
         for (unsigned chip = 0; chip < ChipCount; ++chip)
             m_ChipController[chip] = seeds[chip].Controller;
         m_Records.Reset();
@@ -104,6 +110,9 @@ public:
         m_Refresh = refresh;
         m_Global.Effect = globalSeed.Effect;
         m_Global.Controller = globalSeed.Controller;
+        for (unsigned part = 0; part < PartCount; ++part)
+            if (!m_Volumes.Get(part, &m_Global.Controller.Volume[part]))
+                return false;
         for (unsigned chip = 0; chip < ChipCount; ++chip)
             m_ChipController[chip] = seeds[chip].Controller;
         m_Records.Reset();
@@ -116,9 +125,19 @@ public:
     uint8_t GetEffectSelect() const { return m_EffectSelect; }
 
     bool ApplyPerformanceVolume(unsigned part, uint8_t value)
-    { return m_Initialized && m_Volumes.ApplyPerformanceVolume(part, value); }
+    {
+        if (!m_Initialized || part >= PartCount
+            || !m_Volumes.ApplyPerformanceVolume(part, value))
+            return false;
+        return m_Volumes.Get(part, &m_Global.Controller.Volume[part]);
+    }
     bool ApplyMidiCC7(unsigned part, uint8_t value)
-    { return m_Initialized && m_Volumes.ApplyMidiCC7(part, value); }
+    {
+        if (!m_Initialized || part >= PartCount
+            || !m_Volumes.ApplyMidiCC7(part, value))
+            return false;
+        return m_Volumes.Get(part, &m_Global.Controller.Volume[part]);
+    }
     bool GetEffectiveVolume(unsigned part, uint8_t *value) const
     { return m_Initialized && m_Volumes.Get(part, value); }
 
