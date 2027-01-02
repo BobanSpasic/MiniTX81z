@@ -1,6 +1,9 @@
 #include "../src/tx81zopzdriver.h"
+#include "../src/tx81zlfo.h"
+#include "../src/tx81zdelayvoicesnapshot.h"
 #include <assert.h>
 #include <vector>
+#include <string.h>
 
 class CTestSink : public CTX81ZRegisterSink
 {
@@ -26,6 +29,111 @@ static uint8_t FindWrite(const CTestSink &sink, uint8_t address, unsigned occurr
 
 int main()
 {
+    // F_9B02 runs after base global-LFO programming and overrides the
+    // corresponding shared LFO registers with the final per-slot values.
+    {
+        CTestSink overrideSink;
+        CTX81ZOPZDriver overrideDriver(&overrideSink);
+        assert(overrideDriver.ProgramFirmwareLFOOverrides(0x03, 0x18, 1, 0x16, 5));
+        assert(overrideSink.Writes.size() == 2);
+        assert(overrideSink.Writes[0].Address == 0x18
+               && overrideSink.Writes[0].Data == 0x18);
+        assert(overrideSink.Writes[1].Address == 0x16
+               && overrideSink.Writes[1].Data == 0x16);
+        overrideSink.Writes.clear();
+        assert(overrideDriver.ProgramFirmwareLFOOverrides(0x03, 0x28, 6, 0x26, 2));
+        assert(overrideSink.Writes.size() == 2);
+        assert(overrideSink.Writes[0].Address == 0x16
+               && overrideSink.Writes[0].Data == 0x26);
+        assert(overrideSink.Writes[1].Address == 0x18
+               && overrideSink.Writes[1].Data == 0x28);
+        overrideSink.Writes.clear();
+        assert(overrideDriver.ProgramFirmwareLFOOverrides(0, 0xAA, 0, 0xBB, 0));
+        assert(overrideSink.Writes.empty());
+        assert(!overrideDriver.ProgramFirmwareLFOOverrides(0x80, 0, 0, 0, 0));
+        assert(!overrideDriver.ProgramFirmwareLFOOverrides(0x03, 0, 8, 0, 0));
+        assert(overrideSink.Writes.empty());
+    }
+
+
+    // Measured TX81Z LFO delay completion times (1/48 s ticks) and the
+    // documented zero-then-linear pitch-depth ramp.
+    uint16_t vibratoIncrement = 0;
+    assert(CTX81ZLFO::GetSoftwareVibratoPhaseIncrement(0, &vibratoIncrement));
+    assert(vibratoIncrement == 1);
+    assert(CTX81ZLFO::GetSoftwareVibratoPhaseIncrement(1, &vibratoIncrement));
+    assert(vibratoIncrement == 2);
+    assert(CTX81ZLFO::GetSoftwareVibratoPhaseIncrement(2, &vibratoIncrement));
+    assert(vibratoIncrement == 14);
+    assert(CTX81ZLFO::GetSoftwareVibratoPhaseIncrement(99, &vibratoIncrement));
+    assert(vibratoIncrement == 0x8cde);
+    assert(!CTX81ZLFO::GetSoftwareVibratoPhaseIncrement(100, &vibratoIncrement));
+    assert(!CTX81ZLFO::GetSoftwareVibratoPhaseIncrement(1, 0));
+    assert(CTX81ZLFO::AdvanceSoftwareVibratoPhase(0xffff, 2) == 1);
+    // F_9CF5 maps the voice's LFO Delay parameter to the initial M780E
+    // fixed-point counter; this is distinct from measured wall-clock delay.
+    uint16_t firmwareDelayCounter = 0;
+    assert(CTX81ZLFO::GetFirmwareVibratoDelayInitialCounter(
+        0, &firmwareDelayCounter));
+    assert(firmwareDelayCounter == 0x1300);
+    assert(CTX81ZLFO::GetFirmwareVibratoDelayInitialCounter(
+        99, &firmwareDelayCounter));
+    assert(firmwareDelayCounter == 0x0040);
+    assert(CTX81ZLFO::GetFirmwareVibratoDelayInitialCounter(
+        50, &firmwareDelayCounter));
+    assert(firmwareDelayCounter == 0x0220);
+    assert(!CTX81ZLFO::GetFirmwareVibratoDelayInitialCounter(
+        100, &firmwareDelayCounter));
+    assert(!CTX81ZLFO::GetFirmwareVibratoDelayInitialCounter(0, 0));
+
+    assert(CTX81ZLFO::GetSoftwareVibratoTriangleSample(0x0000) == -128);
+    assert(CTX81ZLFO::GetSoftwareVibratoTriangleSample(0x2000) == -64);
+    assert(CTX81ZLFO::GetSoftwareVibratoTriangleSample(0x4000) == 0);
+    assert(CTX81ZLFO::GetSoftwareVibratoTriangleSample(0x6000) == 64);
+    assert(CTX81ZLFO::GetSoftwareVibratoTriangleSample(0x8000) == 127);
+    assert(CTX81ZLFO::GetSoftwareVibratoTriangleSample(0xa000) == 63);
+    assert(CTX81ZLFO::GetSoftwareVibratoTriangleSample(0xc000) == -1);
+    assert(CTX81ZLFO::GetSoftwareVibratoTriangleSample(0xe000) == -65);
+    assert(CTX81ZLFO::GetSoftwareVibratoTriangleSample(0xffff) == -128);
+    // F_AAF7 saturates the two depth bytes, multiplies by the high byte
+    // of M77A6, keeps the high scale byte, then uses the signed high byte
+    // of the sample product and doubles it.
+    assert(CTX81ZLFO::GetSoftwareVibratoPitchOffset(
+        0x0000, 0, 0, 255) == 0);
+    assert(CTX81ZLFO::GetSoftwareVibratoPitchOffset(
+        0x0000, 255, 0, 255) == -254);
+    assert(CTX81ZLFO::GetSoftwareVibratoPitchOffset(
+        0x8000, 255, 0, 255) == 252);
+    assert(CTX81ZLFO::GetSoftwareVibratoPitchOffset(
+        0x0000, 200, 100, 255) == -254); // depth sum saturates at 255.
+    assert(CTX81ZLFO::GetSoftwareVibratoPitchOffset(
+        0x4000, 255, 0, 255) == 0);
+
+
+    uint32_t delayFrames = 0;
+    assert(CTX81ZLFO::GetDelayCompletionFrames(0, 48000, &delayFrames));
+    assert(delayFrames == 0);
+    assert(CTX81ZLFO::GetDelayCompletionFrames(1, 48000, &delayFrames));
+    assert(delayFrames == 15000);
+    assert(CTX81ZLFO::GetDelayCompletionFrames(99, 48000, &delayFrames));
+    assert(delayFrames == 1022000);
+    assert(CTX81ZLFO::GetDelayCompletionFrames(1, 96000, &delayFrames));
+    assert(delayFrames == 30000);
+    uint8_t delayScale = 0xff;
+    assert(CTX81ZLFO::GetPitchDelayScale(1, 0, 48000, &delayScale));
+    assert(delayScale == 0);
+    assert(CTX81ZLFO::GetPitchDelayScale(1, 7500, 48000, &delayScale));
+    assert(delayScale == 0);
+    assert(CTX81ZLFO::GetPitchDelayScale(1, 12000, 48000, &delayScale));
+    assert(delayScale == 76);
+    assert(CTX81ZLFO::GetPitchDelayScale(1, 15000, 48000, &delayScale));
+    assert(delayScale == 127);
+    assert(CTX81ZLFO::GetPitchDelayScale(0, 0, 48000, &delayScale));
+    assert(delayScale == 127);
+    assert(!CTX81ZLFO::GetDelayCompletionFrames(100, 48000, &delayFrames));
+    assert(!CTX81ZLFO::GetDelayCompletionFrames(1, 0, &delayFrames));
+    assert(!CTX81ZLFO::GetPitchDelayScale(1, 0, 48000, 0));
+
     uint8_t raw[CTX81ZVoice::DataSize] = {0};
     raw[40] = 0x6d;
     raw[41] = 44; raw[42] = 55; raw[43] = 66; raw[44] = 77;
@@ -40,7 +148,7 @@ int main()
     raw[74] = raw[76] = raw[78] = 0x10;
 
     CTX81ZVoice voice(raw);
-    CTX81ZPerformance::TPart part = {1, 0, 0, 0, 0, 127, 7, 24, 99, 3, 0, 0};
+    CTX81ZPerformance::TPart part = {1, 0, 0, 0, 0, 127, 7, 24, 99, 3, 1, 0};
     CTestSink sink;
     CTX81ZOPZDriver driver(&sink);
     assert(driver.ProgramVoice(3, voice, part, 60, 127, 0));
@@ -58,6 +166,27 @@ int main()
     assert(FindWrite(sink, 0xdb, 1) == 0xa7);
     assert(FindWrite(sink, 0x2b) == 0x50);
     assert(FindWrite(sink, 0x33) == 0x01);
+
+    // PCED LFO Select routes PM and AM to shared LFO1/LFO2; off and
+    // software VIB do not enable either shared hardware LFO.
+    CTX81ZPerformance::TPart lfoPart = part;
+    lfoPart.LFOSelect = 0;
+    CTestSink lfoOffSink;
+    CTX81ZOPZDriver lfoOffDriver(&lfoOffSink);
+    assert(lfoOffDriver.ProgramVoice(0, voice, lfoPart, 60, 100));
+    assert(FindWrite(lfoOffSink, 0x38) == 0x00);
+    lfoPart.LFOSelect = 2;
+    CTestSink lfo2Sink;
+    CTX81ZOPZDriver lfo2Driver(&lfo2Sink);
+    assert(lfo2Driver.ProgramVoice(0, voice, lfoPart, 60, 100));
+    assert(FindWrite(lfo2Sink, 0x38) == 0xb9);
+    lfoPart.LFOSelect = 3;
+    CTestSink vibSink;
+    CTX81ZOPZDriver vibDriver(&vibSink);
+    assert(vibDriver.ProgramVoice(0, voice, lfoPart, 60, 100));
+    assert(FindWrite(vibSink, 0x38) == 0x00);
+
+
 
 
     // Yamaha DET=0..6 maps to the chip's DT1 encoding with 3 as neutral.
@@ -193,8 +322,9 @@ int main()
     CTX81ZOPZDriver curveDriver(&curveSink);
     assert(curveDriver.ProgramVoice(0, curveVoice, part, 60, 127));
     assert(FindWrite(curveSink, 0x78) == 127);
-    assert(FindWrite(curveSink, 0x70) == 79);
-    assert(FindWrite(curveSink, 0x68) == 81);
+    // YM2414 operator slots are OP4, OP1, OP3, OP2 in ascending register order.
+    assert(FindWrite(curveSink, 0x68) == 79);
+    assert(FindWrite(curveSink, 0x70) == 81);
     assert(FindWrite(curveSink, 0x60) == 0);
 
     // Algorithm-dependent TL offsets and carrier-only part-volume scaling.
@@ -212,8 +342,8 @@ int main()
         CTX81ZOPZDriver algorithmDriver(&algorithmSink);
         assert(algorithmDriver.ProgramVoice(0, algorithmVoice, part, 60, 127));
         assert(FindWrite(algorithmSink, 0x78) == expectedOffsets[algorithm][0]);
-        assert(FindWrite(algorithmSink, 0x70) == expectedOffsets[algorithm][1]);
-        assert(FindWrite(algorithmSink, 0x68) == expectedOffsets[algorithm][2]);
+        assert(FindWrite(algorithmSink, 0x70) == expectedOffsets[algorithm][2]);
+        assert(FindWrite(algorithmSink, 0x68) == expectedOffsets[algorithm][1]);
         assert(FindWrite(algorithmSink, 0x60) == expectedOffsets[algorithm][3]);
     }
 
@@ -255,6 +385,73 @@ int main()
     CTX81ZOPZDriver kvsOneDriver(&kvsOneSink);
     assert(kvsOneDriver.ProgramVoice(0, kvsOneVoice, part, 60, 1));
     assert(FindWrite(kvsOneSink, 0x78) == 18);
+
+
+    // Regression-check every published TX81Z KVS measurement anchor, for
+    // all seven sensitivity settings. These are measured hardware values;
+    // interpolation is tested separately by the production helper's use.
+    static const uint8_t kvsVelocities[17] = {
+        1, 9, 17, 25, 33, 41, 49, 57, 65,
+        73, 81, 89, 97, 105, 113, 121, 127
+    };
+    static const uint8_t kvsAnchors[17][7] = {
+        {18,29,40,51,62,73,84},
+        {15,23,31,39,47,55,63},
+        {13,20,26,33,39,46,52},
+        {12,18,23,28,34,39,44},
+        {11,16,20,25,29,33,38},
+        {11,14,18,22,25,29,33},
+        {10,13,16,19,22,25,28},
+        {10,12,15,17,20,22,25},
+        {9,11,13,15,17,19,21},
+        {8,10,11,13,14,16,17},
+        {8,9,10,11,11,12,13},
+        {8,8,9,9,10,10,11},
+        {7,7,7,8,8,8,8},
+        {7,7,6,6,6,6,5},
+        {6,6,5,5,4,4,3},
+        {6,5,5,4,3,2,1},
+        {6,5,4,3,2,1,0}
+    };
+    for (unsigned sensitivity = 1; sensitivity <= 7; ++sensitivity)
+    {
+        kvsRaw[36] = static_cast<uint8_t>(sensitivity);
+        CTX81ZVoice anchorVoice(kvsRaw);
+        for (unsigned row = 0; row < 17; ++row)
+        {
+            CTestSink anchorSink;
+            CTX81ZOPZDriver anchorDriver(&anchorSink);
+            assert(anchorDriver.ProgramVoice(0, anchorVoice, part, 60,
+                                             kvsVelocities[row]));
+            assert(FindWrite(anchorSink, 0x78) == kvsAnchors[row][sensitivity - 1]);
+        }
+    }
+
+    // Verify all 27 measured note-group anchors in each of the five measured
+    // key-level-scaling rows (LS 0, 25, 50, 75, 99).
+    static const uint8_t lsSettings[5] = {0, 25, 50, 75, 99};
+    static const uint8_t lsAnchors[5][27] = {
+        {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0},
+        {0,0,0,0,0,0,1,1,1,1,2,2,2,3,4,4,5,7,8,10,11,14,16,20,23,28,31},
+        {0,0,1,1,1,1,2,2,2,3,4,4,5,7,8,9,11,14,16,20,23,28,33,40,47,56,63},
+        {0,1,1,1,2,2,3,3,4,5,6,7,8,10,12,14,17,21,25,30,35,42,50,60,71,84,96},
+        {0,1,1,2,2,3,3,4,5,6,7,9,11,13,16,19,23,28,33,39,47,56,66,79,94,111,127}
+    };
+    uint8_t lsAnchorRaw[CTX81ZVoice::DataSize] = {0};
+    lsAnchorRaw[37] = 99;
+    for (unsigned row = 0; row < 5; ++row)
+    {
+        lsAnchorRaw[35] = lsSettings[row];
+        CTX81ZVoice anchorVoice(lsAnchorRaw);
+        for (unsigned column = 0; column < 27; ++column)
+        {
+            CTestSink anchorSink;
+            CTX81ZOPZDriver anchorDriver(&anchorSink);
+            const uint8_t note = static_cast<uint8_t>(30 + 3 * column);
+            assert(anchorDriver.ProgramVoice(0, anchorVoice, part, note, 127));
+            assert(FindWrite(anchorSink, 0x78) == lsAnchors[row][column]);
+        }
+    }
 
     // High VMEM byte-9 bits are reserved in DX11/TX81Z and must not be
     // interpreted as negative KVS/LS flags (those belong to another profile).
@@ -566,8 +763,93 @@ int main()
     sink.Writes.clear();
     assert(driver.SetLevel(3, voice, part, 60, 100));
     assert(FindWrite(sink, 0x7b) != 0xff);
-    assert(driver.SetController(3, voice, 127, 0, 0, 0));
+    assert(driver.SetController(3, voice, part, 127, 0, 0, 0));
     assert(FindWrite(sink, 0x19) != 0xff);
+    CTX81ZPerformance::TPart lfo2ControllerPart = part;
+    lfo2ControllerPart.LFOSelect = 2;
+    CTestSink lfo2ControllerSink;
+    CTX81ZOPZDriver lfo2ControllerDriver(&lfo2ControllerSink);
+    assert(lfo2ControllerDriver.SetController(3, voice, lfo2ControllerPart, 127, 0, 0, 0));
+    assert(FindWrite(lfo2ControllerSink, 0x17) != 0xff);
+    assert(FindWrite(lfo2ControllerSink, 0x19) == 0xff);
+    CTX81ZPerformance::TPart lfoOffControllerPart = part;
+    lfoOffControllerPart.LFOSelect = 0;
+    CTestSink lfoOffControllerSink;
+    CTX81ZOPZDriver lfoOffControllerDriver(&lfoOffControllerSink);
+    assert(lfoOffControllerDriver.SetController(3, voice, lfoOffControllerPart, 127, 0, 0, 0));
+
+    assert(lfoOffControllerSink.Writes.empty());
+
+    // Controller contributions are additive (MW + BC + FC), not a max of
+    // the three sources. These expected register values follow the TX81Z
+    // expo(), PMD accumulation and nonlinear AMD lookup-table equations.
+    uint8_t controllerRaw[CTX81ZVoice::DataSize];
+    for (unsigned i = 0; i < CTX81ZVoice::DataSize; ++i)
+        controllerRaw[i] = raw[i];
+    controllerRaw[43] = 66; // Basic PMD.
+    controllerRaw[44] = 77; // Basic AMD.
+    controllerRaw[51] = 10; controllerRaw[52] = 11; // MW pitch / amplitude.
+    controllerRaw[53] = 12; controllerRaw[54] = 13; // BC pitch / amplitude.
+    controllerRaw[82] = 14; controllerRaw[83] = 15; // FC pitch / amplitude.
+    CTX81ZVoice controllerVoice(controllerRaw);
+    CTestSink additiveControllerSink;
+    CTX81ZOPZDriver additiveControllerDriver(&additiveControllerSink);
+    assert(additiveControllerDriver.SetController(3, controllerVoice, part,
+        127, 64, 32, 0));
+    assert(FindWrite(additiveControllerSink, 0x19, 0) == 86); // AMD.
+    assert(FindWrite(additiveControllerSink, 0x19, 1) == 0xec); // PMD = 108.
+
+
+    // The OPZ level writer accepts independent per-operator attenuation
+    // without misusing MIDI velocity. This is the destination for the
+    // firmware-derived Delay operator-level calculation.
+    {
+        uint8_t delayAttenuation[4] = { 5, 9, 13, 17 };
+        uint8_t invalidDelayAttenuation[4] = { 0, 0, 128, 0 };
+        uint8_t delayRaw[CTX81ZVoice::DataSize] = {0};
+        delayRaw[40] = 0;
+        for (unsigned op = 0; op < 4; ++op)
+        {
+            const unsigned rawOffset = (3 - op) * 10;
+            delayRaw[rawOffset + 7] = 80;
+        }
+        CTX81ZVoice delayVoice(delayRaw);
+        CTX81ZPerformance::TPart delayPart = part;
+        delayPart.Volume = 99;
+        CTestSink delaySink;
+        CTX81ZOPZDriver delayDriver(&delaySink);
+        assert(delayDriver.SetLevel(0, delayVoice, delayPart, 60, 127,
+                                    0, 0, false, delayAttenuation));
+        assert(FindWrite(delaySink, 0x78) == 24);
+        assert(FindWrite(delaySink, 0x70) == 28);
+        assert(FindWrite(delaySink, 0x68) == 32);
+        assert(FindWrite(delaySink, 0x60) == 36);
+        uint8_t saturatingAttenuation[4] = { 127, 127, 127, 127 };
+        delaySink.Writes.clear();
+        assert(delayDriver.SetLevel(0, delayVoice, delayPart, 60, 127,
+                                    0, 0, true, saturatingAttenuation));
+        assert(FindWrite(delaySink, 0x78) == 0xff);
+        assert(FindWrite(delaySink, 0x70) == 0xff);
+        assert(FindWrite(delaySink, 0x68) == 0xff);
+        assert(FindWrite(delaySink, 0x60) == 0xff);
+        delaySink.Writes.clear();
+        assert(!delayDriver.SetLevel(0, delayVoice, delayPart, 60, 127,
+                                     0, 0, false, invalidDelayAttenuation));
+        assert(delaySink.Writes.empty());
+
+        // A malformed fourth operator is rejected before any of the first
+        // three operator registers are modified.
+        uint8_t malformedRaw[CTX81ZVoice::DataSize] = {0};
+        for (unsigned op = 0; op < 4; ++op)
+        {
+            const unsigned rawOffset = (3 - op) * 10;
+            malformedRaw[rawOffset + 7] = 80;
+        }
+        malformedRaw[73] = 0x40; // Reserved ACED bits for OP1.
+        CTX81ZVoice malformedVoice(malformedRaw);
+        assert(!delayDriver.SetLevel(0, malformedVoice, delayPart, 60, 127));
+        assert(delaySink.Writes.empty());
+    }
 
     // TX81Z EBS is a live total-level contribution driven by Breath EG Bias
     // and EBS sensitivity. Foot Controller Volume adds attenuation to carriers.
@@ -631,9 +913,87 @@ int main()
     sink.Writes.clear();
     assert(driver.ProgramGlobalLFO(voice));
     assert(sink.Writes.size() == 4);
-    assert(sink.Writes[0].Address == 0x18 && sink.Writes[0].Data == 113);
-    assert(sink.Writes[1].Address == 0x19 && sink.Writes[1].Data == 99);
-    assert(sink.Writes[2].Address == 0x19 && sink.Writes[2].Data == 0xd5);
+    assert(sink.Writes[0].Address == 0x18 && sink.Writes[0].Data == 218);
+    assert(sink.Writes[1].Address == 0x19 && sink.Writes[1].Data == 34);
+    assert(sink.Writes[2].Address == 0x19 && sink.Writes[2].Data == 0xd4);
     assert(sink.Writes[3].Address == 0x1b && sink.Writes[3].Data == 0x11);
+
+    uint8_t secondRaw[CTX81ZVoice::DataSize];
+    memcpy(secondRaw, raw, sizeof(secondRaw));
+    secondRaw[41] = 22; secondRaw[43] = 33; secondRaw[44] = 44;
+    secondRaw[45] = 0x02; // Triangle waveform; sync is set in raw[40].
+    CTX81ZVoice secondVoice(secondRaw);
+    CTX81ZVoice::TGlobal secondGlobal;
+    assert(secondVoice.GetGlobalParameters(&secondGlobal));
+    assert(secondGlobal.LFOSpeed == 22);
+    sink.Writes.clear();
+    assert(driver.ProgramGlobalLFO(voice, &secondVoice));
+    assert(sink.Writes.size() == 7);
+    // Check by register rather than relying on the order of independent
+    // register writes; the shared 0x17 register is written once per depth.
+    assert(FindWrite(sink, 0x16) == 185);
+    assert(FindWrite(sink, 0x17, 0) == 13);
+    assert(FindWrite(sink, 0x17, 1) == 0xaa);
+    assert(FindWrite(sink, 0x1b) == 0x39);
+
+    // Firmware F_A155 writes the calculated operator total levels directly;
+    // this must bypass the ordinary velocity/part-volume/EBS calculation.
+    {
+        CTestSink overrideSink;
+        CTX81ZOPZDriver overrideDriver(&overrideSink);
+        const uint8_t directLevels[4] = { 7, 19, 83, 127 };
+        assert(overrideDriver.SetOperatorLevelOverrides(2, directLevels));
+        assert(overrideSink.Writes.size() == 4);
+        // Input values are logical OP1..OP4; firmware register order
+        // places OP1 at the highest offset and OP4 at the base offset.
+        assert(overrideSink.Writes[0].Address == 0x7a
+            && overrideSink.Writes[0].Data == 7);
+        assert(overrideSink.Writes[1].Address == 0x72
+            && overrideSink.Writes[1].Data == 19);
+        assert(overrideSink.Writes[2].Address == 0x6a
+            && overrideSink.Writes[2].Data == 83);
+        assert(overrideSink.Writes[3].Address == 0x62
+            && overrideSink.Writes[3].Data == 127);
+
+        // Exercise the complete firmware-loop -> logical-operator ->
+        // OPZ-register path. A physical firmware slot of 2 produces loop
+        // addresses 0x62,0x6A,0x72,0x7A; the driver must write the mapped
+        // logical values at its OP1..OP4 offsets.
+        CTX81ZDelayVoiceSnapshot::TNoteResult noteResult = {};
+        noteResult.OutputAddress[0] = 0x62;
+        noteResult.OutputAddress[1] = 0x6A;
+        noteResult.OutputAddress[2] = 0x72;
+        noteResult.OutputAddress[3] = 0x7A;
+        noteResult.OutputValue[0] = 11;
+        noteResult.OutputValue[1] = 22;
+        noteResult.OutputValue[2] = 33;
+        noteResult.OutputValue[3] = 44;
+        uint8_t mappedLevels[4] = {};
+        assert(CTX81ZDelayVoiceSnapshot::BuildLogicalOperatorLevels(
+            noteResult, mappedLevels));
+        assert(mappedLevels[0] == 44 && mappedLevels[1] == 22
+            && mappedLevels[2] == 33 && mappedLevels[3] == 11);
+        overrideSink.Writes.clear();
+        assert(overrideDriver.SetOperatorLevelOverrides(2, mappedLevels));
+        assert(overrideSink.Writes.size() == 4);
+        assert(overrideSink.Writes[0].Address == 0x7A
+            && overrideSink.Writes[0].Data == 44);
+        assert(overrideSink.Writes[1].Address == 0x72
+            && overrideSink.Writes[1].Data == 22);
+        assert(overrideSink.Writes[2].Address == 0x6A
+            && overrideSink.Writes[2].Data == 33);
+        assert(overrideSink.Writes[3].Address == 0x62
+            && overrideSink.Writes[3].Data == 11);
+
+        overrideSink.Writes.clear();
+        const uint8_t invalidLevels[4] = { 1, 2, 128, 4 };
+        assert(!overrideDriver.SetOperatorLevelOverrides(2, invalidLevels));
+        assert(overrideSink.Writes.empty());
+        assert(!overrideDriver.SetOperatorLevelOverrides(8, directLevels));
+        assert(overrideSink.Writes.empty());
+        assert(!overrideDriver.SetOperatorLevelOverrides(2, 0));
+        assert(overrideSink.Writes.empty());
+    }
+
     return 0;
 }

@@ -36,7 +36,8 @@ CUDPMIDIDevice::CUDPMIDIDevice (CMiniDexed *pSynthesizer,
 				      CConfig *pConfig, CUserInterface *pUI)
 :	CMIDIDevice (pSynthesizer, pConfig, pUI),
 	m_pSynthesizer (pSynthesizer),
-	m_pConfig (pConfig)
+	m_pConfig (pConfig),
+	m_AppleMIDISysExAssembler (m_AppleMIDISysExBuffer, sizeof (m_AppleMIDISysExBuffer))
 {
 	AddDevice ("udp");
 }
@@ -104,13 +105,48 @@ boolean CUDPMIDIDevice::Initialize (void)
 
 // Methods to handle MIDI events
 
+void CUDPMIDIDevice::AppleMIDISysExMessageHandler (void *pContext, const uint8_t *pData, size_t nSize)
+{
+	CUDPMIDIDevice *pThis = static_cast<CUDPMIDIDevice *> (pContext);
+	assert (pThis != nullptr);
+	pThis->MIDIMessageHandler (pData, nSize, VIRTUALCABLE);
+}
+
 void CUDPMIDIDevice::OnAppleMIDIDataReceived(const u8* pData, size_t nSize)
 {
+	if (nSize >= 2 && pData[0] == 0xF0 && pData[nSize - 1] == 0xF7)
+		m_AppleMIDISysExAssembler.Reset();
+
 	MIDIMessageHandler(pData, nSize, VIRTUALCABLE);
+}
+
+void CUDPMIDIDevice::OnAppleMIDISysExFragment(CAppleMIDIHandler::TSysExSegment Segment,
+                                               const u8* pData, size_t nSize)
+{
+	CAppleMIDISysExReassembler::TSegment SegmentType;
+	switch (Segment)
+	{
+		case CAppleMIDIHandler::TSysExSegment::First:
+			SegmentType = CAppleMIDISysExReassembler::TSegment::First;
+			break;
+		case CAppleMIDIHandler::TSysExSegment::Middle:
+			SegmentType = CAppleMIDISysExReassembler::TSegment::Middle;
+			break;
+		case CAppleMIDIHandler::TSysExSegment::Last:
+			SegmentType = CAppleMIDISysExReassembler::TSegment::Last;
+			break;
+		default:
+			SegmentType = CAppleMIDISysExReassembler::TSegment::Cancelled;
+			break;
+	}
+
+	m_AppleMIDISysExAssembler.ProcessSegment (SegmentType, pData, nSize,
+	                                          AppleMIDISysExMessageHandler, this);
 }
 
 void CUDPMIDIDevice::OnAppleMIDIConnect(const CIPAddress* pIPAddress, const char* pName)
 {
+	m_AppleMIDISysExAssembler.Reset();
 	m_bIsAppleMIDIConnected = true;
 	LOGNOTE("RTP Device connected");
 }
@@ -118,6 +154,7 @@ void CUDPMIDIDevice::OnAppleMIDIConnect(const CIPAddress* pIPAddress, const char
 void CUDPMIDIDevice::OnAppleMIDIDisconnect(const CIPAddress* pIPAddress, const char* pName)
 {
 	m_bIsAppleMIDIConnected = false;
+	m_AppleMIDISysExAssembler.Reset();
 	LOGNOTE("RTP Device disconnected");
 }
 

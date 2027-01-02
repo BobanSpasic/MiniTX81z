@@ -90,6 +90,7 @@ private:
 	static void EditTXGlobalParameter (CUIMenu *pUIMenu, TMenuEvent Event);
 	static void EditTXSystemParameter(CUIMenu *pUIMenu, TMenuEvent Event);
 	static void EditTXVoiceOperatorParameter(CUIMenu*,TMenuEvent);
+	static void EditTXVoiceOperatorEnable(CUIMenu*,TMenuEvent);
 	static void EditTXVoiceGlobalParameter(CUIMenu*,TMenuEvent);
 	static void EditTXVoiceName(CUIMenu*,TMenuEvent);
 	static void EditTXPerformanceName(CUIMenu*,TMenuEvent);

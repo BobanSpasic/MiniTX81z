@@ -194,6 +194,24 @@ void CTX81ZLLEChip::Generate(float *left, float *right, uint32_t frames)
     m_SpinLock.Release();
 }
 
+bool CTX81ZLLEChip::GetLFOValue(uint8_t *value)
+{
+    if (value == 0) return false;
+    m_SpinLock.Acquire();
+    // YM2414-LLE stores the unscaled primary LFO waveform in pm: bit 7 is
+    // polarity and bits 0..6 are magnitude. Map that bipolar sample to the
+    // centred 0..127 control domain used by the DX11 Pan source.
+    const unsigned raw = static_cast<unsigned>(m_Chip.lfo1.pm) & 0xffu;
+    const int magnitude = static_cast<int>(raw & 0x7fu);
+    const int signedValue = (raw & 0x80u) != 0 ? -magnitude : magnitude;
+    int position = 64 + (signedValue * 63) / 127;
+    if (position < 0) position = 0;
+    if (position > 127) position = 127;
+    *value = static_cast<uint8_t>(position);
+    m_SpinLock.Release();
+    return true;
+}
+
 void CTX81ZLLEChip::GenerateMono(float *mono, uint32_t frames)
 {
     if (mono == 0) return;

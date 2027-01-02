@@ -4,8 +4,10 @@ This document explains the configuration keys read from `src/minidexed.ini`.
 The file keeps the MiniDexed configuration format because MiniTX81z retains
 the MiniDexed/Circle hardware, audio, display, MIDI and navigation platform.
 
-The INI file configures the **device and application runtime**. It is not a
-voice editor. Voice parameters, operator settings, envelopes, PEG, portamento
+The `minidexed.ini` file configures the **device and application runtime**. It is not a
+voice editor. Numerical emulator calibration values live separately in
+[`tx81z-tuning.ini`](TUNING-CONFIGURATION.md), so tuning work does not mix with
+hardware configuration. Voice parameters, operator settings, envelopes, PEG, portamento
 time/mode, performance-part parameters and other synthesizer sound data belong
 in Yamaha SysEx voice/performance files or in the on-screen editor. Do not add
 those patch parameters to this file.

@@ -33,6 +33,7 @@
 
 #include <stdio.h>
 #include <cstdlib>
+#include <string.h>
 #include <assert.h>
 #include "effect_platervbstereo.h"
 
@@ -149,9 +150,16 @@ AudioEffectPlateReverb::AudioEffectPlateReverb(float32_t samplerate)
     master_lowpass_r = 0.0f;
 
     lfo1_phase_acc = 0;
-    lfo1_adder = (UINT32_MAX + 1)/(samplerate * LFO1_FREQ_HZ);
+    // A 32-bit phase accumulator advances by frequency / sample-rate
+    // cycles per sample. Keep the 2^32 scale in double precision so it
+    // cannot wrap before the division.
+    lfo1_adder = samplerate > 0.0f
+        ? static_cast<uint32_t>((4294967296.0 * LFO1_FREQ_HZ) / samplerate)
+        : 0;
     lfo2_phase_acc = 0;
-    lfo2_adder = (UINT32_MAX + 1)/(samplerate * LFO2_FREQ_HZ);  
+    lfo2_adder = samplerate > 0.0f
+        ? static_cast<uint32_t>((4294967296.0 * LFO2_FREQ_HZ) / samplerate)
+        : 0;  
 
     reverb_level = 0.0f;
 }
@@ -174,6 +182,12 @@ void AudioEffectPlateReverb::doReverb(const float32_t* inblockL, const float32_t
     // handle bypass, 1st call will clean the buffers to avoid continuing the previous reverb tail
     if (bypass)
     {
+        // The caller always mixes the wet buffers into the dry signal. A
+        // bypassed effect must therefore produce explicit silence, not leave
+        // the caller's (often uninitialized) stack buffers untouched.
+        memset(rvbblockL, 0, len * sizeof(*rvbblockL));
+        memset(rvbblockR, 0, len * sizeof(*rvbblockR));
+
         if (!cleanup_done)
         {
             memset(in_allp1_bufL, 0, sizeof(in_allp1_bufL));
@@ -216,6 +230,9 @@ void AudioEffectPlateReverb::doReverb(const float32_t* inblockL, const float32_t
         idx = ((lfo1_phase_acc >> 24)+64) & 0xFF;
         y0 = AudioWaveformSine[idx];
         y1 = AudioWaveformSine[idx + 1];
+        // Use the phase's fractional part for interpolation, not the
+        // 8-bit sine-table index.
+        idx = lfo1_phase_acc & 0x00FFFFFF;
         y = (int64_t)y0 * (0x00FFFFFF - idx);
         y += (int64_t)y1 * idx;
         lfo1_out_cos = (int32_t) (y >> (32-8)); // 16bit output        
@@ -231,6 +248,9 @@ void AudioEffectPlateReverb::doReverb(const float32_t* inblockL, const float32_t
         idx = ((lfo2_phase_acc >> 24)+64) & 0xFF;
         y0 = AudioWaveformSine[idx];
         y1 = AudioWaveformSine[idx + 1];
+        // Use the phase's fractional part for interpolation, not the
+        // 8-bit sine-table index.
+        idx = lfo2_phase_acc & 0x00FFFFFF;
         y = (int64_t)y0 * (0x00FFFFFF - idx);
         y += (int64_t)y1 * idx;
         lfo2_out_cos = (int32_t) (y >> (32-8)); // 16bit output   

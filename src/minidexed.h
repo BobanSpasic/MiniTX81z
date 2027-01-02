@@ -246,6 +246,8 @@ public:
 	bool SetTX81ZGlobals (unsigned nTG, const CTX81ZPerformance::TGlobals *pGlobals);
 	bool GetTX81ZVoiceOperatorParameter(unsigned,unsigned,unsigned,unsigned,uint8_t*) const;
 	bool SetTX81ZVoiceOperatorParameter(unsigned,unsigned,unsigned,unsigned,uint8_t);
+	bool GetTX81ZOperatorEnableMask(unsigned nTG, uint8_t *mask) const;
+	bool SetTX81ZOperatorEnabled(unsigned nTG, unsigned op, bool enabled);
 	bool GetTX81ZVoiceGlobalParameter(unsigned,unsigned,unsigned,uint8_t*) const;
 	bool GetTX81ZVoiceName(unsigned nTG, unsigned nPart, char name[11]) const;
 	bool SetTX81ZVoiceName(unsigned nTG, unsigned nPart, const char *name);
@@ -266,6 +268,9 @@ private:
 	void LoadPerformanceParameters(void); 
 	void ProcessSound (void);
 	void GenerateTX81ZMono (unsigned nTG, float32_t *buffer, unsigned frames);
+#ifdef ARM_ALLOW_MULTI_CORE
+	void GenerateTX81ZStereo (unsigned nTG, float32_t *left, float32_t *right, unsigned frames);
+#endif
 	const char* GetNetworkDeviceShortName() const;
 
 #ifdef ARM_ALLOW_MULTI_CORE
@@ -357,6 +362,8 @@ private:
 	volatile TCoreStatus m_CoreStatus[CORES];
 	volatile unsigned m_nFramesToProcess;
 	float32_t m_OutputLevel[CConfig::AllToneGenerators][CConfig::MaxChunkSize];
+	float32_t m_OutputLevelLeft[CConfig::AllToneGenerators][CConfig::MaxChunkSize];
+	float32_t m_OutputLevelRight[CConfig::AllToneGenerators][CConfig::MaxChunkSize];
 #endif
 
 	CPerformanceTimer m_GetChunkTimer;

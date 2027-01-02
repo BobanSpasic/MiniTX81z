@@ -89,8 +89,14 @@ public:
     // TX81Z Basic Receive Channel: 0..15 selects one MIDI channel; 16 is Omni.
     static bool MatchesBasicReceiveChannel(uint8_t basicReceiveChannel, uint8_t messageChannel);
     // TX81Z group 4/subgroup 0, parameter 123: one SYS byte per message.
+    struct TOperatorEnableChange { uint8_t Channel; uint8_t Data; };
+    static TResult ParseOperatorEnableChange(const uint8_t *message, size_t length, TOperatorEnableChange *change);
     struct TSystemParameterChange { uint8_t Channel; uint8_t Parameter; uint8_t Data; };
     static TResult ParseSystemParameterChange(const uint8_t *message, size_t length, TSystemParameterChange *change);
+    struct TEffectParameterChange { uint8_t Channel; uint8_t Group; uint8_t Parameter; uint8_t Data; };
+    static TResult ParseEffectParameterChange(const uint8_t *message, size_t length, TEffectParameterChange *change);
+    static TResult BuildEffectParameterChange(uint8_t channel, uint8_t group, uint8_t parameter, uint8_t data,
+                                              uint8_t *message, size_t capacity, size_t *written);
     static TResult BuildSystemParameterChange(uint8_t channel, uint8_t parameter, uint8_t data,
                                               uint8_t *message, size_t capacity, size_t *written);
     static TResult BuildMicroTuningOctave(const uint8_t data[MicroTuningOctaveSize], uint8_t channel, uint8_t *message, size_t capacity, size_t *written);
@@ -169,6 +175,42 @@ public:
     private:
         enum EState { StateNone, StateACED2, StateACED, StateACED2ACED };
         EState m_State;
+    };
+
+
+    // Semantic DX11 performance-effect memories. Each 55-byte EFG payload
+    // contains Delay (0..3), Pan (4..6), and 12 four-note chord mappings
+    // (7..54). Values remain in Yamaha's encoded representation.
+    class TEffectMemoryBank
+    {
+    public:
+        struct TMemory
+        {
+            uint8_t DelayTime;       // 0..127, units of 10 ms
+            uint8_t DelayPitch;      // 0..48, centre 24
+            uint8_t DelayFeedback;   // 0..7
+            uint8_t DelayLevel;      // 0..99
+            uint8_t PanSelect;       // 0=LFO, 1=velocity, 2=note
+            uint8_t PanDirection;    // 0=I->II, 1=II->I
+            uint8_t PanRange;        // 0..99
+            uint8_t ChordNotes[12][4]; // C3..B3, four encoded note values per key
+        };
+
+        TEffectMemoryBank();
+        void Reset();
+        bool Load(unsigned memory, const uint8_t data[EffectGroupSize]);
+        bool LoadSysEx(unsigned memory, const uint8_t *message, size_t length);
+        bool SetParameter(unsigned memory, unsigned parameter, uint8_t value);
+        bool Get(unsigned memory, TMemory *result) const;
+        // Chord bytes are semitone offsets biased by 24: 24=unison, 16=-8, 49=+25.
+        bool GetChordInterval(unsigned memory, unsigned keyIndex, unsigned chordNote, int8_t *semitones) const;
+        // Expand the selected pitch-class row into four absolute MIDI pitches.
+        // Returns false rather than wrapping any pitch outside MIDI 0..127.
+        bool GetChordNotes(unsigned memory, uint8_t playedNote, uint8_t notes[4], unsigned *count) const;
+        bool IsLoaded(unsigned memory) const;
+    private:
+        TMemory m_Memories[4];
+        bool m_Loaded[4];
     };
 
 private:

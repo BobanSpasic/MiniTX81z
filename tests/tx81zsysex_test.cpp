@@ -201,6 +201,241 @@ int main()
     assert(CTX81ZSysEx::ParseEffectGroup(2, effectMessage.data(), effectMessage.size(), effect) == CTX81ZSysEx::ResultOK);
     assert(CTX81ZSysEx::ParseEffectGroup(4, effectMessage.data(), effectMessage.size(), effect) == CTX81ZSysEx::ResultHeader);
 
+    // DX11 effect-group payload semantics: four memories, each with Delay,
+    // Pan, and twelve four-note chord maps. Loading is transactional.
+    for (unsigned i = 0; i < CTX81ZSysEx::EffectGroupSize; ++i)
+        effectMessage[16 + i] = 24;
+    effectMessage[16] = 6;   // 0.06 s
+    effectMessage[17] = 24;  // no pitch shift
+    effectMessage[18] = 0;
+    effectMessage[19] = 95;
+    effectMessage[20] = 0;   // LFO pan
+    effectMessage[21] = 0;   // I -> II
+    effectMessage[22] = 25;
+    effectMessage[23] = 14;  // first C3 chord note, encoded relative value
+    effectMessage[24] = 19;
+    effectMessage[25] = 24;
+    effectMessage[26] = 37;
+    effectMessage[70] = 49;  // explicit unused chord slot
+    effectMessage[71] = CTX81ZSysEx::CalculateChecksum(&effectMessage[6], 65);
+    assert(CTX81ZSysEx::ParseEffectGroup(2, effectMessage.data(), effectMessage.size(), effect) == CTX81ZSysEx::ResultOK);
+    CTX81ZSysEx::TEffectMemoryBank effectBank;
+    CTX81ZSysEx::TEffectMemoryBank::TMemory effectMemory = {};
+    assert(!effectBank.IsLoaded(2));
+    assert(!effectBank.Get(2, &effectMemory));
+    assert(effectBank.LoadSysEx(2, effectMessage.data(), effectMessage.size()));
+    assert(effectBank.IsLoaded(2) && !effectBank.IsLoaded(1));
+    assert(effectBank.Get(2, &effectMemory));
+    assert(effectMemory.DelayTime == 6 && effectMemory.DelayPitch == 24);
+    assert(effectMemory.DelayFeedback == 0 && effectMemory.DelayLevel == 95);
+    assert(effectMemory.PanSelect == 0 && effectMemory.PanDirection == 0);
+    assert(effectMemory.PanRange == 25);
+    assert(effectMemory.ChordNotes[0][0] == 14);
+    assert(effectMemory.ChordNotes[0][1] == 19);
+    assert(effectMemory.ChordNotes[0][2] == 24);
+    assert(effectMemory.ChordNotes[0][3] == 37);
+    assert(effectMemory.ChordNotes[11][3] == 49);
+
+    // Each DX11 EFG bulk identifier (S2..S5) must load only its matching
+    // zero-based host memory. Exercise all four identities, not only EFG3.
+    CTX81ZSysEx::TEffectMemoryBank allEffectGroups;
+    for (unsigned group = 0; group < 4; ++group)
+    {
+        char groupMagic[11] = "LM  8976S2";
+        groupMagic[9] = static_cast<char>('2' + group);
+        std::vector<uint8_t> groupMessage = MakeMessage(0x7e, 65, groupMagic);
+        for (unsigned i = 0; i < CTX81ZSysEx::EffectGroupSize; ++i)
+            groupMessage[16 + i] = 24;
+        groupMessage[16] = static_cast<uint8_t>(10 + group); // Delay time
+        groupMessage[17] = 24; // Delay pitch
+        groupMessage[18] = 0;  // Delay feedback
+        groupMessage[19] = 95; // Delay level
+        groupMessage[20] = 0;  // Pan select
+        groupMessage[21] = 0;  // Pan direction
+        groupMessage[22] = 25; // Pan range
+        groupMessage[71] = CTX81ZSysEx::CalculateChecksum(&groupMessage[6], 65);
+        assert(allEffectGroups.LoadSysEx(group, groupMessage.data(), groupMessage.size()));
+        assert(allEffectGroups.IsLoaded(group));
+        assert(allEffectGroups.Get(group, &effectMemory));
+        assert(effectMemory.DelayTime == 10 + group);
+    }
+    assert(!allEffectGroups.LoadSysEx(4, effectMessage.data(), effectMessage.size()));
+
+    // Verify the corresponding outbound bulk builders preserve each EFG
+    // identity and the complete 55-byte payload.
+    {
+        uint8_t effectData[CTX81ZSysEx::EffectGroupSize] = {};
+        effectData[0] = 12; effectData[1] = 24; effectData[2] = 3;
+        effectData[3] = 80; effectData[4] = 1; effectData[5] = 1;
+        effectData[6] = 40;
+        for (unsigned i = 7; i < CTX81ZSysEx::EffectGroupSize; ++i)
+            effectData[i] = static_cast<uint8_t>(i % 50);
+        for (unsigned group = 0; group < 4; ++group)
+        {
+            uint8_t outbound[73] = {};
+            size_t written = 0;
+            assert(CTX81ZSysEx::BuildEffectGroup(group, effectData, 5,
+                outbound, sizeof(outbound), &written) == CTX81ZSysEx::ResultOK);
+            assert(written == sizeof(outbound));
+            uint8_t parsed[CTX81ZSysEx::EffectGroupSize] = {};
+            assert(CTX81ZSysEx::ParseEffectGroup(group, outbound, written, parsed)
+                == CTX81ZSysEx::ResultOK);
+            assert(memcmp(parsed, effectData, sizeof(effectData)) == 0);
+        }
+
+        // Bulk builders must enforce the same semantic ranges as the receive
+        // parser and the in-memory EFG bank.
+        uint8_t invalidEffect[CTX81ZSysEx::EffectGroupSize];
+        uint8_t invalidOutbound[73] = {};
+        size_t invalidWritten = 0;
+        memcpy(invalidEffect, effectData, sizeof(invalidEffect));
+        invalidEffect[1] = 49; // Delay pitch maximum is 48.
+        assert(CTX81ZSysEx::BuildEffectGroup(0, invalidEffect, 5,
+            invalidOutbound, sizeof(invalidOutbound), &invalidWritten) == CTX81ZSysEx::ResultDataByte);
+        memcpy(invalidEffect, effectData, sizeof(invalidEffect));
+        invalidEffect[54] = 50; // Chord note encoding maximum is 49.
+        assert(CTX81ZSysEx::BuildEffectGroup(0, invalidEffect, 5,
+            invalidOutbound, sizeof(invalidOutbound), &invalidWritten) == CTX81ZSysEx::ResultDataByte);
+        assert(CTX81ZSysEx::BuildEffectGroup(0, 0, 5,
+            invalidOutbound, sizeof(invalidOutbound), &invalidWritten) == CTX81ZSysEx::ResultNull);
+    }
+
+    // Voice parameter 93 is a separate four-bit OP_ENABLE change.
+    {
+        const uint8_t operatorEnableMessage[7] = {
+            0xF0, 0x43, 0x13, 0x12, 0x5D, 0x0B, 0xF7
+        };
+        CTX81ZSysEx::TOperatorEnableChange change = {};
+        assert(CTX81ZSysEx::ParseOperatorEnableChange(
+            operatorEnableMessage, sizeof(operatorEnableMessage), &change)
+            == CTX81ZSysEx::ResultOK);
+        assert(change.Channel == 3 && change.Data == 0x0B);
+        uint8_t invalidData[7];
+        memcpy(invalidData, operatorEnableMessage, sizeof(invalidData));
+        invalidData[5] = 0x10;
+        assert(CTX81ZSysEx::ParseOperatorEnableChange(
+            invalidData, sizeof(invalidData), &change)
+            == CTX81ZSysEx::ResultDataByte);
+        assert(CTX81ZSysEx::ParseOperatorEnableChange(
+            operatorEnableMessage, sizeof(operatorEnableMessage) - 1, &change)
+            == CTX81ZSysEx::ResultLength);
+        uint8_t invalidHeader[7];
+        memcpy(invalidHeader, operatorEnableMessage, sizeof(invalidHeader));
+        invalidHeader[4] = 0x5C;
+        assert(CTX81ZSysEx::ParseOperatorEnableChange(
+            invalidHeader, sizeof(invalidHeader), &change)
+            == CTX81ZSysEx::ResultHeader);
+        memcpy(invalidHeader, operatorEnableMessage, sizeof(invalidHeader));
+        invalidHeader[3] = 0x10; // SYS subgroup is not the VCED subgroup.
+        assert(CTX81ZSysEx::ParseOperatorEnableChange(
+            invalidHeader, sizeof(invalidHeader), &change)
+            == CTX81ZSysEx::ResultHeader);
+    }
+
+    // DX11 single-parameter effect changes use k=124,120,121,122 for EFG1..4.
+    const uint8_t effectGroupCodes[4] = {124, 120, 121, 122};
+    for (unsigned group = 0; group < 4; ++group)
+    {
+        uint8_t changeMessage[8] = {
+            0xf0, 0x43, static_cast<uint8_t>(0x13), 0x20,
+            effectGroupCodes[group], 3, 77, 0xf7
+        };
+        CTX81ZSysEx::TEffectParameterChange change = {};
+        assert(CTX81ZSysEx::ParseEffectParameterChange(
+            changeMessage, sizeof(changeMessage), &change) == CTX81ZSysEx::ResultOK);
+        assert(change.Channel == 3 && change.Group == group);
+        assert(change.Parameter == 3 && change.Data == 77);
+    }
+
+    // Outbound single-parameter changes must use the matching Yamaha
+    // parameter-number selector for each of the four independent EFG banks.
+    for (unsigned group = 0; group < 4; ++group)
+    {
+        uint8_t outbound[8] = {};
+        size_t outboundLength = 0;
+        assert(CTX81ZSysEx::BuildEffectParameterChange(3, group, 54, 49,
+            outbound, sizeof(outbound), &outboundLength) == CTX81ZSysEx::ResultOK);
+        assert(outboundLength == sizeof(outbound));
+        assert(outbound[2] == 0x13 && outbound[3] == 0x20);
+        assert(outbound[4] == effectGroupCodes[group]);
+        assert(outbound[5] == 54 && outbound[6] == 49);
+        CTX81ZSysEx::TEffectParameterChange decoded = {};
+        assert(CTX81ZSysEx::ParseEffectParameterChange(
+            outbound, outboundLength, &decoded) == CTX81ZSysEx::ResultOK);
+        assert(decoded.Channel == 3 && decoded.Group == group);
+        assert(decoded.Parameter == 54 && decoded.Data == 49);
+    }
+    {
+        uint8_t outbound[8] = {};
+        size_t outboundLength = 99;
+        assert(CTX81ZSysEx::BuildEffectParameterChange(16, 0, 0, 0,
+            outbound, sizeof(outbound), &outboundLength) == CTX81ZSysEx::ResultDataByte);
+        assert(CTX81ZSysEx::BuildEffectParameterChange(0, 4, 0, 0,
+            outbound, sizeof(outbound), &outboundLength) == CTX81ZSysEx::ResultDataByte);
+        assert(CTX81ZSysEx::BuildEffectParameterChange(0, 0, 55, 0,
+            outbound, sizeof(outbound), &outboundLength) == CTX81ZSysEx::ResultDataByte);
+        assert(CTX81ZSysEx::BuildEffectParameterChange(0, 0, 0, 128,
+            outbound, sizeof(outbound), &outboundLength) == CTX81ZSysEx::ResultDataByte);
+        assert(CTX81ZSysEx::BuildEffectParameterChange(0, 0, 1, 49,
+            outbound, sizeof(outbound), &outboundLength) == CTX81ZSysEx::ResultDataByte);
+        assert(CTX81ZSysEx::BuildEffectParameterChange(0, 0, 2, 8,
+            outbound, sizeof(outbound), &outboundLength) == CTX81ZSysEx::ResultDataByte);
+        assert(CTX81ZSysEx::BuildEffectParameterChange(0, 0, 3, 100,
+            outbound, sizeof(outbound), &outboundLength) == CTX81ZSysEx::ResultDataByte);
+        assert(CTX81ZSysEx::BuildEffectParameterChange(0, 0, 4, 3,
+            outbound, sizeof(outbound), &outboundLength) == CTX81ZSysEx::ResultDataByte);
+        assert(CTX81ZSysEx::BuildEffectParameterChange(0, 0, 5, 2,
+            outbound, sizeof(outbound), &outboundLength) == CTX81ZSysEx::ResultDataByte);
+        assert(CTX81ZSysEx::BuildEffectParameterChange(0, 0, 6, 100,
+            outbound, sizeof(outbound), &outboundLength) == CTX81ZSysEx::ResultDataByte);
+        assert(CTX81ZSysEx::BuildEffectParameterChange(0, 0, 7, 50,
+            outbound, sizeof(outbound), &outboundLength) == CTX81ZSysEx::ResultDataByte);
+        assert(CTX81ZSysEx::BuildEffectParameterChange(0, 0, 0, 0,
+            outbound, 7, &outboundLength) == CTX81ZSysEx::ResultCapacity);
+        assert(CTX81ZSysEx::BuildEffectParameterChange(0, 0, 0, 0,
+            0, sizeof(outbound), &outboundLength) == CTX81ZSysEx::ResultNull);
+        assert(CTX81ZSysEx::BuildEffectParameterChange(0, 0, 0, 0,
+            outbound, sizeof(outbound), 0) == CTX81ZSysEx::ResultNull);
+    }
+
+    uint8_t effectChange[8] = {0xf0, 0x43, 0x10, 0x20, 121, 3, 77, 0xf7};
+    CTX81ZSysEx::TEffectParameterChange parsedEffectChange = {};
+
+    // Receive-side validation enforces the same Yamaha parameter ranges.
+    effectChange[5] = 1; effectChange[6] = 49;
+    assert(CTX81ZSysEx::ParseEffectParameterChange(
+        effectChange, sizeof(effectChange), &parsedEffectChange) == CTX81ZSysEx::ResultDataByte);
+    effectChange[5] = 7; effectChange[6] = 50;
+    assert(CTX81ZSysEx::ParseEffectParameterChange(
+        effectChange, sizeof(effectChange), &parsedEffectChange) == CTX81ZSysEx::ResultDataByte);
+    effectChange[5] = 3; effectChange[6] = 77;
+    assert(CTX81ZSysEx::ParseEffectParameterChange(
+        effectChange, sizeof(effectChange), &parsedEffectChange) == CTX81ZSysEx::ResultOK);
+    assert(parsedEffectChange.Group == 2);
+    assert(effectBank.SetParameter(2, parsedEffectChange.Parameter, parsedEffectChange.Data));
+    assert(effectBank.Get(2, &effectMemory) && effectMemory.DelayLevel == 77);
+    assert(!effectBank.SetParameter(2, 3, 100)); // Effect level max is 99.
+    assert(effectBank.Get(2, &effectMemory) && effectMemory.DelayLevel == 77);
+    effectChange[5] = 55;
+    assert(CTX81ZSysEx::ParseEffectParameterChange(
+        effectChange, sizeof(effectChange), &parsedEffectChange) == CTX81ZSysEx::ResultDataByte);
+    effectChange[5] = 3; effectChange[6] = 0x80;
+    assert(CTX81ZSysEx::ParseEffectParameterChange(
+        effectChange, sizeof(effectChange), &parsedEffectChange) == CTX81ZSysEx::ResultDataByte);
+    effectChange[6] = 77; effectChange[4] = 123;
+    assert(CTX81ZSysEx::ParseEffectParameterChange(
+        effectChange, sizeof(effectChange), &parsedEffectChange) == CTX81ZSysEx::ResultHeader);
+
+    std::vector<uint8_t> invalidEffectMessage = effectMessage;
+    invalidEffectMessage[70] = 50; // chord values are 0..49
+    invalidEffectMessage[71] = CTX81ZSysEx::CalculateChecksum(&invalidEffectMessage[6], 65);
+    assert(!effectBank.LoadSysEx(2, invalidEffectMessage.data(), invalidEffectMessage.size()));
+    assert(effectBank.Get(2, &effectMemory));
+    assert(effectMemory.ChordNotes[11][3] == 49); // rejected data did not replace live memory
+    assert(!effectBank.LoadSysEx(4, effectMessage.data(), effectMessage.size()));
+    effectBank.Reset();
+    assert(!effectBank.IsLoaded(2) && !effectBank.Get(2, &effectMemory));
+
     // Yamaha DX11 bulk reception semantics: groups are retained only when
     // their required predecessors were received consecutively.
     CTX81ZSysEx::TVoiceEditSequence sequence;

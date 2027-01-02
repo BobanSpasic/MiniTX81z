@@ -214,6 +214,130 @@ CTX81ZSysEx::TResult CTX81ZSysEx::ParseEffectGroup(
     return result;
 }
 
+
+CTX81ZSysEx::TEffectMemoryBank::TEffectMemoryBank()
+{
+    Reset();
+}
+
+void CTX81ZSysEx::TEffectMemoryBank::Reset()
+{
+    memset(m_Memories, 0, sizeof(m_Memories));
+    memset(m_Loaded, 0, sizeof(m_Loaded));
+}
+
+bool CTX81ZSysEx::TEffectMemoryBank::Load(unsigned memory, const uint8_t data[EffectGroupSize])
+{
+    if (memory >= 4 || data == 0) return false;
+    for (unsigned i = 0; i < EffectGroupSize; ++i)
+        if (data[i] & 0x80) return false;
+
+    if (data[0] > 127 || data[1] > 48 || data[2] > 7 || data[3] > 99
+        || data[4] > 2 || data[5] > 1 || data[6] > 99)
+        return false;
+    for (unsigned i = 7; i < EffectGroupSize; ++i)
+        if (data[i] > 49) return false;
+
+    TMemory decoded = {};
+    decoded.DelayTime = data[0];
+    decoded.DelayPitch = data[1];
+    decoded.DelayFeedback = data[2];
+    decoded.DelayLevel = data[3];
+    decoded.PanSelect = data[4];
+    decoded.PanDirection = data[5];
+    decoded.PanRange = data[6];
+    for (unsigned key = 0; key < 12; ++key)
+        for (unsigned note = 0; note < 4; ++note)
+            decoded.ChordNotes[key][note] = data[7 + key * 4 + note];
+
+    // Commit only after every parameter has passed validation.
+    m_Memories[memory] = decoded;
+    m_Loaded[memory] = true;
+    return true;
+}
+
+bool CTX81ZSysEx::TEffectMemoryBank::LoadSysEx(
+    unsigned memory, const uint8_t *message, size_t length)
+{
+    if (memory >= 4) return false;
+    uint8_t data[EffectGroupSize];
+    if (ParseEffectGroup(memory, message, length, data) != ResultOK) return false;
+    return Load(memory, data);
+}
+
+
+bool CTX81ZSysEx::TEffectMemoryBank::SetParameter(
+    unsigned memory, unsigned parameter, uint8_t value)
+{
+    if (memory >= 4 || parameter >= EffectGroupSize || !m_Loaded[memory]
+        || (value & 0x80)) return false;
+
+    TMemory updated = m_Memories[memory];
+    if (parameter == 0) updated.DelayTime = value;
+    else if (parameter == 1) { if (value > 48) return false; updated.DelayPitch = value; }
+    else if (parameter == 2) { if (value > 7) return false; updated.DelayFeedback = value; }
+    else if (parameter == 3) { if (value > 99) return false; updated.DelayLevel = value; }
+    else if (parameter == 4) { if (value > 2) return false; updated.PanSelect = value; }
+    else if (parameter == 5) { if (value > 1) return false; updated.PanDirection = value; }
+    else if (parameter == 6) { if (value > 99) return false; updated.PanRange = value; }
+    else
+    {
+        if (value > 49) return false;
+        const unsigned chordIndex = parameter - 7;
+        updated.ChordNotes[chordIndex / 4][chordIndex % 4] = value;
+    }
+    m_Memories[memory] = updated;
+    return true;
+}
+
+bool CTX81ZSysEx::TEffectMemoryBank::Get(unsigned memory, TMemory *result) const
+{
+    if (memory >= 4 || result == 0 || !m_Loaded[memory]) return false;
+    *result = m_Memories[memory];
+    return true;
+}
+
+bool CTX81ZSysEx::TEffectMemoryBank::GetChordInterval(
+    unsigned memory, unsigned keyIndex, unsigned chordNote, int8_t *semitones) const
+{
+    if (memory >= 4 || keyIndex >= 12 || chordNote >= 4
+        || semitones == 0 || !m_Loaded[memory])
+        return false;
+
+    // Factory EFG1 data maps C3 to E2/G2/C3/C#5 as 16/19/24/49.
+    // These are offsets from the played key, biased by 24 semitones.
+    *semitones = static_cast<int8_t>(
+        static_cast<int>(m_Memories[memory].ChordNotes[keyIndex][chordNote]) - 24);
+    return true;
+}
+
+bool CTX81ZSysEx::TEffectMemoryBank::GetChordNotes(
+    unsigned memory, uint8_t playedNote, uint8_t notes[4], unsigned *count) const
+{
+    if (memory >= 4 || notes == 0 || count == 0 || !m_Loaded[memory])
+        return false;
+
+    uint8_t expanded[4];
+    const unsigned keyIndex = playedNote % 12u;
+    for (unsigned i = 0; i < 4; ++i)
+    {
+        const int pitch = static_cast<int>(playedNote)
+            + static_cast<int>(m_Memories[memory].ChordNotes[keyIndex][i]) - 24;
+        if (pitch < 0 || pitch > 127)
+            return false;
+        expanded[i] = static_cast<uint8_t>(pitch);
+    }
+
+    for (unsigned i = 0; i < 4; ++i) notes[i] = expanded[i];
+    *count = 4;
+    return true;
+}
+
+bool CTX81ZSysEx::TEffectMemoryBank::IsLoaded(unsigned memory) const
+{
+    return memory < 4 && m_Loaded[memory];
+}
+
 CTX81ZSysEx::TResult CTX81ZSysEx::ParseSystemSetup(
     const uint8_t *message, size_t length, TSystemSetup *setup)
 {
@@ -271,6 +395,91 @@ CTX81ZSysEx::TResult CTX81ZSysEx::ParseProgramChangeTable(
         if (highBit > 1) return ResultDataByte;
         table[i] = static_cast<uint8_t>((highBit << 7) | packed[i * 2 + 1]);
     }
+    return ResultOK;
+}
+
+
+static bool IsValidEffectParameterData(uint8_t parameter, uint8_t data)
+{
+    if (data > 0x7f || parameter > 54) return false;
+    switch (parameter)
+    {
+    case 0: return true;       // Delay time: 0..127
+    case 1: return data <= 48; // Delay pitch
+    case 2: return data <= 7;  // Delay feedback
+    case 3: return data <= 99; // Delay level
+    case 4: return data <= 2;  // Pan source
+    case 5: return data <= 1;  // Pan direction
+    case 6: return data <= 99; // Pan range
+    default: return data <= 49; // Chord note encoding
+    }
+}
+
+CTX81ZSysEx::TResult CTX81ZSysEx::ParseEffectParameterChange(
+    const uint8_t *message, size_t length, TEffectParameterChange *change)
+{
+    if (message == 0 || change == 0) return ResultNull;
+    if (length != 8) return ResultLength;
+    if (message[0] != 0xf0 || message[1] != 0x43
+        || (message[2] & 0xf0) != 0x10 || message[3] != 0x20
+        || message[7] != 0xf7)
+        return ResultHeader;
+    if (!IsValidEffectParameterData(message[5], message[6])) return ResultDataByte;
+
+    unsigned group;
+    switch (message[4])
+    {
+    case 124: group = 0; break; // EFG1
+    case 120: group = 1; break; // EFG2
+    case 121: group = 2; break; // EFG3
+    case 122: group = 3; break; // EFG4
+    default: return ResultHeader;
+    }
+    TEffectParameterChange parsed = {
+        static_cast<uint8_t>(message[2] & 0x0f),
+        static_cast<uint8_t>(group), message[5], message[6]
+    };
+    *change = parsed;
+    return ResultOK;
+}
+
+
+CTX81ZSysEx::TResult CTX81ZSysEx::BuildEffectParameterChange(
+    uint8_t channel, uint8_t group, uint8_t parameter, uint8_t data,
+    uint8_t *message, size_t capacity, size_t *written)
+{
+    if (!message || !written) return ResultNull;
+    if (capacity < 8) return ResultCapacity;
+    if (channel > 15 || group > 3 || !IsValidEffectParameterData(parameter, data))
+        return ResultDataByte;
+
+    static const uint8_t groupCodes[4] = {124, 120, 121, 122};
+    message[0] = 0xf0;
+    message[1] = 0x43;
+    message[2] = static_cast<uint8_t>(0x10 | channel);
+    message[3] = 0x20; // Group 4, subgroup 0.
+    message[4] = groupCodes[group];
+    message[5] = parameter;
+    message[6] = data;
+    message[7] = 0xf7;
+    *written = 8;
+    return ResultOK;
+}
+
+CTX81ZSysEx::TResult CTX81ZSysEx::ParseOperatorEnableChange(
+    const uint8_t *message, size_t length, TOperatorEnableChange *change)
+{
+    if (!message || !change) return ResultNull;
+    if (length != 7) return ResultLength;
+    if (message[0] != 0xF0 || message[1] != 0x43
+        || (message[2] & 0xF0) != 0x10 || message[3] != 0x12
+        || message[4] != 0x5D || message[6] != 0xF7)
+        return ResultHeader;
+    if (message[5] > 0x0F) return ResultDataByte;
+    TOperatorEnableChange parsed = {
+        static_cast<uint8_t>(message[2] & 0x0F), message[5]
+    };
+    *change = parsed;
     return ResultOK;
 }
 
@@ -333,7 +542,11 @@ CTX81ZSysEx::TResult CTX81ZSysEx::BuildEffectGroup(
     unsigned group, const uint8_t data[EffectGroupSize], uint8_t channel,
     uint8_t *message, size_t capacity, size_t *written)
 {
+    if (!data) return ResultNull;
     if (group > 3) return ResultHeader;
+    for (unsigned parameter = 0; parameter < EffectGroupSize; ++parameter)
+        if (!IsValidEffectParameterData(static_cast<uint8_t>(parameter), data[parameter]))
+            return ResultDataByte;
     char magic[11] = "LM  8976S2";
     magic[9] = static_cast<char>('2' + group);
     return BuildUniversalEdit(magic, data, EffectGroupSize,

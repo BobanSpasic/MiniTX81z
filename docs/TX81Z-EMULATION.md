@@ -53,6 +53,27 @@ budget is not expected to reproduce on physical TX81Z hardware.
 - Ten-character voice and performance name editing.
 
 
+
+The SysEx layer exposes a typed, transactional four-memory model
+(`CTX81ZSysEx::TEffectMemoryBank`), and the runtime engine retains each
+validated EFG group independently per tone generator when its bulk SysEx
+message arrives. Each 55-byte EFG payload is decoded as:
+
+- bytes 0–3: Delay time, pitch, feedback, and output level;
+- bytes 4–6: Pan source, direction, and range;
+- bytes 7–54: twelve four-entry chord maps, keyed C3 through B3.
+
+The decoder validates the documented parameter ranges (including chord value
+49 as the documented unused value) and retains Yamaha's encoded chord values;
+it does not yet convert them into MIDI note offsets or schedule extra voices.
+This is deliberately a data-model and SysEx-retention milestone, not a
+claim that the native Delay/Pan/Chord audio and note-dispatch algorithms are
+implemented. Runtime effect selection and playback still need to consume
+these retained memories. The short DX11 Effect Parameter Change messages
+(EFG1..EFG4 parameter-change selectors 124, 120, 121, and 122) are now
+decoded and applied to an already-loaded memory with the same range checks;
+updates to unloaded memories are rejected rather than creating guessed state.
+
 ### DX11 PMEM effect selection
 
 DX11 PMEM stores the microtuning table and effect-memory selector in shared
@@ -63,6 +84,14 @@ EFSEL2 × 3 + EFSEL1: 0 is off; within each memory, selector values 1, 2
 and 3 select Delay, Pan and Chord respectively. Thus selectors 3, 6, 9 and
 12 select Chord memories 1–4. The PMEM codec preserves these fields independently of the
 microtuning-table number; this is covered by round-trip regression tests.
+
+
+The selector is only the performance's effect choice. The DX11 service manual
+also defines four 55-byte effect-memory groups (EFG1–EFG4); each memory contains
+the settings used by its Delay, Pan and Chord variants. The SysEx layer can
+parse these groups as opaque payloads, but the runtime does not yet retain and
+apply their parameters. This native DX11 performance-effect system is separate
+from MiniDexed's host plate reverb and from voice-edit parameter groups.
 
 ### DX11 Pitch Envelope Generator
 
@@ -119,15 +148,22 @@ bulk-transfer sequence is supported.
 
 - Four independent YM2414-LLE gate-level cores are wrapped by `CTX81ZLLEChip`
   per tone generator. Each core supplies eight hardware channels; the shared
-  allocator routes its 32 note slots across the four cores. Their mono outputs
-  are mixed with active-core loudness compensation before the existing
-  MiniDexed mixer.
+  allocator routes its 32 note slots across the four cores.
+- The Raspberry Pi multi-core runtime now renders both OPZ DAC outputs for each
+  core and preserves them through per-tone-generator stereo buffers. Active
+  cores are summed with the existing loudness compensation.
+- The stereo tone-generator and reverb-send mixers now accept stereo sources.
+  Their pan control acts as a balance control for stereo material: centre
+  preserves both channels, while hard-left/right attenuates the opposite side.
+- The mono fold-down is retained only for the legacy multi-channel DAC path
+  and the non-multi-core fallback. The standard Raspberry Pi 4 stereo path no
+  longer averages the OPZ outputs before mixing.
+- The LLE reset sequence selects the OPZ stereo-capable mode; the existing
+  register programmer supplies the per-channel output assignment. The exact
+  SH1/SH2 channel polarity/order still needs confirmation against a DX11 or
+  authoritative capture.
 - The YMFM OPZ wrapper remains available as an experimental fast backend.
 - CMSIS DSP remains part of the build for audio-mixer support.
-- OPZ output is currently folded to mono per tone generator before the existing
-  MiniDexed pan/reverb mixer. Native TX81Z stereo output assignment is exposed
-  in the performance data/editor but is not yet faithfully preserved in the
-  final audio routing.
 
 ## Known limitations and validation still needed
 
@@ -142,8 +178,10 @@ DX11/TX81Z hardware equivalence.
   instrument.
 - LFO delay and some performance/controller behaviors need further
   implementation and verification.
-- The OPZ stereo output assignment is not yet preserved through the complete
-  audio path.
+- Stereo output routing has been connected through the Raspberry Pi
+  multi-core audio path and has host tests for mixer balance behaviour. The
+  exact SH1/SH2 polarity/order and DX11 output-assignment semantics still need
+  real-instrument or trusted capture validation.
 - Bulk-bank SysEx request/reply and full hardware transfer interoperability
   remain incomplete.
 - Real-chip comparison is still needed for register mapping, envelopes,

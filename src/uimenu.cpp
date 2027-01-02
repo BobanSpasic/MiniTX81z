@@ -191,7 +191,7 @@ const CUIMenu::TMenuItem CUIMenu::s_TXPartMenu[] =
 };
 
 const CUIMenu::TMenuItem CUIMenu::s_TXVoiceMenu[]={{"Operator 1",MenuHandler,s_TXOperatorMenu,0},{"Operator 2",MenuHandler,s_TXOperatorMenu,1},{"Operator 3",MenuHandler,s_TXOperatorMenu,2},{"Operator 4",MenuHandler,s_TXOperatorMenu,3},{"Global Parameters",MenuHandler,s_TXVoiceGlobalMenu},{"Name 1",EditTXVoiceName,0,0},{"Name 2",EditTXVoiceName,0,1},{"Name 3",EditTXVoiceName,0,2},{"Name 4",EditTXVoiceName,0,3},{"Name 5",EditTXVoiceName,0,4},{"Name 6",EditTXVoiceName,0,5},{"Name 7",EditTXVoiceName,0,6},{"Name 8",EditTXVoiceName,0,7},{"Name 9",EditTXVoiceName,0,8},{"Name 10",EditTXVoiceName,0,9},{0}};
-const CUIMenu::TMenuItem CUIMenu::s_TXOperatorMenu[]={{"Attack Rate",EditTXVoiceOperatorParameter,0,0},{"Decay 1 Rate",EditTXVoiceOperatorParameter,0,1},{"Decay 2 Rate",EditTXVoiceOperatorParameter,0,2},{"Release Rate",EditTXVoiceOperatorParameter,0,3},{"Decay 1 Level",EditTXVoiceOperatorParameter,0,4},{"Level Scaling",EditTXVoiceOperatorParameter,0,5},{"AM Enable",EditTXVoiceOperatorParameter,0,6},{"EG Bias Sens",EditTXVoiceOperatorParameter,0,7},{"Velocity Sens",EditTXVoiceOperatorParameter,0,8},{"Output Level",EditTXVoiceOperatorParameter,0,9},{"Multiple",EditTXVoiceOperatorParameter,0,10},{"Detune 2",EditTXVoiceOperatorParameter,0,11},{"Rate Scaling",EditTXVoiceOperatorParameter,0,12},{"Detune",EditTXVoiceOperatorParameter,0,13},{"EG Shift",EditTXVoiceOperatorParameter,0,14},{"Fixed Freq",EditTXVoiceOperatorParameter,0,15},{"Freq Range",EditTXVoiceOperatorParameter,0,16},{"Waveform",EditTXVoiceOperatorParameter,0,17},{"Fine Freq",EditTXVoiceOperatorParameter,0,18},{0}};
+const CUIMenu::TMenuItem CUIMenu::s_TXOperatorMenu[]={{"Operator On/Off",EditTXVoiceOperatorEnable,0,0},{"Attack Rate",EditTXVoiceOperatorParameter,0,0},{"Decay 1 Rate",EditTXVoiceOperatorParameter,0,1},{"Decay 2 Rate",EditTXVoiceOperatorParameter,0,2},{"Release Rate",EditTXVoiceOperatorParameter,0,3},{"Decay 1 Level",EditTXVoiceOperatorParameter,0,4},{"Level Scaling",EditTXVoiceOperatorParameter,0,5},{"AM Enable",EditTXVoiceOperatorParameter,0,6},{"EG Bias Sens",EditTXVoiceOperatorParameter,0,7},{"Velocity Sens",EditTXVoiceOperatorParameter,0,8},{"Output Level",EditTXVoiceOperatorParameter,0,9},{"Multiple",EditTXVoiceOperatorParameter,0,10},{"Detune 2",EditTXVoiceOperatorParameter,0,11},{"Rate Scaling",EditTXVoiceOperatorParameter,0,12},{"Detune",EditTXVoiceOperatorParameter,0,13},{"EG Shift",EditTXVoiceOperatorParameter,0,14},{"Fixed Freq",EditTXVoiceOperatorParameter,0,15},{"Freq Range",EditTXVoiceOperatorParameter,0,16},{"Waveform",EditTXVoiceOperatorParameter,0,17},{"Fine Freq",EditTXVoiceOperatorParameter,0,18},{0}};
 const CUIMenu::TMenuItem CUIMenu::s_TXVoiceGlobalMenu[]={{"Sync",EditTXVoiceGlobalParameter,0,0},{"Feedback",EditTXVoiceGlobalParameter,0,1},{"Algorithm",EditTXVoiceGlobalParameter,0,2},{"LFO Speed",EditTXVoiceGlobalParameter,0,3},{"LFO Delay",EditTXVoiceGlobalParameter,0,4},{"Pitch Mod Depth",EditTXVoiceGlobalParameter,0,5},{"Amp Mod Depth",EditTXVoiceGlobalParameter,0,6},{"Pitch Mod Sens",EditTXVoiceGlobalParameter,0,7},{"Amp Mod Sens",EditTXVoiceGlobalParameter,0,8},{"LFO Waveform",EditTXVoiceGlobalParameter,0,9},{"Transpose",EditTXVoiceGlobalParameter,0,10},{"Pitch Bend Range",EditTXVoiceGlobalParameter,0,11},{"Chorus",EditTXVoiceGlobalParameter,0,12},{"Mono Mode",EditTXVoiceGlobalParameter,0,13},{"Sustain",EditTXVoiceGlobalParameter,0,14},{"Porta Enable",EditTXVoiceGlobalParameter,0,15},{"Porta Mode",EditTXVoiceGlobalParameter,0,16},{"Porta Time",EditTXVoiceGlobalParameter,0,17},{"Foot Volume",EditTXVoiceGlobalParameter,0,18},{"MW Pitch",EditTXVoiceGlobalParameter,0,19},{"MW Amplitude",EditTXVoiceGlobalParameter,0,20},{"Breath Pitch",EditTXVoiceGlobalParameter,0,21},{"Breath Amp",EditTXVoiceGlobalParameter,0,22},{"Breath Pitch Bias",EditTXVoiceGlobalParameter,0,23},{"Breath EG Bias",EditTXVoiceGlobalParameter,0,24},{"PEG Rate 1 (PR1)",EditTXVoiceGlobalParameter,0,25},{"PEG Rate 2 (PR2)",EditTXVoiceGlobalParameter,0,26},{"PEG Rate 3 (PR3)",EditTXVoiceGlobalParameter,0,27},{"PEG Level 1 (PL1)",EditTXVoiceGlobalParameter,0,28},{"PEG Level 2 (PL2)",EditTXVoiceGlobalParameter,0,29},{"PEG Level 3 (PL3)",EditTXVoiceGlobalParameter,0,30},{"Reverb Rate",EditTXVoiceGlobalParameter,0,31},{"Foot Pitch",EditTXVoiceGlobalParameter,0,32},{"Foot Amplitude",EditTXVoiceGlobalParameter,0,33},{0}};
 const CUIMenu::TMenuItem CUIMenu::s_TXGlobalMenu[] =
 {
@@ -787,6 +787,32 @@ void CUIMenu::EditTXGlobalParameter (CUIMenu *pUIMenu, TMenuEvent Event)
 }
 
 void CUIMenu::EditTXVoiceOperatorParameter(CUIMenu*u,TMenuEvent e){unsigned tg=u->m_nMenuStackParameter[1],part=u->m_nMenuStackParameter[3],op=u->m_nMenuStackItem[5],p=u->m_nCurrentParameter;static const uint8_t mx[19]={31,31,31,15,15,99,1,7,7,99,15,3,3,6,3,1,7,7,15};if(p>=19||op>=4)return;uint8_t v=0;if(!u->m_pMiniDexed->GetTX81ZVoiceOperatorParameter(tg,part,op,p,&v))return;if(e==MenuEventStepDown&&v)--v;else if(e==MenuEventStepUp&&v<mx[p])++v;else if(e!=MenuEventUpdate&&e!=MenuEventUpdateParameter)return;if(e==MenuEventStepDown||e==MenuEventStepUp)if(!u->m_pMiniDexed->SetTX81ZVoiceOperatorParameter(tg,part,op,p,v))u->m_pMiniDexed->GetTX81ZVoiceOperatorParameter(tg,part,op,p,&v);char a[16],b[8];snprintf(a,sizeof(a),"Part %u OP%u",part+1,op+1);snprintf(b,sizeof(b),"%u",v);u->m_pUI->DisplayWrite(a,u->m_pParentMenu[u->m_nCurrentMenuItem].Name,b,v>0,v<mx[p]);}
+
+void CUIMenu::EditTXVoiceOperatorEnable(CUIMenu *u, TMenuEvent e)
+{
+    if (e != MenuEventUpdate && e != MenuEventUpdateParameter
+        && e != MenuEventStepDown && e != MenuEventStepUp) return;
+    const unsigned tg = u->m_nMenuStackParameter[1];
+    const unsigned op = u->m_nMenuStackItem[5];
+    if (op >= 4) return;
+    uint8_t mask = 0;
+    if (!u->m_pMiniDexed->GetTX81ZOperatorEnableMask(tg, &mask)) return;
+    bool enabled = (mask & (1u << op)) != 0;
+    if (e == MenuEventStepDown) enabled = false;
+    else if (e == MenuEventStepUp) enabled = true;
+    if (e == MenuEventStepDown || e == MenuEventStepUp)
+    {
+        if (!u->m_pMiniDexed->SetTX81ZOperatorEnabled(tg, op, enabled))
+            return;
+        if (!u->m_pMiniDexed->GetTX81ZOperatorEnableMask(tg, &mask))
+            return;
+        enabled = (mask & (1u << op)) != 0;
+    }
+    char label[12];
+    snprintf(label, sizeof(label), "OP%u Enable", op + 1);
+    u->m_pUI->DisplayWrite(label, "Operator On/Off",
+        enabled ? "On" : "Off", enabled, !enabled);
+}
 
 void CUIMenu::EditTXVoiceName(CUIMenu *u, TMenuEvent e)
 {

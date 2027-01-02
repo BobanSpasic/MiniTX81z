@@ -39,6 +39,7 @@ CSerialMIDIDevice::CSerialMIDIDevice (CMiniDexed *pSynthesizer, CInterruptSystem
 	m_Serial (pInterrupt, TRUE, SERIAL_MIDI_DEVICE),
 	m_nSerialState (0),
 	m_nSysEx (0),
+	m_bDiscardSysEx (false),
 	m_SendBuffer (&m_Serial)
 {
 	AddDevice ("ttyS1");
@@ -95,26 +96,49 @@ void CSerialMIDIDevice::Process (void)
 	{
 		u8 uchData = Buffer[i];
 
-		if(uchData == 0xF0)
+		if (uchData == 0xF0)
 		{
-			// SYSEX found
-			m_SerialMessage[m_nSysEx++]=uchData;
+			// A new SysEx start also recovers from an abandoned/oversized dump.
+			m_nSysEx = 0;
+			m_bDiscardSysEx = false;
+			m_SerialMessage[m_nSysEx++] = uchData;
 			continue;
 		}
 
-		// System Real Time messages may appear anywhere in the byte stream, so handle them specially
-		if(uchData == 0xF8 || uchData == 0xFA || uchData == 0xFB || uchData == 0xFC || uchData == 0xFE || uchData == 0xFF)
+		// System Real Time messages may appear anywhere in the byte stream.
+		if (uchData == 0xF8 || uchData == 0xFA || uchData == 0xFB || uchData == 0xFC || uchData == 0xFE || uchData == 0xFF)
 		{
 			MIDIMessageHandler (&uchData, 1);
 			continue;
 		}
-		else if(m_nSysEx > 0)
+
+		if (m_bDiscardSysEx)
 		{
-			m_SerialMessage[m_nSysEx++]=uchData;
-			if ((uchData & 0x80) == 0x80 || m_nSysEx >= MAX_MIDI_MESSAGE)
+			if (uchData == 0xF7)
+				m_bDiscardSysEx = false;
+			continue;
+		}
+
+		if (m_nSysEx > 0)
+		{
+			// Check capacity before writing: the old post-increment check wrote
+			// one byte beyond m_SerialMessage when a dump reached the limit.
+			if (m_nSysEx >= MAX_MIDI_MESSAGE)
 			{
-				if(uchData == 0xF7)
-					MIDIMessageHandler (m_SerialMessage, m_nSysEx);
+				m_nSysEx = 0;
+				m_bDiscardSysEx = (uchData != 0xF7);
+				continue;
+			}
+
+			m_SerialMessage[m_nSysEx++] = uchData;
+			if (uchData == 0xF7)
+			{
+				MIDIMessageHandler (m_SerialMessage, m_nSysEx);
+				m_nSysEx = 0;
+			}
+			else if (uchData & 0x80)
+			{
+				// A non-realtime status other than F7 aborts the current SysEx.
 				m_nSysEx = 0;
 			}
 			continue;

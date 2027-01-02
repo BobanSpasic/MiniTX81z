@@ -10,6 +10,42 @@
 
 CTX81ZOPZDriver::CTX81ZOPZDriver(CTX81ZRegisterSink *sink) : m_pSink(sink) {}
 
+static const uint8_t s_LFOCurve[256] = {
+    255, 255, 224, 205, 192, 181, 173, 166, 160, 154, 149, 145, 141, 137, 134, 130,
+    128, 125, 122, 120, 117, 115, 113, 111, 109, 107, 105, 103, 102, 100, 98, 97,
+    96, 94, 93, 91, 90, 89, 88, 86, 85, 84, 83, 82, 81, 80, 79, 78,
+    77, 76, 75, 74, 73, 72, 71, 70, 70, 69, 68, 67, 66, 66, 65, 64,
+    64, 63, 62, 61, 61, 60, 59, 59, 58, 57, 57, 56, 56, 55, 54, 54,
+    53, 53, 52, 51, 51, 50, 50, 49, 49, 48, 48, 47, 47, 46, 46, 45,
+    45, 44, 44, 43, 43, 42, 42, 42, 41, 41, 40, 40, 39, 39, 38, 38,
+    38, 37, 37, 36, 36, 36, 35, 35, 34, 34, 34, 33, 33, 33, 32, 32,
+    32, 31, 31, 30, 30, 30, 29, 29, 29, 28, 28, 28, 27, 27, 27, 26,
+    26, 26, 25, 25, 25, 24, 24, 24, 24, 23, 23, 23, 22, 22, 22, 21,
+    21, 21, 21, 20, 20, 20, 19, 19, 19, 19, 18, 18, 18, 18, 17, 17,
+    17, 17, 16, 16, 16, 16, 15, 15, 15, 15, 14, 14, 14, 14, 13, 13,
+    13, 13, 12, 12, 12, 12, 11, 11, 11, 11, 10, 10, 10, 10, 9, 9,
+    9, 9, 8, 8, 8, 8, 8, 7, 7, 7, 7, 6, 6, 6, 6, 6,
+    5, 5, 5, 5, 5, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 2,
+    2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0
+};
+
+static uint8_t TX81ZExpo(uint8_t value)
+{
+    return static_cast<uint8_t>((static_cast<unsigned>(value) * 0xa5u) >> 6);
+}
+
+static unsigned TX81ZControllerContribution(uint8_t sensitivity, uint8_t value)
+{
+    return (static_cast<unsigned>(TX81ZExpo(sensitivity)) * value * 2u) >> 8;
+}
+
+static uint8_t TX81ZBaseModulation(uint8_t depth)
+{
+    return static_cast<uint8_t>((static_cast<unsigned>(TX81ZExpo(depth)) * 255u) >> 8);
+}
+
+
+
 bool CTX81ZOPZDriver::Write(uint8_t address, uint8_t data)
 {
     return m_pSink != 0 && m_pSink->WriteRegister(address, data);
@@ -238,14 +274,70 @@ uint8_t CTX81ZOPZDriver::CalculateTotalLevel(const CTX81ZVoice::TOperator &op,
     return static_cast<uint8_t>(attenuation > 127 ? 127 : attenuation);
 }
 
-bool CTX81ZOPZDriver::ProgramGlobalLFO(const CTX81ZVoice &voice)
+bool CTX81ZOPZDriver::ProgramFirmwareLFOOverrides(
+    uint8_t validMask, uint8_t lfo1Register18, uint8_t lfo1LastSlot,
+    uint8_t lfo2Register16, uint8_t lfo2LastSlot)
 {
-    CTX81ZVoice::TGlobal global;
-    if (!voice.GetGlobalParameters(&global)) return false;
-    if (!Write(0x18, Scale(global.LFOSpeed, 99, 255))) return false;
-    if (!Write(0x19, Scale(global.AmplitudeModDepth, 99, 127))) return false;
-    if (!Write(0x19, static_cast<uint8_t>(0x80 | Scale(global.PitchModDepth, 99, 127)))) return false;
-    return Write(0x1b, static_cast<uint8_t>((global.Sync << 4) | global.LFOWaveform));
+    if ((validMask & 0xFCu) != 0) return false;
+    if ((validMask & 0x01u) != 0 && lfo1LastSlot >= 8u) return false;
+    if ((validMask & 0x02u) != 0 && lfo2LastSlot >= 8u) return false;
+
+    // Preserve the relative order of the final per-slot writes. The two
+    // registers are independent, but the firmware emits writes in slot order.
+    if ((validMask & 0x01u) != 0 && (validMask & 0x02u) != 0)
+    {
+        if (lfo1LastSlot < lfo2LastSlot)
+            return Write(0x18, lfo1Register18)
+                && Write(0x16, lfo2Register16);
+        return Write(0x16, lfo2Register16)
+            && Write(0x18, lfo1Register18);
+    }
+    if ((validMask & 0x01u) != 0) return Write(0x18, lfo1Register18);
+    if ((validMask & 0x02u) != 0) return Write(0x16, lfo2Register16);
+    return true;
+}
+
+bool CTX81ZOPZDriver::GetLFOValue(uint8_t *value)
+{
+    return m_pSink != 0 && m_pSink->GetLFOValue(value);
+}
+
+bool CTX81ZOPZDriver::ProgramGlobalLFO(const CTX81ZVoice &firstVoice,
+                                         const CTX81ZVoice *secondVoice)
+{
+    CTX81ZVoice::TGlobal first;
+    if (!firstVoice.GetGlobalParameters(&first)) return false;
+
+    CTX81ZVoice::TGlobal second;
+    const bool haveSecond = secondVoice != 0;
+    if (haveSecond && !secondVoice->GetGlobalParameters(&second)) return false;
+
+    // OPZ has two global LFO generators. LFO1 is sourced from the first
+    // active performance instrument; LFO2 is sourced from the second.
+    const uint8_t firstIndex = TX81ZExpo(first.LFOSpeed);
+    const uint8_t firstSpeed = first.LFOWaveform == 3
+        ? firstIndex : static_cast<uint8_t>(255u - s_LFOCurve[firstIndex]);
+    if (!Write(0x18, firstSpeed)) return false;
+    const uint8_t firstAMD = static_cast<uint8_t>(s_LFOCurve[255u - TX81ZBaseModulation(first.AmplitudeModDepth)] >> 1);
+    const uint8_t firstPMD = static_cast<uint8_t>(TX81ZBaseModulation(first.PitchModDepth) >> 1);
+    if (!Write(0x19, firstAMD)) return false;
+    if (!Write(0x19, static_cast<uint8_t>(0x80 | firstPMD))) return false;
+
+    uint8_t control = static_cast<uint8_t>((first.Sync << 4) | first.LFOWaveform);
+    if (haveSecond)
+    {
+        const uint8_t secondIndex = TX81ZExpo(second.LFOSpeed);
+        const uint8_t secondSpeed = second.LFOWaveform == 3
+            ? secondIndex : static_cast<uint8_t>(255u - s_LFOCurve[secondIndex]);
+        if (!Write(0x16, secondSpeed)) return false;
+        const uint8_t secondAMD = static_cast<uint8_t>(s_LFOCurve[255u - TX81ZBaseModulation(second.AmplitudeModDepth)] >> 1);
+        const uint8_t secondPMD = static_cast<uint8_t>(TX81ZBaseModulation(second.PitchModDepth) >> 1);
+        if (!Write(0x17, secondAMD)) return false;
+        if (!Write(0x17, static_cast<uint8_t>(0x80 | secondPMD))) return false;
+        control = static_cast<uint8_t>(control | (second.Sync << 5)
+                                      | (second.LFOWaveform << 2));
+    }
+    return Write(0x1b, control);
 }
 
 bool CTX81ZOPZDriver::ProgramVoice(unsigned channel, const CTX81ZVoice &voice,
@@ -262,15 +354,33 @@ bool CTX81ZOPZDriver::ProgramVoice(unsigned channel, const CTX81ZVoice &voice,
     const uint8_t channelReg = static_cast<uint8_t>((right << 7)
         | (global.Feedback << 3) | global.Algorithm);
     if (!Write(static_cast<uint8_t>(0x20 + channel), channelReg)) return false;
-    if (!Write(static_cast<uint8_t>(0x38 + channel),
-               static_cast<uint8_t>((global.PitchModSensitivity << 4)
-                                    | global.AmplitudeModSensitivity))) return false;
+    // PCED LFO Select: 0=off, 1=first active instrument, 2=second
+    // active instrument, 3=software vibrato (pitch only). The firmware's
+    // VIB path is calculated per instrument and added to channel pitch; it
+    // is not a third YM2414 LFO and must not be routed through shared LFO1.
+    // Until that software path is implemented, leave the hardware LFO
+    // sensitivity disabled rather than applying the wrong shared oscillator.
+    uint8_t lfoControl = 0;
+    if (part.LFOSelect == 1)
+        lfoControl = static_cast<uint8_t>((global.PitchModSensitivity << 4)
+                                         | global.AmplitudeModSensitivity);
+    else if (part.LFOSelect == 2)
+        lfoControl = static_cast<uint8_t>(0x88
+            | (global.PitchModSensitivity << 4) | global.AmplitudeModSensitivity);
+    if (!Write(static_cast<uint8_t>(0x38 + channel), lfoControl)) return false;
 
-    static const uint8_t operatorOffsets[4] = { 24, 16, 8, 0 };
+    // F_A155 writes $60 + (loopOperator * 8 + firmwareSlot); unlike
+    // the ordinary VMEM operator writer, this is ascending loop order.
+    static const uint8_t operatorOffsets[4] = { 0, 8, 16, 24 };
+    // Firmware loop order is OP4, OP2, OP3, OP1. VMEM accessors use
+    // logical operator order OP1..OP4, so translate before reading a voice
+    // operator or applying the algorithm's carrier classification.
+    static const uint8_t operatorMap[4] = { 3, 1, 2, 0 };
     for (unsigned opIndex = 0; opIndex < 4; ++opIndex)
     {
         CTX81ZVoice::TOperator op;
-        if (!voice.GetOperator(opIndex, &op)) return false;
+        const unsigned voiceOperator = operatorMap[opIndex];
+        if (!voice.GetOperator(voiceOperator, &op)) return false;
         const uint8_t offset = static_cast<uint8_t>(channel + operatorOffsets[opIndex]);
         static const uint8_t detuneToDT1[7] = { 7, 6, 5, 0, 1, 2, 3 };
         const uint8_t coarse = op.Extension.FixedFrequency
@@ -287,7 +397,7 @@ bool CTX81ZOPZDriver::ProgramVoice(unsigned channel, const CTX81ZVoice &voice,
             | (op.Extension.Waveform << 4) | op.Extension.FineFrequency);
         const uint8_t egReverb = static_cast<uint8_t>(0x20
             | (op.Extension.EGShift << 6) | voice.GetReverbRate());
-        const uint8_t totalLevel = CalculateTotalLevel(op, note, velocity, part.Volume, global.Algorithm, opIndex);
+        const uint8_t totalLevel = CalculateTotalLevel(op, note, velocity, part.Volume, global.Algorithm, voiceOperator);
 
         if (!Write(static_cast<uint8_t>(0x40 + offset), coarse)) return false;
         if (!Write(static_cast<uint8_t>(0x60 + offset), totalLevel)) return false;
@@ -352,19 +462,30 @@ bool CTX81ZOPZDriver::SilenceChannel(unsigned channel)
 bool CTX81ZOPZDriver::SetLevel(unsigned channel, const CTX81ZVoice &voice,
                                const CTX81ZPerformance::TPart &part,
                                uint8_t note, uint8_t velocity,
-                               uint8_t breath, uint8_t foot, bool ramp)
+                               uint8_t breath, uint8_t foot, bool ramp,
+                               const uint8_t *additionalOperatorAttenuation)
 {
     if (channel >= 8 || part.Volume > 99 || velocity > 127
         || breath > 127 || foot > 127) return false;
+    if (additionalOperatorAttenuation)
+        for (unsigned op = 0; op < 4; ++op)
+            if (additionalOperatorAttenuation[op] > 127) return false;
     CTX81ZVoice::TGlobal global;
     if (!voice.GetGlobalParameters(&global)) return false;
     const uint8_t algorithm = global.Algorithm;
     static const uint8_t operatorOffsets[4] = { 24, 16, 8, 0 };
+    CTX81ZVoice::TOperator operators[4];
+    uint8_t registerValues[4];
+
+    // Validate and decode the complete voice before touching the OPZ bus.
+    // A malformed later operator must not leave the first operators with a
+    // new level while the remaining operators retain their previous levels.
+    for (unsigned opIndex = 0; opIndex < 4; ++opIndex)
+        if (!voice.GetOperator(opIndex, &operators[opIndex])) return false;
+
     for (unsigned opIndex = 0; opIndex < 4; ++opIndex)
     {
-        CTX81ZVoice::TOperator op;
-        if (!voice.GetOperator(opIndex, &op)) return false;
-        const uint8_t offset = static_cast<uint8_t>(channel + operatorOffsets[opIndex]);
+        const CTX81ZVoice::TOperator &op = operators[opIndex];
         unsigned level = CalculateTotalLevel(op, note, velocity, part.Volume, algorithm, opIndex);
         // Firmware keeps dynamic EBS in half-TL units, adds it to the base
         // level, then rounds when writing the 7-bit YM2414 total-level value.
@@ -373,43 +494,71 @@ bool CTX81ZOPZDriver::SetLevel(unsigned channel, const CTX81ZVoice &voice,
         // the chip's direct versus ramp-accumulator update path.
         level += EGBiasAttenuation(op, global, breath, foot,
                                    IsCarrier(algorithm, opIndex)) >> 1;
+        // Native Delay computes an independent per-operator attenuation.
+        // Keep it separate from MIDI velocity and from the EBS controller
+        // term; callers pass values only after resolving the firmware tables.
+        if (additionalOperatorAttenuation)
+            level += additionalOperatorAttenuation[opIndex];
         if (level > 127) level = 127;
-        const uint8_t registerValue = static_cast<uint8_t>(level | (ramp ? 0x80u : 0u));
-        if (!Write(static_cast<uint8_t>(0x60 + offset), registerValue)) return false;
+        registerValues[opIndex] = static_cast<uint8_t>(
+            level | (ramp ? 0x80u : 0u));
+    }
+
+    // All voice-derived values are now known valid. Bus errors can still
+    // interrupt hardware I/O, but malformed voice data cannot cause a
+    // partial four-operator level update.
+    for (unsigned opIndex = 0; opIndex < 4; ++opIndex)
+    {
+        const uint8_t offset = static_cast<uint8_t>(
+            channel + operatorOffsets[opIndex]);
+        if (!Write(static_cast<uint8_t>(0x60 + offset),
+                   registerValues[opIndex]))
+            return false;
     }
     return true;
 }
 
-bool CTX81ZOPZDriver::SetController(unsigned channel, const CTX81ZVoice &voice,
-                                    uint8_t modWheel, uint8_t breath,
-                                    uint8_t foot, uint8_t aftertouch)
+
+bool CTX81ZOPZDriver::SetOperatorLevelOverrides(
+    unsigned channel, const uint8_t levels[4])
 {
-    if (channel >= 8 || modWheel > 127 || breath > 127 || foot > 127 || aftertouch > 127)
+    if (channel >= 8 || levels == 0) return false;
+    for (unsigned op = 0; op < 4; ++op)
+        if (levels[op] > 127) return false;
+
+    static const uint8_t operatorOffsets[4] = { 24, 16, 8, 0 };
+    for (unsigned op = 0; op < 4; ++op)
+        if (!Write(static_cast<uint8_t>(0x60 + channel + operatorOffsets[op]),
+                   levels[op]))
+            return false;
+    return true;
+}
+
+bool CTX81ZOPZDriver::SetController(unsigned channel, const CTX81ZVoice &voice,
+                                     const CTX81ZPerformance::TPart &part,
+                                     uint8_t modWheel, uint8_t breath,
+                                     uint8_t foot, uint8_t aftertouch)
+{
+    if (channel >= 8 || modWheel > 127 || breath > 127 || foot > 127
+        || aftertouch > 127 || part.LFOSelect > 3)
         return false;
+    if (part.LFOSelect != 1 && part.LFOSelect != 2)
+        return true;
     CTX81ZVoice::TGlobal global;
     if (!voice.GetGlobalParameters(&global)) return false;
-    const unsigned pitchWheel = Scale(global.ModWheelPitch, 99, 7) * modWheel / 127;
-    const unsigned pitchBreath = Scale(global.BreathControllerPitch, 99, 7) * breath / 127;
-    const unsigned pitchFoot = Scale(global.FootControllerPitch, 99, 7) * foot / 127;
-    const unsigned pitchTouch = 7u * aftertouch / 127;
-    const unsigned ampWheel = Scale(global.ModWheelAmplitude, 99, 3) * modWheel / 127;
-    const unsigned ampBreath = Scale(global.BreathControllerAmplitude, 99, 3) * breath / 127;
-    const unsigned ampFoot = Scale(global.FootControllerAmplitude, 99, 3) * foot / 127;
-    const unsigned ampTouch = 3u * aftertouch / 127;
-    const unsigned pitchAmount = pitchWheel > pitchBreath
-        ? (pitchWheel > pitchFoot ? (pitchWheel > pitchTouch ? pitchWheel : pitchTouch)
-                                  : (pitchFoot > pitchTouch ? pitchFoot : pitchTouch))
-        : (pitchBreath > pitchFoot ? (pitchBreath > pitchTouch ? pitchBreath : pitchTouch)
-                                   : (pitchFoot > pitchTouch ? pitchFoot : pitchTouch));
-    const unsigned ampAmount = ampWheel > ampBreath
-        ? (ampWheel > ampFoot ? (ampWheel > ampTouch ? ampWheel : ampTouch)
-                              : (ampFoot > ampTouch ? ampFoot : ampTouch))
-        : (ampBreath > ampFoot ? (ampBreath > ampTouch ? ampBreath : ampTouch)
-                               : (ampFoot > ampTouch ? ampFoot : ampTouch));
-    const uint8_t amplitudeDepth = static_cast<uint8_t>(
-        (Scale(global.AmplitudeModDepth, 99, 127) * ampAmount + 1) / 3);
-    const uint8_t pitchDepth = static_cast<uint8_t>(
-        (Scale(global.PitchModDepth, 99, 127) * pitchAmount + 3) / 7);
-    if (!Write(0x19, amplitudeDepth)) return false;
-    return Write(0x19, static_cast<uint8_t>(0x80 | pitchDepth));
+
+    unsigned pmd = TX81ZBaseModulation(global.PitchModDepth)
+        + TX81ZControllerContribution(global.ModWheelPitch, modWheel)
+        + TX81ZControllerContribution(global.BreathControllerPitch, breath)
+        + TX81ZControllerContribution(global.FootControllerPitch, foot);
+    unsigned amd = TX81ZBaseModulation(global.AmplitudeModDepth)
+        + TX81ZControllerContribution(global.ModWheelAmplitude, modWheel)
+        + TX81ZControllerContribution(global.BreathControllerAmplitude, breath)
+        + TX81ZControllerContribution(global.FootControllerAmplitude, foot);
+    const uint8_t pitchDepth = static_cast<uint8_t>((pmd > 255u ? 255u : pmd) >> 1);
+    const uint8_t amplitudeIndex = static_cast<uint8_t>(255u - (amd > 255u ? 255u : amd));
+    const uint8_t amplitudeDepth = static_cast<uint8_t>(s_LFOCurve[amplitudeIndex] >> 1);
+    const uint8_t base = part.LFOSelect == 1 ? 0x19 : 0x17;
+    if (!Write(base, amplitudeDepth)) return false;
+    return Write(base, static_cast<uint8_t>(0x80 | pitchDepth));
 }

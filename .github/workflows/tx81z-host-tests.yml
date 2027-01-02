@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/tx81z-opz-emulation
+      - feature/audio-effects-correctness
       - DX11
       - research/three-reference-improvements
   pull_request:
@@ -19,6 +20,12 @@ jobs:
         run: git submodule update --init --depth 1 YM2414-LLE
       - name: Install compiler
         run: sudo apt-get update && sudo apt-get install -y build-essential
+      - name: USB MIDI SysEx assembler tests
+        run: sh -x tests/run_usbmidisysexassembler_tests.sh
+      - name: RTP-MIDI SysEx reassembler tests
+        run: sh -x tests/run_applemidisysexreassembler_tests.sh
+      - name: RTP-MIDI command-list parser tests
+        run: sh -x tests/run_applemidirtpmidicommandlist_tests.sh
       - name: SysEx parser tests
         run: sh -x tests/run_tx81zsysex_tests.sh
       - name: Voice and edit-buffer tests
@@ -33,3 +40,37 @@ jobs:
         run: sh -x tests/run_tx81zengine_tests.sh
       - name: LLE wrapper tests
         run: sh -x tests/run_tx81zlle_tests.sh
+      - name: Stereo plate reverb tests
+        run: sh -x tests/run_effect_platervbstereo_tests.sh
+      - name: Stereo mixer tests
+        run: sh -x tests/run_effect_mixer_stereo_tests.sh
+      - name: Native performance effects tests
+        run: sh -x tests/run_tx81zperformanceeffects_tests.sh
+      - name: Firmware Delay OPZ register tests
+        run: sh -x tests/run_tx81zdelayopzregister_tests.sh
+      - name: Firmware Delay M781E lookup tests
+        run: sh -x tests/run_tx81zdelaym781e_tests.sh
+      - name: Firmware Delay M780E conversion tests
+        run: sh -x tests/run_tx81zdelaym780e_tests.sh
+      - name: Firmware Delay voice snapshot tests
+        run: sh -x tests/run_tx81zdelayvoicesnapshot_tests.sh
+      - name: Firmware Delay refresh scheduler tests
+        run: sh -x tests/run_tx81zdelayrefreshscheduler_tests.sh
+      - name: Firmware Delay persistent refresh state tests
+        run: sh -x tests/run_tx81zdelayrefreshstate_tests.sh
+      - name: Firmware Delay refresh coordinator tests
+        run: sh -x tests/run_tx81zdelayrefreshcoordinator_tests.sh
+      - name: Firmware Delay note history tests
+        run: sh -x tests/run_tx81zdelaynotehistory_tests.sh
+      - name: Firmware Delay accumulator tests
+        run: sh -x tests/run_tx81zdelayaccumulator_tests.sh
+      - name: Firmware Delay per-chip refresh bank tests
+        run: sh -x tests/run_tx81zdelayrefreshbank_tests.sh
+      - name: Firmware Delay runtime owner tests
+        run: sh -x tests/run_tx81zdelayruntime_tests.sh
+      - name: Firmware CPU timer clock tests
+        run: sh -x tests/run_tx81zfirmwaretimerclock_tests.sh
+      - name: Firmware Delay controller adapter tests
+        run: sh -x tests/run_tx81zdelaycontrolleradapter_tests.sh
+      - name: Firmware Delay generated-note ownership tests
+        run: sh -x tests/run_tx81zdelaygeneratednotes_tests.sh

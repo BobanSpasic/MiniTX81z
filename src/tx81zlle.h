@@ -29,6 +29,7 @@ public:
     bool WriteRegister(uint8_t address, uint8_t data) override;
     void Generate(float *left, float *right, uint32_t frames);
     void GenerateMono(float *mono, uint32_t frames);
+    bool GetLFOValue(uint8_t *value) override;
     uint32_t GetOutputRate() const { return m_OutputRate; }
     uint32_t GetChipClock() const { return m_ChipClock; }
     uint32_t GetNativeSampleRate() const { return m_NativeRate; }

@@ -1,3 +1,112 @@
+# Current continuation checkpoint — software sound and effects (2026-12-30)
+
+Repository: https://github.com/BobanSpasic/MiniTX81z  
+Active integration target: `DX11`  
+Work branch: `feature/audio-effects-correctness`  
+Pull request: [#3](https://github.com/BobanSpasic/MiniTX81z/pull/3) — open, base `DX11`; do not merge without explicit approval.  
+Base head: `d0ff1e1c6c2f06afc196403379f3fdadb3157f35`  
+Work head: `e05c3e38a26061f8e05842fee989b852b248279a`
+Latest exact-head host workflow: queued (run 52644289654); latest exact-head Pi build: queued (run 52644289604). Host tests passed on selector-resolution commit `4bc2aa3f65f546aced0135ba4e60ccf8b88edb29` (run 52644128461). Full Pi build workflow passed on earlier code head `befa298c16c055166b6521a2be20746918f8d50e` (run 52643335676), including Pi 4 64-bit. The newer selector and chord-decoding changes still require exact-head host and Pi validation.
+
+## Architecture clarification
+
+MiniTX81z is a software emulator. The real OPZ GPIO/register bus adapter is not required and is not part of the implementation roadmap. The engine's register sink is connected to software YM2414 emulation.
+
+The runtime currently constructs four `CTX81ZLLEChip` instances per tone generator and passes them to `CTX81ZEngine`. The separate `CTX81ZOPZChip` wrapper around ymfm is compiled but is not the runtime backend selected in `CMiniDexed`. Keep this distinction explicit when evaluating sound quality, CPU cost and emulator fidelity.
+
+## Effects defects addressed in PR #3
+
+- `AudioEffectPlateReverb::doReverb()` returned immediately on bypass without writing its wet output buffers. The audio mixer still adds those buffers to the dry mix, so bypass could inject uninitialized stack contents. The bypass path now clears both wet output buffers.
+- The plate reverb's LFO phase increment used `(UINT32_MAX + 1)` in 32-bit unsigned arithmetic, which wrapped to zero. The first correction exposed a second issue: the increment formula was inverted. It now uses `2^32 * LFO_frequency / sample_rate`, calculated in double precision before conversion to `uint32_t`.
+- Cosine-table interpolation for both LFOs used the 8-bit table index as the interpolation fraction. It now uses the lower 24 bits of the phase accumulator, matching the sine interpolation path.
+- Added host regression coverage for zero wet output on bypass and exact nonzero LFO phase increments at 48 kHz; the new test is included in the host-test workflow.
+- PR #3 CI was pending when this checkpoint was written. Do not mark the change validated until the host test and Raspberry Pi 4 build for the PR head have completed successfully.
+
+## Stereo sound path work in PR #3
+
+- The original LLE wrapper already exposed two output streams through `Generate(left, right)`; the runtime had discarded them by calling `GenerateMono()`.
+- Added per-tone-generator left/right render buffers for the Raspberry Pi multi-core runtime. Four virtual OPZ cores are rendered separately and summed with the existing active-core loudness compensation.
+- The standard stereo output and reverb-send paths now consume the stereo buffers instead of the mono fold-down.
+- Added `AudioStereoMixer::doAddMixStereo()`. For stereo material, pan acts as balance: centre is neutral, hard-left/right attenuates only the opposite channel. The old mono panner remains unchanged for existing callers.
+- The mono fold-down remains available for the legacy 8-channel DAC path and non-multi-core fallback.
+- The LLE reset sequence already writes OPZ mode register `0x15=0x01` and `0x0A=0x04`, the stereo-capable configuration described by reverse-engineering notes. The register programmer's per-channel output assignment is retained. Exact SH1/SH2 polarity and final instrument behaviour still need reference capture validation.
+- Added host regression tests for centre balance and hard-left/right routing. Host tests passed on code commit `e5a6d5221fdd141e5c5bcf0e02dc6cc0c128f533`; Pi 4 build was still running at the time of this checkpoint.
+
+## DX11 performance effect selector resolution — 2026-12-30
+
+The engine now exposes the current PCED effect selection as a typed TSelectedEffect through GetSelectedEffect():
+- EFSEL 0 resolves to Off.
+- EFSEL 1..12 resolve in groups of three: Delay, Pan, Chord for EFG1, then EFG2, EFG3 and EFG4.
+- The result carries the selected memory index and an explicit MemoryLoaded flag. An unloaded memory is not treated as a valid zero-filled effect; the selector is still reported so the runtime can distinguish “selected but not received” from “off”.
+- When loaded, the effect parameters are copied into the result while holding the engine lock, so callers receive a consistent snapshot.
+- Regression coverage checks all 13 selectors, all four memory indices, loaded/unloaded distinction and null output rejection.
+
+This is selection/data plumbing only. It does not yet process audio or implement Delay/Pan/Chord playback. In particular, the next algorithm work must account for the DX11 manual's description of Delay as voice retriggering, Pan as routing between output I/II, and Chord as a single key mapped to up to four notes. The Delay and Chord effects act only on the first instrument; Pan's modulation source may be LFO, velocity or note number. These semantics are documented in the DX11 owner's/service material and should drive the next runtime design.
+
+Source commits:
+- 72eb995e56f7e23d86db78a7069987651733ea4e — expose resolved performance effect type/memory.
+- 7fd1bff6695ee2e04d4ee5a1b9b35c880be828f2 — implement lock-consistent selector resolution.
+- cc069d350544e1d9229f817a56f1c514c61c7bb9 — test all selector values and memory-loaded states.
+
+## DX11 chord table pitch decoding — 2026-12-30
+
+Added TEffectMemoryBank::GetChordInterval(). The 48 chord bytes are stored as 12 key-class rows × four chord tones; the decoded interval is the stored value minus 24 semitones.
+
+Evidence: the candidate factory EFG1 dump #1939 contains the C3 row bytes 0x10, 0x13, 0x18, 0x31 (decimal 16, 19, 24, 49). Olaf Dietrich's transcription of that dump identifies the corresponding notes as E2, G2, C3 and C#5. Relative to C3 these are -8, -5, 0 and +25 semitones, confirming the bias of 24 and demonstrating that 49 is a used +25 interval in this factory data. The dump's uploader warns that user files are not verified, and the transcription is presented as a candidate factory preset, so retain the provenance caveat rather than calling it guaranteed factory-original data.
+
+Regression tests verify all four intervals and reject unloaded memories, out-of-range key/note indices and null output pointers. This only decodes the table; it does not yet generate chord voices or decide how out-of-range MIDI pitches are handled.
+
+References:
+- DX11 EFG factory dump #1939, hex view and checksum-valid message boundaries: https://www.sysexdb.com/sysex/1939
+- Olaf Dietrich's transcription and provenance notes: https://dtrx.de/od/dx11/factory_presets.html
+
+Source commits:
+- 18c3e6505df55a26a5c42853aeb10d9871dbbfde — declare chord interval accessor.
+- f46161be25ce342b1b9566b9bc9d302c898ad6dd — implement 24-biased interval decoding.
+- 671f6b145b504b1866046125fc3c007b2f14012c — add factory-data regression case.
+
+## Native DX11 Chord runtime — 2026-12-30
+
+The first runtime Chord implementation is now present in `CTX81ZEngine::NoteOnUnlocked` / `NoteOffUnlocked`:
+- A selected, loaded Chord effect on performance part 0 expands an input note into the four pitches decoded from the selected EFG memory.
+- Generated notes bypass the part's input key-range check after the original input note has passed it.
+- Out-of-range MIDI pitches are rejected; they are not wrapped.
+- Every generated slot stores the original source note and a shared chord-group age. Note-off finds the oldest matching input-note group and releases or sustains all remaining chord members in that group.
+- Repeated identical input notes therefore have independent groups. A failed partial chord allocation is rolled back.
+- The implementation uses the existing per-part note budget and shared allocator. It does not yet override the DX11 eight-note total hardware polyphony or otherwise reserve four voices.
+- Mono/alternate assign modes are not chord-expanded. Chord behaviour in those modes still needs hardware/reference validation.
+
+Regression coverage exercises two overlapping same-note chords, four voices per chord, one-group-at-a-time note-off, and draining PR3 release trajectories before subsequent register-order assertions.
+
+Validation:
+- Host tests passed on exact commit `3d29983e0fc1138df105273856860b09425fed75` (run 52648803370).
+- Raspberry Pi 4 32-bit and 64-bit build workflow for that exact commit was still in progress when this section was added (run 52648803342); refresh its status before claiming full validation.
+- Earlier commit `892a0bc5c9c4d2eff3d648c24a796d8653b3261f` passed both Pi build targets but had a host regression assertion failure caused by leftover PEG release writes; the test was corrected on `3d29983`.
+
+## Pan and Delay algorithm constraints from the DX11 owner manual
+
+Pan is not a generic per-voice stereo panner. Yamaha describes it as varying the balance of two performance instruments assigned separately to output I and output II; instruments assigned to both outputs are excluded. The two parts should normally use the same voice. Its source is LFO, velocity, or MIDI note; direction reverses I→II / II→I, and range 0..99 controls depth. Therefore the runtime must identify the eligible output-I/output-II instrument pair and adjust their relative levels, not simply overwrite one part's stereo pan. LFO mode additionally needs the correct performance LFO source and phase.
+
+Delay is also not an audio-buffer echo. The owner manual says it creates additional notes by reducing operator output, supports up to four simultaneous delayed notes, and turns off the oldest delayed note when a fifth is played. Delay time is 10 ms..1.28 s; each echo is transposed by the configured -24..+24 semitones; feedback 0..7 controls velocity decay; effect level 0..99 sets first-echo velocity. Pitch outside the DX11's roughly eight-octave range is folded back. The exact feedback-to-velocity recurrence and note lifecycle still need to be established before coding the scheduler.
+
+References:
+- Yamaha DX11 Owner's Manual, Effects section: https://manuals.plus/m/36bc3f742694b33d9cd38a765e1d4627178b879f12fc604751f3dccd2131755e.pdf
+- Yamaha DX11 Operating Manual Pan explanation: https://www.manualslib.com/manual/3359855/Yamaha-Dx11.html?page=24
+- Yamaha DX11 Service Manual, EFG parameter ranges: https://analogpolyphonic.com/public/files/yamaha-dx11-service-manual.pdf
+
+## Next sound/effects work
+
+1. Verify the latest Pi 4 build for the stereo-routing changes; fix any compile/runtime issues before proceeding.
+2. DX11 EFG1..EFG4 bulk SysEx now decodes into a typed four-memory model and is retained per tone generator. Effect Parameter Change messages (selectors 124, 120, 121, 122) now update loaded memories transactionally. Remaining: consume EFSEL to select the effect, establish chord-value pitch semantics and note-off/voice-allocation behavior, then implement Pan modulation and transposed Delay repeats. These native effects remain distinct from MiniDexed's host plate reverb.
+3. Validate SH1/SH2 channel order and polarity and the four output-assignment values against a DX11 or trusted register/audio capture.
+4. Compare the LLE backend against the separately available ymfm backend using deterministic register sequences and rendered sample metrics. Do not switch runtime backend without evidence of better DX11 fidelity and acceptable Pi 4 performance.
+5. Continue sound-engine validation for PEG, portamento, LFO, operator level scaling, KVS/KLS and controller modulation; distinguish implemented approximations from verified DX11 behaviour.
+6. Audit the MiniDexed compressor toggle: its current `ParameterCompressorEnable` handler is empty. Do not invent compressor parameters or claim this is a DX11 onboard effect; establish the intended host-effect behaviour before implementing it.
+
+The older continuation log below is historical research and may contain superseded branch, PR and CI status. This checkpoint is the current session entry point; refresh branch and workflow state before continuing.
+
+---
+
 # MiniTX81z development continuation log
 
 Last updated: 2026-12-29 (resume after OPZ upper-clamp test correction)  
@@ -2201,3 +2310,15 @@ Pinned firmware sources: `inc/macros.asm`, `inc/hw.asm`, `hi.asm`, all at `raybe
 - Exact-head host tests and Raspberry Pi platform build are pending; do not claim validation until they complete.
 - PR #2 remains open/draft, targeting `DX11`; no merge or retarget action.
 
+
+## 2026-12-30 continuation: validated chord pitch expansion
+
+- Added `TEffectMemoryBank::GetChordNotes(memory, playedNote, notes, count)`.
+- It selects the DX11 chord row by MIDI pitch class (`playedNote % 12`), decodes each stored value as `playedNote + encodedValue - 24`, and returns the four absolute MIDI pitches.
+- Expansion is transactional: if any pitch would leave MIDI range 0..127, the helper returns false without modifying the output array or count. This is a safe data-layer contract, not a claim about the original DX11's edge-note behavior.
+- Regression tests cover the documented candidate EFG1 C3 row: input 48 expands to 40/43/48/73; the same interval set at input 60 expands to 52/55/60/85. Out-of-range input, unloaded memory, and null arguments are rejected.
+- This remains a tested data/translation helper only. It does not yet create chord voices, track duplicate note-on ownership, release all chord tones on note-off, or settle MIDI range handling in the hardware emulation.
+- Latest code head: `eb14750d634252d70d785412a4857b5825fe4f4a`.
+- CI queued for that exact head: host tests run 52647203568; Pi build run 52647203560. Do not report these as passed until completed.
+- Previous exact-head validation: host tests and Pi 4 32/64-bit build both passed at `a306f0d298659272242851fd9673124ac14c2a9c` (runs 52644332825 and 52644332862).
+- PR #3 remains open and unmerged; no merge performed.

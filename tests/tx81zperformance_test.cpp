@@ -112,6 +112,27 @@ int main()
         }
     }
 
+    // Yamaha service-manual note 1: a nonzero EFSEL2 combined with
+    // EFSEL1=0 is normalized to Off, not rejected.
+    {
+        for (unsigned inactiveGroup = 1; inactiveGroup <= 3; ++inactiveGroup)
+        {
+            CTX81ZPerformance source;
+            CTX81ZPerformance::TGlobals g;
+            assert(source.GetGlobals(&g));
+            g.MicroTuneTable = 7;
+            g.EffectSelect = 0;
+            assert(source.SetGlobals(&g));
+            uint8_t bytes[CTX81ZPerformance::PerformanceMemorySize];
+            assert(source.ExportPMEM(bytes));
+            bytes[64] = static_cast<uint8_t>((inactiveGroup << 4) | (bytes[64] & 0x0f));
+            CTX81ZPerformance decoded;
+            assert(decoded.LoadPMEM(bytes));
+            assert(decoded.GetGlobals(&g));
+            assert(g.EffectSelect == 0 && g.MicroTuneTable == 7);
+        }
+    }
+
     // Real PMEM pattern from the supplied DX11 performance bank:
     // four groups of three performances select Chord memories 1..4.
     const unsigned chordMemories[4] = {0, 1, 2, 3};
