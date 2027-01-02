@@ -36,6 +36,20 @@ alternating branches. The eligible branch may decrement `M7767`, or call
 `F_ECFE` and `F_A68F`. This is the periodic controller/dynamic-table
 refresh path.
 
+The RESET routine clears CPU RAM from `$0040` through `$00FF`, which
+includes `M006D=$006D`. Therefore the reset seed for the raw M006D byte is
+zero; after the first CMI's `COM M006D`, the handler takes the negative
+(non-refresh-eligible) branch. The host seed field
+`NextCMIRefreshEligible` must therefore be false immediately after this
+reset sequence.
+
+`M7767=$7767` is outside that CPU-RAM clear range. In the inspected HI-bank
+source, its only writes are the CMI countdown decrement and the Note-On
+initialization to three. Neither RESET nor `SYS_INIT` explicitly clears it.
+Its initial value must not be guessed as zero: the remaining initialization
+question is the state of the external/system RAM region containing M7767
+before firmware use.
+
 ## CPU Timer 1: OCI / native Delay record service
 
 The `OCI` handler reads the free-running counter high word `FRCH`, adds
@@ -141,3 +155,15 @@ own M0091/M7873 state and independently acknowledges its OPZ write batch.
 The global plan advances only after all four chip batches have committed.
 Host tests assert that scheduler snapshots from different chips expose the
 same phase/countdown and that per-chip half selectors remain distinct.
+
+
+## Reset-seed distinction
+
+The host runtime's global seed deliberately carries both CMI phase and
+M7767 countdown, but their reset provenance differs. M006D is deterministic
+because RESET clears its CPU-RAM address; the post-toggle branch for the
+first CMI is non-eligible. M7767 is not covered by that CPU-RAM clear loop,
+and no explicit reset write was found in RESET or SYS_INIT. A live runtime
+may derive the phase from reset, but must remain gated until the M7767
+countdown is established by a proven firmware transition or external-RAM
+initialization rule.
