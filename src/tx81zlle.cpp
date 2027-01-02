@@ -13,8 +13,7 @@ CTX81ZLLEChip::CTX81ZLLEChip(uint32_t outputRate, uint32_t chipClock)
 : m_WriteHead(0), m_WriteTail(0), m_WriteCount(0), m_Delay(0), m_IsWaiting(0),
   m_DacValue(0), m_DacOut1(0), m_DacOut2(0), m_OutputRate(outputRate),
   m_ChipClock(chipClock), m_NativeRate(0), m_Phase(0),
-  m_Previous{0, 0}, m_Next{0, 0}, m_bPrimed(false),
-  m_LastIRQ(0), m_TimerInterruptCount(0)
+  m_Previous{0, 0}, m_Next{0, 0}, m_bPrimed(false)
 {
     Reset();
 }
@@ -32,13 +31,6 @@ void CTX81ZLLEChip::ResetUnlocked()
     {
         OPZLLE_Clock(&m_Chip, 1);
         OPZLLE_Clock(&m_Chip, 0);
-        // The firmware CMI service is driven by the YM2414 timer IRQ.
-        // Preserve each asserted edge; audio-block polling must not lose
-        // multiple timer events that occurred between host callbacks.
-        const int irq = m_Chip.o_irq_pull != 0;
-        if (irq && !m_LastIRQ && m_TimerInterruptCount != 0xffffffffu)
-            ++m_TimerInterruptCount;
-        m_LastIRQ = irq;
     }
     m_Chip.input.n_ic = 1;
     m_Chip.input.sh2 = 0;
@@ -51,8 +43,6 @@ void CTX81ZLLEChip::ResetUnlocked()
     m_Previous.Left = m_Previous.Right = 0;
     m_Next.Left = m_Next.Right = 0;
     m_bPrimed = false;
-    m_LastIRQ = m_Chip.o_irq_pull;
-    m_TimerInterruptCount = 0;
     QueueRegisterUnlocked(0x15, 0x01); // OPZ mode
     QueueRegisterUnlocked(0x0a, 0x04); // mono output enable
     QueueRegisterUnlocked(0x18, 0x00);
@@ -218,16 +208,6 @@ bool CTX81ZLLEChip::GetLFOValue(uint8_t *value)
     if (position < 0) position = 0;
     if (position > 127) position = 127;
     *value = static_cast<uint8_t>(position);
-    m_SpinLock.Release();
-    return true;
-}
-
-bool CTX81ZLLEChip::ConsumeTimerInterrupts(uint32_t *count)
-{
-    if (count == 0) return false;
-    m_SpinLock.Acquire();
-    *count = m_TimerInterruptCount;
-    m_TimerInterruptCount = 0;
     m_SpinLock.Release();
     return true;
 }
