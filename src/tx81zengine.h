@@ -135,6 +135,9 @@ public:
     bool SetVoiceGlobalParameter(unsigned partNumber,unsigned parameter,uint8_t value);
     bool GetPerformanceName(char name[11]) const;
     bool GetPart(unsigned partNumber, CTX81ZPerformance::TPart *part) const;
+    // Return the firmware INST_VOLUME byte used by native Delay refreshes.
+    // This is PCED-scaled until overridden by a received MIDI CC7.
+    bool GetFirmwareInstrumentVolume(unsigned partNumber, uint8_t *value) const;
     bool SetPart(unsigned partNumber, const CTX81ZPerformance::TPart *part);
     bool GetGlobals(CTX81ZPerformance::TGlobals *globals) const;
     bool SetGlobals(const CTX81ZPerformance::TGlobals *globals);
@@ -182,6 +185,7 @@ private:
     void EndNotesForVoiceUnlocked(unsigned voiceNumber);
     bool ReleaseSlotUnlocked(unsigned slotNumber, bool startPitchRelease = false);
     bool GetVoiceUnlocked(unsigned voiceNumber, CTX81ZVoice *voice) const;
+    bool InitializeFirmwareInstrumentVolumesUnlocked();
     void BuildOperatorEnableAttenuationUnlocked(uint8_t attenuation[4]) const;
     bool RefreshActiveVoiceLevelsUnlocked();
     bool RefreshFirmwareOPZRegisterDataUnlocked(bool performanceMode,
@@ -201,6 +205,7 @@ private:
     bool m_PerformanceValid[PerformanceCount];
     CTX81ZPerformance m_CurrentPerformance;
     CTX81ZSysEx::TEffectMemoryBank m_EffectMemoryBank;
+    CTX81ZInstrumentVolumeState m_InstrumentVolumeState;
     CTX81ZVoice m_EditBufferVoice;
     CTX81ZVoice m_LiveInstrumentVoice[LiveInstrumentCount];
     bool m_LiveInstrumentVoiceValid[LiveInstrumentCount];
