@@ -134,9 +134,10 @@ chip committing its own M0091/M7873 state only after its own OPZ write batch
 is acknowledged. A Note On refresh burst similarly primes the one global
 M7767 countdown once and fans its one/two F_A68F passes out to each chip.
 
-The current `CTX81ZDelayRefreshBank` / `CTX81ZDelayRuntime` prototype
-stores M006D phase and M7767 separately in every chip state. That is not
-firmware-equivalent for a single CPU driving four OPZs and must be refactored
-before live CMI integration. Existing tests that demonstrate independent
-per-chip scheduler phases validate the prototype's data structure, not the
-original firmware's ownership semantics.
+`CTX81ZDelayRefreshBank` now owns one shared M006D/M7767 scheduler.
+Each CMI event advances it once. A Note On primes its countdown once. Each
+global F_A68F action fans out to all four chips, while each chip retains its
+own M0091/M7873 state and independently acknowledges its OPZ write batch.
+The global plan advances only after all four chip batches have committed.
+Host tests assert that scheduler snapshots from different chips expose the
+same phase/countdown and that per-chip half selectors remain distinct.
