@@ -142,7 +142,7 @@ its sign. The two alternating branches are not interchangeable: one runs
 F_A390/F_AAF7/F_AA1A/F_A538, while the other runs F_A64D and then either
 decrements M7767 (when the Delay flag is set and the counter is nonzero) or
 executes F_ECFE followed by F_A68F. Therefore `NextCMIRefreshEligible` in
-`TChipSeed` means the branch reached after the handler's M006D toggle, not
+`TGlobalSeed` means the branch reached after the handler's M006D toggle, not
 the raw pre-interrupt byte.
 
 F_A68F selects its first or second four-slot half from M0091 at entry and
@@ -152,8 +152,8 @@ M7767 equal to zero primes it to three; if EF2D is zero it first executes
 F_ECFE, then performs two immediate F_A68F passes. CMI countdown decrement
 occurs only on the eligible alternating branch.
 
-These ordering details are reflected in the runtime seed comments and
-existing refresh scheduler/coordinator tests. They do not establish the
+These ordering details are reflected in the global runtime seed comments and
+refresh scheduler/bank tests. They do not establish the
 initial RAM contents for every boot or effect-mode transition; those seed
 values remain explicit until the complete firmware initialization path is
 transcribed and tested.
