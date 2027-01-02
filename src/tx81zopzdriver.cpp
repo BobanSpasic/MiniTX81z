@@ -46,6 +46,11 @@ static uint8_t TX81ZBaseModulation(uint8_t depth)
 
 
 
+bool CTX81ZOPZDriver::ConsumeTimerInterrupts(uint32_t *count)
+{
+    return m_pSink != 0 && m_pSink->ConsumeTimerInterrupts(count);
+}
+
 bool CTX81ZOPZDriver::Write(uint8_t address, uint8_t data)
 {
     return m_pSink != 0 && m_pSink->WriteRegister(address, data);
