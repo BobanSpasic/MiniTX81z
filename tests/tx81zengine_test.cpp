@@ -334,6 +334,55 @@ int main()
     assert(performance.ExportPCED(pced));
     assert(engine.LoadPerformanceEdit(pced));
 
+    // Native Delay's INST_VOLUME state follows firmware last-writer rules:
+    // PCED scaling initializes it, CC7 overwrites it, and a later PCED part
+    // volume edit recalculates it from the performance value.
+    CTestSink volumeStateSink;
+    CTX81ZEngine volumeStateEngine(&volumeStateSink);
+    assert(volumeStateEngine.LoadVoiceBank(0, voiceBank));
+    CTX81ZPerformance volumeStatePerformance;
+    for (unsigned i = 1; i < 8; ++i)
+    {
+        assert(volumeStatePerformance.GetPart(i, &part));
+        part.MaxNotes = 0;
+        assert(volumeStatePerformance.SetPart(i, &part));
+    }
+    assert(volumeStatePerformance.GetPart(0, &part));
+    part.MaxNotes = 1;
+    part.Volume = 73;
+    assert(volumeStatePerformance.SetPart(0, &part));
+    uint8_t volumeStatePCED[CTX81ZPerformance::DataSize];
+    assert(volumeStatePerformance.ExportPCED(volumeStatePCED));
+    assert(volumeStateEngine.LoadPerformanceEdit(volumeStatePCED));
+    CTX81ZInstrumentVolumeState expectedInstrumentVolume;
+    uint8_t expectedPerformanceVolumes[8] = {73,0,0,0,0,0,0,0};
+    assert(expectedInstrumentVolume.ApplyF_C7FF(true, expectedPerformanceVolumes));
+    uint8_t firmwareInstrumentVolume = 0;
+    assert(volumeStateEngine.GetFirmwareInstrumentVolume(0, &firmwareInstrumentVolume));
+    uint8_t expectedVolume = 0;
+    assert(expectedInstrumentVolume.Get(0, &expectedVolume));
+    assert(firmwareInstrumentVolume == expectedVolume);
+
+    assert(volumeStateEngine.ControllerChannel(0, 7, 64));
+    assert(expectedInstrumentVolume.ApplyMidiCC7(0, 64));
+    assert(volumeStateEngine.GetFirmwareInstrumentVolume(0, &firmwareInstrumentVolume));
+    assert(expectedInstrumentVolume.Get(0, &expectedVolume));
+    assert(firmwareInstrumentVolume == expectedVolume);
+
+    assert(volumeStateEngine.SetController(0, 7, 91));
+    assert(expectedInstrumentVolume.ApplyMidiCC7(0, 91));
+    assert(volumeStateEngine.GetFirmwareInstrumentVolume(0, &firmwareInstrumentVolume));
+    assert(expectedInstrumentVolume.Get(0, &expectedVolume));
+    assert(firmwareInstrumentVolume == expectedVolume);
+
+    assert(volumeStateEngine.GetPart(0, &part));
+    part.Volume = 37;
+    assert(volumeStateEngine.SetPart(0, &part));
+    assert(expectedInstrumentVolume.ApplyPerformanceVolume(0, 37));
+    assert(volumeStateEngine.GetFirmwareInstrumentVolume(0, &firmwareInstrumentVolume));
+    assert(expectedInstrumentVolume.Get(0, &expectedVolume));
+    assert(firmwareInstrumentVolume == expectedVolume);
+
     // A failed hardware key-off must not release allocator ownership or let
     // a new note overwrite the still-sounding channel. Retrying after the
     // transient bus failure must then succeed.
