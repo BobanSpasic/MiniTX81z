@@ -230,6 +230,14 @@ three distinct interrupt sources:
    `o_irq_pull` observation represents. It is not the CPU Timer 2 CMI and
    does not replace Timer 1 OCI.
 
+Timer 1 OCI is not an unconditional free-running host tick. Note On/Off
+paths arm `EOCI1`; the OCI handler advances `OCR1` to `FRCH + 14139` and
+re-arms the interrupt only while `M776B & 1` remains set. When no native
+Delay record remains, the recurring interrupt stops. The RESET path clears
+`TCSR1` but does not explicitly write `OCR1`, so the first compare edge
+must use the MCU's documented reset/retained compare state; the 14,139-cycle
+interval is proven for subsequent OCI events, not necessarily the first.
+
 The firmware masks the other interrupt sources while entering CMI/OCI
 service, so a host implementation must serialize their effects in firmware
 order rather than treating them as independent concurrent callbacks.
