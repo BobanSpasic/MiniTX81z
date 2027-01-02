@@ -30,6 +30,7 @@ public:
     void Generate(float *left, float *right, uint32_t frames);
     void GenerateMono(float *mono, uint32_t frames);
     bool GetLFOValue(uint8_t *value) override;
+    bool ConsumeTimerInterrupts(uint32_t *count) override;
     uint32_t GetOutputRate() const { return m_OutputRate; }
     uint32_t GetChipClock() const { return m_ChipClock; }
     uint32_t GetNativeSampleRate() const { return m_NativeRate; }
@@ -52,6 +53,8 @@ private:
     uint64_t m_Phase;
     TSample m_Previous, m_Next;
     bool m_bPrimed;
+    int m_LastIRQ;
+    uint32_t m_TimerInterruptCount;
 };
 
 #endif // _tx81zlle_h
