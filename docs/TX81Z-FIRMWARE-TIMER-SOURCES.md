@@ -1,0 +1,93 @@
+# TX81Z firmware timer and interrupt sources
+
+This note separates the three interrupt paths relevant to native DX11
+performance Delay. They are distinct hardware sources and must not be
+collapsed into one generic “timer IRQ”.
+
+## Clock basis
+
+The TX81Z service manual identifies CPU crystal CR1 as 7.15909 MHz. The
+HD63B03X data book specifies that the external E clock is one fourth of the
+crystal frequency:
+
+- Crystal: 7,159,090 Hz
+- E clock: 1,789,772.5 Hz
+
+The YM2414 OPZ has its own independent 3.579545 MHz clock. Its internal
+timer IRQ is not the CPU's CMI timer.
+
+## CPU Timer 2: CMI / refresh cadence
+
+The firmware RESET routine in `hi.asm`:
+
+- clears `TCSR1` and `TCSR2`;
+- selects Timer 2 input `E/128` with `CKS10`;
+- writes `72` to `TCONR`;
+- enables `ECMI|T2E` in `TCSR3`.
+
+Therefore the counter-match interval is:
+
+`72 × 128 = 9,216 E-clock cycles`
+
+At the TX81Z E-clock this is approximately 5.1493 ms (194.203 Hz).
+
+The `CMI` handler toggles `M006D` first, then chooses one of two
+alternating branches. The eligible branch may decrement `M7767`, or call
+`F_ECFE` and `F_A68F`. This is the periodic controller/dynamic-table
+refresh path.
+
+## CPU Timer 1: OCI / native Delay record service
+
+The `OCI` handler reads the free-running counter high word `FRCH`, adds
+14139, and writes the result to `OCR1H`. Timer 1 FRC is clocked by E, so
+the nominal output-compare interval is 14,139 E-clock cycles:
+
+- approximately 7.8999 ms;
+- approximately 126.584 Hz.
+
+The handler calls `F_EAE6` only when `M776B & 1` is set. `F_EAE6`
+services all four Delay records, processing their echo and stop countdowns.
+This is the timer source for native echo/stop recurrence, not the CMI
+refresh timer.
+
+## OPZ IRQ1: YM2414 status interrupt
+
+The firmware has a separate `IRQ1` handler for the OPZ interrupt pin. It
+reads `OPZ_DATA` status and dispatches based on the chip's status bits.
+The YM2414-LLE `o_irq_pull` output corresponds to this chip interrupt line.
+
+It is not the CPU Timer 2 CMI source and it is not the CPU Timer 1 OCI
+source. Counting its edges cannot correctly drive either firmware timer
+service.
+
+## Host implementation requirements
+
+- Maintain independent rational phase accumulators for Timer 2 CMI and
+  Timer 1 OCI, driven by elapsed audio frames/sample rate (or an equivalent
+  monotonic host clock).
+- Use exact integer ratios from the CPU clock; avoid rounded millisecond
+  intervals accumulating drift.
+- Preserve firmware ordering when CMI and OCI become due in the same audio
+  block. The firmware masks competing interrupt sources during handlers.
+- On each CMI, toggle the firmware phase before deciding whether to run
+  `F_ECFE/F_A68F`.
+- On each OCI, advance the compare phase even when Delay service is disabled;
+  call the record service only when `M776B & 1` is set.
+- Keep OPZ IRQ1 handling separate. Do not map YM2414 Timer A/B status edges
+  to CPU CMI or OCI events.
+- The four-chip host extension needs an explicit policy for how one
+  firmware CPU timer stream services the four physical OPZ chips. Do not
+  assume four independent CPU timer streams merely because each chip has
+  independent refresh state.
+
+## Source references
+
+- `raybellis/TX81Z/hi.asm`: RESET lines 281–345; CMI lines 2154–2205;
+  OCI and OPZ IRQ1 lines 2209–2298.
+- Yamaha TX81Z service manual: CR1 7.15909 MHz CPU crystal and OPZ clock
+  block.
+- Hitachi HD63B03X data book: E clock divide-by-four, Timer 2 E/128
+  selection, and Timer 1 FRC clocking.
+
+This is a source-level timing audit. It does not claim that native Delay is
+yet connected to the engine's live Note On/Off and OPZ write path.
