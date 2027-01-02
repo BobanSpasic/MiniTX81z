@@ -107,3 +107,36 @@ service.
 
 This is a source-level timing audit. It does not claim that native Delay is
 yet connected to the engine's live Note On/Off and OPZ write path.
+
+
+## Four-chip host state ownership
+
+The original TX81Z has one HD63B03 CPU and therefore one CPU Timer 2
+interrupt stream. Its `M006D` phase byte is the single CPU-RAM location
+`$006D`; `M7767` is one system-RAM countdown byte. They are global
+firmware state, not one independent scheduler per OPZ chip.
+
+For the MiniTX81z four-OPZ extension, the correct ownership split is:
+
+- Global, advanced once per CPU CMI: `M006D` phase and `M7767`
+  countdown.
+- Global, updated once per firmware event: Delay/phase overlay
+  (`M776B`, `M775B`, `M775C`, `M7753`) and the four-record
+  source-note bank.
+- Per OPZ chip: `M0091` half selector, `M7873` dynamic table, and
+  the chip-local controller/operator history needed to calculate that
+  chip's F_A68F writes.
+
+One CMI scheduler decision must be made once. If it requests F_ECFE, the
+global effect overlay is updated once. If it requests F_A68F, that refresh
+transaction is then executed once for each installed OPZ chip, with each
+chip committing its own M0091/M7873 state only after its own OPZ write batch
+is acknowledged. A Note On refresh burst similarly primes the one global
+M7767 countdown once and fans its one/two F_A68F passes out to each chip.
+
+The current `CTX81ZDelayRefreshBank` / `CTX81ZDelayRuntime` prototype
+stores M006D phase and M7767 separately in every chip state. That is not
+firmware-equivalent for a single CPU driving four OPZs and must be refactored
+before live CMI integration. Existing tests that demonstrate independent
+per-chip scheduler phases validate the prototype's data structure, not the
+original firmware's ownership semantics.
