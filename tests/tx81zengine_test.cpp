@@ -389,6 +389,15 @@ int main()
     assert(expectedInstrumentVolume.Get(0, &expectedVolume));
     assert(firmwareInstrumentVolume == expectedVolume);
 
+    // Reloading PCED performs the firmware-wide PCED volume recalculation,
+    // replacing any earlier CC7 override.
+    assert(volumeStateEngine.ControllerChannel(0, 7, 17));
+    assert(volumeStateEngine.LoadPerformanceEdit(volumeStatePCED));
+    assert(expectedInstrumentVolume.ApplyF_C7FF(true, expectedPerformanceVolumes));
+    assert(volumeStateEngine.GetFirmwareInstrumentVolume(0, &firmwareInstrumentVolume));
+    assert(expectedInstrumentVolume.Get(0, &expectedVolume));
+    assert(firmwareInstrumentVolume == expectedVolume);
+
     // A failed hardware key-off must not release allocator ownership or let
     // a new note overwrite the still-sounding channel. Retrying after the
     // transient bus failure must then succeed.
