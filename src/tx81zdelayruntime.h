@@ -29,6 +29,9 @@ public:
         // Single CPU-wide runtime state, not replicated for each OPZ chip.
         bool NextCMIRefreshEligible;
         uint8_t M7767;
+        // True only when the caller has a firmware-proven M7767 value.
+        // External system RAM is not cleared by RESET; unknown is not zero.
+        bool M7767Known;
     };
 
     // Runtime chip-local state only. NextHalf is M0091's next F_A68F half.
@@ -54,7 +57,7 @@ public:
                     const TChipSeed seeds[ChipCount])
     {
         if (effectSelect > 12 || performanceVolumes == 0 || seeds == 0
-            || HasOutstandingRefresh())
+            || !globalSeed.M7767Known || HasOutstandingRefresh())
             return false;
         CTX81ZDelayRefreshBank refresh;
         CTX81ZInstrumentVolumeState volumes;
@@ -93,7 +96,8 @@ public:
                             const TGlobalSeed &globalSeed,
                             const TChipSeed seeds[ChipCount])
     {
-        if (!m_Initialized || effectSelect > 12 || seeds == 0)
+        if (!m_Initialized || effectSelect > 12 || seeds == 0
+            || !globalSeed.M7767Known)
             return false;
         if (effectSelect == m_EffectSelect) return true;
         if (HasOutstandingRefresh()) return false;
