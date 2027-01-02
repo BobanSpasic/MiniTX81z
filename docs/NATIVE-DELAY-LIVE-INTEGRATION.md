@@ -18,8 +18,9 @@ components:
   allocator and exact voice image held by each physical slot.
 - CTX81ZDelayControllerAdapter maps those arrays and explicitly supplied
   runtime state into the eight F_A68F controller-refresh inputs.
-- CTX81ZDelayRefreshBank owns independent M7767/M006D scheduler state, M7873
-  dynamic tables, and M0091 half selection for each OPZ chip.
+- CTX81ZDelayRefreshBank owns one CPU-global M006D/M7767 scheduler and
+  fans each F_A68F action out to all four OPZs. M7873 dynamic tables and M0091
+  half selection remain per-chip, with independent write acknowledgements.
 - CTX81ZDelayEffectState models the mutually exclusive phase-effect RAM
   overlay and its M775B/M775C/M7753 modulation state.
 - CTX81ZDelayRecordBank models the four firmware Delay records, feedback
@@ -52,7 +53,8 @@ refresh needs all of the following at the same logical instant:
    note-event modulation counters and firmware event ordering.
 6. Per-chip M7873 and M0091 state, plus an acknowledged OPZ-write transaction
    before committing the calculated half-table.
-7. Firmware M006D/M7767 CMI scheduler phase and exact CMI/Note-On trigger order.
+7. One CPU-global firmware M006D/M7767 CMI scheduler phase and exact
+   CMI/Note-On trigger order; each resulting F_A68F pass fans out to all chips.
 8. Four-record Delay bank state and source-note ownership, including correct
    EchoStart/EchoStop ordering and hardware key-off acknowledgement.
 
@@ -108,18 +110,19 @@ through SetTX81ZGlobals().
 `src/tx81zdelayruntime.h` now provides `CTX81ZDelayRuntime`, a composition
 owner for the existing firmware-derived layers:
 
-- one four-chip `CTX81ZDelayRefreshBank`;
+- one four-chip `CTX81ZDelayRefreshBank` with a single CPU-global
+  M006D/M7767 scheduler and per-chip M7873/M0091 state;
 - one performance-global effective `CTX81ZInstrumentVolumeState`;
 - one four-record `CTX81ZDelayRecordBank` and source-ownership tracker;
 - one performance-global phase-effect overlay (M775B/M775C/M7753) and shared
   per-part controller inputs;
 - independent per-chip previous-entry controller intermediates
-  (M7893/M7D23/M7D2B), alongside each chip's M006D/M7767/M0091/M7873 state;
+  (M7893/M7D23/M7D2B), alongside each chip's M0091/M7873 state.
 
-Initialization requires explicit `TChipSeed` values for every chip,
-including per-chip M006D/M7767 phase, M0091 half and M7873 contents, plus a
-single performance-global phase-effect/controller seed. No power-on phase,
-dynamic table, or previous controller value is invented.
+Initialization requires one explicit CPU-global M006D/M7767 seed in
+`TGlobalSeed`, plus explicit per-chip M0091/M7873 and controller-history
+seeds in `TChipSeed`. No power-on phase, dynamic table, or previous
+controller value is invented.
 
 `ChangeEffectSelect()` stages all four replacement chip states before
 committing. A malformed seed leaves the old selector and ownership ledgers
@@ -281,3 +284,30 @@ Before live integration, split the runtime ownership:
 The existing per-chip scheduler tests are not evidence of correct four-chip
 firmware timing. The scheduler/bank API and its tests must be revised before
 the CPU timer clocks are connected to the runtime.
+
+
+## Four-chip global scheduler implementation (2027-01-02)
+
+The refresh bank has been refactored to reflect the single TX81Z CPU:
+
+- `InitializeScheduler()` accepts one M006D branch phase and one M7767
+  countdown for the entire performance.
+- `BeginCMI()` and `BeginNoteOn()` advance/prime that scheduler once; they
+  no longer accept a chip index.
+- `CompleteECFE()` acknowledges the one shared overlay update once.
+- Each planned F_A68F pass is prepared separately for chips 0..3. Every
+  chip's M7873/M0091 state commits only after its own OPZ batch succeeds.
+  The global plan does not advance until all four chips acknowledge the pass.
+- A failed chip batch can be retried from its stored pending result without
+  re-running F_ECFE, re-advancing M006D/M7767, or recalculating already
+  committed chips.
+
+The runtime seeds now place `NextCMIRefreshEligible` and `M7767` in
+`TGlobalSeed`; `TChipSeed` contains only per-chip `NextHalf`,
+`DynamicTable`, and controller history. Regression tests cover global
+Note-On priming, one CMI phase/countdown, four-chip fan-out, independent
+M0091 state, and per-chip pending-write acknowledgements.
+
+This corrects scheduler ownership in the host-tested runtime prototype. It
+does **not** yet connect the runtime to the engine's actual CPU timer phases
+or live Note On/Off/OPZ write path.
