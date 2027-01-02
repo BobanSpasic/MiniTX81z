@@ -180,3 +180,30 @@ value known merely by supplying a byte. The flag is a contract for a value
 recovered from a proven initialization path or an explicit emulated firmware
 state transition. Host regression coverage verifies that an unknown seed
 cannot initialize the runtime.
+
+
+## Host CPU timer clock primitive
+
+`src/tx81zfirmwaretimerclock.h` now provides a sample-rate-independent
+clock-domain primitive for the two firmware CPU timers. It converts rendered
+audio frames to HD63B03 E-clock cycles using the exact rational rate
+`7,159,090 / (4 * sampleRate)`, carrying the fractional remainder between
+audio blocks. Splitting one audio interval into different block sizes
+therefore produces the same E-clock position.
+
+The clock reports due events in chronological E-clock order:
+
+- CMI repeats every 9,216 E clocks after an explicit first-event deadline.
+- OCI is disarmed by default and can be armed with an explicit first-compare
+  distance. Subsequent compare deadlines repeat every 14,139 E clocks.
+- Disarming OCI stops future compare events without affecting CMI.
+- If CMI and OCI deadlines coincide, the event reports both source bits.
+  The caller must apply the MCU's interrupt-priority/serialization semantics;
+  the helper deliberately does not invent a tie-break.
+
+The explicit first-event arguments are intentional. The current firmware
+transcription establishes the recurring intervals, but not every startup
+counter phase or the first Timer 1 compare edge. This primitive is not yet
+wired into `CTX81ZEngine`; it only supplies a deterministic, host-tested
+clock and ordered event stream. It does not seed M7767, execute CMI/OCI
+handlers, or make native Delay live.
