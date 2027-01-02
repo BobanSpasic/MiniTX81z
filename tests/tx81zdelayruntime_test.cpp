@@ -67,9 +67,18 @@ int main()
     assert(runtime.ApplyMidiCC7(0, 100));
     assert(runtime.GetEffectiveVolume(0, &volume));
     assert(volume == 54);
+    assert(runtime.GetGlobalRuntime()->Controller.Volume[0] == volume);
     assert(runtime.ApplyPerformanceVolume(0, 50));
     assert(runtime.GetEffectiveVolume(0, &volume));
     assert(volume != 54);
+    assert(runtime.GetGlobalRuntime()->Controller.Volume[0] == volume);
+    // Unmodified parts retain their initialized PCED-derived firmware bytes.
+    for (unsigned part = 1; part < 8; ++part)
+    {
+        uint8_t effective = 0;
+        assert(runtime.GetEffectiveVolume(part, &effective));
+        assert(runtime.GetGlobalRuntime()->Controller.Volume[part] == effective);
+    }
     assert(!runtime.ApplyMidiCC7(8, 100));
 
     CTX81ZDelayRuntime::TGlobalRuntime *owned = runtime.GetGlobalRuntime();
@@ -139,6 +148,13 @@ int main()
     assert(runtime.GetSourceTracker()->GetCount() == 0);
     assert(runtime.GetGlobalRuntime()->Effect.M775B == 41);
     assert(runtime.GetGlobalRuntime()->Controller.Feedback == 3);
+    // Effect transitions rebuild the volume owner from the new PCED seed.
+    for (unsigned part = 0; part < 8; ++part)
+    {
+        uint8_t effective = 0;
+        assert(runtime.GetEffectiveVolume(part, &effective));
+        assert(runtime.GetGlobalRuntime()->Controller.Volume[part] == effective);
+    }
     assert(runtime.GetChipControllerRuntime(0)->PreviousController[7] == 647);
     assert(runtime.GetChipControllerRuntime(1)->PreviousController[7] == 655);
 
