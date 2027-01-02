@@ -167,3 +167,16 @@ and no explicit reset write was found in RESET or SYS_INIT. A live runtime
 may derive the phase from reset, but must remain gated until the M7767
 countdown is established by a proven firmware transition or external-RAM
 initialization rule.
+
+
+## Runtime gating for unknown external RAM
+
+The native Delay runtime's `TGlobalSeed` now includes
+`M7767Known`. Both initial activation and effect-mode reinitialization
+reject a seed when this flag is false. This is intentional: the firmware
+source establishes the M006D reset phase, but does not establish the
+power-on value of M7767 in external system RAM. A caller must not mark the
+value known merely by supplying a byte. The flag is a contract for a value
+recovered from a proven initialization path or an explicit emulated firmware
+state transition. Host regression coverage verifies that an unknown seed
+cannot initialize the runtime.
