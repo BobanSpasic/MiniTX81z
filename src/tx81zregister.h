@@ -11,6 +11,10 @@ public:
     // Optional live YM2414 LFO sample for native performance Pan. Backends
     // without an exposed LFO state may keep the default unsupported result.
     virtual bool GetLFOValue(uint8_t *value) { (void) value; return false; }
+    // Atomically consume rising YM2414 timer-IRQ edges observed by this sink.
+    // Backends without a hardware timer/IRQ model return false.
+    virtual bool ConsumeTimerInterrupts(uint32_t *count)
+    { (void) count; return false; }
 };
 
 #endif // _tx81zregister_h
