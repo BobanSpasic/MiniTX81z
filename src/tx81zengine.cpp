@@ -784,6 +784,25 @@ bool CTX81ZEngine::GetFirmwareInstrumentVolume(unsigned partNumber, uint8_t *val
     return result;
 }
 
+bool CTX81ZEngine::GetFirmwareInstrumentVolumes(uint8_t values[PartCount]) const
+{
+    if (values == 0) return false;
+    CTX81ZEngine *self = const_cast<CTX81ZEngine *>(this);
+    self->m_Lock.Acquire();
+    uint8_t staged[PartCount];
+    bool result = true;
+    for (unsigned part = 0; part < PartCount; ++part)
+        if (!m_InstrumentVolumeState.Get(part, &staged[part]))
+        {
+            result = false;
+            break;
+        }
+    if (result)
+        memcpy(values, staged, sizeof(staged));
+    self->m_Lock.Release();
+    return result;
+}
+
 bool CTX81ZEngine::SetPart(unsigned partNumber, const CTX81ZPerformance::TPart *part)
 {
     if (partNumber >= PartCount || part == 0) return false;
