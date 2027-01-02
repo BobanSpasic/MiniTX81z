@@ -53,13 +53,15 @@ Note Off paths re-enable `EOCI1`, so an idle path can produce a one-shot
 wake that does not call the record service. This is the timer source for
 native echo/stop recurrence, not the CMI refresh timer.
 
-The recurring interval is established by the OCI handler itself. RESET
-clears `TCSR1`, but the inspected RESET path does not explicitly program
-`OCR1H/OCR1L`. Therefore the first compare edge after enabling `EOCI1`
-must be derived from the HD63B03 reset value/previous compare state; do not
-assume that the first service occurs exactly 14,139 cycles after the host
-enables the timer. After the first OCI, the handler schedules the next
-compare at `FRCH + 14139`.
+The first compare phase is established by the HD63B03 hardware reset
+semantics: the free-running counter is cleared and OCR1 resets to
+`$FFFF`. The compare flag is set when FRC reaches OCR1 even if the
+interrupt-enable bit is clear. Thus the first compare match is at the first
+FRC=$FFFF event after reset (approximately 36.6164 ms from reset); if the
+firmware enables `EOCI1` after the flag is already set, the pending
+counter-match interrupt is eligible to be serviced then. After the first
+OCI, the handler schedules the next compare at `FRCH + 14139`, giving the
+approximately 7.8999 ms recurring interval.
 
 ## OPZ IRQ1: YM2414 status interrupt
 
@@ -84,8 +86,9 @@ service.
   `F_ECFE/F_A68F`.
 - Model `EOCI1` enable/re-enable state. Note On/Off paths can arm a one-shot
   OCI wake; the OCI handler rearms itself only while `M776B & 1` remains set.
-- Resolve the MCU's first OCR1 compare value from the HD63B03 reset semantics;
-  only subsequent compares are directly established as `FRCH + 14139`.
+- Seed FRC=0 and OCR1=$FFFF at CPU reset; track the OCF1 match flag even
+  while EOCI1 is disabled. After the first OCI, use the handler's
+  `FRCH + 14139` re-arm rule.
 - Keep OPZ IRQ1 handling separate. Do not map YM2414 Timer A/B status edges
   to CPU CMI or OCI events.
 - The four-chip host extension needs an explicit policy for how one
