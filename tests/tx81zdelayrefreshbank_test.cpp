@@ -5,113 +5,87 @@
 int main()
 {
     CTX81ZDelayRefreshBank bank;
-    uint8_t initialA[32], initialB[32];
-    for (unsigned i = 0; i < 32; ++i)
-    {
-        initialA[i] = static_cast<uint8_t>(i * 3u);
-        initialB[i] = static_cast<uint8_t>(255u - i * 5u);
-    }
+    uint8_t tables[4][32];
+    for (unsigned chip = 0; chip < 4; ++chip)
+        for (unsigned i = 0; i < 32; ++i)
+            tables[chip][i] = static_cast<uint8_t>(chip * 37u + i * 3u);
 
-    assert(!bank.BeginCMI(0, true, 0));
-    assert(bank.InitializeChip(0, false, 0, 0, initialA));
-    assert(bank.InitializeChip(1, false, 0, 1, initialB));
-    assert(!bank.InitializeChip(4, true, 0, 0, initialA));
+    assert(!bank.BeginCMI(true, 0));
+    assert(bank.InitializeScheduler(false, 0));
+    for (unsigned chip = 0; chip < 4; ++chip)
+        assert(bank.InitializeChip(chip, chip & 1u, tables[chip]));
+    assert(!bank.InitializeChip(4, 0, tables[0]));
 
-    CTX81ZDelayRefreshCoordinator::TPlan plan0, plan1;
-    assert(bank.BeginNoteOn(0, true, true, &plan0));
-    assert(plan0.Count == 3);
-    assert(plan0.Steps[0] == CTX81ZDelayRefreshCoordinator::StepECFE);
-    assert(plan0.Steps[1] == CTX81ZDelayRefreshCoordinator::StepA68F);
-    assert(plan0.Steps[2] == CTX81ZDelayRefreshCoordinator::StepA68F);
-    assert(bank.IsBusy(0));
+    CTX81ZDelayRefreshBank::TPlan plan;
+    assert(bank.BeginNoteOn(true, true, &plan));
+    assert(plan.Count == 3);
+    assert(plan.Steps[0] == CTX81ZDelayRefreshCoordinator::StepECFE);
+    assert(plan.Steps[1] == CTX81ZDelayRefreshCoordinator::StepA68F);
+    assert(plan.Steps[2] == CTX81ZDelayRefreshCoordinator::StepA68F);
+    assert(bank.IsBusy());
+    assert(!bank.BeginCMI(false, &plan));
 
-    // Reinitializing a chip during an outstanding plan would replace the
-    // state object contents underneath its coordinator and could let a stale
-    // acknowledgement commit into the new generation. It must be rejected.
-    CTX81ZDelayRefreshCoordinator::TState duringBusy;
-    assert(bank.GetChipState(0, &duringBusy));
-    assert(!bank.InitializeChip(0, true, 0, 1, initialB));
-    assert(bank.GetChipState(0, &duringBusy));
-    assert(duringBusy.Scheduler.M7767 == 3);
-    assert(duringBusy.Refresh.NextHalf == 0);
-    assert(memcmp(duringBusy.Refresh.DynamicTable, initialA, 32) == 0);
-
-    // A second chip can independently schedule and execute while chip zero's
-    // Note On burst is in progress; no scheduler or pending result is shared.
-    assert(bank.BeginCMI(1, false, &plan1));
-    assert(plan1.Count == 0);
-    assert(!bank.IsBusy(1));
-    assert(bank.CompleteECFE(0));
+    // The shared effect overlay is updated once, not once per chip.
+    assert(bank.CompleteECFE());
+    assert(!bank.CompleteECFE());
 
     CTX81ZDelayControllerRefresh::EntryInput controller[8] = {};
     uint8_t voiceScale[32], branchFlags[8], outputBase[32];
-    for (unsigned i = 0; i < 32; ++i)
+    memset(voiceScale, 0xFF, sizeof(voiceScale));
+    memset(branchFlags, 0, sizeof(branchFlags));
+    memset(outputBase, 0, sizeof(outputBase));
+
+    // One global F_A68F pass fans out to all four OPZs. Each chip has its own
+    // write acknowledgement and retains an identical pending batch on retry.
+    CTX81ZDelayFirmwareRefresh::TResult result[4], retry;
+    for (unsigned chip = 0; chip < 4; ++chip)
+        assert(bank.ApplyNextA68F(chip, controller, voiceScale, branchFlags,
+            outputBase, 0, 0, &result[chip]));
+    assert(bank.GetPendingA68FResult(2, &retry));
+    assert(memcmp(&retry, &result[2], sizeof(retry)) == 0);
+    assert(!bank.ApplyNextA68F(2, controller, voiceScale, branchFlags,
+        outputBase, 0, 0, &retry));
+
+    // No chip may advance the shared plan until all four write batches commit.
+    for (unsigned chip = 0; chip < 3; ++chip)
+        assert(bank.CompleteNextA68F(chip));
+    assert(bank.IsBusy());
+    assert(bank.CompleteNextA68F(3));
+    assert(bank.IsBusy());
+
+    for (unsigned chip = 0; chip < 4; ++chip)
     {
-        voiceScale[i] = 0xFF;
-        outputBase[i] = static_cast<uint8_t>(i * 7u);
+        CTX81ZDelayRefreshCoordinator::TState state;
+        assert(bank.GetChipState(chip, &state));
+        assert(state.Refresh.NextHalf == static_cast<uint8_t>((chip & 1u) ^ 1u));
     }
-    for (unsigned i = 0; i < 8; ++i)
-        branchFlags[i] = static_cast<uint8_t>(i & 7u);
 
-    CTX81ZDelayFirmwareRefresh::TResult result;
-    CTX81ZDelayRefreshCoordinator::TState beforeInvalidRefresh;
-    assert(bank.GetChipState(0, &beforeInvalidRefresh));
-    // A failed firmware calculation must not publish a pending OPZ batch,
-    // advance the half selector, or partially alter the persistent table.
-    assert(!bank.ApplyNextA68F(0, 0, voiceScale, branchFlags,
-        outputBase, 0, 0, &result));
-    assert(bank.IsBusy(0));
-    assert(!bank.HasPendingA68F(0));
-    CTX81ZDelayRefreshCoordinator::TState afterInvalidRefresh;
-    assert(bank.GetChipState(0, &afterInvalidRefresh));
-    assert(afterInvalidRefresh.Refresh.NextHalf
-           == beforeInvalidRefresh.Refresh.NextHalf);
-    assert(memcmp(afterInvalidRefresh.Refresh.DynamicTable,
-                  beforeInvalidRefresh.Refresh.DynamicTable, 32) == 0);
-    assert(bank.ApplyNextA68F(0, controller, voiceScale, branchFlags,
-        outputBase, 0, 0, &result));
-    assert(bank.HasPendingA68F(0));
-    assert(!bank.HasPendingA68F(1));
+    // Second F_A68F pass repeats the fan-out and commits each local half.
+    for (unsigned chip = 0; chip < 4; ++chip)
+        assert(bank.ApplyNextA68F(chip, controller, voiceScale, branchFlags,
+            outputBase, 0, 0, &result[chip]));
+    for (unsigned chip = 0; chip < 4; ++chip)
+        assert(bank.CompleteNextA68F(chip));
+    assert(!bank.IsBusy());
 
-    // Model a failed OPZ write batch: do not acknowledge the prepared half.
-    // The coordinator must retain exactly the same writes for a retry, and
-    // the other chip must remain independently usable while chip zero waits.
-    CTX81ZDelayFirmwareRefresh::TResult retryResult;
-    assert(bank.GetPendingA68FResult(0, &retryResult));
-    assert(memcmp(&retryResult, &result, sizeof(result)) == 0);
-    assert(bank.BeginCMI(1, false, &plan1));
-    assert(plan1.Count == 2);
-    assert(plan1.Steps[0] == CTX81ZDelayRefreshCoordinator::StepECFE);
-    assert(plan1.Steps[1] == CTX81ZDelayRefreshCoordinator::StepA68F);
-    assert(bank.CompleteECFE(1));
-    CTX81ZDelayFirmwareRefresh::TResult chip1Result;
-    assert(bank.ApplyNextA68F(1, controller, voiceScale, branchFlags,
-        outputBase, 0, 0, &chip1Result));
-    assert(bank.CompleteNextA68F(1));
-    assert(bank.GetPendingA68FResult(0, &retryResult));
-    assert(memcmp(&retryResult, &result, sizeof(result)) == 0);
+    // CMI phase and M7767 are one shared CPU state; snapshots from every
+    // chip expose the same scheduler bytes, while M0091 remains local.
+    CTX81ZDelayRefreshScheduler::TState scheduler;
+    assert(bank.GetSchedulerState(&scheduler));
+    assert(scheduler.M7767 == 3);
+    assert(bank.BeginCMI(true, &plan)); // first CMI: ineligible branch
+    assert(plan.Count == 0);
+    assert(bank.BeginCMI(true, &plan)); // second CMI: decrement global M7767
+    assert(plan.Count == 0);
+    assert(bank.GetSchedulerState(&scheduler));
+    assert(scheduler.M7767 == 2);
 
-    CTX81ZDelayRefreshCoordinator::TState state0, state1;
+    CTX81ZDelayRefreshCoordinator::TState state0, state3;
     assert(bank.GetChipState(0, &state0));
-    assert(bank.GetChipState(1, &state1));
-    assert(state0.Refresh.NextHalf == 0); // not committed before writes
-    assert(state1.Refresh.NextHalf == 0); // chip one's own half committed
-    uint8_t chip1Committed[32];
-    memcpy(chip1Committed, state1.Refresh.DynamicTable, sizeof(chip1Committed));
-
-    assert(bank.CompleteNextA68F(0));
-    assert(bank.GetChipState(0, &state0));
-    assert(state0.Refresh.NextHalf == 1);
-    assert(bank.ApplyNextA68F(0, controller, voiceScale, branchFlags,
-        outputBase, 0, 0, &result));
-    assert(bank.CompleteNextA68F(0));
-    assert(!bank.IsBusy(0));
-
-    // State and scheduler phase remain chip-local after the transaction.
-    assert(bank.GetChipState(1, &state1));
-    assert(state1.Refresh.NextHalf == 0);
-    assert(memcmp(state1.Refresh.DynamicTable, chip1Committed,
-                  sizeof(chip1Committed)) == 0);
-    assert(!bank.GetChipState(4, &state1));
+    assert(bank.GetChipState(3, &state3));
+    assert(state0.Scheduler.M7767 == state3.Scheduler.M7767);
+    assert(state0.Scheduler.NextCMIRefreshEligible
+           == state3.Scheduler.NextCMIRefreshEligible);
+    assert(state0.Refresh.NextHalf != state3.Refresh.NextHalf);
     return 0;
 }
