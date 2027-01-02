@@ -138,6 +138,9 @@ public:
     // Return the firmware INST_VOLUME byte used by native Delay refreshes.
     // This is PCED-scaled until overridden by a received MIDI CC7.
     bool GetFirmwareInstrumentVolume(unsigned partNumber, uint8_t *value) const;
+    // Atomically snapshot all eight effective firmware INST_VOLUME bytes for
+    // construction of a coherent native Delay global-controller input.
+    bool GetFirmwareInstrumentVolumes(uint8_t values[PartCount]) const;
     bool SetPart(unsigned partNumber, const CTX81ZPerformance::TPart *part);
     bool GetGlobals(CTX81ZPerformance::TGlobals *globals) const;
     bool SetGlobals(const CTX81ZPerformance::TGlobals *globals);
