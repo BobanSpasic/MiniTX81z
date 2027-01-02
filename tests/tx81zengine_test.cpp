@@ -369,6 +369,23 @@ int main()
     assert(expectedInstrumentVolume.Get(0, &expectedVolume));
     assert(firmwareInstrumentVolume == expectedVolume);
 
+    // Native Delay consumers need one coherent eight-part snapshot rather
+    // than eight independently locked getter calls. Its Volume[] entries
+    // must be the firmware effective bytes, not the ordinary audio mix.
+    uint8_t firmwareInstrumentVolumes[CTX81ZEngine::PartCount];
+    assert(volumeStateEngine.GetFirmwareInstrumentVolumes(firmwareInstrumentVolumes));
+    for (unsigned p = 0; p < CTX81ZEngine::PartCount; ++p)
+    {
+        uint8_t expectedPartVolume = 0;
+        assert(expectedInstrumentVolume.Get(p, &expectedPartVolume));
+        assert(firmwareInstrumentVolumes[p] == expectedPartVolume);
+    }
+    uint8_t untouchedFirmwareVolumes[CTX81ZEngine::PartCount];
+    memset(untouchedFirmwareVolumes, 0xA5, sizeof(untouchedFirmwareVolumes));
+    assert(!volumeStateEngine.GetFirmwareInstrumentVolumes(0));
+    for (unsigned p = 0; p < CTX81ZEngine::PartCount; ++p)
+        assert(untouchedFirmwareVolumes[p] == 0xA5);
+
     assert(volumeStateEngine.ControllerChannel(0, 7, 64));
     assert(expectedInstrumentVolume.ApplyMidiCC7(0, 64));
     assert(volumeStateEngine.GetFirmwareInstrumentVolume(0, &firmwareInstrumentVolume));
