@@ -206,3 +206,43 @@ The firmware-facing Delay refresh input `INST_VOLUME[part]` is an effective runt
 This must remain distinct from the current ordinary OPZ note-level path in `CTX81ZEngine`, which combines the PCED `TPart::Volume`, the host CC7 state, and Expression when programming active voices. That existing path is not a valid source for native Delay's `INST_VOLUME` input: feeding it into `CTX81ZDelayControllerAdapter::TGlobalRuntimeState::Volume` would apply the wrong representation and potentially double-scale the controller.
 
 The native live integration must therefore initialize the effective-volume state from all eight current PCED part volumes at the same firmware lifecycle point as the Delay runtime seed, apply each received CC7 to its addressed part, and pass the resulting firmware byte unchanged to the per-chip controller adapter. It must also refresh from PCED when a performance is loaded or a part's volume is edited. Until those transitions are wired and tested, the live engine must not claim that its native Delay controller-volume input is complete.
+
+
+## Firmware timer-source correction (2027-01-02)
+
+The YM2414-LLE `o_irq_pull` signal is **not** the TX81Z firmware CMI clock
+and must not be used to advance the native Delay runtime. The firmware has
+three distinct interrupt sources:
+
+1. **CPU Timer 2 counter-match interrupt (CMI):** RESET writes 72 to
+   `TCONR`, selects `E/128` with `CKS10`, and enables `ECMI|T2E`.
+   The CMI handler toggles `M006D` and performs the alternating controller /
+   `F_A68F` refresh work. With the TX81Z 7.15909 MHz CPU crystal and the
+   HD63B03 divide-by-four E clock, this is one event per
+   `72 * 128 = 9216` E-clock cycles (about 5.1493 ms).
+2. **CPU Timer 1 output-compare interrupt (OCI):** the `OCI` handler
+   advances `OCR1` from `FRCH` by 14139 E-clock cycles. When
+   `M776B & 1` is set, it calls `F_EAE6`, which services the four native
+   Delay records. Its nominal interval is 14139 E-clock cycles (about
+   7.8999 ms). This is the native echo/stop countdown service; it is not CMI.
+3. **OPZ IRQ1 input:** the separate `IRQ1` handler reads `OPZ_DATA`
+   status and handles the YM2414 interrupt line. This is what a chip-level
+   `o_irq_pull` observation represents. It is not the CPU Timer 2 CMI and
+   does not replace Timer 1 OCI.
+
+The firmware masks the other interrupt sources while entering CMI/OCI
+service, so a host implementation must serialize their effects in firmware
+order rather than treating them as independent concurrent callbacks.
+
+Sources inspected:
+- `raybellis/TX81Z/hi.asm`: RESET timer setup (TCONR=72 and TCSR3 E/128),
+  `CMI` handler, `OCI` handler, and separate `IRQ1` handler.
+- Yamaha TX81Z service manual: CPU crystal CR1 = 7.15909 MHz.
+- Hitachi HD63B03X data book: E clock is one fourth of the crystal input;
+  Timer 2 supports E/128 and Timer 1 FRC is clocked from E.
+
+The temporary YM2414-IRQ-to-CMI forwarding interface has been removed.
+The remaining live-integration requirement is an engine-owned, sample-rate
+independent rational clock for both CPU timer domains, followed by ordered
+dispatch into the firmware CMI refresh and OCI Delay-record transactions.
+No timer seed or runtime RAM state should be inferred from YM2414 IRQs.
