@@ -18,7 +18,7 @@ static void TestCMIAndOCIChronology()
     CTX81ZFirmwareTimerClock clock;
     assert(clock.Initialize(48000, 100));
     assert(clock.ArmOCI(150));
-    assert(clock.AdvanceFrames(10)); // 372 E clocks, enough for both sources.
+    assert(clock.AdvanceFrames(1000)); // Cross several deadlines; pop must preserve order.
     CTX81ZFirmwareTimerClock::TEvent event;
     assert(clock.PopDueEvent(&event));
     assert(event.EClock == 100 && event.Sources == CTX81ZFirmwareTimerClock::EventCMI);
@@ -54,7 +54,7 @@ static void TestCoincidentSourcesAreNotArbitrarilyOrdered()
     CTX81ZFirmwareTimerClock clock;
     assert(clock.Initialize(48000, 14139));
     assert(clock.ArmOCI(14139));
-    assert(clock.AdvanceFrames(1));
+    assert(clock.AdvanceFrames(400));
     CTX81ZFirmwareTimerClock::TEvent event;
     assert(clock.PopDueEvent(&event));
     assert(event.EClock == 14139);
