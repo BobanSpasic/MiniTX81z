@@ -167,6 +167,8 @@ public:
     bool GetChipRefreshState(unsigned chip,
         CTX81ZDelayRefreshCoordinator::TState *state) const
     { return m_Initialized && m_Refresh.GetChipState(chip, state); }
+    bool GetSchedulerState(CTX81ZDelayRefreshScheduler::TState *state) const
+    { return m_Initialized && m_Refresh.GetSchedulerState(state); }
 
     CTX81ZDelayControllerAdapter::TChipRuntimeState *GetChipControllerRuntime(unsigned chip)
     { return m_Initialized && chip < ChipCount ? &m_ChipController[chip] : 0; }
