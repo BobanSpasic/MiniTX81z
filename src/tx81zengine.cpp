@@ -794,7 +794,7 @@ bool CTX81ZEngine::SetPart(unsigned partNumber, const CTX81ZPerformance::TPart *
     const unsigned previousDelayInstrument = GetDelayInstrumentUnlocked();
     bool result = updated.SetPart(partNumber, part) && updated.HasValidVoiceBudget();
     CTX81ZInstrumentVolumeState updatedInstrumentVolumes = m_InstrumentVolumeState;
-    if (result && hadPreviousPart && previousPart.Volume != part->Volume)
+    if (result && (!hadPreviousPart || previousPart.Volume != part->Volume))
         result = updatedInstrumentVolumes.ApplyPerformanceVolume(partNumber, part->Volume);
     const bool voiceChanged = !hadPreviousPart
         || previousPart.VoiceNumberMSB != part->VoiceNumberMSB
