@@ -355,7 +355,13 @@ int main()
     assert(volumeStatePerformance.ExportPCED(volumeStatePCED));
     assert(volumeStateEngine.LoadPerformanceEdit(volumeStatePCED));
     CTX81ZInstrumentVolumeState expectedInstrumentVolume;
-    uint8_t expectedPerformanceVolumes[8] = {73,0,0,0,0,0,0,0};
+    uint8_t expectedPerformanceVolumes[8];
+    for (unsigned i = 0; i < 8; ++i)
+    {
+        CTX81ZPerformance::TPart expectedPart;
+        assert(volumeStatePerformance.GetPart(i, &expectedPart));
+        expectedPerformanceVolumes[i] = expectedPart.Volume;
+    }
     assert(expectedInstrumentVolume.ApplyF_C7FF(true, expectedPerformanceVolumes));
     uint8_t firmwareInstrumentVolume = 0;
     assert(volumeStateEngine.GetFirmwareInstrumentVolume(0, &firmwareInstrumentVolume));
