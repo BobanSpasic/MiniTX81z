@@ -12,6 +12,10 @@ int main()
     assert(chip.GetLFOValue(&lfoValue));
     assert(lfoValue <= 127);
     assert(!chip.GetLFOValue(0));
+    uint32_t timerInterrupts = 99;
+    assert(chip.ConsumeTimerInterrupts(&timerInterrupts));
+    assert(timerInterrupts == 0);
+    assert(!chip.ConsumeTimerInterrupts(0));
     assert(chip.WriteRegister(0x15, 0x01));
     assert(chip.WriteRegister(0x0a, 0x04));
 
