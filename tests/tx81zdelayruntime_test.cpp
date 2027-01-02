@@ -141,12 +141,16 @@ int main()
     assert(runtime.GetRecordBank()->GetActiveCount() == 1);
     assert(runtime.GetSourceTracker()->GetCount() == 1);
     assert(runtime.CompleteECFE());
-    assert(runtime.ApplyNextA68F(0, inputs, voiceScale, branchFlags,
-        outputBase, 0, 0, &result));
-    assert(runtime.CompleteNextA68F(0));
-    assert(runtime.ApplyNextA68F(0, inputs, voiceScale, branchFlags,
-        outputBase, 0, 0, &result));
-    assert(runtime.CompleteNextA68F(0));
+    for (unsigned chip = 0; chip < 4; ++chip)
+        assert(runtime.ApplyNextA68F(chip, inputs, voiceScale, branchFlags,
+            outputBase, 0, 0, &result));
+    for (unsigned chip = 0; chip < 4; ++chip)
+        assert(runtime.CompleteNextA68F(chip));
+    for (unsigned chip = 0; chip < 4; ++chip)
+        assert(runtime.ApplyNextA68F(chip, inputs, voiceScale, branchFlags,
+            outputBase, 0, 0, &result));
+    for (unsigned chip = 0; chip < 4; ++chip)
+        assert(runtime.CompleteNextA68F(chip));
 
     CTX81ZDelayRuntime::TChipSeed badSeeds[4];
     FillChipSeeds(badSeeds, 40);
@@ -178,15 +182,17 @@ int main()
 
     assert(runtime.BeginCMI(false, &plan));
     assert(plan.Count == 2);
-    assert(runtime.CompleteECFE(1));
-    assert(runtime.ApplyNextA68F(1, inputs, voiceScale, branchFlags,
-        outputBase, 0, 0, &result));
+    assert(runtime.CompleteECFE());
+    for (unsigned chip = 0; chip < 4; ++chip)
+        assert(runtime.ApplyNextA68F(chip, inputs, voiceScale, branchFlags,
+            outputBase, 0, 0, &result));
     assert(runtime.GetPendingA68FResult(1, &result));
-    assert(runtime.CompleteNextA68F(1));
+    for (unsigned chip = 0; chip < 4; ++chip)
+        assert(runtime.CompleteNextA68F(chip));
     CTX81ZDelayRefreshCoordinator::TState chip0State, chip1State;
     assert(runtime.GetChipRefreshState(0, &chip0State));
     assert(runtime.GetChipRefreshState(1, &chip1State));
-    assert(chip0State.Refresh.NextHalf == 0);
+    assert(chip0State.Refresh.NextHalf == 1);
     assert(chip1State.Refresh.NextHalf == 0);
     assert(chip0State.Scheduler.M7767 == chip1State.Scheduler.M7767);
     assert(chip0State.Scheduler.NextCMIRefreshEligible
