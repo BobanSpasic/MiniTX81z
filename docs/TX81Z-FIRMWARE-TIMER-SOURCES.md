@@ -47,8 +47,19 @@ the nominal output-compare interval is 14,139 E-clock cycles:
 
 The handler calls `F_EAE6` only when `M776B & 1` is set. `F_EAE6`
 services all four Delay records, processing their echo and stop countdowns.
-This is the timer source for native echo/stop recurrence, not the CMI
-refresh timer.
+The firmware re-enables `EOCI1` at the end of OCI only while `M776B & 1`
+remains set; otherwise the compare interrupt is left disabled. Note On and
+Note Off paths re-enable `EOCI1`, so an idle path can produce a one-shot
+wake that does not call the record service. This is the timer source for
+native echo/stop recurrence, not the CMI refresh timer.
+
+The recurring interval is established by the OCI handler itself. RESET
+clears `TCSR1`, but the inspected RESET path does not explicitly program
+`OCR1H/OCR1L`. Therefore the first compare edge after enabling `EOCI1`
+must be derived from the HD63B03 reset value/previous compare state; do not
+assume that the first service occurs exactly 14,139 cycles after the host
+enables the timer. After the first OCI, the handler schedules the next
+compare at `FRCH + 14139`.
 
 ## OPZ IRQ1: YM2414 status interrupt
 
@@ -71,8 +82,10 @@ service.
   block. The firmware masks competing interrupt sources during handlers.
 - On each CMI, toggle the firmware phase before deciding whether to run
   `F_ECFE/F_A68F`.
-- On each OCI, advance the compare phase even when Delay service is disabled;
-  call the record service only when `M776B & 1` is set.
+- Model `EOCI1` enable/re-enable state. Note On/Off paths can arm a one-shot
+  OCI wake; the OCI handler rearms itself only while `M776B & 1` remains set.
+- Resolve the MCU's first OCR1 compare value from the HD63B03 reset semantics;
+  only subsequent compares are directly established as `FRCH + 14139`.
 - Keep OPZ IRQ1 handling separate. Do not map YM2414 Timer A/B status edges
   to CPU CMI or OCI events.
 - The four-chip host extension needs an explicit policy for how one
