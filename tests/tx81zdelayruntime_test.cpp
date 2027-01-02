@@ -7,8 +7,6 @@ static void FillChipSeeds(CTX81ZDelayRuntime::TChipSeed seeds[4], uint8_t base)
     memset(seeds, 0, sizeof(CTX81ZDelayRuntime::TChipSeed) * 4);
     for (unsigned chip = 0; chip < 4; ++chip)
     {
-        seeds[chip].NextCMIRefreshEligible = (chip & 1u) != 0;
-        seeds[chip].M7767 = static_cast<uint8_t>(base + chip);
         seeds[chip].NextHalf = chip & 1u;
         for (unsigned i = 0; i < 32; ++i)
             seeds[chip].DynamicTable[i] = static_cast<uint8_t>(base + chip + i);
@@ -27,6 +25,8 @@ static void FillChipSeeds(CTX81ZDelayRuntime::TChipSeed seeds[4], uint8_t base)
 static void FillGlobalSeed(CTX81ZDelayRuntime::TGlobalSeed *seed, uint8_t base)
 {
     memset(seed, 0, sizeof(*seed));
+    seed->NextCMIRefreshEligible = true;
+    seed->M7767 = 0;
     seed->Effect.M775B = static_cast<uint8_t>(base + 1u);
     seed->Effect.M775C = static_cast<uint8_t>(base + 2u);
     for (unsigned i = 0; i < 8; ++i)
@@ -55,7 +55,6 @@ int main()
     CTX81ZDelayRuntime::TGlobalSeed global;
     FillChipSeeds(seeds, 10);
     FillGlobalSeed(&global, 10);
-    seeds[0].M7767 = 0;
     assert(!runtime.Initialize(13, pcedVolumes, global, seeds));
     assert(!runtime.Initialize(1, pcedVolumes, global, 0));
     assert(runtime.Initialize(12, pcedVolumes, global, seeds));
@@ -118,7 +117,7 @@ int main()
     assert(runtime.GetSourceTracker()->GetCount() == 1);
 
     CTX81ZDelayRefreshCoordinator::TPlan plan;
-    assert(runtime.BeginNoteOn(0, true, true, &plan));
+    assert(runtime.BeginNoteOn(true, true, &plan));
     assert(plan.Count == 3);
     assert(runtime.GetGlobalRuntime()->Effect.M775B == 11);
 
@@ -141,7 +140,7 @@ int main()
     assert(runtime.GetEffectSelect() == 12);
     assert(runtime.GetRecordBank()->GetActiveCount() == 1);
     assert(runtime.GetSourceTracker()->GetCount() == 1);
-    assert(runtime.CompleteECFE(0));
+    assert(runtime.CompleteECFE());
     assert(runtime.ApplyNextA68F(0, inputs, voiceScale, branchFlags,
         outputBase, 0, 0, &result));
     assert(runtime.CompleteNextA68F(0));
@@ -177,7 +176,7 @@ int main()
     assert(runtime.GetChipControllerRuntime(0)->PreviousController[7] == 647);
     assert(runtime.GetChipControllerRuntime(1)->PreviousController[7] == 655);
 
-    assert(runtime.BeginCMI(1, false, &plan));
+    assert(runtime.BeginCMI(false, &plan));
     assert(plan.Count == 2);
     assert(runtime.CompleteECFE(1));
     assert(runtime.ApplyNextA68F(1, inputs, voiceScale, branchFlags,
@@ -189,7 +188,8 @@ int main()
     assert(runtime.GetChipRefreshState(1, &chip1State));
     assert(chip0State.Refresh.NextHalf == 0);
     assert(chip1State.Refresh.NextHalf == 0);
-    assert(chip0State.Scheduler.M7767 == 40);
-    assert(chip1State.Scheduler.M7767 == 41);
+    assert(chip0State.Scheduler.M7767 == chip1State.Scheduler.M7767);
+    assert(chip0State.Scheduler.NextCMIRefreshEligible
+           == chip1State.Scheduler.NextCMIRefreshEligible);
     return 0;
 }
