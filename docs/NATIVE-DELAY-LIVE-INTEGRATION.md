@@ -254,3 +254,30 @@ The remaining live-integration requirement is an engine-owned, sample-rate
 independent rational clock for both CPU timer domains, followed by ordered
 dispatch into the firmware CMI refresh and OCI Delay-record transactions.
 No timer seed or runtime RAM state should be inferred from YM2414 IRQs.
+
+
+## Four-chip scheduler ownership correction (2027-01-02)
+
+The firmware source has one CPU Timer 2 and one `M006D` byte at CPU RAM
+`$006D`, plus one `M7767` countdown byte. The current four-chip refresh
+prototype incorrectly embeds both values in every chip's scheduler state.
+This would toggle four independent CMI phases and decrement four countdowns
+for one physical CPU interrupt.
+
+Before live integration, split the runtime ownership:
+
+- One global CMI scheduler advances `M006D` and `M7767` exactly once
+  per CPU Timer 2 event.
+- The global scheduler produces one ordered action plan. F_ECFE is executed
+  once for the shared effect overlay.
+- Each requested F_A68F pass is then prepared and acknowledged separately
+  for each installed OPZ chip, using chip-local M0091/M7873 and controller
+  history. A failed chip write must retain that chip's pending transaction
+  without advancing the global CMI phase a second time or re-running the
+  already-completed global F_ECFE.
+- Note On primes the global M7767 once; its one or two F_A68F passes fan
+  out to all chips.
+
+The existing per-chip scheduler tests are not evidence of correct four-chip
+firmware timing. The scheduler/bank API and its tests must be revised before
+the CPU timer clocks are connected to the runtime.
