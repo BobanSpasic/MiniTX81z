@@ -27,6 +27,7 @@ static void FillGlobalSeed(CTX81ZDelayRuntime::TGlobalSeed *seed, uint8_t base)
     memset(seed, 0, sizeof(*seed));
     seed->NextCMIRefreshEligible = true;
     seed->M7767 = 0;
+    seed->M7767Known = true;
     seed->Effect.M775B = static_cast<uint8_t>(base + 1u);
     seed->Effect.M775C = static_cast<uint8_t>(base + 2u);
     for (unsigned i = 0; i < 8; ++i)
@@ -57,6 +58,10 @@ int main()
     FillGlobalSeed(&global, 10);
     assert(!runtime.Initialize(13, pcedVolumes, global, seeds));
     assert(!runtime.Initialize(1, pcedVolumes, global, 0));
+    CTX81ZDelayRuntime::TGlobalSeed unknownM7767 = global;
+    unknownM7767.M7767Known = false;
+    assert(!runtime.Initialize(12, pcedVolumes, unknownM7767, seeds));
+    assert(!runtime.IsInitialized());
     assert(runtime.Initialize(12, pcedVolumes, global, seeds));
     assert(runtime.IsInitialized());
     assert(runtime.GetEffectSelect() == 12);
