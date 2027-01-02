@@ -30,6 +30,7 @@ CTX81ZEngine::CTX81ZEngine(CTX81ZRegisterSink *sink)
     memset(m_PartState, 0, sizeof(m_PartState));
     for (unsigned i = 0; i < PartCount; ++i) { m_PartState[i].Expression = 127; m_PartState[i].Volume = 127; m_PartState[i].Foot = 127; m_PartState[i].Bank = 0; }
     memset(m_Slots, 0, sizeof(m_Slots));
+    InitializeFirmwareInstrumentVolumesUnlocked();
 }
 
 CTX81ZEngine::CTX81ZEngine(CTX81ZRegisterSink *const sinks[ChipCount])
@@ -51,6 +52,24 @@ CTX81ZEngine::CTX81ZEngine(CTX81ZRegisterSink *const sinks[ChipCount])
     memset(m_PartState, 0, sizeof(m_PartState));
     for (unsigned i = 0; i < PartCount; ++i) { m_PartState[i].Expression = 127; m_PartState[i].Volume = 127; m_PartState[i].Bank = 0; }
     memset(m_Slots, 0, sizeof(m_Slots));
+    InitializeFirmwareInstrumentVolumesUnlocked();
+}
+
+bool CTX81ZEngine::InitializeFirmwareInstrumentVolumesUnlocked()
+{
+    uint8_t performanceVolumes[PartCount];
+    for (unsigned part = 0; part < PartCount; ++part)
+    {
+        CTX81ZPerformance::TPart state;
+        if (!m_CurrentPerformance.GetPart(part, &state))
+            return false;
+        performanceVolumes[part] = state.Volume;
+    }
+    CTX81ZInstrumentVolumeState staged;
+    if (!staged.ApplyF_C7FF(true, performanceVolumes))
+        return false;
+    m_InstrumentVolumeState = staged;
+    return true;
 }
 
 bool CTX81ZEngine::LoadVoiceBank(unsigned bankNumber, const CTX81ZSysEx::TVoiceBank &bank)
@@ -174,6 +193,8 @@ bool CTX81ZEngine::SetPerformance(unsigned performanceNumber)
         : ClearSlotsUnlocked();
     if (!voicesCleared) { m_Lock.Release(); return false; }
     m_CurrentPerformance = m_PerformanceBank[performanceNumber];
+    if (!InitializeFirmwareInstrumentVolumesUnlocked())
+    { m_Lock.Release(); return false; }
     m_CurrentPerformanceNumber = static_cast<int>(performanceNumber);
     m_bGlobalLFOProgrammed = false;
     ProgramGlobalLFOUnlocked();
@@ -197,6 +218,8 @@ bool CTX81ZEngine::LoadPerformanceEdit(const uint8_t *pcedData)
         : ClearSlotsUnlocked();
     if (!voicesCleared) { m_Lock.Release(); return false; }
     m_CurrentPerformance = temp;
+    if (!InitializeFirmwareInstrumentVolumesUnlocked())
+    { m_Lock.Release(); return false; }
     m_CurrentPerformanceNumber = -1; m_bGlobalLFOProgrammed = false;
     ProgramGlobalLFOUnlocked();
     UpdateGlobalLFOControllerDepthsUnlocked();
@@ -751,6 +774,16 @@ bool CTX81ZEngine::GetPart(unsigned partNumber, CTX81ZPerformance::TPart *part) 
     self->m_Lock.Release(); return result;
 }
 
+bool CTX81ZEngine::GetFirmwareInstrumentVolume(unsigned partNumber, uint8_t *value) const
+{
+    if (partNumber >= PartCount || value == 0) return false;
+    CTX81ZEngine *self = const_cast<CTX81ZEngine *>(this);
+    self->m_Lock.Acquire();
+    const bool result = m_InstrumentVolumeState.Get(partNumber, value);
+    self->m_Lock.Release();
+    return result;
+}
+
 bool CTX81ZEngine::SetPart(unsigned partNumber, const CTX81ZPerformance::TPart *part)
 {
     if (partNumber >= PartCount || part == 0) return false;
@@ -760,6 +793,9 @@ bool CTX81ZEngine::SetPart(unsigned partNumber, const CTX81ZPerformance::TPart *
     const bool hadPreviousPart = m_CurrentPerformance.GetPart(partNumber, &previousPart);
     const unsigned previousDelayInstrument = GetDelayInstrumentUnlocked();
     bool result = updated.SetPart(partNumber, part) && updated.HasValidVoiceBudget();
+    CTX81ZInstrumentVolumeState updatedInstrumentVolumes = m_InstrumentVolumeState;
+    if (result && hadPreviousPart && previousPart.Volume != part->Volume)
+        result = updatedInstrumentVolumes.ApplyPerformanceVolume(partNumber, part->Volume);
     const bool voiceChanged = !hadPreviousPart
         || previousPart.VoiceNumberMSB != part->VoiceNumberMSB
         || previousPart.VoiceNumber != part->VoiceNumber;
@@ -777,6 +813,7 @@ bool CTX81ZEngine::SetPart(unsigned partNumber, const CTX81ZPerformance::TPart *
     if (result)
     {
         m_CurrentPerformance = updated;
+        m_InstrumentVolumeState = updatedInstrumentVolumes;
         if (GetDelayInstrumentUnlocked() != previousDelayInstrument)
         {
             // M784E is derived from the first nonzero M00F6 entry. A change
@@ -2061,6 +2098,10 @@ bool CTX81ZEngine::SetController(unsigned part, uint8_t controller, uint8_t valu
     case 1: m_PartState[part].ModWheel = value; break;
     case 2: m_PartState[part].Breath = value; break;
     case 4: m_PartState[part].Foot = value; break;
+    case 7:
+        m_PartState[part].Volume = value;
+        result = m_InstrumentVolumeState.ApplyMidiCC7(part, value);
+        break;
     case 11: m_PartState[part].Expression = value; break;
     case 64: result = SetSustainUnlocked(part, value >= 64); break;
     case 65: m_PartState[part].PortamentoSwitchReceived = true; m_PartState[part].PortamentoSwitch = value >= 64; break;
@@ -2522,7 +2563,10 @@ bool CTX81ZEngine::ControllerChannel(uint8_t channel, uint8_t controller, uint8_
         switch (effectiveController)
         {
         case 1: m_PartState[p].ModWheel = value; break;
-        case 7: m_PartState[p].Volume = value; break;
+        case 7:
+            m_PartState[p].Volume = value;
+            result = m_InstrumentVolumeState.ApplyMidiCC7(p, value) && result;
+            break;
         case 0: if (value == 0) m_PartState[p].Bank = 0; break;
         case 32: m_PartState[p].Bank = value < VoiceBankCount ? value : 0; break;
         case 2: m_PartState[p].Breath = value; break;
